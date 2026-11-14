@@ -8,8 +8,10 @@
 # (default 8 -- NOT the upstream 64 or 5000, see recipes/e3-mlip-lux/README.md),
 # MATSIM_E3_LUX_GPUS (default 8).
 #
-# See recipes/e3-mlip-lux/README.md for the full contract and known
-# relax_cell=True performance caveat for this material on Lux.
+# See recipes/e3-mlip-lux/README.md for the full contract. The earlier
+# relax_cell=True slowdown on this material was root-caused to MIOpen's
+# NFS-backed JIT cache under 8-way concurrency and is fixed below by
+# forcing that cache onto node-local /tmp.
 
 set -euo pipefail
 
@@ -29,6 +31,15 @@ OUTPUT_DIR="${OUTPUT_DIR:-${AI4S_OUTPUT_DIR:-$SCRIPT_DIR/results}/e3-mlip-lux-ph
 
 echo "=== e3-mlip-lux (phosphorene): model=$MATSIM_LLM_MODEL base_url=$MATSIM_VLLM_BASE_URL structures_per_round=$STRUCTURES_PER_ROUND gpus=$N_GPUS output=$OUTPUT_DIR ==="
 
+# MIOpen's on-disk JIT kernel cache (a SQLite db) defaults to $HOME/.cache/miopen,
+# which is NFS-mounted on Lux. Under relax_cell=True, cell-shape changes trigger
+# MACE edge-padding recompiles; with 8 concurrent workers hammering that cache
+# over NFS, this caused sustained ~10-12s/step (candidates never converging
+# within the 60s per-task budget). Forcing the cache onto node-local /tmp
+# eliminates the NFS contention: measured 8/8 converged in 29s total vs. the
+# previous 0/8 converged after ~117-128s. See recipes/e3-mlip-lux/README.md.
+MIOPEN_CACHE_DIR="/tmp/miopen-cache-e3-mlip-lux-$$"
+
 set +e
 apptainer exec --rocm \
   --overlay "${MATSIM_MACE_OVERLAY}:ro" \
@@ -38,6 +49,8 @@ apptainer exec --rocm \
   --env "PYTHONPATH=/opt/mace-pkgs:${MATSIM_AGENTS_REPO}/src:${MATSIM_AGENTS_REPO}" \
   --env "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1" \
   --env "MATSIM_VLLM_API_KEY=${MATSIM_VLLM_API_KEY}" \
+  --env "MIOPEN_USER_DB_PATH=${MIOPEN_CACHE_DIR}" \
+  --env "MIOPEN_CUSTOM_CACHE_DIR=${MIOPEN_CACHE_DIR}" \
   "${MATSIM_SIF}" python3 -u /e3lux-scripts/e3_mlip_lux_phosphorene.py \
     --model "$MATSIM_LLM_MODEL" \
     --base-url "$MATSIM_VLLM_BASE_URL" \

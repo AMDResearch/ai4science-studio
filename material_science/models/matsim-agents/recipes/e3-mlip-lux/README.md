@@ -43,35 +43,38 @@ comparison depends on.
    against a 30-minute retained round budget. The upstream commit that
    introduced this profile explicitly states "No 5000-structure campaign
    was launched" — it ships the machinery, not a demonstrated result.
-3. **Known relax_cell=True performance issue on Lux, specific to
-   phosphorene (not yet root-caused):** with the upstream's own
-   `relax_cell=True` + in-plane cell mask (required to match the protocol —
-   phosphorene is a 2D material, vacuum direction held fixed), FIRE steps
-   measured ~10–12s each on Lux's MI355X GPUs for a 16-atom cell — not the
-   ~0.02s/step flat cost measured for fixed-cell relaxation of the same
-   checkpoint on the same hardware. Confirmed NOT caused by
-   finite-difference stress (MACE's checkpoint-family calculator natively
-   implements `'stress'`; `_NumericalStressCalculator` takes the cheap
-   native-stress path, verified directly). Most likely cause is CPU-side
-   neighbor-list reconstruction when the cell changes every step,
-   compounded by running multiple GPU workers concurrently on one node's
-   CPU cores — **not confirmed by profiling**. Net effect: within the
-   upstream's own `max_optimization_seconds=60` per-task budget, candidates
-   typically complete only 4–7 steps and terminate via
-   `"optimization_time_limit"` far from convergence (residual forces
-   ~1.5–1.7 eV/Å vs. `fmax=0.02 eV/Å`). **Do not report phosphorene
-   relaxations from this recipe as converged minima without checking each
-   result's `termination_reason` and `converged` fields** — "ran to
-   completion" and "converged" are not the same thing here.
+3. **relax_cell=True performance issue on Lux — RESOLVED.** With the
+   upstream's own `relax_cell=True` + in-plane cell mask, 8 concurrently-
+   dispatched candidates used to complete only 4-7 FIRE steps within the
+   60s per-task budget and terminate via `"optimization_time_limit"` far
+   from convergence (residual forces ~1.5-1.7 eV/Å vs. `fmax=0.02 eV/Å`).
+   Finite-difference stress and per-step trajectory I/O were ruled out
+   early. Direct per-step instrumentation then showed the cost recurring
+   in the post-step property-query block (energy/forces/stress), **in
+   sync across all 8 concurrent workers** — which pointed at a shared,
+   node-level resource rather than anything in this repo's code. Root
+   cause: MIOpen's on-disk JIT kernel cache (a SQLite db) defaults to
+   `$HOME/.cache/miopen`, which is NFS-mounted on Lux; under relax_cell's
+   per-step MACE edge-padding re-bucketing, 8 processes hammering that
+   SQLite db over NFS serialized the whole pool. Forcing
+   `MIOPEN_USER_DB_PATH`/`MIOPEN_CUSTOM_CACHE_DIR` onto node-local `/tmp`
+   (now wired into `run_e3_mlip_lux.sh`) fixed it outright: the exact
+   8-candidate production repro (production `OPTIMIZER_SETTINGS`,
+   `relax_cell=True`) went from **0/8 converged in ~117-128s** (all hitting
+   `optimization_time_limit`) to **8/8 converged in 29s** (`force_threshold`,
+   27-54 steps, max residual force 0.0013-0.0155 eV/Å). An earlier attempt
+   to test per-worker cache isolation showed no effect at small (2-worker)
+   scale — that test never actually exercised the pathological 8-way NFS
+   contention this fix addresses, which is why it looked like a dead end.
 4. **Untested multi-node GPU scaling and no Lux-sized budget
    authorization.** The upstream 64-vs-5,000 split is tied to a specific
    Perlmutter 768-GPU-hour allocation; Lux has no equivalent authorization
    for a production-scale run yet.
 
-Raising `MATSIM_E3_LUX_STRUCTURES_PER_ROUND` past the small default should
-wait until (3) is profiled and understood (or phosphorene is deliberately
-run with `relax_cell=False` as a documented deviation) and a Lux-sized
-compute budget is agreed.
+With (3) resolved, raising `MATSIM_E3_LUX_STRUCTURES_PER_ROUND` past the
+small default is now a question of (2) and (4) — generation/round-budget
+feasibility at the target scale, and getting a Lux-sized compute budget
+agreed — rather than a known-broken relaxation path.
 
 ## Environment variables
 
