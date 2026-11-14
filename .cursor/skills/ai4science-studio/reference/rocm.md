@@ -188,6 +188,18 @@ rm -f "$LOCAL_OVERLAY"
 - ORBIT-2 (pytorch-lightning + xformers + wandb + mpi4py + ...): 7 GB overlay, ~2 GB content
 - HydraGNN (torch-scatter + torch-geometric + mpi4py + ...): 4 GB overlay, ~522 MB content
 - StormCast (earth2studio + cartopy): 4 GB overlay, ~1.7 GB content
+- MACE/e3nn on ROCm 7.14.1 (torch-ema + torchmetrics + mace-torch + e3nn, `--no-deps` throughout): 4 GB overlay, 591 MB content
+
+**AMD's newer ROCm-PyTorch packaging (ROCm 7.14+) ships `_rocm_sdk_libraries`/`_rocm_sdk_core` — avoid even with `--no-deps`.**
+
+Newer `--extra-index-url https://download.pytorch.org/whl/rocm7.14`-style indices split torch into device-specific shim packages (`amd-torch-device-gfx942`, `amd-torch-device-gfx950`) plus shared `_rocm_sdk_libraries`/`_rocm_sdk_core` packages bundling MIOpen kernel DBs for *every* gfx target (~16 GB combined). Any `pip install <pkg-that-loosely-depends-on-torch>` against that index — even one you intend to install with `--no-deps` — can still transitively resolve these if the invocation touches the index at all (e.g. installing a second package without `--no-deps` in the same session). Symptom: overlay staging dir balloons past its budget and `tar`/`cp` into the overlay fails with "No space left on device" well before the real payload should be anywhere near full.
+
+Fix: never pass `--extra-index-url .../whl/rocm7.14+` for pure-Python packages that merely *list* torch as a dependency (torch-ema, torchmetrics, mace-torch, e3nn, ...) — install those with `--no-deps` against the default PyPI index only, and add explicit non-torch deps (`lightning-utilities`, `packaging`, etc.) by name. As defense-in-depth, add `_rocm_sdk_libraries`, `_rocm_sdk_core`, `cuda`, and `amd_torch_device-*`/`amd-torch-device-*` to the strip list alongside `torch/torchvision/torchaudio/torchgen/functorch/nvidia/triton`.
+
+**`pip install --target` + multi-package namespace families (e.g. LangGraph): install the whole family in one invocation, not sequentially.**
+
+`langgraph`'s `cache`/`checkpoint`/`store` submodules are contributed by the separate `langgraph-checkpoint` wheel into the same `langgraph/` namespace directory. Installing `langgraph==X` and `langgraph-checkpoint`/`langgraph-prebuilt`/`langgraph-sdk` in two separate `pip install --target` calls (even back-to-back in the same shell) can silently fail to merge the namespace package — the dist-info metadata lands, but the actual submodule files don't, so `from langgraph.cache.base import BaseCache` raises `ModuleNotFoundError` despite `pip show` claiming the package is installed. Fix: `rm -rf` the whole family's dirs/dist-infos and reinstall all of them together in one `pip install --target ... pkg1 pkg2 pkg3` call. Same risk applies to any other namespace-package family (check for `Requires:`/cross-referencing submodules via `pip show` before assuming a `--target` install is complete).
+
 
 ## Local cluster config
 
