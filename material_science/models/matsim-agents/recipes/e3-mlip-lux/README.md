@@ -1,0 +1,119 @@
+# E3-MLIP phosphorene exploration on Lux (GPU)
+
+Lux-native port of the LLM-guided E3-MLIP campaign documented in the
+upstream matsim-agents repo's five-step Perlmutter reproduction guide
+(`examples/workflows/e3-mlip-5000-three-iteration-reproduction.txt`,
+`work/e3-generation-feasibility-recovery` branch). That guide is this lab's
+reference spec; this recipe reuses the same underlying building blocks
+(`benchmarks.e3.structure_generation`, `matsim_agents.backends.mlip`,
+`matsim_agents.campaign.registry`) but swaps the Perlmutter-specific
+orchestration for Lux-appropriate equivalents.
+
+## Relationship to the upstream protocol
+
+| | Upstream (Perlmutter) | This recipe (Lux) |
+|---|---|---|
+| Materials | 6 (BCC refractory, FCC Cantor, LiFePO4, phosphorene, Nb-Ta-O, Zn-formate MOF) | 1 (phosphorene only — smallest/fastest, chosen to validate the mechanical pipeline first) |
+| Structures/round | 64 (`e3-mlip-production`) or 5,000 (`e3-mlip-collaborator-5000`) | 8 by default (`MATSIM_E3_LUX_STRUCTURES_PER_ROUND`) — **not** a drop-in stand-in for either upstream number; see "Why not 64 yet" below |
+| LLM provider | GitHub Copilot SDK (gemini-4-carbon) | muse-spark over this site's Ignite-hosted vLLM proxy (this lab's hard constraint: no self-hosted LLM) |
+| LLM token cap | 8,192 (`scientific-objectives.yaml` `llm_guided_configuration`) | 32,768 (this lab's Ignite proxy supports a higher completion-token budget) |
+| GPU dispatch | SLURM job array, 64 ranks across 16 Perlmutter nodes × 4 A100 | `MLIPWorkerPool`, one worker process per GPU on a single Lux node (default 8 GPUs) |
+| Compute environment | `.venv` (CPU/orchestration) + `.venv-mace` (MACE, per-rank) | single unified Apptainer overlay (ROCm torch + mace-torch/e3nn/dscribe/spglib/pymatgen/langchain-core) — one process, no venv hand-off |
+| Resource cap | 768 physical-GPU-hour cap across all 6 materials (6 × 2h × 64 GPUs) | none yet — no Lux-sized budget authorization exists for a production-scale run |
+| DFT | **Not part of the protocol at all** — "no training, QE, VASP, or DFT labels"; MLIP-only exploration | Same — DFT is out of scope here too |
+
+Relaxation optimizer settings, cell mask, and the four safety-threshold
+nulls (`relative_increase_threshold`, `max_cell_step_strain`,
+`max_cell_total_strain`, `stress_tolerance_eV_per_A3`) are copied verbatim
+from upstream `production.py`'s `OPTIMIZER_SETTINGS` — this is the one part
+of the protocol kept bit-for-bit faithful, since it's what the physics
+comparison depends on.
+
+## Why not 64 (or 5,000) structures/round yet
+
+1. **SOAP novelty filtering is cheap, not a blocker** (measured directly
+   with the real `soap_descriptor`/`soap_novelty` functions: ~0.001–0.017s
+   per descriptor for 4–128 atom structures; novelty comparison against a
+   10,000-structure reference pool costs ~0.03s). Ruled out as the limiting
+   factor for scaling up.
+2. **The upstream 5,000-structure profile's own written feasibility
+   caveat** (`e3-mlip-5000-three-iteration-reproduction.txt`): with 64 GPU
+   workers, 5,000 tasks require up to 79 sequential task waves; at a
+   300-second per-task limit that can exceed 6.5 hours for *one* round,
+   against a 30-minute retained round budget. The upstream commit that
+   introduced this profile explicitly states "No 5000-structure campaign
+   was launched" — it ships the machinery, not a demonstrated result.
+3. **Known relax_cell=True performance issue on Lux, specific to
+   phosphorene (not yet root-caused):** with the upstream's own
+   `relax_cell=True` + in-plane cell mask (required to match the protocol —
+   phosphorene is a 2D material, vacuum direction held fixed), FIRE steps
+   measured ~10–12s each on Lux's MI355X GPUs for a 16-atom cell — not the
+   ~0.02s/step flat cost measured for fixed-cell relaxation of the same
+   checkpoint on the same hardware. Confirmed NOT caused by
+   finite-difference stress (MACE's checkpoint-family calculator natively
+   implements `'stress'`; `_NumericalStressCalculator` takes the cheap
+   native-stress path, verified directly). Most likely cause is CPU-side
+   neighbor-list reconstruction when the cell changes every step,
+   compounded by running multiple GPU workers concurrently on one node's
+   CPU cores — **not confirmed by profiling**. Net effect: within the
+   upstream's own `max_optimization_seconds=60` per-task budget, candidates
+   typically complete only 4–7 steps and terminate via
+   `"optimization_time_limit"` far from convergence (residual forces
+   ~1.5–1.7 eV/Å vs. `fmax=0.02 eV/Å`). **Do not report phosphorene
+   relaxations from this recipe as converged minima without checking each
+   result's `termination_reason` and `converged` fields** — "ran to
+   completion" and "converged" are not the same thing here.
+4. **Untested multi-node GPU scaling and no Lux-sized budget
+   authorization.** The upstream 64-vs-5,000 split is tied to a specific
+   Perlmutter 768-GPU-hour allocation; Lux has no equivalent authorization
+   for a production-scale run yet.
+
+Raising `MATSIM_E3_LUX_STRUCTURES_PER_ROUND` past the small default should
+wait until (3) is profiled and understood (or phosphorene is deliberately
+run with `relax_cell=False` as a documented deviation) and a Lux-sized
+compute budget is agreed.
+
+## Environment variables
+
+| Variable | Required | Description |
+|---|---|---|
+| `MATSIM_AGENTS_REPO` | Yes | Path to a matsim-agents checkout with `benchmarks/e3/` (`work/e3-generation-feasibility-recovery` branch or later). |
+| `MATSIM_SIF` | Yes | ROCm 7.14.1 PyTorch base SIF image. |
+| `MATSIM_MACE_OVERLAY` | Yes | Apptainer overlay (`.img`) with `mace-torch`/`e3nn`/`dscribe`/`spglib`/`pymatgen`/`langchain-core` layered on the base SIF's own ROCm torch — see `.cursor/skills/ai4science-studio/reference/rocm.md` for the overlay-build pattern and gotchas (AMD's `_rocm_sdk_libraries` packaging trap, the LangGraph namespace-package `--target` merge trap). |
+| `MATSIM_MACE_CHECKPOINT` | Yes | Verified MACE-OMAT-0-medium checkpoint path, sha256 `d4b14be9afa294eebdbe31a0280b26a0fa29715771e978cbfd3ca24e0d90307a`. |
+| `MATSIM_VLLM_BASE_URL` | Yes | Ignite vLLM proxy base URL, e.g. `http://127.0.0.1:18180/v1`. |
+| `MATSIM_LLM_MODEL` | Yes | `muse-spark` (or `le-chonk`). |
+| `MATSIM_VLLM_API_KEY` | Yes | Bearer key for the Ignite vLLM proxy. Never commit; export from a gitignored key file. |
+| `MATSIM_E3_LUX_STRUCTURES_PER_ROUND` | No | Candidates generated per round (default 8). |
+| `MATSIM_E3_LUX_GPUS` | No | GPU workers for parallel relaxation on one node (default 8). |
+| `OUTPUT_DIR` | No | Run output directory; must not already exist. Defaults under `AI4S_OUTPUT_DIR` inside a campaign. |
+
+## Quick start (standalone, inside a Lux GPU allocation)
+
+```bash
+export MATSIM_AGENTS_REPO=/path/to/matsim-agents-e3-checkout
+export MATSIM_SIF=/path/to/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif
+export MATSIM_MACE_OVERLAY=/path/to/mace-overlay.img
+export MATSIM_MACE_CHECKPOINT=/path/to/maceomat0mediummodel
+export MATSIM_VLLM_API_KEY="$(cat /path/to/ignite_key)"
+export MATSIM_LLM_MODEL=muse-spark
+export MATSIM_VLLM_BASE_URL=http://127.0.0.1:18180/v1
+export OUTPUT_DIR=/path/to/results/e3-mlip-lux-phosphorene-run1
+
+./examples/run_e3_mlip_lux.sh
+```
+
+See [`examples/`](../../examples/) for the run script and the driver.
+
+## Running as an ai4s campaign
+
+```bash
+export PYTHONPATH=tools  # from the ai4science-studio repo root
+python3 -m ai4s run campaigns/e3-mlip-lux/campaign.yaml \
+  --set run_id="e3-mlip-lux-phosphorene-run1"
+```
+
+`MATSIM_AGENTS_REPO`, `MATSIM_SIF`, `MATSIM_MACE_OVERLAY`,
+`MATSIM_MACE_CHECKPOINT`, and `MATSIM_VLLM_API_KEY` are read from the
+environment (not passed via `--set`) so the checkpoint/overlay paths and
+the secret don't land in a committed campaign invocation.

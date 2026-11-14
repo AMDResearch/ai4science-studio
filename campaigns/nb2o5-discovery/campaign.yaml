@@ -1,0 +1,48 @@
+schema_version: "1"
+name: nb2o5-discovery
+description: >
+  Single-stage campaign running matsim-agents' three-round Nb2O5 discovery
+  smoke test. Each invocation is one run of one LLM (le-chonk or
+  muse-spark); sweep over model and run index externally (see
+  material_science/models/matsim-agents/recipes/nb2o5-discovery/README.md)
+  to reproduce the 5-runs-per-model comparison. No LLM-provisioning agent
+  stage is used -- the task script talks to the site's existing Ignite
+  vLLM proxy directly.
+
+inputs:
+  MATSIM_AGENTS_REPO:
+    type: path
+    required: true
+    env: MATSIM_AGENTS_REPO
+    description: Path to the cloned ORNL/matsim-agents checkout.
+  MATSIM_VENV:
+    type: path
+    required: true
+    env: MATSIM_VENV
+    description: Python venv with matsim-agents' deps installed.
+  MATSIM_VLLM_BASE_URL:
+    type: string
+    required: true
+    env: MATSIM_VLLM_BASE_URL
+    description: Ignite vLLM proxy base URL for the target model, e.g. http://127.0.0.1:18180/v1.
+  MATSIM_LLM_MODEL:
+    type: string
+    required: true
+    env: MATSIM_LLM_MODEL
+    description: Ignite-hosted model id (le-chonk or muse-spark).
+  MATSIM_VLLM_API_KEY:
+    type: string
+    required: true
+    env: MATSIM_VLLM_API_KEY
+    description: Bearer key for the Ignite vLLM proxy. Source from the environment, never --set.
+  OUTPUT_DIR:
+    type: path
+    required: false
+    env: OUTPUT_DIR
+    description: Overrides the run output directory; defaults under AI4S_OUTPUT_DIR.
+
+stages:
+  - id: nb2o5_discovery
+    kind: task
+    ref: "matsim-agents:nb2o5-discovery"
+    required_for_next: []

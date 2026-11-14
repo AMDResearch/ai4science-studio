@@ -1,0 +1,68 @@
+schema_version: "1"
+name: e3-mlip-lux
+description: >
+  Single-stage campaign running matsim-agents' Lux-native port of the
+  LLM-guided E3-MLIP phosphorene exploration (3 rounds, GPU-parallel MACE
+  relaxation via Apptainer, muse-spark over the site's Ignite vLLM proxy).
+  See material_science/models/matsim-agents/recipes/e3-mlip-lux/README.md
+  for the relationship to the upstream Perlmutter/5000-structure protocol
+  and this recipe's deliberately narrower scope (phosphorene only, a small
+  explicit structures-per-round default).
+
+inputs:
+  MATSIM_AGENTS_REPO:
+    type: path
+    required: true
+    env: MATSIM_AGENTS_REPO
+    description: Path to a matsim-agents checkout with benchmarks/e3/ (work/e3-generation-feasibility-recovery branch or later).
+  MATSIM_SIF:
+    type: path
+    required: true
+    env: MATSIM_SIF
+    description: ROCm 7.14.1 PyTorch base SIF image.
+  MATSIM_MACE_OVERLAY:
+    type: path
+    required: true
+    env: MATSIM_MACE_OVERLAY
+    description: Apptainer overlay (.img) with mace-torch/e3nn/dscribe/spglib/pymatgen/langchain-core layered on the base SIF's ROCm torch.
+  MATSIM_MACE_CHECKPOINT:
+    type: path
+    required: true
+    env: MATSIM_MACE_CHECKPOINT
+    description: Verified MACE-OMAT-0-medium checkpoint (sha256 d4b14be9afa294eebdbe31a0280b26a0fa29715771e978cbfd3ca24e0d90307a).
+  MATSIM_VLLM_BASE_URL:
+    type: string
+    required: true
+    env: MATSIM_VLLM_BASE_URL
+    description: Ignite vLLM proxy base URL for the target model, e.g. http://127.0.0.1:18180/v1.
+  MATSIM_LLM_MODEL:
+    type: string
+    required: true
+    env: MATSIM_LLM_MODEL
+    description: Ignite-hosted model id (muse-spark or le-chonk).
+  MATSIM_VLLM_API_KEY:
+    type: string
+    required: true
+    env: MATSIM_VLLM_API_KEY
+    description: Bearer key for the Ignite vLLM proxy. Source from the environment, never --set.
+  MATSIM_E3_LUX_STRUCTURES_PER_ROUND:
+    type: string
+    required: false
+    env: MATSIM_E3_LUX_STRUCTURES_PER_ROUND
+    description: Candidates generated per round (default 8). NOT the upstream 64/5000 ceiling -- see recipe README before raising this.
+  MATSIM_E3_LUX_GPUS:
+    type: string
+    required: false
+    env: MATSIM_E3_LUX_GPUS
+    description: GPU workers for parallel relaxation on one Lux node (default 8).
+  OUTPUT_DIR:
+    type: path
+    required: false
+    env: OUTPUT_DIR
+    description: Overrides the run output directory; defaults under AI4S_OUTPUT_DIR.
+
+stages:
+  - id: e3_mlip_lux_phosphorene
+    kind: task
+    ref: "matsim-agents:e3-mlip-lux"
+    required_for_next: []
