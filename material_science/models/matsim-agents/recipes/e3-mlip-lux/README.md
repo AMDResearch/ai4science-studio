@@ -70,11 +70,31 @@ comparison depends on.
    authorization.** The upstream 64-vs-5,000 split is tied to a specific
    Perlmutter 768-GPU-hour allocation; Lux has no equivalent authorization
    for a production-scale run yet.
+5. **Generation diversity ceiling at 64 structures/round — RESOLVED.** A
+   live run at `MATSIM_E3_LUX_STRUCTURES_PER_ROUND=64` hit
+   `GenerationExhausted`: the original single fixed action (black
+   phosphorene, `strain=0.02`) tops out at ~13-14 unique structures
+   regardless of attempt count, because pymatgen's `StructureMatcher`
+   treats most <=2%-strain variants as symmetry-equivalent. Root cause
+   confirmed directly: `strain=0.05` (`_random_strain`'s hard max) clears
+   the ceiling entirely (100/100 unique vs. "exhausted at 13" at
+   `strain=0.02`), and the `reconstruction` operation (collective
+   0.04-0.08 Å in-plane displacement) is independently diverse the same
+   way. Fixed by replacing the single fixed action with
+   `PHOSPHORENE_GENERATION_CATALOG` in `e3_mlip_lux_phosphorene.py` --
+   both allotropes (black/blue) x {`strain=0.05`, `reconstruction`},
+   mirroring the family/operation breadth upstream `production.py` uses
+   for phosphorene -- requesting 25% headroom above
+   `structures_per_round` split across the four actions. Verified
+   standalone (no GPU/LLM/SLURM): 64/round now reliably yields 80 unique
+   candidates (20 per action, all four actions delivering in full); the
+   8-default case still works (16 unique, 4 per action).
 
-With (3) resolved, raising `MATSIM_E3_LUX_STRUCTURES_PER_ROUND` past the
-small default is now a question of (2) and (4) — generation/round-budget
-feasibility at the target scale, and getting a Lux-sized compute budget
-agreed — rather than a known-broken relaxation path.
+With (3) and (5) resolved, raising `MATSIM_E3_LUX_STRUCTURES_PER_ROUND`
+past the small default is now a question of (2) and (4) -- round-budget
+feasibility at the target scale under the multi-action catalog's real
+relaxation/SOAP cost, and getting a Lux-sized compute budget agreed --
+rather than a known-broken generation or relaxation path.
 
 ## Environment variables
 

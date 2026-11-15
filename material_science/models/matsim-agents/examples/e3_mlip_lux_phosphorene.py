@@ -16,32 +16,33 @@ Ignite-hosted vLLM proxy) instead of Copilot.
 Scope of this first pass, deliberately narrower than the upstream protocol:
   - One material only (phosphorene -- smallest/fastest of the six E3 classes,
     chosen to validate the mechanical pipeline before extending to the rest).
-  - structures_per_round is a small, explicit default (see
-    MATSIM_E3_LUX_STRUCTURES_PER_ROUND below), NOT the upstream 64 or 5000 --
-    raising it requires a deliberate, separate decision once GPU relaxation
-    throughput for this material is better characterized (see "Known
-    limitation" below).
-  - Rule-based OR LLM-guided action selection; this script only implements
-    a single fixed per-round generation action (bounded in-plane strain),
-    not the full multi-action allow-listed catalog production.py uses.
+  - Rule-based (not LLM-guided) action selection: each round cycles a
+    fixed PHOSPHORENE_GENERATION_CATALOG (both allotropes x {strain,
+    reconstruction}), mirroring production.py's family/operation breadth
+    for phosphorene, rather than production's full LLM-selectable catalog
+    across all six E3 materials.
 
-Known limitation (measured on Lux, not yet root-caused): with
-relax_cell=True (required to match the upstream phosphorene protocol, which
-relaxes the in-plane cell with native stress and vacuum held fixed), FIRE
-steps for this material take roughly 10-12s each on Lux's MI355X GPUs --
-not the ~0.02s/step flat cost measured for fixed-cell relaxation of the same
-checkpoint on the same hardware. The cause is NOT finite-difference stress
-(MACE's checkpoint-family calculator implements 'stress' natively, confirmed
-directly; the numerical-stress wrapper takes the cheap native-stress path).
-The most likely explanation is CPU-side neighbor-list reconstruction cost
-when the cell changes every step, compounded by running multiple GPU
-workers concurrently on one node's CPU cores -- not confirmed by profiling.
-Net effect: within the upstream protocol's own max_optimization_seconds=60
-per-task budget, phosphorene candidates typically complete only 4-7 steps
-and terminate via "optimization_time_limit" far from convergence (residual
-forces ~1.5-1.7 eV/A, vs. fmax=0.02 eV/A). This is disclosed, not hidden:
-do not report phosphorene relaxations from this recipe as converged minima
-without checking each result's `termination_reason` and `converged` fields.
+Login-node / compute-node split (required -- see recipes/e3-mlip-lux/README.md):
+Lux's Ignite vLLM proxy (muse-spark) is only reliably reachable for POST
+requests from the login node; compute nodes 503 on POST even though GET
+works (kubectl port-forward tunnel limitation, not fixable from here). `srun`
+is also not reachable from inside this recipe's Apptainer overlay container
+(confirmed: no /usr/bin/srun, no munge socket bind). So this script does NOT
+run as one long-lived process spanning both the LLM calls and the GPU
+relaxation. Instead it exposes four stateless, file-driven stages invoked
+separately by run_e3_mlip_lux.sh's round loop:
+  --stage init       (login node, in a container) seed the LLM history.
+  --stage generate   (login node, in a container) generate + SOAP-filter one
+                      round's candidates; emit relax_inputs.json.
+  --stage relax      (compute node, srun + --rocm container) relax
+                      relax_inputs.json -> relax_outputs.json. No LLM, no
+                      network needed.
+  --stage finish     (login node, in a container) merge relax outcomes, rank,
+                      call the LLM for a revised hypothesis, append to
+                      run.json.
+All stage-to-stage state travels through state.json (LLM history + the
+cumulative SOAP/ranking state) and round-dir JSON files on disk -- nothing is
+kept in process memory across stages.
 """
 
 from __future__ import annotations
@@ -54,9 +55,10 @@ import time
 import traceback
 from pathlib import Path
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+import numpy as np
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
-from benchmarks.e3.structure_generation import generate_structures
+from benchmarks.e3.structure_generation import GenerationExhausted, generate_structures
 from matsim_agents.backends.llm.provider import get_chat_model
 from matsim_agents.backends.llm.replies import invoke_model
 from matsim_agents.backends.mlip.pool import MLIPWorkerPool, WorkerSlot
@@ -69,6 +71,29 @@ SOAP_SPECIES = ["P"]
 SOAP_NOVELTY_CUTOFF = 0.0001
 ROUNDS = 3
 BASE_SEED = 20261114
+
+# Multi-action generation catalog, mirroring the family/operation breadth
+# upstream production.py uses for phosphorene (benchmarks/e3/production.py
+# MATERIALS["phosphorene"]: both allotropes x {in_plane_strain,
+# symmetry_distinct_distortion} -- rather than this script's original single
+# fixed (black allotrope, strain=0.02) action, whose structure space tops
+# out at ~13-14 uniques regardless of attempt count (pymatgen
+# StructureMatcher treats most <=2%-strain variants as symmetry-equivalent).
+# strain=0.05 is _random_strain's hard max (benchmarks/e3/structure_generation.py)
+# and empirically clears the exhaustion ceiling entirely (verified: 100/100
+# unique at strain=0.05 vs. "exhausted at 13" at strain=0.02); the
+# reconstruction operation (collective 0.04-0.08 A in-plane displacement) is
+# independently diverse and was verified the same way. Allotrope-only
+# (no strain/defect) is excluded from this catalog: it is fully
+# deterministic (1 unique structure) regardless of count, so it cannot
+# contribute to reaching a structures_per_round target.
+PHOSPHORENE_GENERATION_CATALOG = [
+    # (label, family, strain, defect)
+    ("black_strain", "black_phosphorene", 0.05, None),
+    ("blue_strain", "blue_phosphorene", 0.05, None),
+    ("black_reconstruction", "black_phosphorene", None, "reconstruction"),
+    ("blue_reconstruction", "blue_phosphorene", None, "reconstruction"),
+]
 
 # Exact production.py OPTIMIZER_SETTINGS for phosphorene (upstream
 # benchmarks/e3/production.py OPTIMIZER_SETTINGS + phosphorene_cell_mask),
@@ -122,6 +147,17 @@ SYSTEM_PROMPT = (
     "is available in this exploration pass."
 )
 
+_ROLE_TO_CLS = {"system": SystemMessage, "human": HumanMessage, "ai": AIMessage}
+_CLS_TO_ROLE = {SystemMessage: "system", HumanMessage: "human", AIMessage: "ai"}
+
+
+def _history_to_json(history: list[BaseMessage]) -> list[dict]:
+    return [{"role": _CLS_TO_ROLE[type(m)], "content": m.content} for m in history]
+
+
+def _history_from_json(blob: list[dict]) -> list[BaseMessage]:
+    return [_ROLE_TO_CLS[entry["role"]](content=entry["content"]) for entry in blob]
+
 
 def build_llm(model: str, base_url: str):
     return get_chat_model(
@@ -153,195 +189,296 @@ def build_pool(n_gpus: int) -> MLIPWorkerPool:
     return MLIPWorkerPool(slots)
 
 
-def run(
-    model: str,
-    base_url: str,
-    output_root: Path,
-    checkpoint_path: str,
-    structures_per_round: int,
-    n_gpus: int,
-) -> None:
+def _load_json(path: Path) -> dict:
+    return json.loads(path.read_text())
+
+
+def _write_json(path: Path, data) -> None:
+    path.write_text(json.dumps(data, indent=2))
+
+
+# --------------------------------------------------------------------------
+# --stage init: seed the LLM history with an initial hypothesis. Login node.
+# --------------------------------------------------------------------------
+def stage_init(model: str, base_url: str, output_root: Path, structures_per_round: int, n_gpus: int) -> None:
     output_root.mkdir(parents=True, exist_ok=False)
-    run_json_path = output_root / "run.json"
-
-    verify_checkpoint(checkpoint_path)
     llm = build_llm(model, base_url)
-    pool = build_pool(n_gpus)
-
-    history = [SystemMessage(content=SYSTEM_PROMPT)]
-    history.append(
+    history: list[BaseMessage] = [
+        SystemMessage(content=SYSTEM_PROMPT),
         HumanMessage(
             content="Propose an initial hypothesis for stable phosphorene "
             "structures before round 1."
-        )
-    )
-    data = {
-        "material": MATERIAL,
-        "formula": FORMULA,
-        "model": model,
-        "base_url": base_url,
-        "structures_per_round": structures_per_round,
-        "n_gpus": n_gpus,
-        "status": "running",
-        "rounds": [],
-    }
-
-    try:
-        initial_hypothesis = ask_llm(llm, history)
-    except Exception:
-        data["status"] = "error"
-        data["error"] = traceback.format_exc()
-        run_json_path.write_text(json.dumps(data, indent=2))
-        raise
+        ),
+    ]
+    initial_hypothesis = ask_llm(llm, history)
     history.append(AIMessage(content=initial_hypothesis))
-    data["initial_hypothesis"] = initial_hypothesis
-    run_json_path.write_text(json.dumps(data, indent=2))
 
-    retained_descriptors: list = []
-    cumulative_ranking: list[dict] = []
-    cumulative_excluded: list[dict] = []
+    state = {
+        "history": _history_to_json(history),
+        "retained_descriptors": [],
+        "cumulative_ranking": [],
+        "cumulative_excluded": [],
+    }
+    _write_json(output_root / "state.json", state)
+    _write_json(
+        output_root / "run.json",
+        {
+            "material": MATERIAL,
+            "formula": FORMULA,
+            "model": model,
+            "base_url": base_url,
+            "structures_per_round": structures_per_round,
+            "n_gpus": n_gpus,
+            "status": "running",
+            "initial_hypothesis": initial_hypothesis,
+            "rounds": [],
+        },
+    )
 
-    try:
-        for i in range(ROUNDS):
-            round_no = i + 1
-            round_dir = output_root / f"round-{round_no:02d}"
-            round_record: dict = {"iteration": round_no, "soap": [], "relaxations": []}
 
-            gen_dir = round_dir / "generated"
-            gen_dir.mkdir(parents=True)
-            action = {
-                "action_id": f"phosphorene-round{round_no:02d}",
-                "family": "in_plane_strain",
-                "formula": FORMULA,
-                "size_tier": 16,
-                "generator": "2d_template",
-                "strain": 0.02,
-                "random_seed": BASE_SEED + i,
-                "count": structures_per_round,
-            }
-            candidates = generate_structures(MATERIAL, action, gen_dir)
-            round_record["n_generated"] = len(candidates)
+# --------------------------------------------------------------------------
+# --stage generate: generate + SOAP-filter one round. Login node (CPU-only).
+# --------------------------------------------------------------------------
+def stage_generate(output_root: Path, round_no: int, structures_per_round: int) -> None:
+    state = _load_json(output_root / "state.json")
+    retained_descriptors = [np.array(d) for d in state["retained_descriptors"]]
 
-            retained_this_round = []
-            for cand in candidates:
-                descriptor = soap_descriptor(cand["structure_path"], species=SOAP_SPECIES)
-                novelty = soap_novelty(descriptor, retained_descriptors)
-                retained = novelty > SOAP_NOVELTY_CUTOFF
-                round_record["soap"].append(
-                    {"structure_path": cand["structure_path"], "novelty": novelty, "retained": retained}
-                )
-                if retained:
-                    retained_descriptors.append(descriptor)
-                    retained_this_round.append(cand)
+    round_dir = output_root / f"round-{round_no:02d}"
+    gen_dir = round_dir / "generated"
+    gen_dir.mkdir(parents=True)
 
-            relax_dir = round_dir / "relax"
-            inputs = []
-            for j, cand in enumerate(retained_this_round):
-                candidate_dir = relax_dir / f"cand-{j:03d}"
-                candidate_dir.mkdir(parents=True)
-                inputs.append(
-                    RelaxStructureInput(
-                        structure_path=cand["structure_path"],
-                        output_dir=str(candidate_dir),
-                        mlip_backend="mace",
-                        mace_family="checkpoint",
-                        mace_model=checkpoint_path,
-                        cell_mask=PHOSPHORENE_CELL_MASK,
-                        mlp_device="cuda",
-                        **PHOSPHORENE_OPTIMIZER_SETTINGS,
-                    )
-                )
-            outcomes = pool.relax(inputs) if inputs else []
+    # Request headroom above structures_per_round and split it across the
+    # multi-action catalog (see PHOSPHORENE_GENERATION_CATALOG), since any
+    # single action may come up short of its own per-action share.
+    target_total = max(structures_per_round + 8, int(structures_per_round * 1.25))
+    per_action_count = -(-target_total // len(PHOSPHORENE_GENERATION_CATALOG))  # ceil div
 
-            for cand, outcome in zip(retained_this_round, outcomes, strict=True):
-                if outcome.ok:
-                    v = outcome.value
-                    entry = {
-                        "structure_path": cand["structure_path"],
-                        "converged": v.converged,
-                        "termination_reason": v.termination_reason,
-                        "num_steps": v.num_steps,
-                        "final_energy_eV": v.final_energy_eV,
-                        "final_max_force_eV_per_A": v.final_max_force_eV_per_A,
+    candidates = []
+    for action_index, (label, family, strain, defect) in enumerate(PHOSPHORENE_GENERATION_CATALOG):
+        action_dir = gen_dir / label
+        action_dir.mkdir(parents=True, exist_ok=True)
+        action = {
+            "action_id": f"phosphorene-round{round_no:02d}-{label}",
+            "family": family,
+            "formula": FORMULA,
+            "size_tier": 16,
+            "generator": "2d_template",
+            "strain": strain,
+            "defect": defect,
+            "random_seed": BASE_SEED + (round_no - 1) * 10 + action_index,
+            "count": per_action_count,
+        }
+        try:
+            candidates.extend(generate_structures(MATERIAL, action, action_dir))
+        except GenerationExhausted as exc:
+            candidates.extend(exc.records)
+        if len(candidates) >= target_total:
+            break
+
+    if len(candidates) < structures_per_round:
+        raise GenerationExhausted(
+            f"Multi-action generation fell short: requested {structures_per_round} "
+            f"(target_total={target_total}) but only {len(candidates)} unique "
+            f"candidates were produced across {PHOSPHORENE_GENERATION_CATALOG!r}.",
+            candidates,
+            {"requested": structures_per_round, "target_total": target_total},
+        )
+
+    soap_records = []
+    retained_this_round = []
+    for cand in candidates:
+        descriptor = soap_descriptor(cand["structure_path"], species=SOAP_SPECIES)
+        novelty = soap_novelty(descriptor, retained_descriptors)
+        retained = novelty > SOAP_NOVELTY_CUTOFF
+        soap_records.append(
+            {"structure_path": cand["structure_path"], "novelty": novelty, "retained": retained}
+        )
+        if retained:
+            retained_descriptors.append(descriptor)
+            retained_this_round.append(cand)
+
+    relax_dir = round_dir / "relax"
+    relax_dir.mkdir(parents=True, exist_ok=True)
+    relax_inputs = []
+    candidate_dirs = []
+    for j, cand in enumerate(retained_this_round):
+        candidate_dir = relax_dir / f"cand-{j:03d}"
+        candidate_dir.mkdir(parents=True)
+        candidate_dirs.append(str(candidate_dir))
+        relax_inputs.append(
+            dict(
+                structure_path=cand["structure_path"],
+                output_dir=str(candidate_dir),
+                mlip_backend="mace",
+                mace_family="checkpoint",
+                mace_model="__CHECKPOINT_PATH__",  # filled in by relax stage invocation
+                cell_mask=list(PHOSPHORENE_CELL_MASK),
+                mlp_device="cuda",
+                **PHOSPHORENE_OPTIMIZER_SETTINGS,
+            )
+        )
+
+    state["retained_descriptors"] = [d.tolist() for d in retained_descriptors]
+    _write_json(output_root / "state.json", state)
+    _write_json(
+        round_dir / "round_record_partial.json",
+        {
+            "iteration": round_no,
+            "n_generated": len(candidates),
+            "soap": soap_records,
+            "retained_structure_paths": [c["structure_path"] for c in retained_this_round],
+        },
+    )
+    _write_json(relax_dir / "relax_inputs.json", relax_inputs)
+    print(f"round {round_no}: generated={len(candidates)} retained={len(retained_this_round)}")
+
+
+# --------------------------------------------------------------------------
+# --stage relax: relax one round's retained candidates. Compute node (GPU).
+# No LLM, no state.json, no network dependency at all.
+# --------------------------------------------------------------------------
+def stage_relax(checkpoint_path: str, n_gpus: int, relax_input_path: Path, relax_output_path: Path) -> None:
+    verify_checkpoint(checkpoint_path)
+    input_dicts = json.loads(relax_input_path.read_text())
+    for d in input_dicts:
+        d["mace_model"] = checkpoint_path
+    inputs = [RelaxStructureInput(**d) for d in input_dicts]
+
+    results = []
+    if inputs:
+        pool = build_pool(n_gpus)
+        try:
+            outcomes = pool.relax(inputs)
+        finally:
+            pool.close()
+        for outcome in outcomes:
+            if outcome.ok:
+                results.append({"ok": True, "value": outcome.value.model_dump(), "error": None})
+            else:
+                results.append({"ok": False, "value": None, "error": repr(outcome.error)})
+    _write_json(relax_output_path, results)
+    print(f"relax: {sum(1 for r in results if r['ok'] and r['value']['converged'])}/{len(results)} converged")
+
+
+# --------------------------------------------------------------------------
+# --stage finish: merge relax outcomes, rank, ask the LLM. Login node.
+# --------------------------------------------------------------------------
+def stage_finish(model: str, base_url: str, output_root: Path, round_no: int) -> None:
+    state = _load_json(output_root / "state.json")
+    run_data = _load_json(output_root / "run.json")
+    history = _history_from_json(state["history"])
+    cumulative_ranking = state["cumulative_ranking"]
+    cumulative_excluded = state["cumulative_excluded"]
+
+    round_dir = output_root / f"round-{round_no:02d}"
+    partial = _load_json(round_dir / "round_record_partial.json")
+    retained_paths = partial.pop("retained_structure_paths")
+    relax_outputs = json.loads((round_dir / "relax" / "relax_outputs.json").read_text())
+
+    round_record = dict(partial)
+    round_record["relaxations"] = []
+    for structure_path, outcome in zip(retained_paths, relax_outputs, strict=True):
+        if outcome["ok"]:
+            v = outcome["value"]
+            round_record["relaxations"].append(
+                {
+                    "structure_path": structure_path,
+                    "converged": v["converged"],
+                    "termination_reason": v["termination_reason"],
+                    "num_steps": v["num_steps"],
+                    "final_energy_eV": v["final_energy_eV"],
+                    "final_max_force_eV_per_A": v["final_max_force_eV_per_A"],
+                }
+            )
+            if v["converged"]:
+                natoms = 16
+                cumulative_ranking.append(
+                    {
+                        "structure_path": v["optimized_structure_path"],
+                        "energy_per_atom_eV": v["final_energy_eV"] / natoms,
+                        "converged": True,
                     }
-                    round_record["relaxations"].append(entry)
-                    if v.converged:
-                        natoms = 16
-                        cumulative_ranking.append(
-                            {
-                                "structure_path": v.optimized_structure_path,
-                                "energy_per_atom_eV": v.final_energy_eV / natoms,
-                                "converged": True,
-                            }
-                        )
-                    else:
-                        cumulative_excluded.append(
-                            {
-                                "structure_path": cand["structure_path"],
-                                "reason": v.termination_reason,
-                            }
-                        )
-                else:
-                    round_record["relaxations"].append(
-                        {"structure_path": cand["structure_path"], "converged": False, "error": repr(outcome.error)}
-                    )
-                    cumulative_excluded.append(
-                        {"structure_path": cand["structure_path"], "reason": repr(outcome.error)}
-                    )
-
-            cumulative_ranking.sort(key=lambda r: r["energy_per_atom_eV"])
-            round_record["ranking"] = list(cumulative_ranking)
-            round_record["excluded_unconverged"] = list(cumulative_excluded)
-
-            feedback = (
-                f"Round {round_no} results:\n"
-                f"{json.dumps(round_record, indent=2)}\n"
-                "Revise your hypothesis given this evidence."
+                )
+            else:
+                cumulative_excluded.append({"structure_path": structure_path, "reason": v["termination_reason"]})
+        else:
+            round_record["relaxations"].append(
+                {"structure_path": structure_path, "converged": False, "error": outcome["error"]}
             )
-            history.append(HumanMessage(content=feedback))
-            revised_hypothesis = ask_llm(llm, history)
-            history.append(AIMessage(content=revised_hypothesis))
-            round_record["revised_hypothesis"] = revised_hypothesis
+            cumulative_excluded.append({"structure_path": structure_path, "reason": outcome["error"]})
 
-            data["rounds"].append(round_record)
-            run_json_path.write_text(json.dumps(data, indent=2))
-            print(
-                f"round {round_no}: generated={len(candidates)} retained={len(retained_this_round)} "
-                f"converged={sum(1 for r in round_record['relaxations'] if r.get('converged'))}"
-            )
-    except Exception:
-        data["status"] = "error"
-        data["error"] = traceback.format_exc()
-        run_json_path.write_text(json.dumps(data, indent=2))
-        raise
-    finally:
-        pool.close()
+    cumulative_ranking.sort(key=lambda r: r["energy_per_atom_eV"])
+    round_record["ranking"] = list(cumulative_ranking)
+    round_record["excluded_unconverged"] = list(cumulative_excluded)
 
-    data["status"] = "completed"
-    run_json_path.write_text(json.dumps(data, indent=2))
+    llm = build_llm(model, base_url)
+    feedback = (
+        f"Round {round_no} results:\n"
+        f"{json.dumps(round_record, indent=2)}\n"
+        "Revise your hypothesis given this evidence."
+    )
+    history.append(HumanMessage(content=feedback))
+    revised_hypothesis = ask_llm(llm, history)
+    history.append(AIMessage(content=revised_hypothesis))
+    round_record["revised_hypothesis"] = revised_hypothesis
+
+    run_data["rounds"].append(round_record)
+    if round_no >= ROUNDS:
+        run_data["status"] = "completed"
+    _write_json(output_root / "run.json", run_data)
+    state["history"] = _history_to_json(history)
+    state["cumulative_ranking"] = cumulative_ranking
+    state["cumulative_excluded"] = cumulative_excluded
+    _write_json(output_root / "state.json", state)
+    print(
+        f"round {round_no}: converged={sum(1 for r in round_record['relaxations'] if r.get('converged'))} "
+        f"best_energy_per_atom_eV={cumulative_ranking[0]['energy_per_atom_eV'] if cumulative_ranking else None}"
+    )
+
+
+def mark_error(output_root: Path) -> None:
+    run_json_path = output_root / "run.json"
+    try:
+        run_data = _load_json(run_json_path)
+    except FileNotFoundError:
+        run_data = {"status": "error", "rounds": []}
+    run_data["status"] = "error"
+    run_data["error"] = traceback.format_exc()
+    _write_json(run_json_path, run_data)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True, choices=["le-chonk", "muse-spark"])
-    parser.add_argument("--base-url", required=True)
+    parser.add_argument(
+        "--stage", required=True, choices=["init", "generate", "relax", "finish"]
+    )
+    parser.add_argument("--model", choices=["le-chonk", "muse-spark"])
+    parser.add_argument("--base-url")
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--checkpoint", required=True, help="Path to the verified MACE-OMAT-0-medium checkpoint.")
+    parser.add_argument("--checkpoint", help="Path to the verified MACE-OMAT-0-medium checkpoint.")
     parser.add_argument(
         "--structures-per-round",
         type=int,
         default=int(os.environ.get("MATSIM_E3_LUX_STRUCTURES_PER_ROUND", "8")),
     )
     parser.add_argument("--gpus", type=int, default=int(os.environ.get("MATSIM_E3_LUX_GPUS", "8")))
+    parser.add_argument("--round", type=int, help="1-indexed round number (generate/finish stages).")
+    parser.add_argument("--relax-input", type=Path, help="relax stage: path to relax_inputs.json")
+    parser.add_argument("--relax-output", type=Path, help="relax stage: path to write relax_outputs.json")
     args = parser.parse_args()
 
     t0 = time.time()
-    run(
-        args.model,
-        args.base_url,
-        args.output,
-        args.checkpoint,
-        args.structures_per_round,
-        args.gpus,
-    )
-    print(f"done in {time.time() - t0:.1f}s")
+    try:
+        if args.stage == "init":
+            stage_init(args.model, args.base_url, args.output, args.structures_per_round, args.gpus)
+        elif args.stage == "generate":
+            stage_generate(args.output, args.round, args.structures_per_round)
+        elif args.stage == "relax":
+            stage_relax(args.checkpoint, args.gpus, args.relax_input, args.relax_output)
+        elif args.stage == "finish":
+            stage_finish(args.model, args.base_url, args.output, args.round)
+    except Exception:
+        if args.stage in ("init", "finish"):
+            mark_error(args.output)
+        raise
+    print(f"stage {args.stage} done in {time.time() - t0:.1f}s")
