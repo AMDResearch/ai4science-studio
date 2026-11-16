@@ -48,6 +48,8 @@ to instead.
 | Recipe | Summary |
 |---|---|
 | [`recipes/nb2o5-discovery/`](recipes/nb2o5-discovery/) | Three-round LLM-guided Nb2O5 discovery smoke test |
+| [`recipes/e3-mlip-lux/`](recipes/e3-mlip-lux/) | Lux-native E3-MLIP phosphorene exploration (MLIP only) |
+| [`recipes/e3-qe-lux/`](recipes/e3-qe-lux/) | E3-QE/MACE six-material AL protocol on Lux (in progress; see `STATUS-e3-lux-for-max.md`) |
 
 ## Acknowledgements and citation
 

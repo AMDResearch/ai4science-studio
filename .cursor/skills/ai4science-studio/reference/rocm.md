@@ -368,6 +368,31 @@ setup_ddp (hydragnn/utils/distributed/distributed.py:254)
 
 This bit us once on the HydraGNN perf-analysis recipe. Watch for it whenever you add `python3 -c "..."` scaffolding around an `srun` that uses `--mpi=pmix`.
 
+## MPI launcher exit code is not always a success signal — check the job's own output
+
+Some HPC MPI installs are **debug builds** that exit nonzero even after a
+fully successful run. Confirmed on OLCF Lux: Open MPI 5.0.10 (the one
+providing `qe/develop_omp5_76omp-lux-tuned`'s multi-node launch path) exits
+**134** after Quantum ESPRESSO's `pw.x` prints `"JOB DONE."` and completes
+correctly — matching a real 2-node AUSURF112 benchmark against the reference
+energy.
+
+Any downstream code that gates success/convergence on `return_code == 0`
+will silently misreport every successful run on such a cluster as failed.
+This actually happened here: `matsim-agents`' `qe.py` `_parse_pw_out`
+required `return_code == 0 AND "JOB DONE." in tail` to mark a QE run
+converged, so every real QE success on Lux was reported as
+`converged=False` until fixed.
+
+**Fix pattern:** derive success from the job's own printed completion
+marker (e.g. `"JOB DONE."`, a trainer's final checkpoint line, etc.), not
+the launcher's exit code. Still record the raw exit code on the result for
+diagnostics — just don't let it gate correctness. Check this on any new
+cluster/module combination before trusting `$?`/`return_code` anywhere in a
+success check, especially for QE, VASP, or other MPI-launched scientific
+codes wrapped in `srun`/`mpiexec` on a module stack you haven't profiled
+before.
+
 ---
 
 # Docker-specific patterns

@@ -16,7 +16,7 @@ Per round (3 rounds total), for the fixed composition `Nb2O5`:
    **one pyXtal random structure** for the composition.
 3. Each candidate's SOAP descriptor is compared against every previously
    *retained* structure; a candidate is retained only if its novelty score
-   clears a fixed cutoff (`0.0001`), otherwise it is dropped before relaxation.
+   exceeds 0.05x the round's own median nearest-neighbour novelty (upstream's relative rule from `benchmarks/e3/run.py`), otherwise it is dropped before relaxation.
 4. Retained candidates get a **fixed-cell** MACE/FIRE relaxation
    (`maxiter=60`, `maxstep=0.10 Å`, `fmax=0.05 eV/Å`).
 5. Converged relaxations are ranked by energy per atom; the ranking plus the

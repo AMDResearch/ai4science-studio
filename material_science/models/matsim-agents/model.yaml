@@ -39,6 +39,18 @@ recipes:
       part of the upstream protocol either (MLIP-only exploration).
     recipe_path: recipes/e3-mlip-lux/
     script: examples/run_e3_mlip_lux.sh
+  - task: e3-qe-lux
+    description: >
+      Port of Max Lupo Pasini's E3-QE/MACE three-iteration active-learning
+      protocol (MACE-OMAT-0 + Quantum ESPRESSO labels, six materials) to Lux.
+      Lives in the matsim-agents fork (ashwinma/matsim-agents, branch
+      feature/lux-qe-preset): Lux QE preset/launcher, per-material reviewed
+      DFT settings (examples/active_learning/env-lux/*.sh), native DFT+U
+      (LiFePO4), site-configurable LLM, 64/5000 structures per round. Status
+      and open questions for review: STATUS-e3-lux-for-max.md. Not yet run
+      end to end; reference inputs (elemental QE references, validation sets)
+      are being generated.
+    recipe_path: recipes/e3-qe-lux/
 
 env_vars:
   MATSIM_AGENTS_REPO:

@@ -31,6 +31,7 @@ import time
 import traceback
 from pathlib import Path
 
+import numpy as np
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from matsim_agents.backends.llm.provider import get_chat_model
@@ -49,7 +50,11 @@ FORMULA = "Nb2O5"
 ROUNDS = 3
 ROUND_SEEDS = [20261113, 20261114, 20261115]
 SOAP_SPECIES = ["Nb", "O"]
-SOAP_NOVELTY_CUTOFF = 0.0001
+# Matches benchmarks/e3/run.py's soap_rule_select: a candidate is a near-duplicate
+# if its SOAP novelty to previously retained structures is <= 0.05x the round's
+# own median nearest-neighbour novelty (self-pairwise), not a fixed absolute
+# number (this file previously used 0.0001, which can reject a whole round).
+DUPLICATE_FRACTION_OF_MEDIAN_NN = 0.05
 # The original spec requested a 512-token cap, documented as tuned for
 # Copilot, which never enforced it. The Ignite vLLM proxy *does* enforce
 # max_completion_tokens, and le-chonk/muse-spark are reasoning models that
@@ -182,18 +187,30 @@ def run(model: str, base_url: str, output_root: Path) -> None:
             round_record["generation_sources"] = [c.source for c in round_candidates]
 
             retained_this_round: list[PhaseCandidate] = []
-            for cand in round_candidates:
-                descriptor = soap_descriptor(
-                    cand.structure_path,
-                    species=SOAP_SPECIES,
-                    r_cut=6.0,
-                    n_max=8,
-                    l_max=6,
+            descriptors = [
+                soap_descriptor(
+                    cand.structure_path, species=SOAP_SPECIES, r_cut=6.0, n_max=8, l_max=6
                 )
+                for cand in round_candidates
+            ]
+            if len(descriptors) > 1:
+                pool_nearest = [
+                    soap_novelty(descriptors[i], [d for j, d in enumerate(descriptors) if j != i])
+                    for i in range(len(descriptors))
+                ]
+                duplicate_tol = DUPLICATE_FRACTION_OF_MEDIAN_NN * float(np.median(pool_nearest))
+            else:
+                duplicate_tol = 0.0  # no pool to measure spread against
+            for cand, descriptor in zip(round_candidates, descriptors):
                 novelty = soap_novelty(descriptor, retained_descriptors)
-                retained = novelty > SOAP_NOVELTY_CUTOFF
+                retained = novelty > duplicate_tol
                 round_record["soap"].append(
-                    {"source": cand.source, "novelty": novelty, "retained": retained}
+                    {
+                        "source": cand.source,
+                        "novelty": novelty,
+                        "duplicate_tol": duplicate_tol,
+                        "retained": retained,
+                    }
                 )
                 if retained:
                     retained_descriptors.append(descriptor)
