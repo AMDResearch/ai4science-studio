@@ -68,7 +68,16 @@ from matsim_agents.campaign.registry import soap_descriptor, soap_novelty
 MATERIAL = "phosphorene"
 FORMULA = "P"
 SOAP_SPECIES = ["P"]
-SOAP_NOVELTY_CUTOFF = 0.0001
+# Matches benchmarks/e3/run.py's soap_rule_select / protocol.yaml's
+# duplicate_fraction_of_median_nn: 0.05 -- a candidate is a near-duplicate if
+# its SOAP novelty to the reference set is <= 0.05x the *generated pool's own*
+# median nearest-neighbour novelty (self-pairwise), not a fixed absolute
+# number. A fixed cutoff (this file previously used 0.0001) can reject every
+# candidate in a round if the pool's natural novelty spread sits below it, as
+# happened here -- the relative rule is the real upstream policy (confirmed
+# by reading soap_novelty() in matsim_agents/campaign/registry.py: it returns
+# a raw cosine-based distance with no built-in thresholding at all).
+DUPLICATE_FRACTION_OF_MEDIAN_NN = 0.05
 ROUNDS = 3
 BASE_SEED = 20261114
 
@@ -89,8 +98,14 @@ BASE_SEED = 20261114
 # contribute to reaching a structures_per_round target.
 PHOSPHORENE_GENERATION_CATALOG = [
     # (label, family, strain, defect)
-    ("black_strain", "black_phosphorene", 0.05, None),
-    ("blue_strain", "blue_phosphorene", 0.05, None),
+    # Strain spread across Max's reviewed 3-5% in-plane range for phosphorene
+    # (not a flat value) -- the generator's _random_strain takes a single
+    # fixed magnitude per call, so the range is covered by low/high actions
+    # rather than per-candidate sampling.
+    ("black_strain_lo", "black_phosphorene", 0.03, None),
+    ("black_strain_hi", "black_phosphorene", 0.05, None),
+    ("blue_strain_lo", "blue_phosphorene", 0.03, None),
+    ("blue_strain_hi", "blue_phosphorene", 0.05, None),
     ("black_reconstruction", "black_phosphorene", None, "reconstruction"),
     ("blue_reconstruction", "blue_phosphorene", None, "reconstruction"),
 ]
@@ -284,14 +299,31 @@ def stage_generate(output_root: Path, round_no: int, structures_per_round: int) 
             {"requested": structures_per_round, "target_total": target_total},
         )
 
+    descriptors = [
+        soap_descriptor(cand["structure_path"], species=SOAP_SPECIES) for cand in candidates
+    ]
+    # Relative duplicate threshold: median of each candidate's own
+    # nearest-neighbour novelty within the generated pool (self-pairwise,
+    # excluding itself), scaled by DUPLICATE_FRACTION_OF_MEDIAN_NN. Mirrors
+    # benchmarks/e3/run.py's soap_rule_select exactly.
+    pool_nearest = [
+        soap_novelty(descriptors[i], [d for j, d in enumerate(descriptors) if j != i])
+        for i in range(len(descriptors))
+    ]
+    duplicate_tol = DUPLICATE_FRACTION_OF_MEDIAN_NN * float(np.median(pool_nearest))
+
     soap_records = []
     retained_this_round = []
-    for cand in candidates:
-        descriptor = soap_descriptor(cand["structure_path"], species=SOAP_SPECIES)
+    for cand, descriptor in zip(candidates, descriptors):
         novelty = soap_novelty(descriptor, retained_descriptors)
-        retained = novelty > SOAP_NOVELTY_CUTOFF
+        retained = novelty > duplicate_tol
         soap_records.append(
-            {"structure_path": cand["structure_path"], "novelty": novelty, "retained": retained}
+            {
+                "structure_path": cand["structure_path"],
+                "novelty": novelty,
+                "duplicate_tol": duplicate_tol,
+                "retained": retained,
+            }
         )
         if retained:
             retained_descriptors.append(descriptor)

@@ -90,11 +90,32 @@ comparison depends on.
    candidates (20 per action, all four actions delivering in full); the
    8-default case still works (16 unique, 4 per action).
 
-With (3) and (5) resolved, raising `MATSIM_E3_LUX_STRUCTURES_PER_ROUND`
+6. **SOAP novelty retention ceiling (~2/round even with 80+ generated) —
+   RESOLVED, per upstream review.** (1) measured descriptor/comparison
+   *cost* as cheap; it did not check whether the fixed
+   `SOAP_NOVELTY_CUTOFF = 0.0001` this file used was actually the right
+   *retention* policy. It wasn't: upstream's real policy (confirmed via
+   `benchmarks/e3/run.py`'s `soap_rule_select` and reviewed directly by
+   Massimiliano Lupo Pasini) is relative, not absolute — a candidate is a
+   duplicate if its novelty is <= 0.05x the generated pool's own median
+   nearest-neighbour SOAP distance, not a fixed number. `soap_novelty()`
+   itself returns a raw, unthresholded cosine-based distance; a fixed
+   absolute cutoff can reject an entire round if the pool's natural
+   novelty spread sits below it, which is exactly what was happening at
+   64 structures/round (2/80 retained — SOAP distances of 1e-7 to 3e-5,
+   effectively duplicates). Fixed by computing the relative threshold
+   per round instead. Also widened phosphorene's perturbations per
+   reviewed guidance: strain split across a 3-5% range (`black/blue
+   strain_lo/hi` actions, was a flat 5%) and `reconstruction`'s collective
+   displacement raised to 0.05-0.10 Å (was 0.04-0.08 Å) to match the
+   upstream `structure_generation.py` default. Result: 77/84 generated
+   candidates retained at 64 structures/round (was 2/84).
+
+With (3), (5), and (6) resolved, raising `MATSIM_E3_LUX_STRUCTURES_PER_ROUND`
 past the small default is now a question of (2) and (4) -- round-budget
 feasibility at the target scale under the multi-action catalog's real
 relaxation/SOAP cost, and getting a Lux-sized compute budget agreed --
-rather than a known-broken generation or relaxation path.
+rather than a known-broken generation, relaxation, or filtering path.
 
 ## Environment variables
 
