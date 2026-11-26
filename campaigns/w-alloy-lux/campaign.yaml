@@ -1,0 +1,51 @@
+schema_version: "1"
+name: w-alloy-lux
+description: >
+  WIP scaffold for the W-alloy (W-Ta-Cr-V fusion BCC, 1,024-atom supercell)
+  campaign on OLCF Lux, intended as the showcase for a 100K-agent demonstration.
+  Ported from the upstream first-test guide (ORNL/matsim-agents PR #83,
+  docs/workflows/w-alloy-first-test.md), which targets Frontier. This stage
+  only prepares inputs and runs offline checks; nothing is submitted. The
+  100K-agent orchestration layer is NOT yet specified -- see
+  material_science/models/matsim-agents/recipes/w-alloy-lux/README.md.
+
+inputs:
+  MATSIM_AGENTS_REPO:
+    type: path
+    required: true
+    env: MATSIM_AGENTS_REPO
+    description: matsim-agents checkout containing examples/fusion_bcc_1024/ (branch w-alloy-campaing of PR #83, or main once merged).
+  MATSIM_PSEUDO_DIR:
+    type: path
+    required: true
+    env: MATSIM_PSEUDO_DIR
+    description: pslibrary 1.0.0 PBE PAW pseudopotential directory required by campaign.yaml (the Frontier path under /lustre/orion/lrn110 is not valid for this project; stage a copy under the Lux project space).
+  MATSIM_SIF:
+    type: path
+    required: true
+    env: MATSIM_SIF
+    description: ROCm base SIF image used for the Python/matsim-agents environment.
+  PW_BIN:
+    type: path
+    required: true
+    env: PW_BIN
+    description: GPU-enabled Quantum ESPRESSO pw.x built for Lux (not the Frontier install-gpu build).
+  OUTPUT_DIR:
+    type: path
+    required: false
+    env: OUTPUT_DIR
+    description: Overrides the run output directory; defaults under AI4S_OUTPUT_DIR.
+
+stages:
+  - id: offline_checks
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-offline"
+    required_for_next: [generate_inputs]
+  - id: generate_inputs
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-generate-inputs"
+    required_for_next: [dft_128atom_test]
+  - id: dft_128atom_test
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-dft-128"
+    required_for_next: []
