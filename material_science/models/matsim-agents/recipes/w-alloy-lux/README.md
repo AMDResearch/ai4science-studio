@@ -41,11 +41,17 @@ See `../e3-qe-lux/README.md`, `.cursor/skills/ai4science-studio/reference/rocm.m
 - Never mix PBE and PBE+U labels; record method signature (incl. Hubbard U/projector).
 - Use git worktrees for concurrent agents; check `git status --short` before commits; never print secrets.
 
-## Open questions (need the user / upstream owners)
+## Decisions (user, 2026-11-25)
 
-1. What is a "100K agent" for this campaign (parallel LLM agents, DFT tasks, MLIP relaxations)? The upstream guide does not say.
-2. Lux allocation, QoS and node budget for the first test and for the keynote demo.
-3. Which stages are in scope for the keynote (DFT only, or NEB, radiation chain, active learning)?
-4. Whether PR #83 is merged before we branch matsim-agents for Lux changes.
+- **100K agents is the north-star goal, not a current requirement.** For now the focus is correctness and capability of the campaign.
+- **Accounts:** use `ven136` and `csc709` as appropriate (account always on the sbatch command line, never `#SBATCH -A`).
+- **Nodes:** start with a minimal set of nodes; scale only after each stage is verified.
+- **Scope:** all stages are in scope (inputs, 128-atom DFT test, full 1,024-atom SCF, defects/NEB, radiation inputs, higher-level stages).
+- **PR #83:** no need to wait for it to merge; branch from `w-alloy-campaing` directly.
 
-Do not run anything from this recipe until the E3-QE Lux pilot is finished and the above are settled.
+## Open questions
+
+1. Which account (ven136 or csc709) has allocation and QoS for each stage? Check `sacctmgr`/`sinfo` before submitting.
+2. Node budget for the full 1,024-atom SCF (needs explicit approval per the upstream rules).
+
+Do not run anything from this recipe until the E3-QE Lux pilot is finished; preparation (scripts, docs) is fine.
