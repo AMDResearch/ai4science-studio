@@ -91,3 +91,18 @@ llm:
       max_tokens: 4096
       key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
       verified: false     # 2026-12-03: the :18181 proxy lists muse-spark only (ml4 not listed there); port 18180 from login nodes only (nb2o5 recipe); compute-node reach, served id, token cap unconfirmed
+    # Generic binding for any OpenAI-compatible endpoint (your own vLLM, another site's proxy).
+    # Select at run time: MATSIM_LLM_BINDING=custom. Base URL and model have NO defaults and are
+    # required when selected. Model-agnostic env names on purpose.
+    custom:
+      description: Bring-your-own OpenAI-compatible endpoint (env-configured; selected with MATSIM_LLM_BINDING=custom).
+      provider: vllm
+      model:
+        env: MATSIM_LLM_MODEL
+      base_url:
+        env: MATSIM_LLM_BASE_URL
+      max_tokens:
+        env: MATSIM_LLM_MAX_TOKENS
+        default: "8192"
+      key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
+      verified: false

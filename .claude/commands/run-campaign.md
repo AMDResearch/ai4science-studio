@@ -13,7 +13,7 @@ For E3-QE also read `material_science/models/matsim-agents/recipes/e3-qe-lux/TAK
 ## Step 1 - Ask only for what is missing
 
 Check the environment first; ask only about unset items: `ACCOUNT` (`ven136` or `csc709`, per-job, from the site allowlist),
-`MATSIM_AGENTS_REPO` (checkout), the campaign `inputs` (e.g. `MATSIM_PSEUDO_DIR`), `MATSIM_SIF` (or `MATSIM_SITE_ROOT`), and
+`MATSIM_AGENTS_REPO` (checkout), the LLM binding (`MATSIM_LLM_BINDING`, with its endpoint env for `custom`), the campaign `inputs` (e.g. `MATSIM_PSEUDO_DIR`), `MATSIM_SIF` (or `MATSIM_SITE_ROOT`), and
 the LLM key (`MATSIM_VLLM_API_KEY` or `MATSIM_VLLM_KEY_FILE`). Never ask for or print a key value.
 
 ## Step 2 - Pin and preflight (no compute)
@@ -21,9 +21,17 @@ the LLM key (`MATSIM_VLLM_API_KEY` or `MATSIM_VLLM_KEY_FILE`). Never ask for or 
 1. Pin: `ACCOUNT=<acct> MATSIM_AGENTS_REPO=<repo> tools/hpc/campaign_launch.sh campaigns/<name>/campaign.yaml` (dry run).
    Exit 3 = pin mismatch or dirty engine checkout: report both shas and stop; do not edit the pin without the user.
 2. Lustre latency: `timeout 60 ls <shared data root>` once; >30 s means degraded (no recursive `find` on Lustre).
-3. LLM proxy, only if a stage uses `llm`: one 1-token POST to the binding's `base_url` (`/chat/completions`, `max_tokens: 1`)
-   with the key read from env/file; print status and key LENGTH only. Compute-node reachability of a binding with
-   `verified: false` is unconfirmed; say so.
+3. LLM endpoint, only if a stage uses `llm`: the ACTIVE binding is `llm.default` unless `MATSIM_LLM_BINDING` selects another
+   (`muse-spark`, `ml4`, or `custom` for your own endpoint; `custom` needs `MATSIM_LLM_BASE_URL`, `MATSIM_LLM_MODEL`). The launcher
+   summary prints `ACTIVE LLM binding: <name> host=... model=...`. Never hardcode a URL: render the env and use it, e.g.
+   ```bash
+   eval "$(PYTHONPATH=tools python -m ai4s_validate.campaign_render campaigns/<name>/campaign.yaml env)"
+   # key: $MATSIM_VLLM_API_KEY, or read the file named by $MATSIM_VLLM_KEY_FILE; print only its length
+   curl -sS -m 60 "$MATSIM_VLLM_BASE_URL/chat/completions" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+     -d "{\"model\":\"$MATSIM_LLM_MODEL\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}" -o /dev/null -w '%{http_code}\n'
+   ```
+   Report status and key LENGTH only. A binding with `verified: false` has unconfirmed compute-node reachability; say so. If the user
+   has no muse-spark, ask for the endpoint, model id and key file and have them `export MATSIM_LLM_BINDING=custom ...`.
 4. `make fix && make check` (and `make test` if tools changed). Report failures verbatim.
 5. If the `matsim-agents` CLI is available: `matsim-agents resources validate <rendered plan>` (launcher prints it).
 

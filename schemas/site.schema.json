@@ -109,7 +109,7 @@
               "provider": {"enum": ["vllm"]},
               "model": {"$ref": "#/$defs/stringOrEnv"},
               "base_url": {"$ref": "#/$defs/envDefault"},
-              "max_tokens": {"type": "integer", "minimum": 1},
+              "max_tokens": {"oneOf": [{"type": "integer", "minimum": 1}, {"$ref": "#/$defs/envDefault"}], "description": "Token cap, or {env, default} for a runtime-configurable cap."},
               "key": {
                 "description": "Where the bearer key comes from. Only env var NAMES appear here; the launcher prints key length, never the key.",
                 "type": "object",

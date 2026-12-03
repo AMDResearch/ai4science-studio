@@ -70,6 +70,10 @@ sys.exit(1 if res.errors else 0)' "${REPO_ROOT}"; then
   exit 2
 fi
 
+# 1b. LLM binding selection (MATSIM_LLM_BINDING overrides llm.default); fail clearly on an unknown binding
+# or a selected binding (e.g. custom) whose required env vars are unset.
+render get name >/dev/null || { echo "LLM binding selection failed (see error above)" >&2; exit 2; }
+
 # 2. Engine pin: refuse to run unless the checkout is exactly at engine.commit.
 pin="$(render get engine.commit)"
 : "${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO to a matsim-agents checkout at ${pin}}"
@@ -90,6 +94,8 @@ fi
 echo "engine pin ok: ${pin}"
 
 # 3. Export the deployment env (CLI environment wins over site/campaign values).
+# Summarize BEFORE exporting so sources show what the caller set versus what Studio rendered.
+summary_text="$(render summary)"
 eval "$(render env)"
 
 # 4. Account (per-job parameter) and key (length only).
@@ -180,7 +186,7 @@ done
 fi
 
 # 6. Report.
-render summary
+echo "${summary_text}"
 echo "account: ${account:-<unset>} (sbatch -A \"\$${account_param}\"); allowed: ${allowed}"
 [ -z "${account_note}" ] || echo "${account_note}"
 echo "llm key: ${key_src}; length ${key_len}"

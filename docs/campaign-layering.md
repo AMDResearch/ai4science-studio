@@ -57,6 +57,10 @@ bindings (provider, model id, endpoint, token cap, key source): `muse-spark`
 maps `llm.default`, `llm.roles.<role>` and `llm.stages.<stage>` to binding
 names.
 
+Run-time selection: `llm.default` in the campaign is the declared default (muse-spark for the owner). Env `MATSIM_LLM_BINDING=<name>`
+overrides it; the value must be a binding declared in the site overlay (otherwise the launcher exits 2 with the declared names), and
+the launcher prints `ACTIVE LLM binding: <name> (source) host=<host:port> model=<id> cap=<n>` (never the key).
+
 At commit 501f117 the engine supports:
 
 - One endpoint per process from env: `MATSIM_LLM_PROVIDER`, `MATSIM_LLM_MODEL`,
@@ -93,6 +97,25 @@ Campaign `inputs` may carry an overridable `default` (e.g. the verified `MATSIM_
 (engine Python env) and need no container. W-alloy stage scripts live in `campaigns/w-alloy-lux/{stages,deployments-lux,config}`
 and expect `MATSIM_AGENTS_REPO` (as `PROJECT_ROOT`) plus Studio's own `LUX_DIR`; generation runs under node-local `/tmp` and
 writes a tarball because Lustre small-file latency stalls `prepare_campaign`.
+
+## Using your own LLM
+
+The `custom` binding in `sites/<site>.yaml` takes any OpenAI-compatible (vLLM) endpoint through model-agnostic env names; it has
+no defaults for the URL and model, so selecting it without them fails with a clear message:
+
+```bash
+export MATSIM_LLM_BINDING=custom
+export MATSIM_LLM_BASE_URL=<url>/v1
+export MATSIM_LLM_MODEL=<model id>
+export MATSIM_VLLM_KEY_FILE=<file holding the key>   # or MATSIM_VLLM_API_KEY; only its length is printed
+# optional: MATSIM_LLM_MAX_TOKENS (default 8192)
+```
+
+Rendered engine env follows the active binding: `MATSIM_LLM_PROVIDER=vllm`, `MATSIM_LLM_MODEL`, `MATSIM_VLLM_BASE_URL`,
+`MATSIM_VLLM_MAX_TOKENS`; the key stays in `MATSIM_VLLM_API_KEY` (or a file read by `tools/hpc/load_llm_key.sh`). Precedence for
+engine-native variables: if you set `MATSIM_LLM_MODEL`, `MATSIM_VLLM_BASE_URL` or `MATSIM_VLLM_MAX_TOKENS` yourself, your value wins
+over any binding (the launcher only exports a variable that is unset), and the rendered resources plan uses the same effective values.
+The `/run-campaign` preflight one-token test uses this rendered env, not a fixed URL. `custom` is `verified: false`.
 
 ## Resources rendering
 

@@ -78,13 +78,45 @@ def _envdefault(spec: Any, environ: dict[str, str]) -> dict[str, Any]:
     return {"value": None, "source": "unset", "unresolved": [name]}
 
 
+class BindingError(ValueError):
+    """The selected LLM binding is unknown or lacks required environment."""
+
+
+def _cap(spec: Any, environ: dict[str, str]) -> dict[str, Any]:
+    if isinstance(spec, int):
+        return {"value": spec, "source": "site", "unresolved": []}
+    r = _envdefault(spec, environ)
+    if r["value"] is not None:
+        try:
+            r["value"] = int(r["value"])
+        except ValueError:
+            raise BindingError(f"{spec['env']} must be an integer token cap, got {r['value']!r}") from None
+    return r
+
+
+# Engine-native variables: when set in the CLI environment they win over the active binding.
+ENGINE_OVERRIDES = {"model": "MATSIM_LLM_MODEL", "base_url": "MATSIM_VLLM_BASE_URL", "max_tokens": "MATSIM_VLLM_MAX_TOKENS"}
+
+
 def resolve_bindings(site: dict, campaign: dict, environ: dict[str, str]) -> dict[str, Any]:
-    """Return {used: {name: resolved binding}, default: name|None, roles, stages}."""
+    """Return {used, default, default_source, roles, stages}.
+
+    The default binding is `llm.default` unless env MATSIM_LLM_BINDING selects another declared binding.
+    """
     llm = campaign.get("llm") or {}
     known = site["llm"]["bindings"]
+    default = llm.get("default")
+    source = "campaign llm.default" if default else None
+    chosen = environ.get("MATSIM_LLM_BINDING")
+    if chosen:
+        if chosen not in known:
+            raise BindingError(
+                f"MATSIM_LLM_BINDING={chosen!r} is not a binding of site {site['name']!r}; declared: {', '.join(sorted(known))}"
+            )
+        default, source = chosen, "env MATSIM_LLM_BINDING"
     wanted: list[str] = []
-    if llm.get("default"):
-        wanted.append(llm["default"])
+    if default:
+        wanted.append(default)
     wanted += list((llm.get("roles") or {}).values())
     wanted += list((llm.get("stages") or {}).values())
     for stage in campaign.get("stages", []):
@@ -96,13 +128,29 @@ def resolve_bindings(site: dict, campaign: dict, environ: dict[str, str]) -> dic
         used[name] = {
             "model": _envdefault(b["model"], environ),
             "base_url": _envdefault(b["base_url"], environ),
-            "max_tokens": b["max_tokens"],
+            "max_tokens": _cap(b["max_tokens"], environ),
             "key": b["key"],
             "verified": b.get("verified"),
+            "overrides": {},
         }
+    if default:
+        act = used[default]
+        for field, var in ENGINE_OVERRIDES.items():
+            if environ.get(var) and act[field]["source"] != f"env:{var}":
+                if field == "max_tokens":
+                    act[field] = {"value": int(environ[var]), "source": f"env:{var}", "unresolved": []}
+                else:
+                    act[field] = {"value": environ[var], "source": f"env:{var}", "unresolved": []}
+                act["overrides"][field] = var
+        missing = act["model"]["unresolved"] + act["base_url"]["unresolved"] + act["max_tokens"]["unresolved"]
+        if missing:
+            raise BindingError(
+                f"LLM binding {default!r} ({source}) needs these environment variables set: {', '.join(sorted(set(missing)))}"
+            )
     return {
         "used": used,
-        "default": llm.get("default"),
+        "default": default,
+        "default_source": source,
         "roles": llm.get("roles") or {},
         "stages": llm.get("stages") or {},
     }
@@ -248,7 +296,7 @@ def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: di
         put("MATSIM_LLM_PROVIDER", "vllm", f"binding:{default}")
         put("MATSIM_LLM_MODEL", b["model"]["value"], f"binding:{default}")
         put("MATSIM_VLLM_BASE_URL", b["base_url"]["value"], f"binding:{default}")
-        put("MATSIM_VLLM_MAX_TOKENS", str(b["max_tokens"]), f"binding:{default}")
+        put("MATSIM_VLLM_MAX_TOKENS", str(b["max_tokens"]["value"]), f"binding:{default}")
     for name, spec in (campaign.get("inputs") or {}).items():
         if spec.get("default"):
             text, missing = expand(spec["default"], environ)
@@ -289,6 +337,15 @@ def container_info(site: dict, campaign: dict, environ: dict[str, str]) -> dict[
     return {"sif": sif, "image": image, "fallback_image": fallback, "fallback_sif": fb_sif, "cache_dir": cache, "overlays": overlays}
 
 
+def _host(url: str | None) -> str | None:
+    if not url:
+        return None
+    from urllib.parse import urlparse
+
+    p = urlparse(url)
+    return f"{p.hostname}:{p.port}" if p.port else p.hostname
+
+
 def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: Path | None = None) -> dict[str, Any]:
     environ = dict(os.environ) if environ is None else environ
     site, campaign = load_layers(campaign_path, root)
@@ -304,15 +361,18 @@ def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: 
             n: {
                 "model": b["model"]["value"],
                 "base_url": b["base_url"]["value"],
-                "max_tokens": b["max_tokens"],
+                "max_tokens": b["max_tokens"]["value"],
+                "overrides": b["overrides"],
                 "key_env": b["key"]["env"],
                 "key_file_env": b["key"].get("file_env"),
                 "verified": b["verified"],
                 "unresolved": b["model"]["unresolved"] + b["base_url"]["unresolved"],
+                "host": _host(b["base_url"]["value"]),
             }
             for n, b in bindings["used"].items()
         },
         "default_binding": bindings["default"],
+        "default_binding_source": bindings["default_source"],
         "env": render_env(site, campaign, bindings, environ),
         "container": container_info(site, campaign, environ),
         "resources_plan": render_resources(site, campaign, bindings),
@@ -327,7 +387,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("what", choices=("summary", "json", "env", "resources", "get"))
     p.add_argument("key", nargs="?", help="for `get`: dotted path into the summary")
     a = p.parse_args(argv)
-    s = summarize(a.campaign)
+    try:
+        s = summarize(a.campaign)
+    except BindingError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if a.what == "json":
         json.dump(s, sys.stdout, indent=2)
         print()
@@ -343,6 +407,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"campaign {s['name']} on site {s['site']}; engine pin {s['engine']['commit']}")
         print(f"allocation nodes: {s['allocation_nodes']}; dft enabled: {s['dft_enabled']}")
+        if s["default_binding"]:
+            b = s["bindings"][s["default_binding"]]
+            ov = f" engine-env overrides: {', '.join(sorted(b['overrides'].values()))}" if b["overrides"] else ""
+            print(f"ACTIVE LLM binding: {s['default_binding']} ({s['default_binding_source']}) host={b['host']} model={b['model']} cap={b['max_tokens']} verified={b['verified']}{ov}")
         for n, b in s["bindings"].items():
             flag = " (default)" if n == s["default_binding"] else ""
             print(f"binding {n}{flag}: model={b['model']} url={b['base_url']} cap={b['max_tokens']} verified={b['verified']} unresolved={b['unresolved']}")

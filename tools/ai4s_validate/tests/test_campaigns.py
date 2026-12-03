@@ -125,6 +125,52 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(expand(text, {"HOME": "/h", "MATSIM_SITE_ROOT": "/r"})[0], "/r/images/x.sif")
         self.assertEqual(expand(text, {"HOME": "/h", "AI4S_IMAGE_CACHE": "/c"})[0], "/c/x.sif")
 
+    def _summary(self, env: dict[str, str]):
+        from ai4s_validate.campaign_render import summarize
+
+        self.codes(lambda d: None)
+        return summarize(self.path, {"HOME": "/h", **env}, self.tmp)
+
+    def test_default_binding_is_campaign_default(self) -> None:
+        s = self._summary({})
+        self.assertEqual(s["default_binding"], "muse-spark")
+        self.assertEqual(s["env"]["MATSIM_LLM_MODEL"]["value"], "muse-spark")
+
+    def test_env_selects_custom_binding(self) -> None:
+        s = self._summary(
+            {"MATSIM_LLM_BINDING": "custom", "MATSIM_LLM_BASE_URL": "http://u.example:9/v1", "MATSIM_LLM_MODEL": "m1"}
+        )
+        self.assertEqual(s["default_binding"], "custom")
+        self.assertEqual(s["default_binding_source"], "env MATSIM_LLM_BINDING")
+        self.assertEqual(s["bindings"]["custom"]["host"], "u.example:9")
+        self.assertEqual(s["env"]["MATSIM_VLLM_BASE_URL"]["value"], "http://u.example:9/v1")
+        self.assertEqual(s["env"]["MATSIM_LLM_MODEL"]["value"], "m1")
+        self.assertEqual(s["env"]["MATSIM_VLLM_MAX_TOKENS"]["value"], "8192")
+        srv = s["resources_plan"]["resources"]["pools"]["llm"]["servers"][0]
+        self.assertEqual((srv["name"], srv["served_name"]), ("custom", "m1"))
+
+    def test_custom_requires_env_and_unknown_binding_fails(self) -> None:
+        from ai4s_validate.campaign_render import BindingError
+
+        with self.assertRaises(BindingError) as ctx:
+            self._summary({"MATSIM_LLM_BINDING": "custom"})
+        self.assertIn("MATSIM_LLM_BASE_URL", str(ctx.exception))
+        with self.assertRaises(BindingError):
+            self._summary({"MATSIM_LLM_BINDING": "nope"})
+
+    def test_engine_native_env_wins_over_binding(self) -> None:
+        s = self._summary({"MATSIM_VLLM_BASE_URL": "http://other:1/v1", "MATSIM_LLM_MODEL": "x", "MATSIM_VLLM_MAX_TOKENS": "99"})
+        b = s["bindings"]["muse-spark"]
+        self.assertEqual((b["host"], b["model"], b["max_tokens"]), ("other:1", "x", 99))
+        srv = s["resources_plan"]["resources"]["pools"]["llm"]["servers"][0]
+        self.assertEqual(srv["base_url"], "http://other:1/v1")
+
+    def test_summary_never_contains_key(self) -> None:
+        import json
+
+        s = self._summary({"MATSIM_VLLM_API_KEY": "sekrit-value"})
+        self.assertNotIn("sekrit-value", json.dumps(s))
+
 
 if __name__ == "__main__":
     unittest.main()
