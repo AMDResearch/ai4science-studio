@@ -1,44 +1,42 @@
-schema_version: "1"
+# Layered campaign declaration (schema_version 2); see docs/campaign-layering.md.
+schema_version: "2"
 name: nb2o5-discovery
 description: >
   Single-stage campaign running matsim-agents' three-round Nb2O5 discovery
-  smoke test. Each invocation is one run of one LLM (le-chonk or
-  muse-spark); sweep over model and run index externally (see
+  smoke test. Each invocation is one run of one LLM binding (muse-spark or
+  ml4); sweep over binding and run index externally (see
   material_science/models/matsim-agents/recipes/nb2o5-discovery/README.md)
-  to reproduce the 5-runs-per-model comparison. No LLM-provisioning agent
-  stage is used -- the task script talks to the site's existing Ignite
-  vLLM proxy directly.
+  to reproduce the 5-runs-per-model comparison. No LLM is provisioned: the
+  task talks to the site's hosted proxy. To switch model, set llm.default to
+  another site binding or export MATSIM_LLM_MODEL / MATSIM_VLLM_BASE_URL
+  (CLI environment wins over the binding). NOTE: not re-run at the pinned
+  upstream main commit.
+
+engine:
+  repo: ORNL/matsim-agents
+  commit: 501f117236ad8c7e962e88a7b5c62e947a52fa41   # upstream main, 2026-12-03
+
+site: lux
+
+llm:
+  default: muse-spark
+
+resources:
+  dft:
+    enabled: false
 
 inputs:
   MATSIM_AGENTS_REPO:
     type: path
     required: true
-    env: MATSIM_AGENTS_REPO
-    description: Path to the cloned ORNL/matsim-agents checkout.
+    description: Path to a matsim-agents checkout at engine.commit.
   MATSIM_VENV:
     type: path
     required: true
-    env: MATSIM_VENV
     description: Python venv with matsim-agents' deps installed.
-  MATSIM_VLLM_BASE_URL:
-    type: string
-    required: true
-    env: MATSIM_VLLM_BASE_URL
-    description: Ignite vLLM proxy base URL for the target model, e.g. http://127.0.0.1:18180/v1.
-  MATSIM_LLM_MODEL:
-    type: string
-    required: true
-    env: MATSIM_LLM_MODEL
-    description: Ignite-hosted model id (le-chonk or muse-spark).
-  MATSIM_VLLM_API_KEY:
-    type: string
-    required: true
-    env: MATSIM_VLLM_API_KEY
-    description: Bearer key for the Ignite vLLM proxy. Source from the environment, never --set.
   OUTPUT_DIR:
     type: path
     required: false
-    env: OUTPUT_DIR
     description: Overrides the run output directory; defaults under AI4S_OUTPUT_DIR.
 
 stages:
@@ -46,3 +44,5 @@ stages:
     kind: task
     ref: "matsim-agents:nb2o5-discovery"
     required_for_next: []
+    script: material_science/models/matsim-agents/examples/run_nb2o5_discovery.sh
+    compute: false

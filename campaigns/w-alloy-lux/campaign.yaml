@@ -1,51 +1,114 @@
-schema_version: "1"
+# Layered campaign declaration (schema_version 2). Studio selects WHICH engine
+# campaign runs and binds deployment details; the physics (target cell,
+# protocol, DFT settings, gates) lives in the pinned engine files and is never
+# overridden here. See docs/campaign-layering.md.
+schema_version: "2"
 name: w-alloy-lux
 description: >
-  WIP scaffold for the W-alloy (W-Ta-Cr-V fusion BCC, 1,024-atom supercell)
-  campaign on OLCF Lux, intended as the showcase for a 100K-agent demonstration.
-  Ported from the upstream first-test guide (ORNL/matsim-agents PR #83,
-  docs/workflows/w-alloy-first-test.md), which targets Frontier. This stage
-  only prepares inputs and runs offline checks; nothing is submitted. The
-  100K-agent orchestration layer is NOT yet specified -- see
-  material_science/models/matsim-agents/recipes/w-alloy-lux/README.md.
+  W-alloy first test on OLCF Lux: BCC W640Ta128Cr64V96Hf32Mo64, 1,024 sites,
+  from ORNL/matsim-agents examples/fusion_bcc_1024 (upstream PR #83, on main).
+  Engine cutoffs 100/1200 Ry and k 3x3x3 are provisional and unconverged. DFT
+  stages are declared but gated off (resources.dft.enabled: false) while the
+  non-DFT stages are validated first. The 100K-agent orchestration is a north
+  star, not a current requirement.
+
+engine:
+  repo: ORNL/matsim-agents
+  commit: 501f117236ad8c7e962e88a7b5c62e947a52fa41   # upstream main, 2026-12-03
+  application: examples/fusion_bcc_1024/application.yaml
+  workflow_config: examples/fusion_bcc_1024/campaign.yaml
+
+site: lux
+
+# Role/stage -> named site binding (sites/lux.yaml). The engine at the pinned
+# commit takes ONE endpoint per process from env (the default binding); the
+# others are rendered as named external servers in the engine `llm` resource
+# pool. These stages are non-LLM today, so only `default` is exported.
+llm:
+  default: muse-spark
+
+resources:
+  dft:
+    enabled: false          # DFT OFF: validate all non-DFT stages first
+    job_groups: 8           # E3 pilot: 8 one-node groups (see e3-qe-lux KNOWLEDGE-BASE 1.6)
+    nodes_per_job: 1
+    max_concurrent: 8
+  mlip:
+    gpus: 8                 # MLIP workers on the driver node
+    shares_nodes_with: [dft]
 
 inputs:
   MATSIM_AGENTS_REPO:
     type: path
     required: true
-    env: MATSIM_AGENTS_REPO
-    description: matsim-agents checkout containing examples/fusion_bcc_1024/ (branch w-alloy-campaing of PR #83, or main once merged).
+    description: Checkout of ORNL/matsim-agents; the launcher refuses to run unless HEAD equals engine.commit.
   MATSIM_PSEUDO_DIR:
     type: path
     required: true
-    env: MATSIM_PSEUDO_DIR
-    description: pslibrary 1.0.0 PBE PAW pseudopotential directory required by campaign.yaml (the Frontier path under /lustre/orion/lrn110 is not valid for this project; stage a copy under the Lux project space).
-  MATSIM_SIF:
-    type: path
-    required: true
-    env: MATSIM_SIF
-    description: ROCm base SIF image used for the Python/matsim-agents environment.
+    description: pslibrary 1.0.0 PBE PAW directory named by the engine campaign (Frontier path not valid; stage a copy under the Lux project space).
   PW_BIN:
     type: path
-    required: true
-    env: PW_BIN
-    description: GPU-enabled Quantum ESPRESSO pw.x built for Lux (not the Frontier install-gpu build).
-  OUTPUT_DIR:
-    type: path
     required: false
-    env: OUTPUT_DIR
-    description: Overrides the run output directory; defaults under AI4S_OUTPUT_DIR.
+    description: GPU pw.x built for Lux; only needed when dft.enabled is true.
+  MATSIM_VLLM_API_KEY:
+    type: string
+    required: false
+    description: Bearer key for the hosted LLM proxy (or set MATSIM_VLLM_KEY_FILE). Only its length is ever printed.
 
 stages:
   - id: offline_checks
     kind: task
     ref: "matsim-agents:w-alloy-lux-offline"
+    description: "Guide step 2: matsim-agents validate|plan on the application, plus the offline pytest subset."
     required_for_next: [generate_inputs]
+    script: null   # TODO: Studio Lux launcher not yet integrated
+    compute: false
   - id: generate_inputs
     kind: task
     ref: "matsim-agents:w-alloy-lux-generate-inputs"
-    required_for_next: [dft_128atom_test]
+    description: "Guide step 3: prepare_campaign writes the 1,024-atom QE inputs; nothing is submitted."
+    required_for_next: [radiation_inputs]
+    script: null   # TODO
+    compute: false
+  - id: radiation_inputs
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-radiation-inputs"
+    description: "Guide step 7: SPECTRA-PKA and OpenMC inputs/smoke runs (no DFT)."
+    required_for_next: [higher_level_dry_runs]
+    script: null   # TODO
+    compute: true
+    walltime: "01:00:00"
+  - id: higher_level_dry_runs
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-higher-level-dry-runs"
+    description: "Guide step 8: hierarchical-transfer and radiation-damage chain, dry run only (no dispatch, no active learning)."
+    required_for_next: []
+    script: null   # TODO
+    compute: false
   - id: dft_128atom_test
     kind: task
     ref: "matsim-agents:w-alloy-lux-dft-128"
+    description: "Guide step 4: 128-atom 4x4x4 k-point test. Gated by DFT."
+    required_for_next: [dft_1024_scf]
+    requires_flag: resources.dft.enabled
+    script: null   # TODO
+    compute: true
+    walltime: "02:00:00"
+  - id: dft_1024_scf
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-dft-1024"
+    description: "Guide step 5: full 1,024-atom SCF. Needs explicit node-hour approval."
+    required_for_next: [defect_migration]
+    requires_flag: resources.dft.enabled
+    script: null   # TODO
+    compute: true
+    needs_approval: true
+  - id: defect_migration
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-defect-migration"
+    description: "Guide step 6: relaxed endpoints, NEB, defect formation energies from supplied energies."
     required_for_next: []
+    requires_flag: resources.dft.enabled
+    script: null   # TODO
+    compute: true
+    needs_approval: true
