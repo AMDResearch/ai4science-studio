@@ -109,6 +109,22 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(pools["mlip"]["share_with"], ["training"])
         self.assertNotIn("dft", pools)
 
+    def test_overlay_not_needed_without_mlip_stage(self) -> None:
+        from ai4s_validate.campaign_render import summarize
+
+        self.codes(lambda d: None)
+        info = summarize(self.path, {"HOME": "/h"}, self.tmp)["container"]
+        self.assertFalse(info["overlays"]["mace"]["needed"])
+        self.assertTrue(info["sif"].endswith("pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif"))
+
+    def test_sif_default_prefers_site_root_then_home(self) -> None:
+        from ai4s_validate.campaign_render import expand
+
+        text = "${AI4S_IMAGE_CACHE:-${MATSIM_SITE_ROOT:-${HOME}/.cache/ai4s}/images}/x.sif"
+        self.assertEqual(expand(text, {"HOME": "/h"})[0], "/h/.cache/ai4s/images/x.sif")
+        self.assertEqual(expand(text, {"HOME": "/h", "MATSIM_SITE_ROOT": "/r"})[0], "/r/images/x.sif")
+        self.assertEqual(expand(text, {"HOME": "/h", "AI4S_IMAGE_CACHE": "/c"})[0], "/c/x.sif")
+
 
 if __name__ == "__main__":
     unittest.main()

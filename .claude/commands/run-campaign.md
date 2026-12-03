@@ -27,6 +27,20 @@ the LLM key (`MATSIM_VLLM_API_KEY` or `MATSIM_VLLM_KEY_FILE`). Never ask for or 
 4. `make fix && make check` (and `make test` if tools changed). Report failures verbatim.
 5. If the `matsim-agents` CLI is available: `matsim-agents resources validate <rendered plan>` (launcher prints it).
 
+## Step 2b - If the SIF is missing
+
+The launcher reports `SIF MISSING: <path>` and prints the exact pull command (dry runs never pull). Check the path
+(`MATSIM_SIF`, else the per-user cache under `AI4S_IMAGE_CACHE` / `MATSIM_SITE_ROOT` / `$HOME/.cache/ai4s/images`).
+If absent, **ask the user**, then on a LOGIN node (never a compute node) run the printed command, e.g.
+```bash
+APPTAINER_CACHEDIR=<cache>/.apptainer-cache APPTAINER_TMPDIR=<cache>/.tmp \
+  apptainer pull <sif> docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0
+```
+Warn: ~20 GB and many minutes; if `$HOME` quota is small, set `AI4S_IMAGE_CACHE` to project/scratch first. Use the
+fallback `rocm7.2.2_..._release_2.10.0` image (sites file `containers.fallback_image`) ONLY if the preferred pull fails,
+and tell the user. Then `export MATSIM_SIF=<path>` and re-run the dry run. A missing MACE overlay matters only when an
+active stage uses `mlip`/`cpu-mlip` (W-alloy with DFT off does not need it).
+
 ## Step 3 - Dry run stages in order
 
 For each stage in declared order, run `tools/hpc/campaign_launch.sh ... --stage <id>` (dry run) and record a status:

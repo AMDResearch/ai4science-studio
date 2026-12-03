@@ -73,6 +73,17 @@ binding becomes an external server in the rendered plan. Only the default
 binding's token cap is enforced. Roles/stages are recorded in the campaign for
 when the engine can consume them.
 
+## Container image
+
+`containers.image` (env `MATSIM_IMAGE`, public `docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0`,
+~20 GB) and `containers.fallback_image` (7.2.2, used only if the preferred pull fails) name what to pull. `containers.sif`
+(env `MATSIM_SIF`) defaults to `<cache>/pytorch_<tag>.sif`, where the cache is `AI4S_IMAGE_CACHE`, else
+`$MATSIM_SITE_ROOT/images`, else `$HOME/.cache/ai4s/images` (home quota can be too small for 20 GB: point
+`AI4S_IMAGE_CACHE` at project or scratch space). The launcher reports a missing SIF and prints the `apptainer pull`
+command with `APPTAINER_CACHEDIR`/`APPTAINER_TMPDIR` under the cache; it never pulls. `/run-campaign` pulls on a login
+node after asking. Overlays carry `needed_for` and are exported/checked only when a stage that would actually run
+(DFT-gated stages excluded while DFT is off) uses one of those; the W-alloy campaign with DFT off needs no MACE overlay.
+
 ## Resources rendering
 
 `resources:` in the campaign (`dft.{enabled,job_groups,nodes_per_job,max_concurrent}`,

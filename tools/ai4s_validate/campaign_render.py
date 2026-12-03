@@ -25,7 +25,7 @@ import yaml
 
 from ai4s_validate.discover import repo_root_from
 
-_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^${}]*))?\}")
 SECRET_ENVS = ("MATSIM_VLLM_API_KEY",)
 
 
@@ -45,17 +45,24 @@ def load_layers(campaign_path: Path, root: Path | None = None) -> tuple[dict, di
 
 
 def expand(value: str, environ: dict[str, str]) -> tuple[str, list[str]]:
-    """Expand ``${NAME}`` from *environ*; return (text, unresolved names)."""
+    """Expand ``${NAME}`` and ``${NAME:-literal}`` (nestable) from *environ*; return (text, unresolved)."""
     missing: list[str] = []
 
     def sub(match: re.Match[str]) -> str:
-        name = match.group(1)
+        name, fallback = match.group(1), match.group(2)
         if environ.get(name):
             return environ[name]
+        if fallback is not None:
+            return fallback
         missing.append(name)
         return ""
 
-    return _VAR.sub(sub, value), missing
+    for _ in range(8):  # innermost first
+        new = _VAR.sub(sub, value)
+        if new == value:
+            break
+        value = new
+    return value, missing
 
 
 def _envdefault(spec: Any, environ: dict[str, str]) -> dict[str, Any]:
@@ -98,6 +105,17 @@ def resolve_bindings(site: dict, campaign: dict, environ: dict[str, str]) -> dic
         "default": llm.get("default"),
         "roles": llm.get("roles") or {},
         "stages": llm.get("stages") or {},
+    }
+
+
+def active_uses(campaign: dict) -> set[str]:
+    """`uses` of stages that would actually run (DFT-gated stages drop out while DFT is off)."""
+    dft_on = bool(((campaign.get("resources") or {}).get("dft") or {}).get("enabled"))
+    return {
+        u
+        for st in campaign.get("stages", [])
+        if dft_on or not st.get("requires_flag")
+        for u in st.get("uses") or []
     }
 
 
@@ -212,7 +230,10 @@ def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: di
     if cont.get("sif"):
         r = _envdefault(cont["sif"], environ)
         put(cont["sif"]["env"], r["value"], r["source"])
+    uses = active_uses(campaign)
     for ov in (cont.get("overlays") or {}).values():
+        if ov.get("needed_for") and not uses & set(ov["needed_for"]):
+            continue
         r = _envdefault(ov, environ)
         put(ov["env"], r["value"], r["source"])
     for name, text in (cont.get("env") or {}).items():
@@ -243,6 +264,27 @@ def to_shell(env: dict[str, dict]) -> str:
     return "\n".join(lines)
 
 
+def container_info(site: dict, campaign: dict, environ: dict[str, str]) -> dict[str, Any]:
+    """Image/SIF/overlay facts for the launcher (paths only; nothing is pulled here)."""
+    cont = site.get("containers") or {}
+    if not cont.get("sif"):
+        return {}
+    sif = _envdefault(cont["sif"], environ)["value"]
+    cache = _envdefault(cont["cache_dir"], environ)["value"] if cont.get("cache_dir") else None
+    image = _envdefault(cont["image"], environ)["value"] if cont.get("image") else None
+    fallback = _envdefault(cont["fallback_image"], environ)["value"] if cont.get("fallback_image") else None
+    fb_sif = None
+    if fallback and cache:
+        fb_sif = f"{cache}/pytorch_{fallback.rsplit(':', 1)[-1]}.sif"
+    uses = active_uses(campaign)
+    overlays = {}
+    for name, ov in (cont.get("overlays") or {}).items():
+        needed = not ov.get("needed_for") or bool(uses & set(ov["needed_for"]))
+        path = _envdefault(ov, environ)["value"]
+        overlays[name] = {"env": ov["env"], "path": path, "needed": needed}
+    return {"sif": sif, "image": image, "fallback_image": fallback, "fallback_sif": fb_sif, "cache_dir": cache, "overlays": overlays}
+
+
 def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: Path | None = None) -> dict[str, Any]:
     environ = dict(os.environ) if environ is None else environ
     site, campaign = load_layers(campaign_path, root)
@@ -268,6 +310,7 @@ def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: 
         },
         "default_binding": bindings["default"],
         "env": render_env(site, campaign, bindings, environ),
+        "container": container_info(site, campaign, environ),
         "resources_plan": render_resources(site, campaign, bindings),
         "stages": campaign["stages"],
         "inputs": campaign.get("inputs") or {},

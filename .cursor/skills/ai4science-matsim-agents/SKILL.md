@@ -26,3 +26,5 @@ description: Applies to matsim-agents recipes (LLM-guided crystal discovery, E3-
 - Lustre is degraded: no recursive `find`, use timeouts.
 
 Commands: `/run-campaign <name>` (generic: reads `campaigns/<name>/campaign.yaml` + `sites/<site>.yaml`, verifies the engine pin with `tools/hpc/campaign_launch.sh`, preflight, dry run, approval gate; see `docs/campaign-layering.md`) and `/run-matsim-e3-qe-lux` (E3-QE shortcut). Shared ROCm/Apptainer patterns: [ai4science-studio/reference/rocm.md](../ai4science-studio/reference/rocm.md).
+
+Missing SIF: the launcher prints an `apptainer pull` of the image named in `sites/<site>.yaml` (`containers.image`, public `rocm/pytorch` 7.14.1; fallback 7.2.2 only if the pull fails). Pull on a login node after asking; never during a dry run. The MACE overlay is only needed when an active stage uses `mlip`/`cpu-mlip`.

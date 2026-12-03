@@ -69,8 +69,24 @@
         "runtime": {"enum": ["apptainer"]},
         "flags": {"type": "array", "items": {"type": "string"}},
         "root": {"$ref": "#/$defs/envDefault"},
+        "image": {"$ref": "#/$defs/envDefault", "description": "docker:// reference pulled into the SIF cache when the SIF is missing."},
+        "fallback_image": {"$ref": "#/$defs/envDefault", "description": "Used only if pulling `image` fails."},
+        "cache_dir": {"$ref": "#/$defs/envDefault"},
         "sif": {"$ref": "#/$defs/envDefault"},
-        "overlays": {"type": "object", "additionalProperties": {"$ref": "#/$defs/envDefault"}},
+        "overlays": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["env"],
+            "properties": {
+              "env": {"$ref": "#/$defs/envName"},
+              "default": {"type": "string"},
+              "description": {"type": "string"},
+              "needed_for": {"type": "array", "items": {"enum": ["mlip", "cpu-mlip", "dft", "llm", "train"]}, "description": "Stage `uses` values that need this overlay; it is skipped for campaigns with none of them."}
+            }
+          }
+        },
         "host_binds": {"type": "array", "items": {"type": "string"}},
         "env": {"type": "object", "additionalProperties": {"type": "string"}}
       }

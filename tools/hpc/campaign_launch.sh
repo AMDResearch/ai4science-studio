@@ -121,6 +121,7 @@ partition="$(render get scheduler.partition)"
 gpus="$(render get scheduler.gpus_per_node)"
 nodes="${nodes:-$(render get allocation_nodes)}"
 script=""
+sif_missing=0
 if [ -n "${stage}" ]; then
   stage_json="$(render get stages | "${PY}" -c '
 import json, sys
@@ -138,6 +139,32 @@ else:
   script="$(field script)"
   walltime="${walltime:-$(field walltime)}"
 fi
+
+# 5b. Container image: report a missing SIF and print the pull command (never pulls here).
+sif="$(render get container.sif)"
+if [ -n "${sif}" ]; then
+  if [ -f "${sif}" ]; then
+    echo "sif ok: ${sif}"
+  else
+    image="$(render get container.image)"
+    fb_image="$(render get container.fallback_image)"
+    fb_sif="$(render get container.fallback_sif)"
+    cache="$(render get container.cache_dir)"
+    echo "SIF MISSING: ${sif}"
+    echo "  pull on a LOGIN node (~20 GB; takes a while; keep caches off NFS home if quota is tight):"
+    echo "  mkdir -p \"$(dirname "${sif}")\" \"${cache}/.apptainer-cache\" \"${cache}/.tmp\" && \\"
+    echo "  APPTAINER_CACHEDIR=\"${cache}/.apptainer-cache\" APPTAINER_TMPDIR=\"${cache}/.tmp\" apptainer pull \"${sif}\" ${image}"
+    echo "  fallback only if that pull fails:"
+    echo "  APPTAINER_CACHEDIR=\"${cache}/.apptainer-cache\" APPTAINER_TMPDIR=\"${cache}/.tmp\" apptainer pull \"${fb_sif}\" ${fb_image}  # then export MATSIM_SIF=${fb_sif}"
+    sif_missing=1
+  fi
+fi
+for ov_name in $(render get container.overlays | "${PY}" -c 'import json,sys; [print(k) for k,v in json.load(sys.stdin).items() if v["needed"]]'); do
+  ov_path="$(render get "container.overlays.${ov_name}.path")"
+  if [ -z "${ov_path}" ] || [ ! -f "${ov_path}" ]; then
+    echo "overlay '${ov_name}' needed by an active stage but missing (${ov_path:-unset}); set its env var (see sites file) or build it"
+  fi
+done
 
 # 6. Report.
 render summary
