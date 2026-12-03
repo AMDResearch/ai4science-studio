@@ -1,0 +1,80 @@
+# Site overlay: OLCF Lux (AMD MI355X, ROCm, Slurm, Apptainer).
+# Reusable by every campaign (`site: lux`). Deployment details only: no physics
+# values, no literal Slurm account, no API keys. See docs/campaign-layering.md.
+schema_version: "1"
+name: lux
+description: OLCF Lux, 8x MI355X per node, Slurm partition batch, Apptainer --rocm.
+
+scheduler:
+  type: slurm
+  partition: batch
+  gpus_per_node: 8
+  exclusive: true
+  # The account is a per-job parameter: export ACCOUNT=<ven136|csc709> and the
+  # launcher prints `sbatch -A "$ACCOUNT"`. Never hard-code it in a script.
+  account:
+    param: ACCOUNT
+    allowed: [ven136, csc709]
+
+# Rendered into the engine's resources `geometry:` block (upstream has no Lux
+# preset). cores_per_node and device_memory_gb are UNVERIFIED estimates (set
+# verified: false); confirm with `scontrol show node` / `rocm-smi` on a compute node.
+node_geometry:
+  vendor: rocm
+  devices_per_node: 8
+  cores_per_node: 128
+  device_memory_gb: 288
+  device_unit: gpu
+  launcher: srun
+  verified: false
+
+containers:
+  runtime: apptainer
+  flags: ["--rocm"]          # never --nv on AMD
+  # Shared data root holding images/ and overlays/ (not in git). Set it, or set
+  # MATSIM_SIF / MATSIM_MACE_OVERLAY directly.
+  root:
+    env: MATSIM_SITE_ROOT
+    description: Directory containing images/ and overlays/ for this site.
+  sif:
+    env: MATSIM_SIF
+    default: "${MATSIM_SITE_ROOT}/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif"
+  overlays:
+    mace:
+      env: MATSIM_MACE_OVERLAY
+      default: "${MATSIM_SITE_ROOT}/overlays/mace-overlay.img"
+  # srun/scontrol must be visible inside the container or placement falls back to
+  # the placeholder node name slurm-node-0 (see e3-qe-lux KNOWLEDGE-BASE 1.6).
+  host_binds: [/usr/bin/srun, /usr/bin/scontrol, /usr/lib64/slurm, /run/munge]
+  env:
+    MIOPEN_USER_DB_PATH: "/tmp/miopen-${USER}"        # node-local, not NFS
+    MIOPEN_CUSTOM_CACHE_DIR: "/tmp/miopen-${USER}"
+
+# Hosted LLMs. Studio does NOT launch them; it only declares client bindings.
+# The proxy on login1 is reachable from compute nodes by the login1 hostname
+# (not 127.0.0.1). Keys: env var MATSIM_VLLM_API_KEY, or a file named by
+# MATSIM_VLLM_KEY_FILE. Only the key length is ever printed.
+llm:
+  bindings:
+    muse-spark:
+      description: Ignite-hosted muse-spark (E3 pilot model, 32768-token cap).
+      provider: vllm
+      model: muse-spark
+      base_url:
+        env: MATSIM_LLM_MUSE_SPARK_URL
+        default: "http://login1:18181/v1"
+      max_tokens: 32768
+      key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
+      verified: true      # login1:18181 POST from compute nodes confirmed 2026-11-19
+    ml4:
+      description: Ignite-hosted ml4, served as model id le-chonk.
+      provider: vllm
+      model:
+        env: MATSIM_LLM_ML4_MODEL
+        default: le-chonk
+      base_url:
+        env: MATSIM_LLM_ML4_URL
+        default: "http://login1:18180/v1"
+      max_tokens: 4096
+      key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
+      verified: false     # port 18180 from login nodes only (nb2o5 recipe); compute-node reach, served id, token cap unconfirmed

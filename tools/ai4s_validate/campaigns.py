@@ -1,0 +1,170 @@
+"""Validate layered campaigns (campaigns/*/campaign.yaml) and site overlays (sites/*.yaml)."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Iterator
+
+from jsonschema import Draft202012Validator
+
+from ai4s_validate.campaign_render import allocation_nodes, load_yaml_file
+from ai4s_validate.findings import Finding, Result
+
+# Physics belongs to the engine (matsim-agents). Studio campaigns and sites must
+# not carry any of these keys at any depth.
+PHYSICS_KEYS = frozenset(
+    {
+        "ecutwfc", "ecutwfc_ry", "ecutrho", "ecutrho_ry", "kpts", "kpoints", "k_points",
+        "k_spacing", "conv_thr", "conv_thr_ry", "degauss", "degauss_ry", "smearing",
+        "mixing_beta", "mixing", "hubbard", "hubbard_u", "pseudopotentials", "pseudo_dir",
+        "composition", "supercell", "lattice_parameter", "force_gate", "force_threshold",
+        "fmax", "magnetism", "starting_magnetization", "protocol", "neb_images", "qe",
+    }
+)
+ACCOUNT_KEYS = frozenset({"account", "accounts", "slurm_account"})
+SBATCH_ACCOUNT_LITERAL = re.compile(r"(?:^|\s)(?:-A|--account)(?:=|\s+)(?!\$|\"\$)[A-Za-z0-9_]+")
+
+
+def _schema(root: Path, name: str) -> Draft202012Validator:
+    with (root / "schemas" / name).open(encoding="utf-8") as fh:
+        return Draft202012Validator(json.load(fh))
+
+
+def _walk(node: Any, path: str = "") -> Iterator[tuple[str, str, Any]]:
+    """Yield (dotted path, key, value) for every mapping entry."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            here = f"{path}.{key}" if path else str(key)
+            yield here, str(key), value
+            yield from _walk(value, here)
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            yield from _walk(item, f"{path}[{i}]")
+
+
+def _strings(node: Any) -> Iterator[str]:
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for v in node.values():
+            yield from _strings(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _strings(v)
+
+
+def _check_forbidden(data: dict, rel: str, result: Result, *, allow_account_block: bool) -> None:
+    for path, key, _value in _walk(data):
+        if key.lower() in PHYSICS_KEYS:
+            result.add(Finding("error", "campaign-physics-value", f"{path}: physics values belong to the engine, not Studio", file=rel))
+        if key.lower() in ACCOUNT_KEYS and not (allow_account_block and path == "scheduler.account"):
+            result.add(Finding("error", "campaign-account-hardcoded", f"{path}: the Slurm account is a per-job parameter, not config", file=rel))
+    for text in _strings(data):
+        if SBATCH_ACCOUNT_LITERAL.search(text):
+            result.add(Finding("error", "campaign-account-hardcoded", f"literal sbatch account in {text!r}", file=rel))
+
+
+def check_site(root: Path, path: Path, result: Result) -> dict | None:
+    rel = str(path.relative_to(root))
+    try:
+        data = load_yaml_file(path)
+    except Exception as exc:  # noqa: BLE001
+        result.add(Finding("error", "site-yaml", str(exc), file=rel))
+        return None
+    for err in _schema(root, "site.schema.json").iter_errors(data):
+        loc = "/".join(str(p) for p in err.absolute_path) or "(root)"
+        result.add(Finding("error", "site-schema", f"{loc}: {err.message}", file=rel))
+    if data.get("name") != path.stem:
+        result.add(Finding("error", "site-name", f"name {data.get('name')!r} must equal file stem {path.stem!r}", file=rel))
+    _check_forbidden(data, rel, result, allow_account_block=True)
+    return data
+
+
+def check_campaign(root: Path, path: Path, sites: dict[str, dict | None], result: Result) -> None:
+    rel = str(path.relative_to(root))
+    try:
+        data = load_yaml_file(path)
+    except Exception as exc:  # noqa: BLE001
+        result.add(Finding("error", "campaign-yaml", str(exc), file=rel))
+        return
+    schema_ok = True
+    for err in _schema(root, "campaign.schema.json").iter_errors(data):
+        schema_ok = False
+        loc = "/".join(str(p) for p in err.absolute_path) or "(root)"
+        code = "campaign-pin" if loc == "engine/commit" else "campaign-schema"
+        result.add(Finding("error", code, f"{loc}: {err.message}", file=rel))
+    _check_forbidden(data, rel, result, allow_account_block=False)
+    if not schema_ok:
+        return
+
+    if data["name"] != path.parent.name:
+        result.add(Finding("error", "campaign-name", f"name {data['name']!r} must equal directory {path.parent.name!r}", file=rel))
+
+    site = sites.get(data["site"])
+    if data["site"] not in sites:
+        result.add(Finding("error", "campaign-site", f"site {data['site']!r}: no sites/{data['site']}.yaml", file=rel))
+    bindings = set(((site or {}).get("llm") or {}).get("bindings") or {})
+
+    ids = [s["id"] for s in data["stages"]]
+    todo: list[str] = []
+    for dup in sorted({i for i in ids if ids.count(i) > 1}):
+        result.add(Finding("error", "campaign-stage-id", f"duplicate stage id {dup!r}", file=rel))
+    llm = data.get("llm") or {}
+    refs = [("llm.default", llm["default"])] if llm.get("default") else []
+    refs += [(f"llm.roles.{k}", v) for k, v in (llm.get("roles") or {}).items()]
+    refs += [(f"llm.stages.{k}", v) for k, v in (llm.get("stages") or {}).items()]
+    for k in llm.get("stages") or {}:
+        if k not in ids:
+            result.add(Finding("error", "campaign-stage-id", f"llm.stages.{k}: no such stage", file=rel))
+    for s in data["stages"]:
+        if s.get("llm"):
+            refs.append((f"stages.{s['id']}.llm", s["llm"]))
+        for nxt in s.get("required_for_next") or []:
+            if nxt not in ids:
+                result.add(Finding("error", "campaign-stage-id", f"stage {s['id']!r}: required_for_next {nxt!r} unknown", file=rel))
+        script = s.get("script")
+        if script and not (root / script).is_file():
+            result.add(Finding("error", "campaign-script", f"stage {s['id']!r}: script {script!r} does not exist", file=rel))
+        if script is None and "script" in s:
+            todo.append(s["id"])
+    if todo:
+        result.add(Finding("info", "campaign-stage-todo", f"stage script declared TODO: {', '.join(todo)}", file=rel))
+    if site is not None:
+        for where, name in refs:
+            if name not in bindings:
+                result.add(Finding("error", "campaign-binding", f"{where}: binding {name!r} not in sites/{data['site']}.yaml", file=rel))
+
+    res = data.get("resources") or {}
+    dft = res.get("dft") or {}
+    groups = int(dft.get("job_groups", 1))
+    if dft.get("max_concurrent") and int(dft["max_concurrent"]) > groups:
+        result.add(Finding("error", "campaign-resources", f"dft.max_concurrent {dft['max_concurrent']} exceeds job_groups {groups} (engine rejects this)", file=rel))
+    if site is not None:
+        per_node = site["scheduler"]["gpus_per_node"]
+        gpus = (res.get("mlip") or {}).get("gpus")
+        if gpus and gpus > per_node:
+            result.add(Finding("error", "campaign-resources", f"mlip.gpus {gpus} exceeds site gpus_per_node {per_node}", file=rel))
+        mc = (res.get("mlip") or {}).get("max_concurrent")
+        if mc and gpus and mc > gpus:
+            result.add(Finding("error", "campaign-resources", f"mlip.max_concurrent {mc} exceeds mlip.gpus {gpus}", file=rel))
+    if not dft.get("enabled"):
+        gated_flags = [s["id"] for s in data["stages"] if s.get("requires_flag")]
+        if gated_flags:
+            result.add(Finding("info", "campaign-gated", f"dft.enabled is false; gated stages skipped: {', '.join(gated_flags)}", file=rel))
+    allocation_nodes(data)  # smoke: must not raise
+
+
+def check_campaigns(root: Path) -> Result:
+    result = Result()
+    sites: dict[str, dict | None] = {}
+    sites_dir = root / "sites"
+    if sites_dir.is_dir():
+        for p in sorted(sites_dir.glob("*.yaml")):
+            sites[p.stem] = check_site(root, p, result)
+    camp_dir = root / "campaigns"
+    if camp_dir.is_dir():
+        for p in sorted(camp_dir.glob("*/campaign.yaml")):
+            check_campaign(root, p, sites, result)
+    return result
