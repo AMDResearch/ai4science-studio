@@ -51,4 +51,5 @@ stages:
     ref: "matsim-agents:e3-mlip-lux"
     required_for_next: []
     script: material_science/models/matsim-agents/examples/run_e3_mlip_lux.sh
+    uses: [mlip, llm]
     compute: true

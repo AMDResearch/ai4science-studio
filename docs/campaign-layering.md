@@ -85,6 +85,42 @@ resources.dft.enabled`) are refused by the launcher (exit 4). Allocation nodes:
 When `matsim-agents` is on PATH the launcher runs `matsim-agents resources
 validate` on the rendered plan; otherwise that check is skipped and printed.
 
+## Per-stage compute (`uses`)
+
+Every stage declares `uses:` from `mlip` (GPU MLIP workers on the driver node),
+`cpu-mlip`, `dft` (QE pool) and `llm`; `[]` means CPU, no-LLM work. `make check`
+enforces: `mlip` needs `resources.mlip.gpus > 0` and a site MIOpen cache on
+node-local `/tmp` (`containers.env.MIOPEN_USER_DB_PATH`, the e3-mlip-lux relax
+slowdown fix); `dft` needs `requires_flag: resources.dft.enabled`; `llm` needs a
+mapped binding; and with `dft.enabled` plus an MLIP pool,
+`resources.mlip.shares_nodes_with` must be present (`[dft]` shares nodes, `[]`
+keeps them separate). The MLIP pool is always one node, the driver's node (the
+engine rejects a pool placed on a different node than the driver). MLIP worker
+count env names (e.g. `MATSIM_E3_GPUS_PER_NODE`) go in `mlip.gpus_env`.
+
+W-alloy audit at the pinned commit (guide `docs/workflows/w-alloy-first-test.md`):
+
+| Stage | Uses | Basis |
+|---|---|---|
+| `offline_checks` | none | validate/plan and synthetic mock tests, CPU |
+| `generate_inputs` | none | structure build and QE input writing, CPU |
+| `radiation_inputs` | none | SPECTRA-PKA is a 1-node no-GPU job; OpenMC has no GPU path |
+| `higher_level_dry_runs` | none | dry runs submit nothing; an MLIP appears only if a cascade `PotentialSpec` selects backend `mlip` (not configured by the guide) |
+| `dft_128atom_test`, `dft_1024_scf`, `defect_migration` | dft | QE pw.x/neb.x on GPUs; no MLIP in the guide path |
+| `active_learning` | mlip, dft, llm | MLIP MD plus DFT labels; HydraGNN training pool not modeled |
+
+So no W-alloy stage at this pin is MLIP-only: the non-DFT runnable stages are
+all CPU. MLIP-only GPU stages exist in `e3-mlip-lux` (`uses: [mlip, llm]`).
+Unverified: whether defect generation or radiation chains will be configured
+with an MLIP potential in a later pin (those need a new stage and a pin bump).
+
+## Running a campaign
+
+`/run-campaign <name>` (Claude Code; Cursor skill `ai4science-matsim-agents`)
+walks: read campaign and site, ask only for missing parameters, verify the pin,
+preflight, dry-run non-DFT stages in order, then a hard approval gate before any
+`--submit`. DFT-gated stages are reported as skipped while `dft.enabled` is false.
+
 ## Validation commands
 
 ```bash
@@ -97,7 +133,7 @@ PYTHONPATH=tools python -m ai4s_validate.campaign_render campaigns/w-alloy-lux/c
 
 `check` errors: `campaign-pin`, `campaign-physics-value`,
 `campaign-account-hardcoded`, `campaign-site`, `campaign-binding`,
-`campaign-stage-id`, `campaign-script`, `campaign-resources`.
+`campaign-stage-id`, `campaign-script`, `campaign-resources`, `campaign-uses`.
 
 ## Future (tabled, not implemented)
 

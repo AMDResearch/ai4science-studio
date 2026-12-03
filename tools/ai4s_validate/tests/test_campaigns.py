@@ -57,6 +57,30 @@ class CampaignChecks(unittest.TestCase):
             self.codes(lambda d: d["resources"]["dft"].update(max_concurrent=99)),
         )
 
+    def test_mlip_stage_needs_gpus(self) -> None:
+        def drop(d):
+            d["resources"].pop("mlip")
+
+        self.assertIn("campaign-uses", self.codes(drop))
+
+    def test_dft_stage_must_be_gated(self) -> None:
+        def m(d):
+            for s in d["stages"]:
+                if s["id"] == "dft_128atom_test":
+                    s.pop("requires_flag")
+
+        self.assertIn("campaign-uses", self.codes(m))
+
+    def test_sharing_must_be_explicit_when_dft_enabled(self) -> None:
+        def m(d):
+            d["resources"]["dft"]["enabled"] = True
+            d["resources"]["mlip"].pop("shares_nodes_with")
+
+        self.assertIn("campaign-resources", self.codes(m))
+
+    def test_uses_required(self) -> None:
+        self.assertIn("campaign-schema", self.codes(lambda d: d["stages"][0].pop("uses")))
+
 
 if __name__ == "__main__":
     unittest.main()

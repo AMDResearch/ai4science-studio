@@ -1,5 +1,8 @@
 # Run or continue the E3-QE/MACE active-learning campaign on OLCF Lux (matsim-agents)
 
+> Generic flow (pin check, preflight, dry run, approval gate): `/run-campaign <name>`. This command is the E3-QE shortcut
+> with the material-specific steps below; follow `/run-campaign` for the layered campaign mechanics.
+
 Guide the user through preparing, dry-running and (only with explicit approval) launching the E3-QE/MACE
 three-round active-learning pilot on Lux. Research/engineering use only. Default posture: read, check, dry-run.
 

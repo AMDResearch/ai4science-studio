@@ -25,4 +25,4 @@ description: Applies to matsim-agents recipes (LLM-guided crystal discovery, E3-
 - Single-rank `pw.x` only (multi-rank is extremely slow since ~2026-11-20/23); check `qe-gpu-bind` size first.
 - Lustre is degraded: no recursive `find`, use timeouts.
 
-Command: `/run-matsim-e3-qe-lux`. Shared ROCm/Apptainer patterns: [ai4science-studio/reference/rocm.md](../ai4science-studio/reference/rocm.md).
+Commands: `/run-campaign <name>` (generic: reads `campaigns/<name>/campaign.yaml` + `sites/<site>.yaml`, verifies the engine pin with `tools/hpc/campaign_launch.sh`, preflight, dry run, approval gate; see `docs/campaign-layering.md`) and `/run-matsim-e3-qe-lux` (E3-QE shortcut). Shared ROCm/Apptainer patterns: [ai4science-studio/reference/rocm.md](../ai4science-studio/reference/rocm.md).

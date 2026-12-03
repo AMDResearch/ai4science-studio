@@ -1,0 +1,52 @@
+# Run a Studio campaign declaration on its site (generic)
+
+Walk the user through a layered campaign (`campaigns/<name>/campaign.yaml` + `sites/<site>.yaml`): pin check, preflight,
+dry run, and (only with explicit approval) submission. Research/engineering use only. Default posture: read, check, dry-run.
+Design: `docs/campaign-layering.md`.
+
+## Step 0 - Read the declaration
+
+Campaign name = `$ARGUMENTS` (first word). Read `campaigns/<name>/campaign.yaml` and the `sites/<site>.yaml` it names.
+Summarize: engine pin, stages (id, `uses`, gated by `resources.dft.enabled`, script or TODO), `resources`, LLM bindings.
+For E3-QE also read `material_science/models/matsim-agents/recipes/e3-qe-lux/TAKEOVER.md`.
+
+## Step 1 - Ask only for what is missing
+
+Check the environment first; ask only about unset items: `ACCOUNT` (`ven136` or `csc709`, per-job, from the site allowlist),
+`MATSIM_AGENTS_REPO` (checkout), the campaign `inputs` (e.g. `MATSIM_PSEUDO_DIR`), `MATSIM_SIF` (or `MATSIM_SITE_ROOT`), and
+the LLM key (`MATSIM_VLLM_API_KEY` or `MATSIM_VLLM_KEY_FILE`). Never ask for or print a key value.
+
+## Step 2 - Pin and preflight (no compute)
+
+1. Pin: `ACCOUNT=<acct> MATSIM_AGENTS_REPO=<repo> tools/hpc/campaign_launch.sh campaigns/<name>/campaign.yaml` (dry run).
+   Exit 3 = pin mismatch or dirty engine checkout: report both shas and stop; do not edit the pin without the user.
+2. Lustre latency: `timeout 60 ls <shared data root>` once; >30 s means degraded (no recursive `find` on Lustre).
+3. LLM proxy, only if a stage uses `llm`: one 1-token POST to the binding's `base_url` (`/chat/completions`, `max_tokens: 1`)
+   with the key read from env/file; print status and key LENGTH only. Compute-node reachability of a binding with
+   `verified: false` is unconfirmed; say so.
+4. `make fix && make check` (and `make test` if tools changed). Report failures verbatim.
+5. If the `matsim-agents` CLI is available: `matsim-agents resources validate <rendered plan>` (launcher prints it).
+
+## Step 3 - Dry run stages in order
+
+For each stage in declared order, run `tools/hpc/campaign_launch.sh ... --stage <id>` (dry run) and record a status:
+- **ran** (dry run completed / script executed with approval),
+- **blocked (why)**: script is a declared TODO, missing input, pin/preflight failure, upstream stage blocked,
+- **skipped (DFT)**: `requires_flag: resources.dft.enabled` while `dft.enabled` is false (launcher exit 4).
+Stages with `uses: [mlip]` need GPUs on the driver node with the MIOpen cache on node-local `/tmp` (site env does this).
+Stop at the first blocked stage whose `required_for_next` matters.
+
+## Step 4 - Approval gate (stop and ask)
+
+No `--submit`, `sbatch`, `salloc` or engine dispatch (`--approve-compute`, `dispatch=True`) without an explicit "yes" in
+this conversation, naming the stage, account, nodes and walltime. Stages with `needs_approval: true` need a fresh yes.
+Changing `dft.enabled`, pool sizes, the pin or any physics value is a decision for the user (physics lives in the engine).
+
+## Step 5 - Report
+
+Table per stage: `ran` / `blocked (why)` / `skipped (DFT)`, plus pin sha, account, key length, preflight results, and what
+is unverified. Capture lessons per CLAUDE.md (skill reference, KNOWLEDGE-BASE) in the same pass.
+
+## Arguments
+
+$ARGUMENTS

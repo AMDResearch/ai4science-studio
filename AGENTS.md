@@ -50,4 +50,5 @@ Validators live in `tools/ai4s_validate/` and return structured findings (import
 
 - Cursor: `.cursor/skills/` — keep `SKILL.md` short; load `reference/` when debugging HPC or a specific model.
 - Claude Code: `.claude/commands/` plus [`CLAUDE.md`](CLAUDE.md) (pointer to this file)
+- Campaigns (pinned engine + site overlay): `/run-campaign <name>`, design in `docs/campaign-layering.md`, `campaigns/*/campaign.yaml`, `sites/*.yaml`
 - matsim-agents E3-QE on Lux: `/run-matsim-e3-qe-lux`, skill `ai4science-matsim-agents`, docs in `material_science/models/matsim-agents/recipes/e3-qe-lux/` (start with `TAKEOVER.md`)

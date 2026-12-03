@@ -62,6 +62,7 @@ stages:
     description: "Guide step 2: matsim-agents validate|plan on the application, plus the offline pytest subset."
     required_for_next: [generate_inputs]
     script: null   # TODO: Studio Lux launcher not yet integrated
+    uses: []   # CPU only: validate/plan, synthetic mock-input tests; no MLIP, no GPU, no LLM
     compute: false
   - id: generate_inputs
     kind: task
@@ -69,6 +70,7 @@ stages:
     description: "Guide step 3: prepare_campaign writes the 1,024-atom QE inputs; nothing is submitted."
     required_for_next: [radiation_inputs]
     script: null   # TODO
+    uses: []   # CPU only: builds the 1,024-site parent and writes QE inputs; no MLIP
     compute: false
   - id: radiation_inputs
     kind: task
@@ -76,6 +78,7 @@ stages:
     description: "Guide step 7: SPECTRA-PKA and OpenMC inputs/smoke runs (no DFT)."
     required_for_next: [higher_level_dry_runs]
     script: null   # TODO
+    uses: []   # CPU: SPECTRA-PKA is a 1-node no-GPU job; OpenMC activation has no GPU path in the guide
     compute: true
     walltime: "01:00:00"
   - id: higher_level_dry_runs
@@ -84,6 +87,7 @@ stages:
     description: "Guide step 8: hierarchical-transfer and radiation-damage chain, dry run only (no dispatch, no active learning)."
     required_for_next: []
     script: null   # TODO
+    uses: []   # dry runs submit nothing; the radiation-damage chain only touches an MLIP if a PotentialSpec backend "mlip" is configured, which the guide does not do
     compute: false
   - id: dft_128atom_test
     kind: task
@@ -92,6 +96,7 @@ stages:
     required_for_next: [dft_1024_scf]
     requires_flag: resources.dft.enabled
     script: null   # TODO
+    uses: [dft]   # QE pw.x on GPUs through the dft pool
     compute: true
     walltime: "02:00:00"
   - id: dft_1024_scf
@@ -101,6 +106,7 @@ stages:
     required_for_next: [defect_migration]
     requires_flag: resources.dft.enabled
     script: null   # TODO
+    uses: [dft]   # QE pw.x on GPUs through the dft pool
     compute: true
     needs_approval: true
   - id: defect_migration
@@ -110,5 +116,16 @@ stages:
     required_for_next: []
     requires_flag: resources.dft.enabled
     script: null   # TODO
+    uses: [dft]   # relaxed endpoints and NEB are QE (neb.x/pw.x); no MLIP in the guide path
+    compute: true
+    needs_approval: true
+  - id: active_learning
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-active-learning"
+    description: "Guide step 8: active learning (live execution, no dry-run gate in the engine). MLIP MD on the driver node plus DFT labels. Generate al.yaml with `active-learning init-campaign`."
+    required_for_next: []
+    requires_flag: resources.dft.enabled
+    script: null   # TODO
+    uses: [mlip, dft, llm]   # GPU MLIP MD on the driver node (pool mlip), QE labels (pool dft); HydraGNN training pool is not modeled yet
     compute: true
     needs_approval: true

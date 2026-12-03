@@ -45,4 +45,5 @@ stages:
     ref: "matsim-agents:nb2o5-discovery"
     required_for_next: []
     script: material_science/models/matsim-agents/examples/run_nb2o5_discovery.sh
+    uses: [cpu-mlip, llm]
     compute: false

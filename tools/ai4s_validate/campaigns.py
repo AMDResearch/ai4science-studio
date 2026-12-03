@@ -153,7 +153,31 @@ def check_campaign(root: Path, path: Path, sites: dict[str, dict | None], result
         gated_flags = [s["id"] for s in data["stages"] if s.get("requires_flag")]
         if gated_flags:
             result.add(Finding("info", "campaign-gated", f"dft.enabled is false; gated stages skipped: {', '.join(gated_flags)}", file=rel))
+    _check_uses(data, site, rel, result)
     allocation_nodes(data)  # smoke: must not raise
+
+
+def _check_uses(data: dict, site: dict | None, rel: str, result: Result) -> None:
+    res = data.get("resources") or {}
+    mlip = res.get("mlip") or {}
+    dft_on = bool((res.get("dft") or {}).get("enabled"))
+    llm = data.get("llm") or {}
+    for s in data["stages"]:
+        uses = set(s.get("uses") or [])
+        sid = s["id"]
+        if "mlip" in uses and int(mlip.get("gpus", 0)) < 1:
+            result.add(Finding("error", "campaign-uses", f"stage {sid!r} uses mlip but resources.mlip.gpus is not > 0", file=rel))
+        if "dft" in uses and s.get("requires_flag") != "resources.dft.enabled":
+            result.add(Finding("error", "campaign-uses", f"stage {sid!r} uses dft but is not gated by requires_flag: resources.dft.enabled", file=rel))
+        if "llm" in uses and not (s.get("llm") or (llm.get("stages") or {}).get(sid) or llm.get("default")):
+            result.add(Finding("error", "campaign-uses", f"stage {sid!r} uses llm but no binding is mapped (llm.default, llm.stages, stage.llm)", file=rel))
+    any_mlip = any("mlip" in (s.get("uses") or []) for s in data["stages"])
+    if any_mlip and site is not None:
+        miopen = ((site.get("containers") or {}).get("env") or {}).get("MIOPEN_USER_DB_PATH", "")
+        if not miopen.startswith("/tmp/"):
+            result.add(Finding("error", "campaign-uses", "mlip stages need the site to put the MIOpen cache on node-local /tmp (containers.env.MIOPEN_USER_DB_PATH)", file=rel))
+    if dft_on and mlip.get("gpus") and "shares_nodes_with" not in mlip:
+        result.add(Finding("error", "campaign-resources", "dft.enabled with an mlip pool requires an explicit resources.mlip.shares_nodes_with ([dft] to share nodes, [] for separate nodes)", file=rel))
 
 
 def check_campaigns(root: Path) -> Result:
