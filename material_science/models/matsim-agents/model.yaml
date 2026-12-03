@@ -56,9 +56,11 @@ recipes:
     recipe_path: recipes/e3-qe-lux/
   - task: w-alloy-lux
     description: >
-      WIP scaffold (nothing run yet) for the W-alloy 1,024-atom W-Ta-Cr-V BCC
-      DFT campaign on Lux, ported from ORNL/matsim-agents PR #83
-      (docs/workflows/w-alloy-first-test.md, Frontier). Offline checks, input
+      WIP scaffold (nothing run yet) for the W-alloy 1,024-atom
+      W640Ta128Cr64V96Hf32Mo64 BCC DFT campaign on Lux, from ORNL/matsim-agents
+      PR #83 (on upstream main; docs/workflows/w-alloy-first-test.md, Frontier).
+      Declared in campaigns/w-alloy-lux/campaign.yaml (pinned engine commit,
+      sites/lux.yaml overlay, DFT gated off). Offline checks, input
       generation and a 128-atom DFT test; showcase for a future 100K-agent
       demonstration. Slurm account (ven136 or csc709) is a per-job parameter.
       Depends on the Lux QE lessons in recipes/e3-qe-lux/ (multi-rank pw.x is

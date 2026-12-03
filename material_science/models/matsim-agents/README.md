@@ -50,7 +50,7 @@ to instead.
 | [`recipes/nb2o5-discovery/`](recipes/nb2o5-discovery/) | Three-round LLM-guided Nb2O5 discovery smoke test |
 | [`recipes/e3-mlip-lux/`](recipes/e3-mlip-lux/) | Lux-native E3-MLIP phosphorene exploration (MLIP only) |
 | [`recipes/e3-qe-lux/`](recipes/e3-qe-lux/) | E3-QE/MACE six-material AL protocol on Lux (in progress). Agent takeover: [`TAKEOVER.md`](recipes/e3-qe-lux/TAKEOVER.md), [`KNOWLEDGE-BASE.md`](recipes/e3-qe-lux/KNOWLEDGE-BASE.md); slash command `/run-matsim-e3-qe-lux`; status: `STATUS-e3-lux-for-max.md` |
-| [`recipes/w-alloy-lux/`](recipes/w-alloy-lux/) | W-alloy 1,024-atom BCC DFT campaign on Lux (WIP scaffold, nothing run; keynote showcase) |
+| [`recipes/w-alloy-lux/`](recipes/w-alloy-lux/) | W-alloy 1,024-atom BCC DFT campaign on Lux (WIP scaffold, nothing run; keynote showcase). Declared with a pinned engine and site overlay: [`docs/campaign-layering.md`](../../../docs/campaign-layering.md) |
 
 ## Acknowledgements and citation
 

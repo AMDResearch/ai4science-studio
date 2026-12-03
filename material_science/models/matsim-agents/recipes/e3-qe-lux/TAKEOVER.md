@@ -64,6 +64,12 @@ Large artifacts are not in git.
 
 ## 3. How Studio launches matsim-agents on Lux
 
+**Layering (2026-12-03).** New campaigns are declared in Studio as `campaigns/<name>/campaign.yaml` (engine
+pinned by commit) on top of the reusable `sites/lux.yaml` overlay (account parameter, partition, containers,
+hosted-LLM bindings), launched with `tools/hpc/campaign_launch.sh`; see `docs/campaign-layering.md`. Lux launchers
+are to live in Studio, not in the engine fork. Until the E3-QE pilot wrappers are moved, the fork's
+`env-lux/pilot-launch/` remains their source of truth (section 2).
+
 Studio does not vendor matsim-agents. The model manifest
 `material_science/models/matsim-agents/model.yaml` and recipes point at the upstream/fork checkout
 (`MATSIM_AGENTS_REPO`), and Studio scripts (or the campaign runner `python -m ai4s run <campaign.yaml>`)

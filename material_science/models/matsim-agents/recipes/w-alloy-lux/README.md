@@ -2,15 +2,20 @@
 
 **Status: scaffold only. Nothing has been run.** Research and engineering use only.
 
-Upstream reference: ORNL/matsim-agents PR #83 (`w-alloy-campaing` branch),
-`docs/workflows/w-alloy-first-test.md` ("First end-to-end test of the W-alloy
+Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml` (engine pinned to upstream main
+`501f117`, site overlay `sites/lux.yaml`, DFT stages gated off by `resources.dft.enabled: false`).
+See `docs/campaign-layering.md`. Dry run: `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml`.
+Stage scripts are still declared TODOs; Lux launchers will live in Studio, not in the engine fork.
+
+Upstream reference: ORNL/matsim-agents PR #83 (already merged to upstream main),
+`docs/workflows/w-alloy-first-test.md` at the pinned commit ("First end-to-end test of the W-alloy
 campaign on Frontier"). Target: a 100K-agent demonstration on Lux. The guide
-covers a 1,024-atom W-Ta-Cr-V-type BCC DFT campaign; **the 100K-agent
+covers a 1,024-atom BCC W640Ta128Cr64V96Hf32Mo64 DFT campaign; **the 100K-agent
 orchestration is not described in it** and is still to be specified.
 
 ## What the upstream guide does (stages)
 
-0. Scope: software-verified only; cutoffs 51/650 Ry and k 2x2x2 are unconverged; `pristine_ferromagnetic` is `INPUT_BLOCKED`.
+0. Scope: software-verified only; the campaign moved to W640Ta128Cr64V96Hf32Mo64 with provisional, unconverged 100/1200 Ry cutoffs and k 3x3x3 (the former 51/650 Ry and 2x2x2 are diagnostic-only and no longer current).
 1. Setup (`PYTHONPATH=$PWD/src`, `XALT_EXECUTABLE_TRACKING=no`, `MATSIM_PSEUDO_DIR`).
 2. Offline checks: `matsim-agents validate|plan examples/fusion_bcc_1024/application.yaml`, pytest subset.
 3. Generate 1,024-atom QE inputs (`FullSupercellCampaign.prepare_campaign`, nothing submitted).
@@ -47,7 +52,8 @@ See `../e3-qe-lux/README.md`, `.cursor/skills/ai4science-studio/reference/rocm.m
 - **Accounts:** use `ven136` and `csc709` as appropriate (account always on the sbatch command line, never `#SBATCH -A`).
 - **Nodes:** start with a minimal set of nodes; scale only after each stage is verified.
 - **Scope:** all stages are in scope (inputs, 128-atom DFT test, full 1,024-atom SCF, defects/NEB, radiation inputs, higher-level stages).
-- **PR #83:** no need to wait for it to merge; branch from `w-alloy-campaing` directly.
+- **PR #83:** already merged to upstream main; the Studio campaign pins `ORNL/matsim-agents` at `501f117` (no `w-alloy-campaing` branch needed).
+- **Split (2026-12-03):** Studio owns the campaign declaration and Lux specifics (launchers, accounts, LLM bindings, pool sizes); the engine owns the science. **DFT is off** until the non-DFT stages are validated.
 
 ## Open questions
 
