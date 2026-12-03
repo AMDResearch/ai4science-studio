@@ -41,6 +41,9 @@ them). The integration branch below already merges all of the E3-QE wip branches
 |---|---|---|
 | `feature/lux-qe-preset` | Lux QE preset, `_qe-step-lux.sh`, per-material `env-lux/*.sh`, `qe.py` JOB DONE check | 161ec01 (base of the integration branch) |
 | `feature/e3-qe-lux-handoff` | **Pin this.** `feature/lux-qe-preset` plus every E3-QE wip branch below (except w-alloy), the newer pilot wrappers (health gate, guarded clean start, `QE_SINGLE_RANK`), account passed via `sbatch -A "$ACCOUNT"`, and `env-lux/HANDOFF.md` | 75e18ae (on `ashwinma-fork`) |
+
+
+The pilot wrappers in `examples/active_learning/env-lux/pilot-launch/` on this branch are the source of truth: `wip/qe-pilot-phosphorene` on the fork does not contain the single-rank mode, health gate or guarded clean start, and the original Lustre pilot worktree (`matsim-eval/matsim-agents-pilot-phos`) still holds uncommitted copies of them (git there hangs; not verified clean).
 | `wip/qe-reference-inputs` | Elemental references, 32-frame validation sets, `check-material.sh`; `check` reports configured structures_per_round (commit 4169d84 to cherry-pick) | d5faf36 |
 | `wip/qe-kmesh-density` | `QEBackendConfig.kpoint_spacing_inv_A`, `env-lux/kdensity.sh`, `KDENSITY=1`, `KMESH-PHOSPHORENE.md` | 2c9c8f9 / f8c2919 (+ a6ce874/7500496 for the doc) |
 | `wip/qe-label-qualification` | `scripts/e3_qe_label_qualification.py`, `e3_qe_ref_sweep.py`, `e3_qe_force_compare.py`, `LABEL-QUALIFICATION.md` | fdfc44c; round 2 5103bda |
