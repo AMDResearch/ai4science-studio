@@ -81,6 +81,34 @@ class CampaignChecks(unittest.TestCase):
     def test_uses_required(self) -> None:
         self.assertIn("campaign-schema", self.codes(lambda d: d["stages"][0].pop("uses")))
 
+    def test_train_stage_needs_train_pool(self) -> None:
+        def m(d):
+            d["resources"].pop("train")
+            d["resources"]["mlip"]["shares_nodes_with"] = ["dft"]
+
+        self.assertIn("campaign-uses", self.codes(m))
+
+    def test_train_sharing_must_be_explicit_and_mutual(self) -> None:
+        self.assertIn(
+            "campaign-resources", self.codes(lambda d: d["resources"]["train"].pop("shares_nodes_with"))
+        )
+        self.assertIn(
+            "campaign-resources",
+            self.codes(lambda d: d["resources"]["mlip"].update(shares_nodes_with=["dft"])),
+        )
+
+    def test_shared_node_gpu_total(self) -> None:
+        self.assertIn("campaign-resources", self.codes(lambda d: d["resources"]["mlip"].update(gpus=8)))
+
+    def test_train_renders_to_training_pool(self) -> None:
+        from ai4s_validate.campaign_render import summarize
+
+        self.codes(lambda d: None)
+        pools = summarize(self.path, {}, self.tmp)["resources_plan"]["resources"]["pools"]
+        self.assertEqual(pools["training"], {"nodes": 1, "devices": 1, "share_with": ["mlip"]})
+        self.assertEqual(pools["mlip"]["share_with"], ["training"])
+        self.assertNotIn("dft", pools)
+
 
 if __name__ == "__main__":
     unittest.main()

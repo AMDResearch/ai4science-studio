@@ -88,7 +88,7 @@ validate` on the rendered plan; otherwise that check is skipped and printed.
 ## Per-stage compute (`uses`)
 
 Every stage declares `uses:` from `mlip` (GPU MLIP workers on the driver node),
-`cpu-mlip`, `dft` (QE pool) and `llm`; `[]` means CPU, no-LLM work. `make check`
+`cpu-mlip`, `dft` (QE pool), `train` (training pool) and `llm`; `[]` means CPU, no-LLM work. `make check`
 enforces: `mlip` needs `resources.mlip.gpus > 0` and a site MIOpen cache on
 node-local `/tmp` (`containers.env.MIOPEN_USER_DB_PATH`, the e3-mlip-lux relax
 slowdown fix); `dft` needs `requires_flag: resources.dft.enabled`; `llm` needs a
@@ -97,6 +97,19 @@ mapped binding; and with `dft.enabled` plus an MLIP pool,
 keeps them separate). The MLIP pool is always one node, the driver's node (the
 engine rejects a pool placed on a different node than the driver). MLIP worker
 count env names (e.g. `MATSIM_E3_GPUS_PER_NODE`) go in `mlip.gpus_env`.
+
+`resources.train` (`enabled`, `gpus`, `nodes`, `shares_nodes_with`) renders to the engine's
+`training` pool (`nodes`, `devices`, `share_with`). At the pin the engine's AL loop
+trains only when its own `al.yaml` sets `trainer.enabled: true` (default false;
+that is science config and stays in the engine), and then requires a `training`
+pool. The built-in HydraGNN fine-tuner runs as one local process (1 device, on
+the driver's node) unless `trainer.train_launcher` is set; Studio does not render
+that launcher. Checks: `uses: [train]` needs `train.enabled` with `gpus > 0`;
+`shares_nodes_with` must be explicit (`[]` = dedicated node) when an mlip or dft
+pool exists; mlip/train sharing must be declared on both sides (the engine
+requires mutual `share_with`); on a node shared by mlip and train,
+`mlip.gpus + train.gpus` must not exceed the site's GPUs per node (stricter than
+the engine, which allows declared overlap).
 
 W-alloy audit at the pinned commit (guide `docs/workflows/w-alloy-first-test.md`):
 
@@ -107,7 +120,7 @@ W-alloy audit at the pinned commit (guide `docs/workflows/w-alloy-first-test.md`
 | `radiation_inputs` | none | SPECTRA-PKA is a 1-node no-GPU job; OpenMC has no GPU path |
 | `higher_level_dry_runs` | none | dry runs submit nothing; an MLIP appears only if a cascade `PotentialSpec` selects backend `mlip` (not configured by the guide) |
 | `dft_128atom_test`, `dft_1024_scf`, `defect_migration` | dft | QE pw.x/neb.x on GPUs; no MLIP in the guide path |
-| `active_learning` | mlip, dft, llm | MLIP MD plus DFT labels; HydraGNN training pool not modeled |
+| `active_learning` | mlip, dft, llm, train | MLIP MD, DFT labels, fine-tune only if the engine `trainer.enabled` |
 
 So no W-alloy stage at this pin is MLIP-only: the non-DFT runnable stages are
 all CPU. MLIP-only GPU stages exist in `e3-mlip-lux` (`uses: [mlip, llm]`).

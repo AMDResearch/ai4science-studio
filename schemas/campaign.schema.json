@@ -61,7 +61,19 @@
             "gpus": {"type": "integer", "minimum": 1, "description": "MLIP relaxation workers (one per GPU) on the driver node."},
             "max_concurrent": {"type": "integer", "minimum": 1},
             "gpus_env": {"type": "array", "items": {"$ref": "#/$defs/envName"}, "description": "Engine/script env vars that receive the gpus value (e.g. MATSIM_E3_GPUS_PER_NODE)."},
-            "shares_nodes_with": {"type": "array", "items": {"enum": ["dft"]}, "uniqueItems": true}
+            "shares_nodes_with": {"type": "array", "items": {"enum": ["dft", "train"]}, "uniqueItems": true}
+          }
+        },
+        "train": {
+          "description": "Training pool (engine pool `training`): one fine-tune process, e.g. the built-in HydraGNN fine-tuner (needs exactly 1 device unless the engine al.yaml sets trainer.train_launcher). Used only when the engine's trainer.enabled is true.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "gpus": {"type": "integer", "minimum": 1},
+            "nodes": {"type": "integer", "minimum": 1, "description": "Nodes of a dedicated (non-shared) training pool; default 1."},
+            "shares_nodes_with": {"type": "array", "items": {"enum": ["mlip", "dft"]}, "uniqueItems": true, "description": "Must be present (possibly []) when enabled; mlip sharing must also be declared on resources.mlip."}
           }
         }
       }
@@ -96,7 +108,7 @@
           "required_for_next": {"type": "array", "items": {"$ref": "#/$defs/stageId"}},
           "requires_flag": {"enum": ["resources.dft.enabled"], "description": "Stage is declared but skipped unless the flag is true."},
           "script": {"type": ["string", "null"], "description": "Studio-owned stage script (repo-relative). null = declared TODO, not yet integrated."},
-          "uses": {"type": "array", "uniqueItems": true, "items": {"enum": ["mlip", "cpu-mlip", "dft", "llm"]}, "description": "Compute the stage needs. mlip = GPU MLIP workers on the driver node (needs resources.mlip.gpus > 0); cpu-mlip = MLIP on CPU; dft = QE pool (stage must be gated by resources.dft.enabled); llm = hosted LLM binding. Empty = CPU/no-LLM work."},
+          "uses": {"type": "array", "uniqueItems": true, "items": {"enum": ["mlip", "cpu-mlip", "dft", "llm", "train"]}, "description": "Compute the stage needs. mlip = GPU MLIP workers on the driver node (needs resources.mlip.gpus > 0); cpu-mlip = MLIP on CPU; dft = QE pool (stage must be gated by resources.dft.enabled); train = training pool (needs resources.train.enabled and gpus > 0); llm = hosted LLM binding. Empty = CPU/no-LLM work."},
           "compute": {"type": "boolean", "description": "True when the stage needs compute nodes (sbatch); false for login-node work."},
           "walltime": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$"},
           "needs_approval": {"type": "boolean"},

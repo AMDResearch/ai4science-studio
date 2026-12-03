@@ -101,15 +101,41 @@ def resolve_bindings(site: dict, campaign: dict, environ: dict[str, str]) -> dic
     }
 
 
+def sharing_pairs(res: dict) -> set[frozenset[str]]:
+    """Pairs of enabled pools that share nodes, from mlip/train `shares_nodes_with`."""
+    enabled = {"mlip"} if res.get("mlip") else set()
+    if (res.get("dft") or {}).get("enabled"):
+        enabled.add("dft")
+    if (res.get("train") or {}).get("enabled"):
+        enabled.add("train")
+    pairs: set[frozenset[str]] = set()
+    for owner in ("mlip", "train"):
+        for other in (res.get(owner) or {}).get("shares_nodes_with") or []:
+            if owner in enabled and other in enabled:
+                pairs.add(frozenset((owner, other)))
+    return pairs
+
+
 def allocation_nodes(campaign: dict) -> int:
     res = campaign.get("resources") or {}
     dft = res.get("dft") or {}
-    mlip_nodes = 1
+    pairs = sharing_pairs(res)
+    nodes = 0
     if dft.get("enabled"):
-        dft_nodes = int(dft.get("job_groups", 1)) * int(dft.get("nodes_per_job", 1))
-        shared = "dft" in ((res.get("mlip") or {}).get("shares_nodes_with") or [])
-        return dft_nodes if shared else dft_nodes + mlip_nodes
-    return mlip_nodes
+        nodes += int(dft.get("job_groups", 1)) * int(dft.get("nodes_per_job", 1))
+        # mlip/train on a dft node add nothing; otherwise they need their own node
+        mlip_extra = 1 if frozenset(("mlip", "dft")) not in pairs else 0
+    else:
+        mlip_extra = 1
+    if res.get("mlip"):
+        nodes += mlip_extra
+    train = res.get("train") or {}
+    if train.get("enabled"):
+        if not any("train" in p for p in pairs):
+            nodes += int(train.get("nodes", 1))
+    if not res.get("mlip") and not nodes:
+        nodes = 1
+    return max(nodes, 1)
 
 
 def render_resources(site: dict, campaign: dict, bindings: dict[str, Any]) -> dict[str, Any]:
@@ -138,7 +164,8 @@ def render_resources(site: dict, campaign: dict, bindings: dict[str, Any]) -> di
     mlip = res.get("mlip")
     dft = res.get("dft") or {}
     dft_on = bool(dft.get("enabled"))
-    shares = (mlip or {}).get("shares_nodes_with") or []
+    train = res.get("train") or {}
+    pairs = sharing_pairs(res)
     if mlip:
         pools["mlip"] = {
             "nodes": 1,
@@ -147,8 +174,9 @@ def render_resources(site: dict, campaign: dict, bindings: dict[str, Any]) -> di
         if mlip.get("max_concurrent"):
             pools["mlip"]["max_concurrent"] = int(mlip["max_concurrent"])
     if dft_on:
+        shared_dft = any("dft" in p for p in pairs)
         pool: dict[str, Any] = {
-            "nodes": "all" if "dft" in shares else int(dft.get("job_groups", 1)) * int(dft.get("nodes_per_job", 1)),
+            "nodes": "all" if shared_dft else int(dft.get("job_groups", 1)) * int(dft.get("nodes_per_job", 1)),
             "devices": "all",
             "nodes_per_job": int(dft.get("nodes_per_job", 1)),
         }
@@ -156,9 +184,16 @@ def render_resources(site: dict, campaign: dict, bindings: dict[str, Any]) -> di
             if dft.get(key):
                 pool[key] = int(dft[key])
         pools["dft"] = pool
-        if "dft" in shares and mlip:
-            pools["dft"]["share_with"] = ["mlip"]
-            pools["mlip"]["share_with"] = ["dft"]
+    if train.get("enabled"):
+        # Engine pool `training`: one fine-tune process; devices = gpus (HydraGNN needs 1).
+        shared_train = any("train" in p for p in pairs)
+        pools["training"] = {"nodes": 1 if shared_train else int(train.get("nodes", 1)), "devices": int(train["gpus"])}
+    pool_name = {"mlip": "mlip", "dft": "dft", "train": "training"}
+    for pair in pairs:
+        for name in pair:
+            others = {pool_name[o] for o in pair if o != name}
+            target = pools[pool_name[name]]
+            target["share_with"] = sorted(set(target.get("share_with", [])) | others)
     return {
         "preview": {"nodes": allocation_nodes(campaign)},
         "resources": {"launcher": geo["launcher"], "geometry": geometry, "pools": pools},

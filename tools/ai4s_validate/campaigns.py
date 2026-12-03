@@ -176,6 +176,32 @@ def _check_uses(data: dict, site: dict | None, rel: str, result: Result) -> None
         miopen = ((site.get("containers") or {}).get("env") or {}).get("MIOPEN_USER_DB_PATH", "")
         if not miopen.startswith("/tmp/"):
             result.add(Finding("error", "campaign-uses", "mlip stages need the site to put the MIOpen cache on node-local /tmp (containers.env.MIOPEN_USER_DB_PATH)", file=rel))
+    train = res.get("train") or {}
+    train_on = bool(train.get("enabled"))
+    for s in data["stages"]:
+        if "train" in (s.get("uses") or []) and not (train_on and int(train.get("gpus", 0)) >= 1):
+            result.add(Finding("error", "campaign-uses", f"stage {s['id']!r} uses train but resources.train is not enabled with gpus > 0", file=rel))
+    if train_on:
+        if int(train.get("gpus", 0)) < 1:
+            result.add(Finding("error", "campaign-resources", "resources.train.enabled requires gpus >= 1", file=rel))
+        if "shares_nodes_with" not in train and (mlip or dft_on):
+            result.add(Finding("error", "campaign-resources", "resources.train requires an explicit shares_nodes_with ([] for a dedicated node) when an mlip or dft pool exists", file=rel))
+        if ("mlip" in (train.get("shares_nodes_with") or [])) != ("train" in (mlip.get("shares_nodes_with") or [])):
+            result.add(Finding("error", "campaign-resources", "train/mlip node sharing must be declared on both resources.train and resources.mlip (engine requires both sides)", file=rel))
+        if "dft" in (train.get("shares_nodes_with") or []) and not dft_on:
+            result.add(Finding("error", "campaign-resources", "train shares nodes with dft but dft is not enabled", file=rel))
+        if "mlip" in (train.get("shares_nodes_with") or []) and not mlip:
+            result.add(Finding("error", "campaign-resources", "train shares nodes with mlip but resources.mlip is not declared", file=rel))
+        if site is not None:
+            per_node = site["scheduler"]["gpus_per_node"]
+            if int(train.get("gpus", 0)) > per_node:
+                result.add(Finding("error", "campaign-resources", f"train.gpus exceeds site gpus_per_node {per_node}", file=rel))
+            elif "mlip" in (train.get("shares_nodes_with") or []):
+                total = int(train.get("gpus", 0)) + int(mlip.get("gpus", 0))
+                if total > per_node:
+                    result.add(Finding("error", "campaign-resources", f"mlip.gpus + train.gpus = {total} on a shared node exceeds site gpus_per_node {per_node}", file=rel))
+    elif "train" in (mlip.get("shares_nodes_with") or []):
+        result.add(Finding("error", "campaign-resources", "mlip shares nodes with train but resources.train is not enabled", file=rel))
     if dft_on and mlip.get("gpus") and "shares_nodes_with" not in mlip:
         result.add(Finding("error", "campaign-resources", "dft.enabled with an mlip pool requires an explicit resources.mlip.shares_nodes_with ([dft] to share nodes, [] for separate nodes)", file=rel))
 

@@ -34,8 +34,12 @@ resources:
     nodes_per_job: 1
     max_concurrent: 8
   mlip:
-    gpus: 8                 # MLIP workers on the driver node
-    shares_nodes_with: [dft]
+    gpus: 7                 # MLIP workers on the driver node (8 GPUs minus 1 for training)
+    shares_nodes_with: [dft, train]
+  train:
+    enabled: true           # engine pool `training`; used only if the engine al.yaml sets trainer.enabled
+    gpus: 1                 # the built-in HydraGNN fine-tuner needs exactly 1 device
+    shares_nodes_with: [mlip]
 
 inputs:
   MATSIM_AGENTS_REPO:
@@ -126,6 +130,6 @@ stages:
     required_for_next: []
     requires_flag: resources.dft.enabled
     script: null   # TODO
-    uses: [mlip, dft, llm]   # GPU MLIP MD on the driver node (pool mlip), QE labels (pool dft); HydraGNN training pool is not modeled yet
+    uses: [mlip, dft, llm, train]   # MLIP MD (pool mlip), QE labels (pool dft), fine-tune (pool training, only when the engine al.yaml sets trainer.enabled)
     compute: true
     needs_approval: true
