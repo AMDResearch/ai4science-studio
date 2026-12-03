@@ -88,7 +88,7 @@ models:
     license: BSD-3-Clause
     summary: Multi-agent AI framework coupling LLM hypothesis loops with MACE/ASE relaxation for crystal-structure discovery
     task: LLM-guided multi-agent crystal structure discovery (MLIP relaxation, SOAP novelty filtering, stability ranking)
-    tasks_available: [nb2o5-discovery, e3-mlip-lux, e3-qe-lux]
+    tasks_available: [nb2o5-discovery, e3-mlip-lux, e3-qe-lux, w-alloy-lux]
     path: material_science/models/matsim-agents
 
   - slug: MatterGen

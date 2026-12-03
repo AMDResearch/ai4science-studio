@@ -55,3 +55,11 @@ See `../e3-qe-lux/README.md`, `.cursor/skills/ai4science-studio/reference/rocm.m
 2. Node budget for the full 1,024-atom SCF (needs explicit approval per the upstream rules).
 
 Do not run anything from this recipe until the E3-QE Lux pilot is finished; preparation (scripts, docs) is fine.
+
+## Dependencies and current blockers
+
+- Branch chain: this PR builds on `feature/e3-qe-lux-handoff` (E3-QE Lux takeover). Read
+  `../e3-qe-lux/TAKEOVER.md` and `../e3-qe-lux/KNOWLEDGE-BASE.md` first.
+- Multi-rank `pw.x` on Lux has been extremely slow since about 2026-11-20 (single rank works), which blocks the
+  128-atom and 1,024-atom stages until it is resolved; see `../e3-qe-lux/KNOWLEDGE-BASE.md` section 2.
+- Slurm account (`ven136` or `csc709`) is a per-job parameter passed on the sbatch command line.
