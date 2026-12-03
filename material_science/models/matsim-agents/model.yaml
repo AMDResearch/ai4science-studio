@@ -44,12 +44,15 @@ recipes:
       Port of Max Lupo Pasini's E3-QE/MACE three-iteration active-learning
       protocol (MACE-OMAT-0 + Quantum ESPRESSO labels, six materials) to Lux.
       Lives in the matsim-agents fork (ashwinma/matsim-agents, branch
-      feature/lux-qe-preset): Lux QE preset/launcher, per-material reviewed
-      DFT settings (examples/active_learning/env-lux/*.sh), native DFT+U
-      (LiFePO4), site-configurable LLM, 64/5000 structures per round. Status
-      and open questions for review: STATUS-e3-lux-for-max.md. Not yet run
-      end to end; reference inputs (elemental QE references, validation sets)
-      are being generated.
+      feature/e3-qe-lux-handoff, on top of feature/lux-qe-preset): Lux QE
+      preset/launcher, per-material reviewed DFT settings
+      (examples/active_learning/env-lux/*.sh), native DFT+U (LiFePO4),
+      density-based k-mesh, label qualification and convergence scripts,
+      site-configurable LLM, 64/5000 structures per round. Agent takeover
+      entry point: recipes/e3-qe-lux/TAKEOVER.md and KNOWLEDGE-BASE.md (what
+      works, pending issues). Launch with /run-matsim-e3-qe-lux. Phosphorene
+      pilot not completed (capacity-rejected proposal); multi-rank QE on Lux is
+      currently very slow.
     recipe_path: recipes/e3-qe-lux/
 
 env_vars:

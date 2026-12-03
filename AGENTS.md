@@ -50,3 +50,4 @@ Validators live in `tools/ai4s_validate/` and return structured findings (import
 
 - Cursor: `.cursor/skills/` — keep `SKILL.md` short; load `reference/` when debugging HPC or a specific model.
 - Claude Code: `.claude/commands/` plus [`CLAUDE.md`](CLAUDE.md) (pointer to this file)
+- matsim-agents E3-QE on Lux: `/run-matsim-e3-qe-lux`, skill `ai4science-matsim-agents`, docs in `material_science/models/matsim-agents/recipes/e3-qe-lux/` (start with `TAKEOVER.md`)

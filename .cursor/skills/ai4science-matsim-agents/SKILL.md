@@ -1,0 +1,28 @@
+---
+name: ai4science-matsim-agents
+description: Applies to matsim-agents recipes (LLM-guided crystal discovery, E3-MLIP and E3-QE/MACE active learning on OLCF Lux) under material_science/models/matsim-agents/. Use before running or debugging E3-QE on Lux.
+---
+
+# matsim-agents / E3-QE on Lux
+
+## Scope
+
+`material_science/models/matsim-agents/` is Studio's launchpad for the upstream engine
+[`ORNL/matsim-agents`](https://github.com/ORNL/matsim-agents). The Lux E3-QE port lives in the fork branch
+`feature/e3-qe-lux-handoff` (base `feature/lux-qe-preset`). Research/engineering use only.
+
+## Read first
+
+1. [`recipes/e3-qe-lux/TAKEOVER.md`](../../../material_science/models/matsim-agents/recipes/e3-qe-lux/TAKEOVER.md) - goal, pins, launch conventions, safety rules.
+2. [`recipes/e3-qe-lux/KNOWLEDGE-BASE.md`](../../../material_science/models/matsim-agents/recipes/e3-qe-lux/KNOWLEDGE-BASE.md) - what works, open issues.
+3. Condensed landmines: [reference/e3-qe-lux.md](reference/e3-qe-lux.md).
+
+## Hard rules
+
+- No real AL run or SLURM submission without explicit user approval; dry-run (`check`, `make check`) first.
+- Never print secrets (LLM key, relay token). Accounts go on the command line, not in committed files.
+- QE success comes from `pw.out` (`convergence has been achieved` + `JOB DONE`), not exit code (Lux exits 134).
+- Single-rank `pw.x` only (multi-rank is extremely slow since ~2026-11-20/23); check `qe-gpu-bind` size first.
+- Lustre is degraded: no recursive `find`, use timeouts.
+
+Command: `/run-matsim-e3-qe-lux`. Shared ROCm/Apptainer patterns: [ai4science-studio/reference/rocm.md](../ai4science-studio/reference/rocm.md).
