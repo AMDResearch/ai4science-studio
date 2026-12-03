@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Iterator
@@ -109,6 +110,7 @@ def check_campaign(root: Path, path: Path, sites: dict[str, dict | None], result
 
     ids = [s["id"] for s in data["stages"]]
     todo: list[str] = []
+    blocked: list[str] = []
     for dup in sorted({i for i in ids if ids.count(i) > 1}):
         result.add(Finding("error", "campaign-stage-id", f"duplicate stage id {dup!r}", file=rel))
     llm = data.get("llm") or {}
@@ -127,8 +129,14 @@ def check_campaign(root: Path, path: Path, sites: dict[str, dict | None], result
         script = s.get("script")
         if script and not (root / script).is_file():
             result.add(Finding("error", "campaign-script", f"stage {s['id']!r}: script {script!r} does not exist", file=rel))
+        if script and not os.access(root / script, os.X_OK):
+            result.add(Finding("error", "campaign-script", f"stage {s['id']!r}: script {script!r} is not executable", file=rel))
+        if s.get("blocked"):
+            blocked.append(f"{s['id']} ({s['blocked']})")
         if script is None and "script" in s:
             todo.append(s["id"])
+    if blocked:
+        result.add(Finding("info", "campaign-stage-blocked", "declared blocked: " + "; ".join(blocked), file=rel))
     if todo:
         result.add(Finding("info", "campaign-stage-todo", f"stage script declared TODO: {', '.join(todo)}", file=rel))
     if site is not None:

@@ -17,7 +17,7 @@ scheduler:
     allowed: [ven136, csc709]
 
 # Rendered into the engine's resources `geometry:` block (upstream has no Lux
-# preset). cores_per_node and device_memory_gb are UNVERIFIED estimates (set
+# preset). cores_per_node (128, matches the Lux launcher docs) and device_memory_gb are UNVERIFIED estimates (set
 # verified: false); confirm with `scontrol show node` / `rocm-smi` on a compute node.
 node_geometry:
   vendor: rocm
@@ -90,4 +90,4 @@ llm:
         default: "http://login1:18180/v1"
       max_tokens: 4096
       key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
-      verified: false     # port 18180 from login nodes only (nb2o5 recipe); compute-node reach, served id, token cap unconfirmed
+      verified: false     # 2026-12-03: the :18181 proxy lists muse-spark only (ml4 not listed there); port 18180 from login nodes only (nb2o5 recipe); compute-node reach, served id, token cap unconfirmed

@@ -84,6 +84,16 @@ command with `APPTAINER_CACHEDIR`/`APPTAINER_TMPDIR` under the cache; it never p
 node after asking. Overlays carry `needed_for` and are exported/checked only when a stage that would actually run
 (DFT-gated stages excluded while DFT is off) uses one of those; the W-alloy campaign with DFT off needs no MACE overlay.
 
+## Stage scripts and modes
+
+Stage fields: `script` (repo-relative, must be executable), `mode` (`login` runs the script on a login node, `sbatch` builds an
+sbatch line, `wrapper` runs a script that prints or submits for itself; `SUBMIT=1` only with `--submit`), `blocked` (declared
+blocker with date: the launcher exits 5 and prints it, after the DFT gate exit 4), `optional` (pre-step outside the chain).
+Campaign `inputs` may carry an overridable `default` (e.g. the verified `MATSIM_PSEUDO_DIR`). Login-node stages use `MATSIM_PY`
+(engine Python env) and need no container. W-alloy stage scripts live in `campaigns/w-alloy-lux/{stages,deployments-lux,config}`
+and expect `MATSIM_AGENTS_REPO` (as `PROJECT_ROOT`) plus Studio's own `LUX_DIR`; generation runs under node-local `/tmp` and
+writes a tarball because Lustre small-file latency stalls `prepare_campaign`.
+
 ## Resources rendering
 
 `resources:` in the campaign (`dft.{enabled,job_groups,nodes_per_job,max_concurrent}`,

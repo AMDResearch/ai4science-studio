@@ -1,71 +1,75 @@
-# W-alloy campaign on Lux (WIP, keynote showcase)
+# W-alloy campaign on Lux (top priority; keynote showcase)
 
-**Status: scaffold only. Nothing has been run.** Research and engineering use only.
+**Status 2026-12-03: offline stages have run (CPU only, no Slurm, no pw.x); no DFT has run.** Research and engineering use only.
 
-Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml` (engine pinned to upstream main
-`501f117`, site overlay `sites/lux.yaml`, DFT stages gated off by `resources.dft.enabled: false`).
-See `docs/campaign-layering.md`. Dry run: `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml`.
-Stage scripts are still declared TODOs; Lux launchers will live in Studio, not in the engine fork.
+Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine `ORNL/matsim-agents` pinned to upstream main
+`501f117236ad8c7e962e88a7b5c62e947a52fa41` (PR #83 is already merged; no `w-alloy-campaing` branch needed), site overlay
+`sites/lux.yaml`, DFT stages gated off by `resources.dft.enabled: false`. See `docs/campaign-layering.md`.
+Dry run: `/run-campaign w-alloy-lux` or `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage <id>`.
+Lux launchers live in Studio: `campaigns/w-alloy-lux/{stages,deployments-lux,config}`; `runbook.md` (stage plan, node-hour
+lower bounds) and `adaptation.md` (24 Frontier-specific items and their Lux replacements) sit next to this file.
 
-Upstream reference: ORNL/matsim-agents PR #83 (already merged to upstream main),
-`docs/workflows/w-alloy-first-test.md` at the pinned commit ("First end-to-end test of the W-alloy
-campaign on Frontier"). Target: a 100K-agent demonstration on Lux. The guide
-covers a 1,024-atom BCC W640Ta128Cr64V96Hf32Mo64 DFT campaign; **the 100K-agent
-orchestration is not described in it** and is still to be specified.
+Upstream reference: `docs/workflows/w-alloy-first-test.md` at the pinned commit. Target: BCC W640Ta128Cr64V96Hf32Mo64,
+8x8x8 cells, 1,024 sites, a = 3.16 A, ten pslibrary 1.0.0 PBE PAW UPFs (W Ta Cr V Hf Mo Re Os H He). The 100K-agent demonstration
+is a north star, not a current requirement; the focus is correctness of the campaign.
 
-## What the upstream guide does (stages)
+## Engine protocol at the pin (provisional, not converged)
 
-0. Scope: software-verified only; the campaign moved to W640Ta128Cr64V96Hf32Mo64 with provisional, unconverged 100/1200 Ry cutoffs and k 3x3x3 (the former 51/650 Ry and 2x2x2 are diagnostic-only and no longer current).
-1. Setup (`PYTHONPATH=$PWD/src`, `XALT_EXECUTABLE_TRACKING=no`, `MATSIM_PSEUDO_DIR`).
-2. Offline checks: `matsim-agents validate|plan examples/fusion_bcc_1024/application.yaml`, pytest subset.
-3. Generate 1,024-atom QE inputs (`FullSupercellCampaign.prepare_campaign`, nothing submitted).
-4. First real DFT: 128-atom 4x4x4 k-point convergence test (`scripts/qe_kpoint_convergence.py`, debug QoS).
-5. Full 1,024-atom SCF (needs approval + non-debug QoS).
-6. Defect migration (NEB), 7. Radiation inputs (SPECTRA-PKA, OpenMC), 8. higher-level stages (dry runs by default), 9. result checks.
+Cutoffs 100/1200 Ry, degauss 0.010 (mv), conv_thr 1e-7, mixing_beta 0.2, k 3x3x3 (derived from k-spacing 0.10 2pi/A). A magnetism
+block (Cr, starting 0.1) prepares every structure nonmagnetic, ferromagnetic and antiferromagnetic: **18 prepared entries
+(15 SCF + 3 NEB), none `INPUT_BLOCKED`**. Directories are state-qualified (`vacancy_nonmagnetic`, ...). Minimum pseudopotential
+cutoffs (53.793/645.077 Ry) are enforced in code. No converged 1,024-atom QE result exists. The former 51/650 Ry, 2x2x2 and nine-entry
+guide are obsolete. Physics lives in the engine; Studio never overrides it, with one flagged exception: the Lux SCF-solver settings
+(mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150) applied by `prepare-walloy-lux.sh` from `config/campaign-lux.yaml`.
 
-Rules to keep: no `#SBATCH -A` or absolute `-o/-e`/`/lustre/orion/` literals in `deployments/` scripts; do not commit `*.err` or run outputs; no submission larger than the 128-atom test without approval; a Slurm `COMPLETED` is not a QE success (check `pw.out` for both "convergence has been achieved" and "JOB DONE").
+## Status and results of offline checks
 
-## Frontier -> Lux adaptations (to do)
+| Stage (campaign id) | Status | Evidence |
+|---|---|---|
+| `stage_pseudopotentials` (optional) | ran | 10/10 UPFs sha256-match the engine manifest; copy at the `MATSIM_PSEUDO_DIR` default in `campaign.yaml` (move to a stable project path before compute) |
+| `offline_checks` | ran, pass | `validate` exit 0 (1,024 sites, repeats 8,8,8), `plan` exit 0, pytest subset 37 passed |
+| `generate_inputs` | ran, pass | 18 entries PREPARED, pw.in sanity (nat, 100/1200 Ry, K_POINTS 3 3 3, UPFs present); 128-atom k4/k6/k8 inputs also prepared |
+| `radiation_inputs` | **blocked** | no gfortran (SPECTRA-PKA), no OpenMC or cross sections, no LAMMPS/EAM demo files on Lux; unit tests pass (SPECTRA-PKA 115, OpenMC 24 + 4 skipped) |
+| `higher_level_dry_runs` | ran, pass | hierarchy coverage dry (cantor example), `resources plan/validate`, `properties plan`, AL `init-campaign`; AL `validate-config` needs a pw.x launcher, `active-learning run` not run (live) |
+| `dft_128atom_test`, `dft_1024_scf`, `defect_migration`, `active_learning` | skipped (DFT) | `dft.enabled: false` by user decision; also blocked by multi-rank pw.x (below) |
+| LLM proxy one-token test | ran, pass | muse-spark answered 1 token (key length only); the proxy at :18181 listed muse-spark only, `ml4` was not listed; no W-alloy stage uses an LLM |
 
-| Frontier guide | Lux needs |
+The full engine suite had 36 environment failures (torch/wheel missing, one realpath mismatch) unrelated to these stages.
+An engine-level fix for test collection aborting when the Frontier pseudo directory is unreadable exists on fork branch
+`fix/pseudo-validation-test-portability` @ cee03fd (not pushed; not needed for the pin).
+
+## Blockers and Lux facts
+
+1. **Lustre small-file slowness.** `prepare_campaign` took 3.5 s on node-local `/tmp` but did not finish 4 of 18 directories in
+   580 s on Lustre. Stage scripts generate under `/tmp` and copy a tarball. Generated `pw.in` embeds `MATSIM_PSEUDO_DIR`: regenerate
+   if that path changes. Never run recursive `find` on `/lustre/orion`.
+2. **`qe/develop_omp5_76omp-lux-tuned` module load takes more than 25 s** (killed; rocm, amd-llvm, openmpi load in under 5 s); cause unknown,
+   possibly a Lustre-backed modulefile. `check-lux-readiness.sh` hangs there.
+3. **Missing toolchain:** no gfortran (gcc/14.4.0 provides none; amdflang exists but the SPECTRA-PKA Makefile needs gfortran flags),
+   no OpenMC build, no cross sections or chain file.
+4. **Multi-rank pw.x is extremely slow on Lux** since about 2026-11-20 (single-rank only); see `../e3-qe-lux/KNOWLEDGE-BASE.md` section 2.
+   This blocks the 128-atom and 1,024-atom stages. Success is read from `pw.out` (`convergence has been achieved` and `JOB DONE`), never
+   from the exit code (debug Open MPI exits 134).
+
+## Frontier -> Lux adaptations
+
+| Frontier guide | Lux |
 |---|---|
-| Account `LRN110`, pseudo cache `/lustre/orion/lrn110/...` | Lux project (`ven136`) paths; stage pslibrary PBE PAW under the Lux project space and set `MATSIM_PSEUDO_DIR` |
-| `deployments/frontier/...` sbatch/launchers, `build-qe-gpu-frontier.sh` | Lux equivalents: use the Lux-tuned GPU pw.x module (`qe/develop_omp5_76omp-lux-tuned`), 8 GPUs/node (Frontier: 8 GCDs) |
-| `debug` QoS (2 h, 1 job/user) | Lux partition/QoS names (check `sinfo`/`sacctmgr`); size from measured timings |
-| `.venv` from `install.sh` | Apptainer ROCm SIF + overlay (see e3-qe-lux lessons) |
-| Success check | Parse `pw.out`, never rely on the exit code (Lux Open MPI debug build exits 134 after JOB DONE) |
-| LLM stages | Ignite vLLM proxy `http://login1:18181/v1` works from compute nodes by login1 hostname (not 127.0.0.1) |
+| Account `LRN110`, pseudo cache under `/lustre/orion/lrn110/` (not readable) | `ven136` or `csc709` as a per-job parameter (`sbatch -A "$ACCOUNT"`); verified pslibrary copy, `MATSIM_PSEUDO_DIR` |
+| `deployments/frontier/...` | `campaigns/w-alloy-lux/deployments-lux/` (module chain, `qe-gpu-bind`, 8 ranks x 16 threads per node) |
+| `debug` QoS | partition `batch`; QoS from `sacctmgr`, never assumed |
+| `.venv` from `install.sh` | engine Python env (`MATSIM_PY`) for login stages; Apptainer ROCm image only for GPU/MLIP stages |
+| LLM stages | none today; proxy `http://login1:18181/v1` is reachable from compute nodes by hostname |
 
-## Lessons carried over from the E3-QE Lux campaign
+## Decisions (user)
 
-See `../e3-qe-lux/README.md`, `.cursor/skills/ai4science-studio/reference/rocm.md` and `STATUS-e3-lux-for-max.md`. Key ones:
-- Success = `JOB DONE.` + converged energy/forces in the whole `pw.out`; return code is unreliable (exit 134).
-- GPU pw.x has an SCF accuracy floor on large magnetic/+U cells (loose `conv_thr` is pilot-only; qualify against tighter references). BCC 128-atom cells needed beta 0.1 / ndim 12.
-- Converge cutoff and k-points before claiming results: SSSP cutoffs moved Cantor/LiFePO4 forces 0.08-0.13 eV/A; fixed meshes can be badly unconverged on small cells. Use density-based k-meshes (constant reciprocal spacing) when cells change size.
-- Size resource pools from measured timings; validate placement (`max_concurrent` <= job groups; mlip pool on the driver's node) with a real driver start before queueing big jobs.
-- Never mix PBE and PBE+U labels; record method signature (incl. Hubbard U/projector).
-- Use git worktrees for concurrent agents; check `git status --short` before commits; never print secrets.
-
-## Decisions (user, 2026-11-25)
-
-- **100K agents is the north-star goal, not a current requirement.** For now the focus is correctness and capability of the campaign.
-- **Accounts:** use `ven136` and `csc709` as appropriate (account always on the sbatch command line, never `#SBATCH -A`).
-- **Nodes:** start with a minimal set of nodes; scale only after each stage is verified.
-- **Scope:** all stages are in scope (inputs, 128-atom DFT test, full 1,024-atom SCF, defects/NEB, radiation inputs, higher-level stages).
-- **PR #83:** already merged to upstream main; the Studio campaign pins `ORNL/matsim-agents` at `501f117` (no `w-alloy-campaing` branch needed).
-- **Split (2026-12-03):** Studio owns the campaign declaration and Lux specifics (launchers, accounts, LLM bindings, pool sizes); the engine owns the science. **DFT is off** until the non-DFT stages are validated.
+- 2026-11-25: accounts `ven136`/`csc709`; start with a minimal node set; all stages in scope; account never in `#SBATCH`.
+- 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
+  non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
 
 ## Open questions
 
 1. Which account (ven136 or csc709) has allocation and QoS for each stage? Check `sacctmgr`/`sinfo` before submitting.
-2. Node budget for the full 1,024-atom SCF (needs explicit approval per the upstream rules).
-
-Do not run anything from this recipe until the E3-QE Lux pilot is finished; preparation (scripts, docs) is fine.
-
-## Dependencies and current blockers
-
-- Branch chain: this PR builds on `feature/e3-qe-lux-handoff` (E3-QE Lux takeover). Read
-  `../e3-qe-lux/TAKEOVER.md` and `../e3-qe-lux/KNOWLEDGE-BASE.md` first.
-- Multi-rank `pw.x` on Lux has been extremely slow since about 2026-11-20 (single rank works), which blocks the
-  128-atom and 1,024-atom stages until it is resolved; see `../e3-qe-lux/KNOWLEDGE-BASE.md` section 2.
-- Slurm account (`ven136` or `csc709`) is a per-job parameter passed on the sbatch command line.
+2. Node budget for the full 1,024-atom SCF (needs explicit approval); the runbook cost table is a lower bound.
+3. Whether the Lux SCF-solver overrides should become an engine variant rather than a Studio config.
+4. Remaining before the 128-atom DFT test: stable pseudo path, working multi-rank pw.x and module load, account/QoS, a cutoff test (not in the upstream guide).

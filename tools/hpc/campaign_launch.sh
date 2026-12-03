@@ -121,6 +121,7 @@ partition="$(render get scheduler.partition)"
 gpus="$(render get scheduler.gpus_per_node)"
 nodes="${nodes:-$(render get allocation_nodes)}"
 script=""
+mode="sbatch"
 sif_missing=0
 if [ -n "${stage}" ]; then
   stage_json="$(render get stages | "${PY}" -c '
@@ -138,11 +139,21 @@ else:
   fi
   script="$(field script)"
   walltime="${walltime:-$(field walltime)}"
+  mode="$(field mode)"
+  if [ -z "${mode}" ]; then
+    if [ "$(field compute)" = "True" ]; then mode="sbatch"; else mode="login"; fi
+  fi
+  blocked_reason="$(field blocked)"
+  if [ -n "${blocked_reason}" ]; then
+    echo "stage ${stage} is declared BLOCKED: ${blocked_reason}" >&2
+    exit 5
+  fi
 fi
 
 # 5b. Container image: report a missing SIF and print the pull command (never pulls here).
 sif="$(render get container.sif)"
-if [ -n "${sif}" ]; then
+# login-node stages use MATSIM_PY, not the container
+if [ -n "${sif}" ] && [ "${mode}" != "login" ]; then
   if [ -f "${sif}" ]; then
     echo "sif ok: ${sif}"
   else
@@ -159,46 +170,63 @@ if [ -n "${sif}" ]; then
     sif_missing=1
   fi
 fi
+if [ "${mode}" != "login" ]; then
 for ov_name in $(render get container.overlays | "${PY}" -c 'import json,sys; [print(k) for k,v in json.load(sys.stdin).items() if v["needed"]]'); do
   ov_path="$(render get "container.overlays.${ov_name}.path")"
   if [ -z "${ov_path}" ] || [ ! -f "${ov_path}" ]; then
     echo "overlay '${ov_name}' needed by an active stage but missing (${ov_path:-unset}); set its env var (see sites file) or build it"
   fi
 done
+fi
 
 # 6. Report.
 render summary
 echo "account: ${account:-<unset>} (sbatch -A \"\$${account_param}\"); allowed: ${allowed}"
 [ -z "${account_note}" ] || echo "${account_note}"
 echo "llm key: ${key_src}; length ${key_len}"
+tmp_plan="$(mktemp)"
+trap 'rm -f "${tmp_plan}"' EXIT
+render resources > "${tmp_plan}"
+export RENDERED_PLAN="${tmp_plan}"
 if command -v matsim-agents >/dev/null 2>&1; then
-  tmp_plan="$(mktemp)"
-  render resources > "${tmp_plan}"
   echo "engine resources validation:"
   matsim-agents resources validate "${tmp_plan}" || echo "  (engine rejected the rendered plan; see above)"
-  rm -f "${tmp_plan}"
 else
   echo "engine resources validation skipped: matsim-agents CLI not on PATH (run: matsim-agents resources validate <plan>)"
 fi
 
-# 7. Print (and optionally run) the sbatch command.
-cmd=(sbatch --parsable -A "\$${account_param}" -p "${partition}" -N "${nodes}" "--gpus-per-node=${gpus}" --exclusive)
-[ -z "${walltime}" ] || cmd+=(-t "${walltime}")
-[ -z "${outdir}" ] || cmd+=("--export=ALL,OUTPUT_DIR=${outdir}")
+# 7. Print (and, with --submit, run) the stage command.
+export PROJECT_ROOT="${MATSIM_AGENTS_REPO}"
+[ -z "${outdir}" ] || export OUTPUT_DIR="${outdir}"
+build_sbatch() {  # $1 = account value or literal text
+  cmd=(sbatch --parsable -A "$1" -p "${partition}" -N "${nodes}" "--gpus-per-node=${gpus}" --exclusive)
+  [ -z "${walltime}" ] || cmd+=(-t "${walltime}")
+  [ -z "${outdir}" ] || cmd+=("--export=ALL,OUTPUT_DIR=${outdir}")
+}
 if [ -z "${script}" ]; then
-  if [ -n "${stage}" ]; then echo "stage ${stage}: script is a declared TODO (no Studio launcher integrated yet)"; fi
-  cmd+=("<stage-script>")
-else
-  cmd+=("${script}")
+  [ -z "${stage}" ] || echo "stage ${stage}: script is a declared TODO (no Studio launcher integrated yet)"
+  mode="sbatch"
+  script="<stage-script>"
 fi
-echo "sbatch command (dry run):"
-echo "  ${cmd[*]}"
+echo "stage mode: ${mode}"
+case "${mode}" in
+  sbatch) build_sbatch "\$${account_param}"; echo "sbatch command (dry run):"; echo "  ${cmd[*]} ${script}" ;;
+  login)  echo "login-node command (dry run):"; echo "  ${script}" ;;
+  wrapper) echo "wrapper command (dry run; the wrapper itself prints or submits):"
+           echo "  ACCOUNT=\"\$${account_param}\" ${script}   # SUBMIT=1 is added only with --submit" ;;
+esac
 
 if [ "${submit}" -eq 1 ]; then
-  [ -n "${script}" ] || { echo "refusing --submit: no stage script" >&2; exit 4; }
-  [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
-  real=(sbatch --parsable -A "${account}" -p "${partition}" -N "${nodes}" "--gpus-per-node=${gpus}" --exclusive)
-  [ -z "${walltime}" ] || real+=(-t "${walltime}")
-  [ -z "${outdir}" ] || real+=("--export=ALL,OUTPUT_DIR=${outdir}")
-  exec "${real[@]}" "${REPO_ROOT}/${script}"
+  [ "${script}" != "<stage-script>" ] || { echo "refusing --submit: no stage script" >&2; exit 4; }
+  [ -f "${REPO_ROOT}/${script}" ] || { echo "refusing --submit: ${script} not found" >&2; exit 4; }
+  case "${mode}" in
+    sbatch)
+      [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
+      build_sbatch "${account}"
+      exec "${cmd[@]}" "${REPO_ROOT}/${script}" ;;
+    login) exec "${REPO_ROOT}/${script}" ;;
+    wrapper)
+      [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
+      ACCOUNT="${account}" SUBMIT=1 exec "${REPO_ROOT}/${script}" ;;
+  esac
 fi

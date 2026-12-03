@@ -1,0 +1,34 @@
+# Lux (OLCF) deployment
+
+OLCF Lux: AMD MI355X (gfx950), 8 GPUs and 128 CPUs per node, Slurm, plain Lmod (no Cray PE), Apptainer
+ROCm images. This directory holds the Lux port of the W-alloy QE campaign
+(`docs/workflows/w-alloy-first-test.md`, written for Frontier). Nothing here has been submitted yet.
+
+Start with `material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md` (stage plan, node-hour estimates, per-stage checklists)
+and `material_science/models/matsim-agents/recipes/w-alloy-lux/adaptation.md` (every Frontier-specific item and its Lux replacement).
+
+| Path | Purpose |
+| --- | --- |
+| `setup/lux-qe-env.sh` | Sourced helper: module chain, `PW_BIN` resolution, `lux_srun_pw`, `lux_pw_ok` (output-based success test) |
+| `setup/check-lux-readiness.sh` | Read-only login-node report: modules, pw.x, pseudopotentials, sinfo/sacctmgr, script rules |
+| `setup/stage-pseudopotentials-lux.sh` | Login-node download of the pslibrary 1.0.0 PAW set into `MATSIM_PSEUDO_DIR` |
+| `setup/build-openmc-lux.sh`, `setup/build-spectra-pka-lux.sh` | Login-node builds for the radiation stage (toolchain given by env, not guessed) |
+| `launchers/prepare-walloy-lux.sh` | Login-node input generation (`kconv` or `full`) plus the SCF override step |
+| `launchers/submit-qe-kconv-lux.sh`, `launchers/submit-qe-1024-lux.sh` | Print (default) or submit (`SUBMIT=1`) the two jobs; account from `ACCOUNT=` |
+| `launchers/check-pw-out.sh` | Pass/fail for any set of `pw.out` files, whole-file, ignoring the exit code |
+| `campaigns/qe-1024/qe_kconv_job.sbatch`, `qe_1024_job.sbatch` | The job scripts (8 ranks and 16 OpenMP threads per node, `qe-gpu-bind`) |
+| `campaigns/qe-1024/apply_scf_overrides.py` | Adds `mixing_ndim`, `electron_maxstep` and `mixing_beta` to generated inputs, with a hash record |
+
+Rules kept (checked by `scripts/diagnostics/validate_deployments.py`, which is not run as part of preparation):
+no `#SBATCH -A` (pass `-A` on the command line), no absolute `-o/-e` paths, no site project paths in files here.
+Facility paths come from `PROJECT_ROOT`, `PW_BIN`, `MATSIM_PSEUDO_DIR`, `MATSIM_PY`.
+
+Two Lux facts every script here depends on:
+
+1. Lux's Open MPI 5.0.10 is a debug build: `pw.x` prints `JOB DONE.` and then exits 134. Success is read from
+   the whole `pw.out` (`convergence has been achieved` and `JOB DONE`), never from the exit code or a file tail.
+2. The `qe/develop_omp5_76omp-lux-tuned` module needs its `qe-gpu-bind` wrapper (bare `pw.x` was 593 s against
+   43 s with it on a one-node smoke test), which also owns GPU binding: no `--gpu-bind` or `--gpus-per-node` on the step.
+
+The AL driver and QE step wrapper used by E3-QE (`campaigns/w-alloy-lux/deployments-lux/launchers/_qe-step-lux.sh`) live on branch
+`feature/lux-qe-preset`; this branch deliberately does not copy them. See the runbook for how the driver stage reuses them.

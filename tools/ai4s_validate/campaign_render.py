@@ -249,6 +249,10 @@ def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: di
         put("MATSIM_LLM_MODEL", b["model"]["value"], f"binding:{default}")
         put("MATSIM_VLLM_BASE_URL", b["base_url"]["value"], f"binding:{default}")
         put("MATSIM_VLLM_MAX_TOKENS", str(b["max_tokens"]), f"binding:{default}")
+    for name, spec in (campaign.get("inputs") or {}).items():
+        if spec.get("default"):
+            text, missing = expand(spec["default"], environ)
+            put(spec.get("env", name), None if missing else text, "campaign-default")
     res = campaign.get("resources") or {}
     mlip = res.get("mlip") or {}
     for name in mlip.get("gpus_env") or []:
