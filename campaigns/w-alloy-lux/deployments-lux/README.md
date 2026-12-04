@@ -9,14 +9,14 @@ and `material_science/models/matsim-agents/recipes/w-alloy-lux/adaptation.md` (e
 
 | Path | Purpose |
 | --- | --- |
-| `setup/lux-qe-env.sh` | Sourced helper: module chain, `PW_BIN` resolution, `lux_srun_pw`, `lux_pw_ok` (output-based success test) |
-| `setup/check-lux-readiness.sh` | Read-only login-node report: modules, pw.x, pseudopotentials, sinfo/sacctmgr, script rules |
+| `setup/lux-qe-env.sh` | Sourced helper: locates the matsim-agents Lux QE launcher, `PW_BIN` resolution, `lux_srun_pw`, `lux_pw_ok` (output-based success test) |
+| `setup/check-lux-readiness.sh` | Read-only login-node report: QE launcher, pw.x, pseudopotentials, sinfo/sacctmgr, script rules |
 | `setup/stage-pseudopotentials-lux.sh` | Login-node download of the pslibrary 1.0.0 PAW set into `MATSIM_PSEUDO_DIR` |
 | `setup/build-openmc-lux.sh`, `setup/build-spectra-pka-lux.sh` | Login-node builds for the radiation stage (toolchain given by env, not guessed) |
 | `launchers/prepare-walloy-lux.sh` | Login-node input generation (`kconv` or `full`) plus the SCF override step |
 | `launchers/submit-qe-kconv-lux.sh`, `launchers/submit-qe-1024-lux.sh` | Print (default) or submit (`SUBMIT=1`) the two jobs; account from `ACCOUNT=` |
 | `launchers/check-pw-out.sh` | Pass/fail for any set of `pw.out` files, whole-file, ignoring the exit code |
-| `campaigns/qe-1024/qe_kconv_job.sbatch`, `qe_1024_job.sbatch` | The job scripts (8 ranks and 16 OpenMP threads per node, `qe-gpu-bind`) |
+| `campaigns/qe-1024/qe_kconv_job.sbatch`, `qe_1024_job.sbatch` | The job scripts (one MPI rank per GPU, 8 per node, k-point pools, via the matsim-agents Lux QE launcher) |
 | `campaigns/qe-1024/apply_scf_overrides.py` | Adds `mixing_ndim`, `electron_maxstep` and `mixing_beta` to generated inputs, with a hash record |
 
 Rules kept (checked by `scripts/diagnostics/validate_deployments.py`, which is not run as part of preparation):
@@ -27,8 +27,10 @@ Two Lux facts every script here depends on:
 
 1. Lux's Open MPI 5.0.10 is a debug build: `pw.x` prints `JOB DONE.` and then exits 134. Success is read from
    the whole `pw.out` (`convergence has been achieved` and `JOB DONE`), never from the exit code or a file tail.
-2. The `qe/develop_omp5_76omp-lux-tuned` module needs its `qe-gpu-bind` wrapper (bare `pw.x` was 593 s against
-   43 s with it on a one-node smoke test), which also owns GPU binding: no `--gpu-bind` or `--gpus-per-node` on the step.
+2. QE runs through the matsim-agents Lux QE GPU stack (`deployments/lux/launchers/run-pw-gpu-lux.sh` in the engine
+   checkout at the pin, built by `deployments/lux/setup/build-qe-gpu-lux.sh`; guide: `docs/quantum-espresso-lux.md`). It owns the
+   module chain and GPU placement (one rank per GPU, `--gpus-per-task=1`). Spread work with k-point pools (`-nk`), not across
+   ranks of one pool. This replaces the earlier `qe/develop_omp5_76omp-lux-tuned` module and `qe-gpu-bind` wrapper.
 
 The AL driver and QE step wrapper used by E3-QE (`campaigns/w-alloy-lux/deployments-lux/launchers/_qe-step-lux.sh`) live on branch
 `feature/lux-qe-preset`; this branch deliberately does not copy them. See the runbook for how the driver stage reuses them.

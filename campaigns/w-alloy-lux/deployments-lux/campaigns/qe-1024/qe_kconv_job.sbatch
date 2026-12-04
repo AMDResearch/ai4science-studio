@@ -12,9 +12,9 @@
 #       MESHES        space-separated mesh list, default "4 6 8" (k4 cheapest). Prefer one job per mesh
 #                     with node count sized to the mesh (see the runbook); a mesh whose pw.out is already
 #                     a success is skipped, so a resubmit continues where a timeout stopped.
-#       NPOOL         k-point pools, default = number of nodes (one 8-rank pool per node)
-#       PW_BIN        GPU pw.x (default: the QE module's pw.x via QE76_ROOT)
-#       OMP_NUM_THREADS  default 16 (128 CPUs / 8 ranks)
+#       NPOOL         k-point pools, default = number of MPI ranks (one pool per GPU, 8 per node)
+#       PW_BIN        GPU pw.x (default: <PROJECT_ROOT>/external/quantum-espresso/lux/install-gpu/bin/pw.x)
+#       OMP_NUM_THREADS  default 1 (the matsim-agents Lux QE launcher's validated setting)
 #SBATCH -J walloy-kconv
 #SBATCH -p batch
 #SBATCH -N 1
@@ -35,7 +35,7 @@ lux_load_qe_modules || exit 2
 lux_resolve_pw_bin || exit 2
 
 NODES="${SLURM_JOB_NUM_NODES:-1}"
-NPOOL="${NPOOL:-${NODES}}"
+NPOOL="${NPOOL:-$(( NODES * ${GPUS_PER_NODE:-8} ))}"
 MESHES="${MESHES:-4 6 8}"
 echo "[kconv] job=${SLURM_JOB_ID:-none} nodes=${NODES} npool=${NPOOL} meshes='${MESHES}' pw=${PW_BIN}"
 echo "[kconv] account/qos are whatever the sbatch command line gave: $(scontrol show job "${SLURM_JOB_ID:-0}" 2>/dev/null | grep -oE 'Account=[^ ]+|QOS=[^ ]+' | tr '\n' ' ')"

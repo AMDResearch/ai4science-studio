@@ -3,8 +3,8 @@
 **Status 2026-12-03: offline stages have run (CPU only, no Slurm, no pw.x); no DFT has run.** Research and engineering use only.
 
 Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine `ORNL/matsim-agents` pinned to upstream main
-`501f117236ad8c7e962e88a7b5c62e947a52fa41` (PR #83 is already merged; no `w-alloy-campaing` branch needed), site overlay
-`sites/lux.yaml`, DFT stages gated off by `resources.dft.enabled: false`. See `docs/campaign-layering.md`.
+`04e7e7aa3c31234a15ef12a7dc120d04e8a0d1a8` (bumped from `501f117` on 2026-12-04; PR #83 is already merged; no `w-alloy-campaing` branch needed), site overlay
+`sites/lux.yaml`, DFT stages enabled by `resources.dft.enabled: true` (2026-12-04). See `docs/campaign-layering.md`.
 Dry run: `/run-campaign w-alloy-lux` or `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage <id>`.
 Lux launchers live in Studio: `campaigns/w-alloy-lux/{stages,deployments-lux,config}`; `runbook.md` (stage plan, node-hour
 lower bounds) and `adaptation.md` (24 Frontier-specific items and their Lux replacements) sit next to this file.
@@ -31,7 +31,7 @@ guide are obsolete. Physics lives in the engine; Studio never overrides it, with
 | `generate_inputs` | ran, pass | 18 entries PREPARED, pw.in sanity (nat, 100/1200 Ry, K_POINTS 3 3 3, UPFs present); 128-atom k4/k6/k8 inputs also prepared |
 | `radiation_inputs` | **blocked** | no gfortran (SPECTRA-PKA), no OpenMC or cross sections, no LAMMPS/EAM demo files on Lux; unit tests pass (SPECTRA-PKA 115, OpenMC 24 + 4 skipped) |
 | `higher_level_dry_runs` | ran, pass | hierarchy coverage dry (cantor example), `resources plan/validate`, `properties plan`, AL `init-campaign`; AL `validate-config` needs a pw.x launcher, `active-learning run` not run (live) |
-| `dft_128atom_test`, `dft_1024_scf`, `defect_migration`, `active_learning` | skipped (DFT) | `dft.enabled: false` by user decision; also blocked by multi-rank pw.x (below) |
+| `dft_128atom_test`, `dft_1024_scf`, `defect_migration`, `active_learning` | enabled (DFT), not run | `dft.enabled: true` by user decision 2026-12-04 (was off; multi-rank pw.x slowness of 2026-12-03 not re-tested on the new QE build); 1,024-atom SCF and later stages need approval |
 | LLM proxy one-token test | ran, pass | muse-spark answered 1 token (key length only); the proxy at :18181 listed muse-spark only, `ml4` was not listed; no W-alloy stage uses an LLM |
 
 The full engine suite had 36 environment failures (torch/wheel missing, one realpath mismatch) unrelated to these stages.
@@ -56,7 +56,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 | Frontier guide | Lux |
 |---|---|
 | Account `LRN110`, pseudo cache under `/lustre/orion/lrn110/` (not readable) | `ven136` or `csc709` as a per-job parameter (`sbatch -A "$ACCOUNT"`); verified pslibrary copy, `MATSIM_PSEUDO_DIR` |
-| `deployments/frontier/...` | `campaigns/w-alloy-lux/deployments-lux/` (module chain, `qe-gpu-bind`, 8 ranks x 16 threads per node) |
+| `deployments/frontier/...` | `campaigns/w-alloy-lux/deployments-lux/` (matsim-agents Lux QE launcher: one rank per GPU, k-point pools) |
 | `debug` QoS | partition `batch`; QoS from `sacctmgr`, never assumed |
 | `.venv` from `install.sh` | engine Python env (`MATSIM_PY`) for login stages; Apptainer ROCm image only for GPU/MLIP stages |
 | LLM stages | none today; proxy `http://login1:18181/v1` is reachable from compute nodes by hostname |
@@ -64,6 +64,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 ## Decisions (user)
 
 - 2026-11-25: accounts `ven136`/`csc709`; start with a minimal node set; all stages in scope; account never in `#SBATCH`.
+- 2026-12-04: DFT turned ON (`dft.enabled: true`) after the Lux QE GPU build in matsim-agents (#107-#115) was validated.
 - 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
   non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
 

@@ -4,7 +4,7 @@ Companion to [w-alloy-first-test.md](w-alloy-first-test.md) (Frontier) and
 [w-alloy-lux-adaptation.md](w-alloy-lux-adaptation.md). **Status: offline checks run, no compute submitted.** Do not start any stage with compute until the campaign
 owner releases it.
 
-> **Pinned to matsim-agents `origin/main` 501f117 (2026-12-03).** The campaign moved after the first version of
+> **Pinned to matsim-agents `origin/main` 04e7e7a (2026-12-04; was 501f117 on 2026-12-03).** The campaign moved after the first version of
 > this runbook: cutoffs 100/1200 Ry (not 51/650), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-7 (not 1e-6),
 > k-mesh 3x3x3 (not 2x2x2), Hf and Mo added to the alloy and the pslibrary manifest (ten UPFs, hashes in
 > `deployments/common/pseudopotentials/pslibrary-1.0.0-pbe-paw.yaml`), a `magnetism` block that prepares
@@ -21,7 +21,7 @@ Submit wrappers print the command unless `SUBMIT=1`.
 export PROJECT_ROOT=$PWD
 export MATSIM_PY=<python with ase, numpy, pydantic, pyyaml>        # host python; no container needed
 export MATSIM_PSEUDO_DIR=<Lux project-space dir holding the pslibrary 1.0.0 UPFs>
-export PW_BIN=<pw.x of the qe/develop_omp5_76omp-lux-tuned module>   # or leave unset: QE76_ROOT/bin/pw.x
+export PW_BIN=<GPU pw.x>   # or leave unset: $PROJECT_ROOT/external/quantum-espresso/lux/install-gpu/bin/pw.x (matsim-agents build)
 ```
 
 ## Cost estimates (read this first)
@@ -68,9 +68,9 @@ Files under `campaigns/w-alloy-lux/deployments-lux/`, `examples/fusion_bcc_1024/
 3. Look up, do not guess: `sinfo`, `sacctmgr show qos`, `sacctmgr show assoc user=$USER` for `ven136` and `csc709`.
    Record the QoS name, the walltime limit and the node limit you will use. At preparation time `sinfo` showed one
    partition, `batch`, 1-day limit, 504 nodes; `sacctmgr` showed `normal`. Nothing else is assumed.
-4. `module avail qe rocm amd-llvm openmpi ucx ucc` and confirm the six modules in `lux-qe-env.sh`.
+4. `module avail rocm amd-llvm openmpi amdfftw amdblis amdlibflame` and confirm the toolchain `run-pw-gpu-lux.sh` loads (docs/quantum-espresso-lux.md).
 
-Checklist before leaving stage 1: pw.x executable; `qe-gpu-bind` on PATH; six alloy UPFs present and hashed;
+Checklist before leaving stage 1: pw.x executable; matsim-agents Lux QE launcher present; six alloy UPFs present and hashed;
 `MATSIM_PY` imports `matsim_agents` with `PYTHONPATH=$PWD/src`; account is a valid association.
 
 ## Stage 2: offline checks (login node)
@@ -86,7 +86,7 @@ is wired; the sbatch route below does not need it.
 bash campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh full runs/campaigns/wtacrvhfmo-1024-lux
 ```
 
-Expect the guide's table on origin/main 501f117: 18 entries (15 SCF in nonmagnetic, ferromagnetic and antiferromagnetic
+Expect the guide's table on origin/main 04e7e7a (verified on 501f117; re-run to confirm after the bump): 18 entries (15 SCF in nonmagnetic, ferromagnetic and antiferromagnetic
 states, 3 NEB), all PREPARED, with 1022-1025 atoms. Verified offline on Lux (see OFFLINE-CHECKS.md).
 `INPUT_BLOCKED: missing pseudopotentials` means `MATSIM_PSEUDO_DIR` is wrong. The override step patches `pw.in` of the
 fifteen SCF directories (every `*/pw.in` except `neb_*`) (beta 0.1, ndim 12, maxstep 150) and writes `pw.in.overrides.json`. Do not patch NEB endpoint inputs.

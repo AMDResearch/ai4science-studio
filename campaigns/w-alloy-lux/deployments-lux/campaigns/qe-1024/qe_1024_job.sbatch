@@ -8,7 +8,10 @@
 #     --export=ALL,PROJECT_ROOT=<engine>,LUX_DIR=<studio deployments-lux>,CALC_DIR=<calc dir> qe_1024_job.sbatch
 #
 # Env:  PROJECT_ROOT, LUX_DIR, CALC_DIR (dir with the gate-validated pw.in; required)
-#       NPOOL  default = nodes, capped at 8 (the configured 3x3x3 mesh has at most 14 irreducible k-points with time reversal only)
+#       NPOOL  default = nodes, capped at 8: one pool per node, 8 ranks (GPUs) per pool. NOT one pool per GPU: at 100/1200 Ry
+#              the 1,024-atom cell needs very roughly 1.7 TB for the Davidson work arrays per pool (estimate, not measured),
+#              far above one 288 GB GPU, so each pool must span several GPUs. The 3x3x3 mesh has at most 14 irreducible
+#              k-points with time reversal only. For more memory headroom, use 2 nodes per pool (NPOOL = nodes/2).
 #       PW_BIN, OMP_NUM_THREADS as in qe_kconv_job.sbatch
 #SBATCH -J walloy-qe1024
 #SBATCH -p batch

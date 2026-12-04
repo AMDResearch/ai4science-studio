@@ -1,4 +1,4 @@
-# OLCF Lux port of campaign.yaml (same physics and cutoffs as origin/main 501f117; only site and SCF-stability
+# OLCF Lux port of campaign.yaml (same physics and cutoffs as origin/main 04e7e7a (examples/fusion_bcc_1024 identical to 501f117); only site and SCF-stability
 # fields differ: campaign_id, mixing_beta, slurm block, pseudo-dir comment).
 # Production 1,024-atom W-Ta-Cr-V-Hf-Mo QE campaign. Validated by
 # matsim_agents.workflows.full_supercell_campaign before any input is written.

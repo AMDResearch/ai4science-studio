@@ -1,44 +1,45 @@
 #!/bin/bash
-# Source me (do not execute). Module stack and helpers for GPU pw.x on OLCF Lux
-# (AMD MI355X / gfx950, 8 GPUs and 128 CPUs per node, Slurm, plain Lmod: no Cray PE).
+# Source me (do not execute). Helpers for GPU pw.x on OLCF Lux (AMD MI355X / gfx950, 8 GPUs and
+# 128 CPUs per node, Slurm, plain Lmod: no Cray PE).
 #
-# Mirrors the module chain of the E3-QE Lux wrapper (_qe-step-lux.sh on branch
-# feature/lux-qe-preset). Every module name is overridable; confirm with `module avail`
-# before the first submission (see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md, "Checklist").
+# Uses the Lux QE GPU stack of the matsim-agents checkout at the campaign pin (ORNL/matsim-agents
+# #107-#115, docs/quantum-espresso-lux.md): the GPU pw.x built by deployments/lux/setup/build-qe-gpu-lux.sh
+# and its launcher deployments/lux/launchers/run-pw-gpu-lux.sh. The launcher loads the toolchain itself
+# (module reset, then rocm, amd-llvm, openmpi, amdfftw, amdblis, amdlibflame), runs one MPI rank per GPU
+# with OMP_TARGET_OFFLOAD=MANDATORY, and takes k-point pools as `-nk`. The earlier qe/develop_omp5_76omp-lux-tuned
+# module and its qe-gpu-bind wrapper are no longer used.
+#
+# Needs PROJECT_ROOT (the matsim-agents checkout at the pin) or an explicit LUX_QE_LAUNCHER and PW_BIN.
 #
 # Provides: lux_load_qe_modules, lux_resolve_pw_bin, lux_pw_ok, lux_srun_pw
 
+# Name kept for the callers. Nothing is module-loaded here: the launcher does that inside the job.
+# This only locates the launcher and keeps the caller's Python environment out of pw.x.
 lux_load_qe_modules() {
-  if ! command -v module >/dev/null 2>&1 && [[ -f /usr/share/lmod/lmod/init/bash ]]; then
-    # shellcheck disable=SC1091
-    source /usr/share/lmod/lmod/init/bash
-  fi
-  module load "${ROCM_MODULE:-rocm/7.2.4}"
-  module load "${AMD_LLVM_MODULE:-amd-llvm/7.2.4}"
-  module load "${OPENMPI_MODULE:-openmpi/5.0.10}"
-  module load "${UCX_MODULE:-ucx/1.22.0}"
-  module load "${UCC_MODULE:-ucc/1.8.0}"
-  module load "${QE_MODULE:-qe/develop_omp5_76omp-lux-tuned}"
-  command -v qe-gpu-bind >/dev/null 2>&1 || {
-    echo "qe-gpu-bind not on PATH after loading ${QE_MODULE:-qe/develop_omp5_76omp-lux-tuned}" >&2
+  LUX_QE_LAUNCHER="${LUX_QE_LAUNCHER:-${PROJECT_ROOT:+${PROJECT_ROOT}/deployments/lux/launchers/run-pw-gpu-lux.sh}}"
+  [[ -n "${LUX_QE_LAUNCHER}" && -f "${LUX_QE_LAUNCHER}" ]] || {
+    echo "Lux QE launcher not found (LUX_QE_LAUNCHER='${LUX_QE_LAUNCHER:-}'): set PROJECT_ROOT to the matsim-agents checkout at the pin" >&2
     return 2
   }
+  export LUX_QE_LAUNCHER
   # Variables from a Python venv or container shell would perturb pw.x.
   unset LD_PRELOAD PYTHONPATH || true
 }
 
-# PW_BIN: explicit env wins; otherwise the module's own pw.x (QE76_ROOT is set by the module).
+# PW_BIN: explicit env wins; otherwise the GPU pw.x the matsim-agents build script installs
+# (QE_PREFIX defaults to <PROJECT_ROOT>/external/quantum-espresso/lux, as in the launcher).
 lux_resolve_pw_bin() {
-  PW_BIN="${PW_BIN:-${QE76_ROOT:+${QE76_ROOT}/bin/pw.x}}"
+  local prefix="${QE_PREFIX:-${PROJECT_ROOT:+${PROJECT_ROOT}/external/quantum-espresso/lux}}"
+  PW_BIN="${PW_BIN:-${prefix:+${prefix}/install-gpu/bin/pw.x}}"
   [[ -n "${PW_BIN}" && -x "${PW_BIN}" ]] || {
-    echo "pw.x not found: set PW_BIN to the GPU pw.x of the QE module (PW_BIN='${PW_BIN:-}')" >&2
+    echo "pw.x not found: build it with deployments/lux/setup/build-qe-gpu-lux.sh or set PW_BIN (PW_BIN='${PW_BIN:-}')" >&2
     return 2
   }
   export PW_BIN
 }
 
 # Success is decided from the OUTPUT, never from the exit code: Lux's Open MPI 5.0.10 is a debug
-# build that exits 134 from MPI_Finalize after printing "JOB DONE.". grep reads the whole file
+# build that can exit 134 from MPI_Finalize after printing "JOB DONE.". grep reads the whole file
 # (a QE output keeps its status lines far from the tail, so never `tail` it).
 # usage: lux_pw_ok pw.out   -> 0 only if SCF converged AND JOB DONE and no failure marker
 lux_pw_ok() {
@@ -53,20 +54,22 @@ lux_pw_ok() {
 }
 
 # usage: lux_srun_pw <nnodes> <npool> <input> <output> [extra pw.x args]
-# One MPI rank per GPU (8/node); qe-gpu-bind owns GPU binding (do NOT add --gpu-bind or
-# --gpus-per-node here: bare pw.x under this module measured 593 s vs 43 s with the wrapper).
-# --cpu-bind=none and --mpi=pmix are the flags validated on Lux for 1- and 2-node runs.
-# Returns pw.x's real exit code (expect 134 on success, so callers must use lux_pw_ok).
+# Runs the matsim-agents launcher inside the current allocation: one MPI rank per GPU (GPUS_PER_NODE,
+# default 8), OMP_NUM_THREADS=1 and OMP_TARGET_OFFLOAD=MANDATORY unless you set them, and `-nk <npool>`.
+# Prefer pools (npool = ranks) when one rank's GPU can hold a whole pool: plane-wave parallelism across ranks is
+# slow without GPU-aware MPI (docs/quantum-espresso-lux.md). Large cells (the 1,024-atom SCF) cannot, and need
+# several ranks per pool. The launcher uses the whole
+# allocation, so <nnodes> must equal SLURM_JOB_NUM_NODES.
+# The launcher's banner goes to <output> ahead of pw.x's own output; pw.x's stderr goes to <output>.err.
+# Returns the launcher's exit code (may be 134 on success, so callers must use lux_pw_ok).
 lux_srun_pw() {
   local nodes="$1" npool="$2" input="$3" output="$4"
   shift 4
-  export OMP_NUM_THREADS="${OMP_NUM_THREADS:-16}"   # 128 CPUs / 8 ranks; verify vs. a pilot pw.out
-  export OMP_PLACES="${OMP_PLACES:-cores}"
-  export OMP_PROC_BIND="${OMP_PROC_BIND:-close}"
-  export OMP_TARGET_OFFLOAD="${OMP_TARGET_OFFLOAD:-DEFAULT}"
-  export OMP_STACKSIZE="${OMP_STACKSIZE:-512M}"
-  export QE76_GPUS_PER_NODE="${QE76_GPUS_PER_NODE:-8}"
-  srun -N "${nodes}" --ntasks-per-node="${RANKS_PER_NODE:-8}" -c "${OMP_NUM_THREADS}" \
-    --cpu-bind=none --mpi=pmix \
-    qe-gpu-bind "${PW_BIN}" -npool "${npool}" -i "${input}" "$@" > "${output}" 2> "${output%.out}.err"
+  [[ -n "${LUX_QE_LAUNCHER:-}" ]] || { echo "lux_srun_pw: call lux_load_qe_modules first" >&2; return 2; }
+  [[ "${nodes}" == "${SLURM_JOB_NUM_NODES:-${nodes}}" ]] || {
+    echo "lux_srun_pw: the launcher uses the whole allocation (${SLURM_JOB_NUM_NODES} nodes), not ${nodes}" >&2
+    return 2
+  }
+  GPUS_PER_NODE="${GPUS_PER_NODE:-8}" PW_BIN="${PW_BIN}" \
+    bash "${LUX_QE_LAUNCHER}" "${input}" -nk "${npool}" "$@" > "${output}" 2> "${output%.out}.err"
 }

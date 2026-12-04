@@ -13,8 +13,8 @@ no() { say "$1" "MISSING  $2"; bad=1; }
 
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lux-qe-env.sh"
-if lux_load_qe_modules 2>/dev/null; then ok "modules + qe-gpu-bind" "$(command -v qe-gpu-bind)"; else no "modules + qe-gpu-bind" "module load chain failed; run 'module avail qe rocm openmpi'"; fi
-if lux_resolve_pw_bin 2>/dev/null; then ok "pw.x" "${PW_BIN}"; else no "pw.x" "set PW_BIN"; fi
+if lux_load_qe_modules 2>/dev/null; then ok "Lux QE launcher" "${LUX_QE_LAUNCHER}"; else no "Lux QE launcher" "set PROJECT_ROOT to the matsim-agents checkout at the pin"; fi
+if lux_resolve_pw_bin 2>/dev/null; then ok "pw.x" "${PW_BIN}"; else no "pw.x" "build with deployments/lux/setup/build-qe-gpu-lux.sh or set PW_BIN"; fi
 
 if [[ -n "${MATSIM_PSEUDO_DIR:-}" && -d "${MATSIM_PSEUDO_DIR}" ]]; then
   miss=0
