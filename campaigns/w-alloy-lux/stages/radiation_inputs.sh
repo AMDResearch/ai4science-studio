@@ -49,7 +49,7 @@ elif [ -f "${OPENMC_ROOT}/activate.sh" ] && [ -x "${OPENMC_ROOT}/src/build/bin/o
       python -c 'from matsim_agents.cli import app; app()' external openmc spectrum \
         -c "${TRANSPORT_CFG}" --output-dir "${RAD}/openmc-spectrum" --execute ) > "${LOGS}/openmc-spectrum.log" 2>&1 \
       || { echo "FAIL: OpenMC transport failed (see ${LOGS}/openmc-spectrum.log):"; tail -5 "${LOGS}/openmc-spectrum.log"; exit 1; }
-    echo "Neutron spectrum: computed by OpenMC -> ${SPECTRUM} (UNVALIDATED illustrative slab model)"
+    echo "Neutron spectrum: computed by OpenMC -> ${SPECTRUM} (UNVALIDATED D-T first-wall layered model, see campaigns/w-alloy-lux/docs/radiation-transport-model.md)"
   fi
 else
   SPECTRUM=""
@@ -78,8 +78,9 @@ c = d["campaign"]
 c.update(scenario_id="w-ta-cr-v-hf-mo-illustrative", parent_alloy_id="W640Ta128Cr64V96Hf32Mo64",
          composition={k: v / tot for k, v in n.items()}, results_stub="w_alloy_lux",
          nuclear_data_identity="TENDL-2023 neutron PKA matrices (TENDL2023n), 294 K")
+c["isotope_overrides"] = {"Ta": {181: 1.0}}   # same isotopics as the OpenMC model (only Ta-181 has a TENDL matrix)
 c["flux"].pop("file", None)
-c["flux"].update(spectrum_file=spec, identity= "OpenMC 14.1 MeV slab spectrum (illustrative, unvalidated)" if "openmc-spectrum" in spec else "supplied spectrum")
+c["flux"].update(spectrum_file=spec, identity= "OpenMC D-T first-wall layered-slab spectrum (unvalidated; see docs/radiation-transport-model.md)" if "openmc-spectrum" in spec else "supplied spectrum")
 yaml.safe_dump(d, open(out, "w"), sort_keys=False)
 PY
 matsim_agents external spectra-pka check -c "${CFG}" > "${LOGS}/spectra-pka-check-final.json" 2> "${LOGS}/spectra-pka-check-final.err"
