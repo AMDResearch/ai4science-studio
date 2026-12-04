@@ -18,7 +18,7 @@ description: >
   and offline_checks (37 tests) plus generate_inputs (18 entries) were re-run clean on 04e7e7a on 2026-12-04.
   Pin bumped again 2026-12-04 to b09096c (#116: declares pymatgen, adds Lux SPECTRA-PKA/OpenMC builders);
   examples/fusion_bcc_1024 is unchanged, offline_checks and generate_inputs re-run on it (see git log).
-  radiation stages are blocked on Lux (no gfortran, no OpenMC); no DFT has run.
+  radiation_inputs: SPECTRA-PKA is built on Lux (gfortran 14.4.0, engine #116); inputs still need the nuclear data and a spectrum, and OpenMC is not built; no DFT has run.
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
   are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
   config/campaign-lux.yaml: the one place Studio deviates from engine values
@@ -108,13 +108,12 @@ stages:
   - id: radiation_inputs
     kind: task
     ref: "matsim-agents:w-alloy-lux-radiation-inputs"
-    description: "Guide step 7: SPECTRA-PKA and OpenMC inputs/smoke runs (no DFT)."
+    description: "Guide step 7: SPECTRA-PKA / OpenMC readiness check; stages SPECTRA-PKA inputs only when the nuclear data (PKA_DATA_DIRECTORY) and neutron spectrum (NEUTRON_SPECTRUM_FILE) are supplied. Exit 0 means the tool is usable, not that inputs exist; OpenMC (not built on Lux) is reported as unavailable."
     required_for_next: []
     uses: []   # CPU: SPECTRA-PKA is a 1-node no-GPU job; OpenMC activation has no GPU path in the guide
     compute: false
     script: campaigns/w-alloy-lux/stages/radiation_inputs.sh
     mode: login
-    blocked: "2026-12-03: no gfortran (SPECTRA-PKA) and no OpenMC/cross sections on Lux; LAMMPS/EAM demo also absent"
   - id: higher_level_dry_runs
     kind: task
     ref: "matsim-agents:w-alloy-lux-higher-level-dry-runs"
