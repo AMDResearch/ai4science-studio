@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Stage active_learning (guide step 8), PREPARE ONLY: generate and validate the AL campaign config. Login node, CPU.
+# The engine's AL loop needs DFT labels (resources.dft.enabled) and runs live; this stage never starts it. With DFT off, the
+# frozen-HydraGNN MLIP is exercised by the MLIP/MD smoke stages, not here. Run `active-learning run` manually after approval.
+set -euo pipefail
+# shellcheck disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh"   # exports HYDRAGNN_DIR for the MLIP config (frozen pin)
+AL_DIR="${OUTPUT_DIR}/al-campaign"
+mkdir -p "${OUTPUT_DIR}/logs"
+[[ -e "${AL_DIR}" ]] && { echo "refusing to overwrite ${AL_DIR}" >&2; exit 2; }
+matsim_agents active-learning init-campaign "${AL_DIR}" --mlip-config examples/mlip/hydragnn-gfm.yaml --dft-backend qe \
+  --composition W --element Ta --element Cr --element V --element Hf --element Mo \
+  2>&1 | tee "${OUTPUT_DIR}/logs/al-init.log"
+AL_YAML="$(find "${AL_DIR}" -maxdepth 1 -name '*.yaml' | sort | head -1)"
+# A fresh al.yaml has unapproved placeholders by design, so a validation failure is reported, not fatal.
+matsim_agents active-learning validate-config "${AL_YAML}" 2>&1 | tee "${OUTPUT_DIR}/logs/al-validate.log" || echo "NOTE: al.yaml needs review/approvals before it validates (expected for a fresh campaign)"
+echo "active_learning (prepare only) done: ${AL_DIR}; the AL loop was not started"

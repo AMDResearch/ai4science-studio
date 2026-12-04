@@ -160,7 +160,7 @@ stages:
     description: "Guide step 6: relaxed endpoints, NEB, defect formation energies from supplied energies."
     required_for_next: []
     requires_flag: resources.dft.enabled
-    script: null   # TODO
+    script: campaigns/w-alloy-lux/stages/defect_migration.sh   # prepare+validate only; QE dispatch stays manual
     uses: [dft]   # relaxed endpoints and NEB are QE (neb.x/pw.x); no MLIP in the guide path
     compute: true
     needs_approval: true
@@ -170,7 +170,7 @@ stages:
     description: "Guide step 8: active learning (live execution, no dry-run gate in the engine). MLIP MD on the driver node plus DFT labels. Generate al.yaml with `active-learning init-campaign`."
     required_for_next: []
     requires_flag: resources.dft.enabled
-    script: null   # TODO
+    script: campaigns/w-alloy-lux/stages/active_learning.sh   # prepare+validate only; the live AL loop stays manual
     uses: [mlip, dft, llm, train]   # MLIP MD (pool mlip), QE labels (pool dft), fine-tune (pool training, only when the engine al.yaml sets trainer.enabled)
     compute: true
     needs_approval: true
