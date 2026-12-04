@@ -771,3 +771,8 @@ A `status: blocked` lever in one model's `lever_catalog.yaml` is evidence about 
 - `OMP_PLACES` + `OMP_PROC_BIND` (or an unset `OMP_NUM_THREADS`) made 4-rank offloaded `pw.x` 9-12x slower; use `OMP_NUM_THREADS=1` with both unset.
 - 16 ranks on one node hang under UCC collectives; export `OMPI_MCA_coll_ucc_enable=0` (a login shell already has it from the OLCF site file, jobs may not).
 - Details and tables: `material_science/models/matsim-agents/recipes/e3-qe-lux/QE-LAUNCH-FIX.md`.
+
+## matsim-agents torch container overlay (Lux, 2026-12-04)
+- Build with `material_science/models/matsim-agents/recipes/w-alloy-lux/build-torch-overlay.sh` (pull on a login node into project scratch, `APPTAINER_CACHEDIR`/`APPTAINER_TMPDIR` off NFS home; 7.14.1 image = 19.6 GB SIF, ~40 min).
+- An import check of the top-level package is not enough: verify `from matsim_agents.cli import app` (the engine imports `click` without declaring it; recent `typer` no longer installs it).
+- A `pip --target` overlay from the engine's declared deps is ~1.1 GB and pulls no torch when no declared dep needs it and no ROCm index is passed.

@@ -49,6 +49,10 @@ fallback `rocm7.2.2_..._release_2.10.0` image (sites file `containers.fallback_i
 and tell the user. Then `export MATSIM_SIF=<path>` and re-run the dry run. A missing MACE overlay matters only when an
 active stage uses `mlip`/`cpu-mlip` (W-alloy with DFT off does not need it).
 
+For torch-needing stages (`properties run`, active learning) use the opt-in container mode: after the pull, build the
+matsim-agents overlay with `material_science/models/matsim-agents/recipes/w-alloy-lux/build-torch-overlay.sh`, then export
+`MATSIM_CONTAINER=1`, `MATSIM_SIF`, `MATSIM_CONTAINER_OVERLAY` (see `torch-container.md`; paths are env vars, never hardcoded).
+
 ## Step 3 - Dry run stages in order
 
 For each stage in declared order, run `tools/hpc/campaign_launch.sh ... --stage <id>` (dry run) and record a status:
