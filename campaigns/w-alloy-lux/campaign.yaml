@@ -10,7 +10,7 @@ description: >
   Engine cutoffs 100/1200 Ry and k 3x3x3 are provisional and unconverged. The
   100K-agent orchestration is a north star, not a current requirement.
   Status 2026-12-04 (details: recipes/w-alloy-lux/README.md and PINBUMP-2026-12-04):
-  pinned to engine main b09096cf; offline checks pass (18 prepared entries:
+  pinned to the fork branch feature/w-alloy-lux-engine-fixes (upstream main b09096cf plus two non-physics fixes); offline checks pass (18 prepared entries:
   15 SCF + 3 NEB, none blocked). DFT is ON by decision (resources.dft.enabled:
   true); the launcher still prints a dry run unless --submit is given, and
   dft_1024_scf, defect_migration and active_learning keep needs_approval. What is
@@ -19,7 +19,13 @@ description: >
   1h13, 41 iterations): both converged with JOB DONE, k4 vs k6 0.69 meV/atom
   (run at engine 501f117; the k-conv inputs are unchanged at b09096cf). Not yet
   run: k8, a cutoff test, the 1,024-atom SCF (blocked on an approved node-hour
-  budget), defect migration and active learning. Radiation stages: SPECTRA-PKA builds on Lux
+  budget), defect migration and active learning.
+  k4 cutoff test (2026-12-04, 1 node each, all converged): 80/960, 100/1200,
+  120/1440 and 140/1680 Ry differ from 140/1680 by +5.80, +2.17, +0.86 and 0
+  meV/atom; forces agree to 0.74 meV/A and pressure to 0.35 kbar at 100/1200.
+  100/1200 does NOT meet the engine's 1.0 meV/atom energy criterion and the
+  energy has not plateaued at 140/1680; the cutoffs stay provisional (unrelaxed
+  cell, one k-mesh; numerical comparison only). Radiation stages: SPECTRA-PKA builds on Lux
   (gfortran 14.4.0 is at /sw/lux/gcc/14.4.0/bin, not on PATH); OpenMC is blocked
   (parallel-only HDF5, 3.4 GB nuclear data not fetched); LAMMPS/EAM is absent.
   The properties run stage needs torch (use MATSIM_CONTAINER=1, see
@@ -32,8 +38,8 @@ description: >
   values (flagged for a decision; not for upstream; not specified by the engine).
 
 engine:
-  repo: ORNL/matsim-agents
-  commit: b09096cf98ca353cd41fad91d5df46834c86f76e   # upstream main, 2026-12-04 (was 501f117; see PINBUMP-2026-12-04)
+  repo: ashwinma/matsim-agents   # fork branch feature/w-alloy-lux-engine-fixes = upstream main b09096cf + click dependency + test-portability fix (no physics change); back to ORNL/matsim-agents once merged upstream
+  commit: d2fa5a8187d5f790c7616ffbfc3c1f6c317f9fd6
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
