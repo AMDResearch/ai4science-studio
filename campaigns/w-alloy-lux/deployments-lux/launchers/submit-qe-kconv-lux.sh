@@ -21,5 +21,6 @@ CMD=(sbatch --parsable -A "${ACCOUNT}" "${QOS_ARGS[@]}" -N "${NODES}" -t "${WALL
 if [[ "${SUBMIT:-0}" == "1" ]]; then
   "${CMD[@]}"
 else
-  printf 'DRY RUN (set SUBMIT=1 to submit):\n  %q ' "${CMD[@]}"; echo
+  # (2026-12-04: the message used to sit inside the printf format, so it was repeated before every argument)
+  echo "DRY RUN (set SUBMIT=1 to submit):"; printf '  %q' "${CMD[@]}"; echo
 fi

@@ -40,3 +40,19 @@ Multi-node: same, plus `UCX_IB_GPU_DIRECT_RDMA=no` as in Robin's module help (al
 Not determined: why this started after 2026-11-20/23; 8 ranks on 8 GPUs and multi-node with the lux-tuned module;
 larger cells; `UCX_IB_GPU_DIRECT_RDMA=no` on its own merits. In a login shell `coll_ucc_enable` reads 0 (OLCF site file
 `/sw/lux/mpi_tuning/openmpi/native/openmpi-mca-params.conf`), but jobs with Robin's module ran with UCC active.
+
+## First real W-alloy 128-atom runs (2026-12-04, account csc709, Robin's module, 1 rank per GPU)
+
+BCC W80Ta16Cr8V12Hf4Mo8, 1,756 electrons, 100/1200 Ry, meshes from `qe_kpoint_convergence.py prepare`. Four more launch lessons came out of the
+first job; none showed up in the phosphorene smoke tests above, because those cells are tiny.
+
+| Problem | Symptom | Fix (now in `campaigns/w-alloy-lux/deployments-lux/`) |
+|---|---|---|
+| `lux_resolve_pw_bin` looked for `QE76_ROOT`, which no QE module sets | job exits at once: `pw.x not found` | fall back to `command -v pw.x` |
+| `UCX_IB_GPU_DIRECT_RDMA=y` is exported by the `ucx/1.22.0` module itself | 8 ranks, 1 node, die before SCF iteration 1: `UCX ERROR ibv_reg_mr ... (rocm) ... Input/output error` (lux009, twice) | export `UCX_IB_GPU_DIRECT_RDMA=no` unconditionally after the module load (a `${VAR:-no}` default never applies) |
+| `-npool 1` on 8 ranks (R&G split over all ranks) | GPUs 0% busy, ranks at 100% CPU in MPI FFT scatter / host allreduce; wfcinit 24 min, SCF iteration 1 still running after 9 min (cancelled) | `npool` = number of ranks, as in every validated case: wfcinit 139 s, 30-45 s per SCF iteration, 8 GPUs 50-99% busy |
+| Slurm step memory: `ConstrainRAMSpace=yes`, 24062M per CPU, `-c 1` x 8 ranks | `Detected 1 oom_kill event` with npool 8 (ranks reach 23-28 GB RSS); `sbatch --exclusive` does not lift it, `#SBATCH --mem=0` failed at submission ("Unspecified error") | `srun --mem=0` on the pw.x step |
+
+`pw.out` is block-buffered when redirected, so the force list stops mid-way and the file can look frozen for 30+ min while forces and the PAW stress run
+(host BLIS zgemm at `OMP_NUM_THREADS=1`; about 37 min after SCF convergence for k4). Check `squeue`, `gdb -p <pid> -batch -ex bt` and rocm-smi, not the file tail.
+Results: k4 1 node 65 min, k6 3 nodes (npool 24) 73 min; both `convergence has been achieved` and `JOB DONE`, srun exit 0 (no 134).

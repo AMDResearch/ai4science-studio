@@ -12,8 +12,9 @@
 #       MESHES        space-separated mesh list, default "4 6 8" (k4 cheapest). Prefer one job per mesh
 #                     with node count sized to the mesh (see the runbook); a mesh whose pw.out is already
 #                     a success is skipped, so a resubmit continues where a timeout stopped.
-#       NPOOL         k-point pools, default = number of nodes (one 8-rank pool per node)
-#       PW_BIN        GPU pw.x (default: the QE module's pw.x via QE76_ROOT)
+#       NPOOL         k-point pools, default = number of ranks (8 per node, one rank per pool; measured 2026-12-04:
+#                     npool 1 on one node needed 24 min for wfcinit and >9 min for SCF iteration 1 with idle GPUs, npool 8: 2 min and ~30 s)
+#       PW_BIN        GPU pw.x (default: the pw.x the loaded QE module puts on PATH)
 #       OMP_NUM_THREADS  default 1 (validated; do NOT set OMP_PLACES/OMP_PROC_BIND, see lux-qe-env.sh)
 #SBATCH -J walloy-kconv
 #SBATCH -p batch
@@ -35,7 +36,7 @@ lux_load_qe_modules || exit 2
 lux_resolve_pw_bin || exit 2
 
 NODES="${SLURM_JOB_NUM_NODES:-1}"
-NPOOL="${NPOOL:-${NODES}}"
+NPOOL="${NPOOL:-$(( NODES * ${RANKS_PER_NODE:-8} ))}"
 MESHES="${MESHES:-4 6 8}"
 echo "[kconv] job=${SLURM_JOB_ID:-none} nodes=${NODES} npool=${NPOOL} meshes='${MESHES}' pw=${PW_BIN}"
 echo "[kconv] account/qos are whatever the sbatch command line gave: $(scontrol show job "${SLURM_JOB_ID:-0}" 2>/dev/null | grep -oE 'Account=[^ ]+|QOS=[^ ]+' | tr '\n' ' ')"
