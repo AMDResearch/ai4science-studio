@@ -1,0 +1,24 @@
+# OpenMC fixed-source transport that PRODUCES the neutron spectrum for the radiation_inputs stage
+# (matsim-agents external openmc spectrum). ILLUSTRATIVE, UNVALIDATED model: a bare 10 cm cube of the
+# W-Ta-Cr-V-Hf-Mo alloy in vacuum with a point 14.1 MeV D-T neutron source. It is NOT a blanket or first-wall
+# model; replace `model:` with `kind: model` (your geometry/materials/settings XML) before using results.
+# Composition: atom fractions of the 1,024-site cell (W640 Ta128 Cr64 V96 Hf32 Mo64 / 1024).
+# Density 16.42 g/cm3: ideal mixing of the elemental densities (not a measured or relaxed value).
+# Source rate 1e14 n/s is a placeholder normalisation, not a fusion device value.
+model:
+  kind: slab
+  composition: {W: 0.625, Ta: 0.125, Cr: 0.0625, V: 0.09375, Hf: 0.03125, Mo: 0.0625}
+  density_g_cm3: 16.42
+  dimensions_cm: [10, 10, 10]
+  domain_dimensions_cm: [30, 30, 30]
+  source_position_cm: [0, 0, -10]
+  source_direction: [0, 0, 1]
+  source_energy_eV: 14100000
+cross_sections: ${OPENMC_CROSS_SECTIONS}
+executable: ${OPENMC_EXECUTABLE}
+energy_boundaries_eV: [1e-05, 1.60331e-05, 2.5706e-05, 4.12146e-05, 6.60798e-05, 0.000105946, 0.000169865, 0.000272345, 0.000436654, 0.000700091, 0.00112246, 0.00179965, 0.0028854, 0.00462619, 0.00741721, 0.0118921, 0.0190667, 0.0305697, 0.0490127, 0.0785826, 0.125992, 0.202004, 0.323875, 0.519272, 0.832553, 1.33484, 2.14016, 3.43134, 5.50149, 8.82059, 14.1421, 22.6742, 36.3538, 58.2863, 93.4509, 149.831, 240.225, 385.155, 617.522, 990.078, 1587.4, 2545.09, 4080.57, 6542.42, 10489.5, 16817.9, 26964.3, 43232.1, 69314.5, 111133, 178180, 285677, 458029, 734361, 1.17741e+06, 1.88775e+06, 3.02664e+06, 4.85264e+06, 7.78029e+06, 1.24742e+07, 2e+07]
+source_rate_per_s: 1.0e+14
+particles: 20000
+batches: 30
+seed: 20261204
+identity: w-ta-cr-v-hf-mo-14p1MeV-slab-illustrative

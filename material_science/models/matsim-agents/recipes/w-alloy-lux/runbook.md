@@ -4,7 +4,7 @@ Companion to [w-alloy-first-test.md](w-alloy-first-test.md) (Frontier) and
 [w-alloy-lux-adaptation.md](w-alloy-lux-adaptation.md). **Status: offline checks run, no compute submitted.** Do not start any stage with compute until the campaign
 owner releases it.
 
-> **Pinned to matsim-agents `origin/main` b09096c (2026-12-04; was 04e7e7a, then 501f117 on 2026-12-03).** The campaign moved after the first version of
+> **Pinned to matsim-agents `origin/main` 443569b (2026-12-04; was b09096c, was 04e7e7a, then 501f117 on 2026-12-03).** The campaign moved after the first version of
 > this runbook: cutoffs 100/1200 Ry (not 51/650), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-7 (not 1e-6),
 > k-mesh 3x3x3 (not 2x2x2), Hf and Mo added to the alloy and the pslibrary manifest (ten UPFs, hashes in
 > `deployments/common/pseudopotentials/pslibrary-1.0.0-pbe-paw.yaml`), a `magnetism` block that prepares

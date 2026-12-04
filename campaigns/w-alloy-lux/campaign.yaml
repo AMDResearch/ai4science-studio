@@ -16,9 +16,9 @@ description: >
   Pin bumped 2026-12-04 to 04e7e7a (adds the Lux QE build and launcher, VASP
   magnetism changes); examples/fusion_bcc_1024 is unchanged between the two pins,
   and offline_checks (37 tests) plus generate_inputs (18 entries) were re-run clean on 04e7e7a on 2026-12-04.
-  Pin bumped again 2026-12-04 to b09096c (#116: declares pymatgen, adds Lux SPECTRA-PKA/OpenMC builders);
+  Pin bumped again 2026-12-04 to b09096c (#116: declares pymatgen, adds Lux SPECTRA-PKA/OpenMC builders) and to 443569b (#117: the Lux OpenMC builder installs a serial HDF5);
   examples/fusion_bcc_1024 is unchanged, offline_checks and generate_inputs re-run on it (see git log).
-  radiation_inputs: SPECTRA-PKA is built on Lux (gfortran 14.4.0, engine #116); inputs still need the nuclear data and a spectrum, and OpenMC is not built; no DFT has run.
+  radiation_inputs: SPECTRA-PKA and OpenMC are built on Lux (engine #116/#117); the spectrum is computed by OpenMC and SPECTRA-PKA inputs are staged; no DFT has run.
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
   are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
   config/campaign-lux.yaml: the one place Studio deviates from engine values
@@ -26,7 +26,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: b09096cf98ca353cd41fad91d5df46834c86f76e   # upstream main, 2026-12-04 (#116: pymatgen dependency, Lux SPECTRA-PKA/OpenMC builders)
+  commit: 443569bf16da1777ab0c7a26634f85c964b4c020   # upstream main, 2026-12-04 (#117: serial-HDF5 Lux OpenMC builder; includes #116)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
@@ -108,7 +108,7 @@ stages:
   - id: radiation_inputs
     kind: task
     ref: "matsim-agents:w-alloy-lux-radiation-inputs"
-    description: "Guide step 7: SPECTRA-PKA / OpenMC readiness check; stages SPECTRA-PKA inputs only when the nuclear data (PKA_DATA_DIRECTORY) and neutron spectrum (NEUTRON_SPECTRUM_FILE) are supplied. Exit 0 means the tool is usable, not that inputs exist; OpenMC (not built on Lux) is reported as unavailable."
+    description: "Guide step 7: computes the neutron spectrum with OpenMC (config/radiation-transport-lux.yaml: illustrative, unvalidated 14.1 MeV slab; override with NEUTRON_SPECTRUM_FILE) and stages SPECTRA-PKA inputs from the TENDL2023n matrices (PKA_DATA_DIRECTORY). SPECTRA-PKA is not executed."
     required_for_next: []
     uses: []   # CPU: SPECTRA-PKA is a 1-node no-GPU job; OpenMC activation has no GPU path in the guide
     compute: false
