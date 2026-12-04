@@ -2,10 +2,11 @@
 # Login-node preparation for the W-alloy campaign on Lux. Writes inputs only; submits nothing, runs no pw.x.
 # usage: MATSIM_PY=<python with matsim_agents deps> MATSIM_PSEUDO_DIR=<pslibrary dir> \
 #        prepare-walloy-lux.sh {kconv|full} OUT_DIR
-#   kconv : 128-atom meshes k4/k6/k8 (equal k-spacing to 2x2x2/3x3x3/4x4x4 of the full cell; the configured full-cell mesh is 3x3x3 = k6),
-#           then the lux-large-metal SCF overrides (beta 0.1, ndim 12, maxstep 150).
-#   full  : the 18 prepared calculations (15 SCF cells of 1,022-1,025 atoms, 3 NEB endpoint records) from
-#           prepare_campaign, then the same overrides on every SCF directory (not on NEB endpoint inputs).
+#   kconv : 128-atom meshes k4/k6/k8 (equal k-spacing to 2x2x2/3x3x3/4x4x4 of the full cell; the configured full-cell mesh is 3x3x3 = k6).
+#   full  : the 18 prepared calculations (15 SCF cells of 1,022-1,025 atoms, 3 NEB endpoint records) from prepare_campaign.
+# SCF-solver settings: the engine's NAMED SCF profile in AI4S_SCF_PROFILE (campaign.yaml engine.scf_profile, exported by
+# tools/hpc/campaign_launch.sh) is passed to the engine (--scf-profile / with_scf_profile). The engine writes the values;
+# this script never edits a generated input. Empty/unset = the engine default.
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns/w-alloy-lux/deployments-lux
@@ -35,12 +36,14 @@ fi
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-4}" MKL_NUM_THREADS="${MKL_NUM_THREADS:-4}"
 CAMPAIGN="${CAMPAIGN:-${LUX_DIR}/../config/campaign-lux.yaml}"
 export PYTHONPATH="${PROJECT_ROOT}/src${PYTHONPATH:+:${PYTHONPATH}}"
-OVR="${LUX_DIR}/campaigns/qe-1024/apply_scf_overrides.py"
+SCF_PROFILE="${AI4S_SCF_PROFILE:-}"
+export SCF_PROFILE
 
 case "${MODE}" in
   kconv)
-    "${PY}" "${PROJECT_ROOT}/scripts/qe_kpoint_convergence.py" prepare --campaign "${CAMPAIGN}" --out "${OUT}"
-    "${PY}" "${OVR}" "${OUT}"
+    PROFILE_ARGS=()
+    [[ -z "${SCF_PROFILE}" ]] || PROFILE_ARGS=(--scf-profile "${SCF_PROFILE}")
+    "${PY}" "${PROJECT_ROOT}/scripts/qe_kpoint_convergence.py" prepare --campaign "${CAMPAIGN}" --out "${OUT}" ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"}
     ;;
   full)
     REV="$(git -C "${PROJECT_ROOT}" rev-parse HEAD)"
@@ -48,17 +51,10 @@ case "${MODE}" in
 import os
 from pathlib import Path
 from matsim_agents.workflows.full_supercell_campaign import FullSupercellCampaign, prepare_campaign
-cfg = FullSupercellCampaign.from_yaml(os.environ["CAMPAIGN"])
+cfg = FullSupercellCampaign.from_yaml(os.environ["CAMPAIGN"]).with_scf_profile(os.environ.get("SCF_PROFILE") or None)
 for e in prepare_campaign(cfg, Path(os.environ["OUT"]), git_revision=os.environ["REV"]):
     print(e["calc_id"], e["kind"], e["qe_atoms"], e["status"])
 PYEOF
-    # Directories are state-qualified (pristine_nonmagnetic, vacancy_ferromagnetic, ...); NEB (neb_*) records
-    # hold endpoint structures, not SCF inputs, and are never patched.
-    for f in "${OUT}"/*/pw.in; do
-      d="$(basename "$(dirname "${f}")")"
-      [[ "${d}" == neb_* ]] && continue
-      "${PY}" "${OVR}" "${f}"
-    done
     ;;
   *) echo "mode must be kconv or full" >&2; exit 2 ;;
 esac

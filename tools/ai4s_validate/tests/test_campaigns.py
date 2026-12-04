@@ -190,3 +190,42 @@ class CampaignChecks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    # --- engine SCF profile: selected by name only, never a value ---------------------------------
+
+    def test_shipped_campaign_selects_the_scf_profile_by_name(self) -> None:
+        self.assertEqual(self.data["engine"]["scf_profile"], "hard-metal-conservative")
+
+    def test_scf_profile_is_a_name_not_a_physics_override(self) -> None:
+        self.assertEqual(self.codes(lambda d: d["engine"].update(scf_profile="default")), set())
+        self.assertEqual(self.codes(lambda d: d["engine"].pop("scf_profile")), set())
+
+    def test_scf_profile_rejects_values_and_bad_names(self) -> None:
+        self.assertIn(
+            "campaign-schema", self.codes(lambda d: d["engine"].update(scf_profile={"mixing_beta": 0.1}))
+        )
+        self.assertIn("campaign-schema", self.codes(lambda d: d["engine"].update(scf_profile="Hard Metal")))
+
+    def test_solver_values_still_rejected_next_to_the_profile(self) -> None:
+        # selecting by name does not relax the physics-key rule
+        self.assertIn("campaign-physics-value", self.codes(lambda d: d["engine"].update(mixing_beta=0.1)))
+        self.assertIn(
+            "campaign-physics-value",
+            self.codes(lambda d: d["resources"]["dft"].update(mixing_beta=0.1)),
+        )
+
+    def test_scf_profile_name_is_exported_to_stages(self) -> None:
+        from ai4s_validate.campaign_render import summarize
+
+        env = summarize(self.path, {}, self.tmp)["env"]
+        self.assertEqual(env["AI4S_SCF_PROFILE"]["value"], "hard-metal-conservative")
+        self.assertEqual(env["AI4S_SCF_PROFILE"]["source"], "campaign.engine.scf_profile")
+        self.codes(lambda d: d["engine"].pop("scf_profile"))
+        self.assertNotIn("AI4S_SCF_PROFILE", summarize(self.path, {}, self.tmp)["env"])
+
+    def test_no_stage_script_rewrites_generated_inputs(self) -> None:
+        for sh in (REAL / "campaigns" / "w-alloy-lux").rglob("*.sh"):
+            self.assertNotIn("apply_scf_overrides", sh.read_text(), sh.name)
+        self.assertFalse(
+            (REAL / "campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/apply_scf_overrides.py").exists()
+        )

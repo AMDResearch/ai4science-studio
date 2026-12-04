@@ -54,7 +54,7 @@ State: CLEAN = one owner, one place. BLURRY = split, duplicated, or on the wrong
 | 2 | Which engine application/workflow a campaign runs | AI4S Studio selects, engine defines | `campaign.yaml:143-147` names the engine's `examples/fusion_bcc_1024/*`, but `generate_inputs` runs a copy: `prepare-walloy-lux.sh:36` uses `config/campaign-lux.yaml` | BLURRY (declaration and execution disagree) |
 | 3 | Physics values (cutoffs, k-mesh, smearing, conv_thr, composition, magnetism) | Engine | Engine: `examples/fusion_bcc_1024/campaign.yaml`. Copy in AI4S Studio: `campaigns/w-alloy-lux/config/campaign-lux.yaml:94-102` | BLURRY (copy of engine science in AI4S Studio) |
 | 4 | DFT input generation (`pw.in`) | Engine | Engine `full_supercell_campaign.py` (`prepare_campaign`); AI4S Studio imports it directly in `prepare-walloy-lux.sh:47-54` | BLURRY (stage script calls engine Python API) |
-| 5 | SCF solver settings | Engine profile, AI4S Studio selects | `apply_scf_overrides.py:31-33` (0.1 / 12 / 150) patches `pw.in` after generation. Engine writes `electron_maxstep=200` hard-coded (`qe_relax.py:473`); engine `QEControls` has no field for it (`full_supercell_campaign.py:119-135`), while `QEBackendConfig.extra_electrons` exists (`backends/dft/config.py:147`) | BLURRY (the Lux exception) |
+| 5 | SCF solver settings | Engine profile, AI4S Studio selects | `apply_scf_overrides.py:31-33` (0.1 / 12 / 150) patches `pw.in` after generation. Engine writes `electron_maxstep=200` hard-coded (`qe_relax.py:473`); engine `QEControls` has no field for it (`full_supercell_campaign.py:119-135`), while `QEBackendConfig.extra_electrons` exists (`backends/dft/config.py:147`) | RESOLVED 2026-12-04 on the engine side (PR content in handoff-staging/SCF-PROFILE-2026-12-04.md): named profile `hard-metal-conservative`; AI4Science Studio selects it with `engine.scf_profile` and no longer patches `pw.in` (`apply_scf_overrides.py` deleted). Pending: the engine PR to upstream and the electron_maxstep 150 vs 200 decision |
 | 6 | Pseudopotential identity (set, hashes) | Engine | `deployments/common/pseudopotentials/pslibrary-1.0.0-pbe-paw.yaml`; `config/campaign-lux.yaml:70-81` | CLEAN for identity |
 | 7 | Pseudopotential location on disk | AI4S Studio | `campaign.yaml:181-185` default is a per-user path under `/lustre/orion/csc709/proj-shared/ashwinaji/...` (was ven136 until 2026-12-04; historical, degraded 2026-12) | BLURRY (site literal in a campaign) |
 | 8 | Success / convergence criteria | Engine | Engine `parse_pw_stdout` (`qe_relax.py:673-748`: `job_done`, `converged`). AI4S Studio re-implements in `lux-qe-env.sh:47-56` (`lux_pw_ok`: greps "convergence has been achieved", "JOB DONE", error markers) | BLURRY (two parsers) |
@@ -89,12 +89,13 @@ State: CLEAN = one owner, one place. BLURRY = split, duplicated, or on the wrong
 
 Effort: S = a day or less, M = a few days, L = a week or more including review. "Lands in" says which repo changes.
 
-### B1. The Lux SCF exception (AI4S Studio edits engine output)
+### B1. The Lux SCF exception (AI4S Studio edits engine output) - RESOLVED 2026-12-04 (option 1 implemented; status below the section text)
 - Crossing: AI4S Studio to engine. `apply_scf_overrides.py:31-33` rewrites `&ELECTRONS` of generated `pw.in` (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150), after `prepare_campaign`. Its own `FORBIDDEN` set (`:36-39`) is a physics-key taxonomy that belongs to the engine.
 - Why it matters for the infra agent: the agent will modify inputs for probes (electron_maxstep 3). Two unrelated writers of `&ELECTRONS` with no shared allow-list will eventually collide; today nothing stops a probe from touching physics.
 - Fact worth a decision: the engine default is `electron_maxstep=200` (`qe_relax.py:473`), so the AI4S Studio value 150 is lower, not higher.
 - Fix: engine adds a solver-profile mechanism: either pass-through `qe.extra_electrons` in `QEControls` (the AL-path `QEBackendConfig` already has it, `config.py:147`) or named profiles (`scf_profile: default | large-metal-gpu`). AI4S Studio's campaign selects the name; the engine writes the values and records them in provenance. The engine also publishes `probe_allowed_keys` (section 4.1).
 - Lands in: engine PR (S to M); AI4S Studio deletes `apply_scf_overrides.py` after the pin bump (S). Interim: keep the tool, add the validator rule R2 and record the profile name in the run record.
+- Status 2026-12-04: done as the named-profile option. Engine: `backends/dft/qe_scf_profiles.py` (`default`, `hard-metal-conservative`), `qe.scf_profile` in `QEControls`, `FullSupercellCampaign.with_scf_profile`, `--scf-profile` in `scripts/qe_kpoint_convergence.py prepare`. AI4Science Studio: `engine.scf_profile` in `campaign.yaml`, exported as `AI4S_SCF_PROFILE`; `apply_scf_overrides.py` and the Lux SCF keys in `config/camp'-lux.yaml` removed. Not done: the engine-published `probe_allowed_keys` (probe copies in the runbook are hand edits labelled not-a-result), and the engine PR to upstream.
 
 ### B2. AI4S Studio carries full copies of engine science config
 - Crossing: engine to AI4S Studio. `campaigns/w-alloy-lux/config/application-lux.yaml` (30 lines) and `config/campaign-lux.yaml` (89 lines) contain target composition, cutoffs, k-mesh, `conv_thr`, `mixing_beta`, magnetism, pseudopotential names, and a `slurm:` block with a literal `account: ven136` (`:106`).
@@ -380,7 +381,7 @@ Not enforceable from here: anything inside the upstream engine pin (for example 
 
 ## 8. Open questions for the user
 
-1. Decision on the Lux SCF profile: engine-side named profile (recommended), or keep the post-generation patch? Also confirm 150 for `electron_maxstep` is intended (engine default is 200).
+1. (Decided 2026-12-04: engine-side named profile, implemented.) Still open: confirm 150 for `electron_maxstep` is intended; the engine default is 200, so the profile is more restrictive.
 2. May the infra agent submit probe jobs without a fresh human "yes" each time if every probe is under a fixed node-hour cap, or is every submission gated?
 3. Where does the authoritative node-hour ledger live (a file under the shared project dir, or a Slurm-derived view)? The engine's `budget.py` is a separate file ledger today.
 4. Is network utilisation required in v0? NIC counter availability on Lux (Omnistat or `/sys/class/infiniband`) has not been verified.

@@ -13,7 +13,7 @@ configuration; no job was submitted and no `pw.x`, pytest or validate command wa
 | 3 | Partition `batch`, 02:00:00 limit | Lux `sinfo` shows one partition, `batch`, 1-day limit, 504 nodes, `gpu:8`, 128 CPUs per node | Re-check |
 | 4 | `PROJECT_ROOT` default of the Frontier shared checkout | Required env var; no default path | Done |
 | 5 | `MATSIM_PSEUDO_DIR` = Frontier `lrn110` cache of pslibrary 1.0.0 PAW | Stage the same ten UPFs (W Ta Cr V Hf Mo Re Os H He) on the Lux project space with `setup/stage-pseudopotentials-lux.sh`; verify sha256 against `deployments/common/pseudopotentials/pslibrary-1.0.0-pbe-paw.yaml` (the checked-in manifest; no access to the Frontier copy is needed). The Lux SSSP selection already on disk is a different set (efficiency; e.g. Ta, V uspp) and is not interchangeable | Blocker until staged |
-| 6 | `campaign.yaml` `qe.mixing_beta: 0.2` | `campaign-lux.yaml` uses 0.1; `mixing_ndim 12` and `electron_maxstep 150` are added by `apply_scf_overrides.py` (the pydantic `QEControls` has no field for them) | Done; validate on 128 atoms |
+| 6 | `campaign.yaml` `qe.mixing_beta: 0.2` | The engine's named SCF profile `hard-metal-conservative` (`mixing_beta 0.1`, `mixing_ndim 12`, `electron_maxstep 150`), selected by `engine.scf_profile`; `campaign-lux.yaml` carries no solver values | Done; validated on 128 atoms (k4, k6) |
 | 7 | pw.x path `external/quantum-espresso/install-gpu/bin/pw.x`, built by `build-qe-gpu-frontier.sh` with CCE patches (`qe-cce-orphaned-workshare`, `qe-cce-segfault-fix`, ICE retry loop) | Prebuilt module `qe/develop_omp5_76omp-lux-tuned`; `PW_BIN` from `QE76_ROOT` or env. None of the Frontier CCE patches or the build script apply | Done |
 | 8 | Modules `cpe/24.11`, `Core/25.03`, `PrgEnv-cray`, `cce/18.0.1`, `craype-accel-amd-gfx90a`, `rocm/6.2.4`, `cray-fftw`; `module reset`; `LD_LIBRARY_PATH` with cray-mpich GTL | `rocm/7.2.4`, `amd-llvm/7.2.4`, `openmpi/5.0.10`, `ucx/1.22.0`, `ucc/1.8.0`, `qe/develop_omp5_76omp-lux-tuned` (as in the E3 Lux wrapper; overridable). No `module reset`, no PrgEnv | Check `module avail` |
 | 9 | `MPICH_GPU_SUPPORT_ENABLED=1`, `OMP_TARGET_OFFLOAD=MANDATORY` | Dropped / `DEFAULT`; Open MPI + UCX, GPU placement by `qe-gpu-bind` (`QE76_GPUS_PER_NODE=8`) | Done |
@@ -51,8 +51,8 @@ configuration; no job was submitted and no `pw.x`, pytest or validate command wa
 
 ## Code gaps found (not changed here)
 
-- `QEControls` (`src/matsim_agents/workflows/full_supercell_campaign.py`) has no `mixing_ndim`, `electron_maxstep` or
-  `disk_io`; handled by a post-generation override step. The campaign manifest's `input_sha256` refers to the unpatched file;
-  the patched hash is in `pw.in.overrides.json` next to each input. A permanent fix would add these fields to `QEControls`.
+- `QEControls` (`src/matsim_agents/workflows/full_supercell_campaign.py`) has no free `mixing_ndim`, `electron_maxstep` or
+  `disk_io` fields. Since 2026-12-04 the solver settings come from the engine's named SCF profile (`qe.scf_profile`), so the
+  manifest `input_sha256` describes the file that runs; `disk_io` is still not configurable.
 - `scripts/qe_kpoint_convergence.py` `analyze` accepts a `pw.out` with `convergence has been achieved` only; it does not
   require `JOB DONE`. Use `launchers/check-pw-out.sh` first.

@@ -18,28 +18,32 @@ description: >
   W-alloy k-point test at k4 (1 node, 1h05, 42 SCF iterations) and k6 (3 nodes,
   1h13, 41 iterations): both converged with JOB DONE, k4 vs k6 0.69 meV/atom
   (run at engine 501f117; the k-conv inputs are unchanged at b09096cf). Not yet
-  run: k8, a cutoff test, the 1,024-atom SCF (blocked on an approved node-hour
+  run: the 1,024-atom SCF (blocked on an approved node-hour
   budget), defect migration and active learning.
-  k4 cutoff test (2026-12-04, 1 node each, all converged): 80/960, 100/1200,
-  120/1440 and 140/1680 Ry differ from 140/1680 by +5.80, +2.17, +0.86 and 0
-  meV/atom; forces agree to 0.74 meV/A and pressure to 0.35 kbar at 100/1200.
-  100/1200 does NOT meet the engine's 1.0 meV/atom energy criterion and the
-  energy has not plateaued at 140/1680; the cutoffs stay provisional (unrelaxed
-  cell, one k-mesh; numerical comparison only). Radiation stages: SPECTRA-PKA builds on Lux
+  k4 cutoff test (2026-12-04, 1 node each, all converged), energy relative to
+  160/1920: 80/960 +6.07, 100/1200 +2.44, 120/1440 +1.13, 140/1680 +0.27 meV/atom;
+  forces agree to 0.72 meV/A and pressure to 0.41 kbar at 100/1200. Against the
+  engine's 1.0 meV/atom criterion 100/1200 and 120/1440 fail and 140/1680 passes
+  (the series has effectively plateaued: 140->160 is 0.27 meV/atom). k-points at
+  100/1200 against k8 (260 k-points, 4 nodes, 1h56): k6 passes all engine criteria
+  (0.076 meV/atom, 1.87 meV/A, -0.11 kbar), k4 fails the force criterion (10.29
+  meV/A). The cutoffs stay provisional (unrelaxed cell, one k-mesh; numerical
+  comparison only; criteria were set for 54-atom point-defect cases). Radiation stages: SPECTRA-PKA builds on Lux
   (gfortran 14.4.0 is at /sw/lux/gcc/14.4.0/bin, not on PATH); OpenMC is blocked
   (parallel-only HDF5, 3.4 GB nuclear data not fetched); LAMMPS/EAM is absent.
   The properties run stage needs torch (use MATSIM_CONTAINER=1, see
   recipes/w-alloy-lux/torch-container.md), the HydraGNN overlay
   (build-hydragnn-overlay.sh; verified on a Lux GPU node up to model loading) and
   the BEST6 checkpoint, which is not obtained yet (not on Hugging Face).
-  Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
-  are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
-  config/campaign-lux.yaml: the one place AI4Science Studio deviates from engine
-  values (flagged for a decision; not for upstream; not specified by the engine).
+  Lux SCF-solver settings: selected BY NAME (engine.scf_profile: hard-metal-conservative). The engine owns the values
+  (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150) and writes them into pw.in; AI4Science Studio no longer
+  rewrites generated inputs. Values and rationale: matsim-agents src/matsim_agents/backends/dft/qe_scf_profiles.py.
+  Open: electron_maxstep 150 is below the engine default 200 (kept so the runs reproduce; raise in the engine if wanted).
 
 engine:
-  repo: ashwinma/matsim-agents   # fork branch feature/w-alloy-lux-engine-fixes = upstream main b09096cf + click dependency + test-portability fix (no physics change); back to ORNL/matsim-agents once merged upstream
-  commit: d2fa5a8187d5f790c7616ffbfc3c1f6c317f9fd6
+  repo: ashwinma/matsim-agents   # fork branch feature/w-alloy-lux-engine-fixes = upstream main b09096cf + click dependency + test-portability fix + named SCF profiles (no physics change); back to ORNL/matsim-agents once merged upstream
+  commit: b87b4ff5502cee36d579b3a663070ad049ac1109
+  scf_profile: hard-metal-conservative   # engine-owned SCF-solver profile, by name (exported as AI4S_SCF_PROFILE); not a physics override
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
