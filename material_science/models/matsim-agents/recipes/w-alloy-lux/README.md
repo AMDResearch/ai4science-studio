@@ -40,7 +40,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 
 ## Extension stages (PR #50)
 
-Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperature, cascades, defect_catalog, defect_neb_mlip, kmc) are declared in `campaigns/w-alloy-lux/campaign.yaml` with scripts and drafts; see runbook.md, "Extension". Nothing has been run; the last three need an unmerged engine PR.
+Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperature, cascades, defect_catalog, defect_neb_mlip, kmc) are declared in `campaigns/w-alloy-lux/campaign.yaml` with scripts and drafts; see runbook.md, "Extension". Nothing has been run; the last three need the engine kinetics/defect-catalog PR (their configs now match its real schemas; dry runs verified on engine branch kinetics-kmc-defect-catalog).
 
 ## Blockers and Lux facts
 

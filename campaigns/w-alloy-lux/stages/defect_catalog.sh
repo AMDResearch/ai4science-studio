@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
-# Stage defect_catalog: enumerate defect states (vacancy, SIA dumbbells, clusters, solute complexes) for the six-element cell.
-# GUARDED: needs the engine `matsim-agents defects catalog` subcommand, which does not exist at the campaign pin (4f8821c5). It is added by the
-# matsim-agents kinetics/defect-catalog PR; this stage exits 6 until the pin is bumped to a commit that contains it. Plan/validate only.
+# Stage defect_catalog (stage 7a): enumerate defect states for the six-element W alloy host with the engine `defects catalog`:
+# vacancy clusters, voids, SIA dumbbells/sites/clusters/crowdion, loops, V-I pairs, solute-vacancy/SIA/pair complexes (Ta,Cr,V,Hf,Mo),
+# Re/Os transmutation, He/H gas complexes. plan + generate (CPU, no model) by default; RELAX=1 adds --relax (HydraGNN branch-7,
+# GPU, needs approval, MATSIM_HYDRAGNN_LOGDIR and MATSIM_HYDRAGNN_CHECKPOINT). Generated under /tmp (Lustre small files), then copied.
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
+# Guard (exit 6): the engine at the checkout must provide the subcommand (added by engine PR #128, present at the pin).
+need() { matsim_agents "$@" --help >/dev/null 2>&1 || { echo "BLOCKED: 'matsim-agents $*' is not in this engine checkout; use an engine checkout containing engine PR #128 (the campaign pin)"; exit 6; }; }
+need defects catalog
 mkdir -p "${OUTPUT_DIR}/logs"
-if ! matsim_agents defects catalog --help >/dev/null 2>&1; then
-  echo "BLOCKED: 'matsim-agents defects catalog' is not in the engine at the pin; merge the engine PR and bump engine.commit (config/defect-catalog-lux.yaml is a schema-pending draft)"; exit 6
+export MATSIM_HYDRAGNN_LOGDIR="${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}"
+if [[ "${RELAX:-0}" == 1 ]]; then : "${MATSIM_HYDRAGNN_CHECKPOINT:?set MATSIM_HYDRAGNN_CHECKPOINT}"; fi
+if [[ -z "${LATTICE_A:-}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
+  LATTICE_A="$("${MATSIM_PY}" -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["lattice_parameter_A"])' "${OUTPUT_DIR}/host/W/equilibrium.json")"
 fi
-echo "engine subcommand present; align config/defect-catalog-lux.yaml to its schema, then run it with approval (not automated here)"
-matsim_agents defects catalog --help | tee "${OUTPUT_DIR}/logs/defect_catalog-help.log"
+CFG="${OUTPUT_DIR}/catalog-config.yaml"
+sed "s/^  lattice_parameter_A: [0-9.]*/  lattice_parameter_A: ${LATTICE_A:-3.17}/" "${STAGE_DIR}/../config/defect-catalog-lux.yaml" > "${CFG}"
+matsim_agents defects catalog plan "${CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/defect-catalog-plan.log"
+RELAXFLAG=(); [[ "${RELAX:-0}" == 1 ]] && RELAXFLAG=(--relax)
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/walloy-catalog.XXXXXX")"
+matsim_agents defects catalog generate "${CFG}" --out "${TMP}/catalog" "${RELAXFLAG[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/defect-catalog-generate.log"
+rm -rf "${OUTPUT_DIR}/catalog"; cp -r "${TMP}/catalog" "${OUTPUT_DIR}/catalog"; rm -rf "${TMP}"
+echo "defect_catalog done: ${OUTPUT_DIR}/catalog (relaxed: ${RELAX:-0}); exploratory, MLIP only"

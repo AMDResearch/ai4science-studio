@@ -23,8 +23,8 @@ description: >
   defect_catalog, defect_neb_mlip, kmc, all with the HydraGNN branch-7 MLIP path as configured today. Prerequisites handled in
   another workstream and only declared here, not implemented: mlip_readiness (weights, capabilities and element-coverage checks)
   and silu_model (OMat24 subset, unfrozen SiLU node_sum training, hydragnn_extensivity_gate). Stage scripts default to plan/preview;
-  nothing in these stages has been run. defect_catalog, defect_neb_mlip and kmc are blocked until the engine PR adding those
-  subcommands is merged and engine.commit is bumped.
+  nothing in these stages has been run on a GPU. defect_catalog, defect_neb_mlip and kmc use the engine kinetics/defect-catalog PR (#128),
+  included in engine.commit.
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
   are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
   config/campaign-lux.yaml: the one place Studio deviates from engine values
@@ -32,7 +32,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 4f8821c586f86682270b91a945443e9f393a58d3   # ORNL/matsim-agents main: Lux preset, QE/AL wrappers, Lux environment installer, pinned head-surgery repo (#122 to #125)
+  commit: 86573a20c20cf1d0e704d142e264e43d55a2e2cc   # ORNL/matsim-agents main: kinetics/defect-catalog #128 (on top of Lux preset, QE/AL wrappers, installer, #122 to #125)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
@@ -225,7 +225,7 @@ stages:
   - id: defect_catalog
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-catalog"
-    description: "Stage 7a: enumerate defect states (vacancy, SIA dumbbells, clusters, solute complexes). BLOCKED until the engine PR adding the defects catalog subcommand is merged and the pin is bumped."
+    description: "Stage 7a: enumerate defect states (vacancy, SIA dumbbells, clusters, solute complexes). Engine `defects catalog plan|generate` (161 entries: vacancy clusters, voids, SIA, loops, solute complexes, Re/Os, He/H)."
     required_for_next: [defect_neb_mlip]
     uses: []
     compute: false
@@ -234,7 +234,7 @@ stages:
   - id: defect_neb_mlip
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-neb-mlip"
-    description: "Stage 7b: MLIP (HydraGNN) NEB barriers for catalog transitions. BLOCKED on the engine PR; MLIP-grade evidence only (DFT disabled)."
+    description: "Stage 7b: MLIP (HydraGNN) NEB barriers for catalog transitions. Engine `neb mlip` (dry run by default, DISPATCH=1 needs approval); MLIP-grade evidence only (DFT disabled)."
     required_for_next: [kmc]
     uses: [mlip]
     mlip_backend: hydragnn
@@ -245,7 +245,7 @@ stages:
   - id: kmc
     kind: task
     ref: "matsim-agents:w-alloy-lux-kmc"
-    description: "Stage 7c: kinetic Monte Carlo over the transition network. BLOCKED on the engine PR."
+    description: "Stage 7c: `kinetics build-network` + `kmc` (initial_state resolved to a catalog entry_id); exploratory; exits 3 until NEB results exist."
     required_for_next: []
     uses: []
     compute: false

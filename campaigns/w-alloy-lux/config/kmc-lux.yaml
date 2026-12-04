@@ -1,6 +1,10 @@
-# SCHEMA PENDING the engine PR (kmc CLI over science/kinetics: TransitionNetwork, harmonic TST, Gillespie run_kmc/run_ensemble).
-# Draft intent only.
+# Template for `matsim-agents kinetics kmc`, rendered by stages/kmc.sh. initial_state is an entry_id from the catalog manifest.json
+# (the stage resolves a catalog label, default V1, to its entry_id). EXPLORATORY: `require: exploratory` (qualified is refused).
+network: @@NETWORK@@
+initial_state: @@INITIAL_STATE@@
 temperatures_K: [600, 900, 1200, 1500]
-attempt_prefactor: harmonic TST from the phonon stage (host_properties); fallback must be declared, never silent
-ensemble_size: 8
-inputs: [defect catalog, MLIP-NEB barriers, cascade surviving-defect list (exploratory)]
+n_trajectories: 200
+seeds: [0, 1]
+horizon_s: 1.0e-3
+max_events: 100000
+require: exploratory

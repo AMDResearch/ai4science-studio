@@ -1,17 +1,33 @@
-# SCHEMA PENDING the engine PR (ORNL/matsim-agents, kinetics defect catalog). Intent only: keys here are a draft
-# and WILL be aligned to the merged schema; do not treat as validated. Engine-side physics stays in the engine.
-# Defect classes to enumerate in the six-element bcc cell (as many as the engine supports):
-defect_classes:
-  - vacancy
-  - self_interstitial_111_dumbbell
-  - self_interstitial_110_dumbbell
-  - self_interstitial_100_dumbbell
-  - self_interstitial_tetrahedral
-  - self_interstitial_octahedral
-  - divacancy_1nn
-  - divacancy_2nn
-  - vacancy_solute_pair
-  - interstitial_solute_mixed_dumbbell
-  - small_vacancy_cluster
-  - small_interstitial_cluster
-species: [W, Ta, Cr, V, Hf, Mo]
+# Defect catalog for the six-element W alloy host (engine: matsim-agents defects catalog, kinetics-and-defect-catalog.md).
+# Host W with the five solutes of the target composition; Re/Os transmutation products; He/H gas complexes. Everything
+# is EXPLORATORY: MLIP evidence only, magnetic_verdict not_assessed, DFT disabled. Plan: matsim-agents defects catalog plan <this>
+# The `relax` block (HydraGNN branch-7, as in the properties config) is used ONLY with `generate --relax` (GPU, approval).
+catalog:
+  host: W
+  lattice_parameter_A: 3.17          # replaced by the W a0 from host_properties via LATTICE_A when available
+  supercell: 4                       # 128 sites
+  solutes: [Ta, Cr, V, Hf, Mo]
+  transmutation: [Re, Os]
+  vacancy_clusters: {max_size: 4, max_shell: 3}
+  voids: {sizes: [9]}
+  sia_dumbbells: {}                  # <111>, <110>, <100>
+  sia_sites: {crowdion: true}        # tetrahedral, octahedral, crowdion
+  sia_clusters: {sizes: [2, 3, 4]}
+  loops: {radii_A: [4.0]}
+  vi_pairs: {}
+  solute_vacancy: {}
+  solute_sia: {}
+  solute_pairs: {}
+  gas: {species: [He, H], max_vacancies: 2}
+relax:
+  mlip:
+    backend: hydragnn
+    logdir: ${MATSIM_HYDRAGNN_LOGDIR}
+    checkpoint: ${MATSIM_HYDRAGNN_CHECKPOINT:-}
+    inference_head: OMat24           # branch-7 only
+    max_neighbours: 80
+    spin: 1.0
+    device: cuda
+  fmax_eV_per_A: 0.05
+  max_steps: 300
+  # chemical_potentials_eV: formation energies of non-host species stay null until these are supplied (e.g. from host_properties).
