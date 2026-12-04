@@ -19,8 +19,8 @@ lux_load_qe_modules() {
   module load "${UCX_MODULE:-ucx/1.22.0}"
   module load "${UCC_MODULE:-ucc/1.8.0}"
   module load "${QE_MODULE:-qe/develop_omp5_76omp-lux-tuned}"
-  command -v qe-gpu-bind >/dev/null 2>&1 || {
-    echo "qe-gpu-bind not on PATH after loading ${QE_MODULE:-qe/develop_omp5_76omp-lux-tuned}" >&2
+  command -v pw.x >/dev/null 2>&1 || [[ -n "${PW_BIN:-}" ]] || {
+    echo "pw.x not found after loading ${QE_MODULE:-qe/develop_omp5_76omp-lux-tuned}; set PW_BIN" >&2
     return 2
   }
   # Variables from a Python venv or container shell would perturb pw.x.
@@ -53,20 +53,28 @@ lux_pw_ok() {
 }
 
 # usage: lux_srun_pw <nnodes> <npool> <input> <output> [extra pw.x args]
-# One MPI rank per GPU (8/node); qe-gpu-bind owns GPU binding (do NOT add --gpu-bind or
-# --gpus-per-node here: bare pw.x under this module measured 593 s vs 43 s with the wrapper).
-# --cpu-bind=none and --mpi=pmix are the flags validated on Lux for 1- and 2-node runs.
+# One MPI rank per GPU (8/node). GPU binding is done by lux-gpu-bind.sh (ROCR_VISIBLE_DEVICES = local rank);
+# the shared `qe-gpu-bind` has been a no-op since 2026-11-20, so it is no longer used.
+# Launch settings validated 2026-12-04 (KNOWLEDGE-BASE.md 2.1), phosphorene f0000, energy exact, 8-18 s:
+#   - OMP_NUM_THREADS=1 and OMP_PLACES / OMP_PROC_BIND UNSET. Setting them (or leaving OMP_NUM_THREADS
+#     unset) made 4-rank pw.x 9-12x slower; this was the multi-rank "regression".
+#   - OMPI_MCA_coll_ucc_enable=0. With UCC on, 16 ranks on one node hang at 0 SCF iterations.
+#   - --mpi=pmix and --cpu-bind=none; mpirun gives the same speed at 4 ranks but fails on 2 nodes.
+# Validated with Robin Knauer's module (qe/develop_omp5_76omp-rocm7.14.0-shared) and a 4-rank run of the
+# lux-tuned module; 8 ranks on 8 GPUs with lux-tuned is not yet run. Check the first SCF iteration time.
 # Returns pw.x's real exit code (expect 134 on success, so callers must use lux_pw_ok).
 lux_srun_pw() {
   local nodes="$1" npool="$2" input="$3" output="$4"
   shift 4
-  export OMP_NUM_THREADS="${OMP_NUM_THREADS:-16}"   # 128 CPUs / 8 ranks; verify vs. a pilot pw.out
-  export OMP_PLACES="${OMP_PLACES:-cores}"
-  export OMP_PROC_BIND="${OMP_PROC_BIND:-close}"
-  export OMP_TARGET_OFFLOAD="${OMP_TARGET_OFFLOAD:-DEFAULT}"
-  export OMP_STACKSIZE="${OMP_STACKSIZE:-512M}"
-  export QE76_GPUS_PER_NODE="${QE76_GPUS_PER_NODE:-8}"
+  export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
+  unset OMP_PLACES OMP_PROC_BIND
+  export OMP_TARGET_OFFLOAD="${OMP_TARGET_OFFLOAD:-MANDATORY}"   # fail loudly instead of silently running on CPU
+  export OMPI_MCA_coll_ucc_enable="${OMPI_MCA_coll_ucc_enable:-0}"
+  export LIBOMPTARGET_AMDGPU_MAX_ASYNC_COPY_BYTES="${LIBOMPTARGET_AMDGPU_MAX_ASYNC_COPY_BYTES:-0}"   # per Robin's module
+  export HSA_XNACK="${HSA_XNACK:-0}"
+  local here
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   srun -N "${nodes}" --ntasks-per-node="${RANKS_PER_NODE:-8}" -c "${OMP_NUM_THREADS}" \
     --cpu-bind=none --mpi=pmix \
-    qe-gpu-bind "${PW_BIN}" -npool "${npool}" -i "${input}" "$@" > "${output}" 2> "${output%.out}.err"
+    "${here}/lux-gpu-bind.sh" "${PW_BIN}" -npool "${npool}" -i "${input}" "$@" > "${output}" 2> "${output%.out}.err"
 }

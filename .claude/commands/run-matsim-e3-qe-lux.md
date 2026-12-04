@@ -16,8 +16,8 @@ Then read, in order: `material_science/models/matsim-agents/recipes/e3-qe-lux/TA
 
 1. **Lustre**: `timeout 60 ls <proj-shared>/ai4science/matsim-eval/` (one op). If it takes >30 s or times out, say so;
    Lustre was degraded (30-60 s/op). Never run recursive `find` on `/lustre/orion`.
-2. **qe-gpu-bind guard**: `wc -c <qe-root>/bin/qe-gpu-bind`. 22 bytes (`exec "$@"`) means a no-op (replaced 2026-11-20);
-   multi-rank `pw.x` is then extremely slow. Report it; do not "fix" the shared tree.
+2. **qe-gpu-bind** is a 22-byte no-op since 2026-11-20: bind GPUs yourself (`ROCR_VISIBLE_DEVICES` = local rank). The multi-rank
+   slowdown was `OMP_PLACES`/`OMP_PROC_BIND` plus a UCC hang; see "Multi-rank launch" below. Do not "fix" the shared tree.
 3. **Secrets**: confirm the LLM key env file exists and `MATSIM_VLLM_API_KEY` is non-empty by printing only its length.
    Never echo, log or commit it.
 4. **Pins**: `git ls-remote ashwinma-fork feature/e3-qe-lux-handoff` (use `timeout`); matsim-agents checkout is on that
@@ -64,9 +64,9 @@ Do NOT proceed past a gate without an explicit "yes" from the user in this conve
 - LLM: `MATSIM_VLLM_BASE_URL=http://login1:18181/v1`, `MATSIM_LLM_MODEL=muse-spark`, key from an env file.
 - QE: `export QE_SINGLE_RANK=1`; run the health gate first (one 4-atom phosphorene frame: `JOB DONE`, energy about
   -55.9747 Ry, zero `UCX ERROR`, ~17-23 s). If it fails, abort; do not spend the allocation.
-- **Single-rank packing**: until multi-rank `pw.x` is fixed, run independent 1-rank pw.x jobs, one per GPU
-  (`ROCR_VISIBLE_DEVICES=<i>`, 16 threads), 8 per node. `-nk N` with <=4 ranks/node is the only multi-rank option.
-  Give any multi-rank test >=15 minutes before calling it hung.
+- **Multi-rank launch** (validated 2026-12-04, `recipes/e3-qe-lux/QE-LAUNCH-FIX.md`): `OMP_NUM_THREADS=1`, leave `OMP_PLACES` and
+  `OMP_PROC_BIND` unset, `OMPI_MCA_coll_ucc_enable=0`, `srun --mpi=pmix`, one GPU per rank. The E3 pilot wrapper still uses
+  `QE_SINGLE_RANK=1` (8 independent 1-rank jobs per node is the fallback). Give any multi-rank test >=15 minutes before calling it hung.
 - QE success = parse `pw.out` for `convergence has been achieved` AND `JOB DONE`; ignore exit code 134 (debug Open MPI).
 - Log to a durable path, not scratch. Move (never delete) stale run dirs, only if they hold no completed labels.
 

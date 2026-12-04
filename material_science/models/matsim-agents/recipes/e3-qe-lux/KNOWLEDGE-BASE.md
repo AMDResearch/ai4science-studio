@@ -128,38 +128,37 @@ packing instead. Estimates (not measured): k-conv 23-38 node-h, one 1,024-atom S
 Format: status / evidence / owner and next action. "Owner: user" means the user (Ashwin) must act; agents must not
 contact external parties.
 
-## 2.1 Lux multi-rank pw.x extremely slow since ~2026-11-20/23
-- **Status**: open, unresolved. It is **extreme slowness, not a hang** (correction of 2026-11-30).
-- **Evidence** (`lux-qe-regression/QUENTARIUS-BUILD-ANALYSIS.md`, `FINDINGS.md`, `UCX-DIAG.md`), phosphorene f0000:
-  1 rank 17-23 s (E = -55.97473767 Ry); 2 ranks 153 s (43.5 s with `-nk 2`); 4 ranks `-nk 4` 72 s; 8 ranks not
-  done in 780 s (~80-120 s/iteration vs ~1 s single rank). AFAR user build shows the same. Same-node GPU-buffer MPI
-  appears to run over rc_verbs/ionic NIC loopback (`UCX ERROR ... modifying QP to RTR` on one node). GPU-buffer
-  `osu_allreduce` 8 ranks 295 us at 1 KB vs 10.5 us host. Not the cause: missing libs, Lustre, pseudos, pw.x
-  (unchanged 2026-11-12). Two simultaneous changes cannot be separated: 2026-11-20 18:32 QE tree re-staged
-  (`qe-gpu-bind` replaced, new `qe-rocrfence` module) and 2026-11-23 compute-node image rebuild.
-  Microbench-validated but **not pw.x-validated** launch tweaks: `UCX_RNDV_THRESH=0`, `coll_ucc_enable=0`,
-  `--gres-flags=allow-task-sharing --gpus-per-task=1 --gpu-bind=closest` (no improvement of 2-rank pw.x).
-- **Workaround**: 8 independent single-rank pw.x per node (`ROCR_VISIBLE_DEVICES=i`, 16-128 threads, ~21 s/frame,
-  ~8 frames per 25 s), or `-nk N` with <=4 ranks/node. The pilot wrapper sets `QE_SINGLE_RANK=1` (1 rank x 16 threads,
-  one label per node - it does **not** yet pack 8 per node; implementing 8-per-node packing for the 16
-  labels/iteration is a next step). Allow >=15 min before calling multi-rank hung.
-- **Owner/next**: user escalates to Quentarius Moore (QE owner) and OLCF (agents must not). Questions listed in
-  `QUENTARIUS-BUILD-ANALYSIS.md`: (1) pre-2026-11-20 `qe-gpu-bind` + module env (UCX_*, HSA_*, ROCR_*, OMPI_MCA_*, OMP_*)
-  and the exact launch line of the AUSURF112 validation; (2) what `qe-rocrfence` should set; (3) validated on ROCm 7.14.0 or
-  7.2.4 userspace; (4) OLCF: did the 2026-11-23 image change amdgpu IPC/SDMA, ionic RC loopback or `/opt/rocm-default`
-  (now 7.14.0), is the node with QP timeouts healthy; (5) is the `--enable-debug` Open MPI 5.0.10 intentional,
-  can a release build be provided. Untested cheap options: `UCX_TLS` without rc_verbs, `HSA_ENABLE_SDMA=0` full length,
-  ROCm 7.14.0 stack, `pml=ob1` with a non-GPU-aware pw.x.
+## 2.1 Lux multi-rank pw.x slowdown: explained 2026-12-04, fix not yet in the E3 wrapper
+- **Status**: mitigated by launch settings (see `QE-LAUNCH-FIX.md` for the full tables). Two settings explain it:
+  1. `OMP_PLACES=cores` with `OMP_PROC_BIND=close|spread`, or `OMP_NUM_THREADS` left unset, makes 4-rank pw.x 9-12x
+     slower (76.6 / 77.6 / 107 s vs 8.7 s). `OMP_NUM_THREADS=1` with both unset is fast even without `taskset`.
+  2. UCC collectives hang 16 ranks on one node at 0 SCF iterations (`UCC ERROR ... Unhandled error`, `TL_UCP ERROR`).
+     `OMPI_MCA_coll_ucc_enable=0` alone fixes it (2/2); `UCX_IB_GPU_DIRECT_RDMA=no` alone does not (hangs 2/2).
+- **Evidence**: phosphorene f0000 on one node, every finished run reproduced E = -55.97473767 Ry in 11 SCF iterations.
+  Robin Knauer's module (`qe/develop_omp5_76omp-rocm7.14.0-shared`): 1 GPU x 1 rank 14.2 s, 1 GPU x 4 ranks npool 4 12.4 s,
+  4 GPUs x 16 ranks npool 16 8.5 s (with the UCC fix), 2 nodes x 16 ranks `srun --mpi=pmix` 8.4 s; lux-tuned control
+  (4 ranks) 10.0 s. `srun --mpi=pmix` and `mpirun` match at 4 ranks (mpirun still fails on 2 nodes). GPU use verified by
+  `rocm-smi` and `OMP_TARGET_OFFLOAD=MANDATORY`. Unsetting `LIBOMPTARGET_AMDGPU_MAX_ASYNC_COPY_BYTES` changed neither
+  speed nor energy here; keep it at 0 anyway (Robin's module warns of silent wrong results on larger cases).
+- **Not determined**: why the old environment (2026-11-20 re-stage, 2026-11-23 image) started to depend on these;
+  8 ranks on 8 GPUs with the lux-tuned module; multi-node with lux-tuned; larger cells (the LiFePO4 accuracy divergence
+  seen after 2026-11-20 is not re-tested).
+- **Next**: switch the E3 pilot wrapper from `QE_SINGLE_RANK=1` to the recipe above (W-alloy `lux_srun_pw` already
+  has it), re-run one 8-rank 8-GPU smoke test with the lux-tuned module, then retest the blocked cutoff follow-ups.
+  Optional (user decision): tell Robin that her module help should list the UCC variable for single-node 16 ranks.
+- **Earlier findings kept for the record** (pre-fix, `lux-qe-regression/`): 2 ranks 153 s, 4 ranks `-nk 4` 72 s, 8 ranks
+  not done at 780 s with `OMP_PLACES`/`OMP_PROC_BIND` set; GPU-buffer allreduce 295 us vs 10.5 us host; `UCX_RNDV_THRESH=0`,
+  `--gpu-bind=closest` did not help because they did not address the two causes above.
 
 ## 2.2 `qe-gpu-bind` replaced by a no-op (2026-11-20 18:32)
-- **Status**: open; local stand-in does not help. **Evidence**: the shared `proj-shared/qe/76omp-bf7acca2/bin/qe-gpu-bind`
+- **Status**: not the cause of the slowdown (see 2.1); the wrapper is still a no-op, so bind GPUs yourself (`ROCR_VISIBLE_DEVICES` = local rank). **Evidence**: the shared `proj-shared/qe/76omp-bf7acca2/bin/qe-gpu-bind`
   is 22 bytes (`exec "$@"`); stand-in `deployments/lux/launchers/qe-gpu-bind-local.sh`
   (`ROCR_VISIBLE_DEVICES = local_rank mod 8`, branch `wip/qe-convergence-tests`) gave no speedup (FINDINGS.md).
   The original contents are unknown (overwritten, no copy found).
 - **Impact**: any QE result produced after 2026-11-20 18:32 is suspect: the cutoff x1.4 / second-frame follow-ups, the
   pilot attempts, and magnetic SCF round 2 if run after that time (round 2 timing not verified - check mtimes of
   `qualification-ref/`). Results before Nov 20 are fine.
-- **Next**: guard `wc -c` before every QE job; add the guard to W-alloy launchers; recheck suspect results.
+- **Next**: W-alloy launchers now bind GPUs with `setup/lux-gpu-bind.sh`; recheck suspect results (energies matched in the 2026-12-04 tests, so slowness rather than wrong values is the main impact).
 
 ## 2.3 Phosphorene 64-structure pilot stopped on ScientificCapacityError (twice)
 - **Status**: stopped. **Evidence**: jobs 448418 and 448445 (`pilot-phos-logs/pilot-448418.out`, `...448445.out`,

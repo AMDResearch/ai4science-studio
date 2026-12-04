@@ -133,10 +133,10 @@ This gate saved two 8-node allocations from burning.
    was once printed into an agent transcript and needs rotation (user action).
 3. **QE success = parsed from `pw.out`**: both `convergence has been achieved` and `JOB DONE`. Open MPI 5.0.10
    on Lux is a debug build and exits 134 after `JOB DONE`; exit code is meaningless.
-4. **Single-rank pw.x only** until the multi-rank regression is fixed (KNOWLEDGE-BASE.md 2.1). If a multi-rank
-   run is tried, allow at least 15 minutes before calling it hung.
-5. **Guard `qe-gpu-bind`**: `wc -c` on the shared binary (22 bytes = no-op `exec "$@"`) means GPU binding is
-   not applied.
+4. **Multi-rank pw.x launch recipe** (validated 2026-12-04, KNOWLEDGE-BASE.md 2.1): `OMP_NUM_THREADS=1`,
+   `OMP_PLACES`/`OMP_PROC_BIND` unset, `OMPI_MCA_coll_ucc_enable=0`, `srun --mpi=pmix`, one GPU per rank (`ROCR_VISIBLE_DEVICES`
+   = local rank). Not yet run with the E3 pilot wrapper (it still uses `QE_SINGLE_RANK=1`).
+5. **`qe-gpu-bind` is a no-op** (22 bytes since 2026-11-20); do not rely on it for GPU binding.
 6. **Do not contact the QE module owner (Quentarius Moore) or OLCF**; escalation is the user's job. Questions are
    drafted in `lux-qe-regression/QUENTARIUS-BUILD-ANALYSIS.md`.
 7. Lustre is degraded (30-60 s per metadata op): no recursive `find` on `/lustre/orion`, use timeouts, read

@@ -47,7 +47,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
    possibly a Lustre-backed modulefile. `check-lux-readiness.sh` hangs there.
 3. **Missing toolchain:** no gfortran (gcc/14.4.0 provides none; amdflang exists but the SPECTRA-PKA Makefile needs gfortran flags),
    no OpenMC build, no cross sections or chain file.
-4. **Multi-rank pw.x is extremely slow on Lux** since about 2026-11-20 (single-rank only); see `../e3-qe-lux/KNOWLEDGE-BASE.md` section 2.
+4. **Multi-rank pw.x launch settings** (validated 2026-12-04): `OMP_NUM_THREADS=1`, no `OMP_PLACES`/`OMP_PROC_BIND`, `OMPI_MCA_coll_ucc_enable=0`; applied by `lux_srun_pw`. 8-rank 8-GPU lux-tuned run still to validate; see `../e3-qe-lux/KNOWLEDGE-BASE.md` section 2.1.
    This blocks the 128-atom and 1,024-atom stages. Success is read from `pw.out` (`convergence has been achieved` and `JOB DONE`), never
    from the exit code (debug Open MPI exits 134).
 
@@ -56,7 +56,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 | Frontier guide | Lux |
 |---|---|
 | Account `LRN110`, pseudo cache under `/lustre/orion/lrn110/` (not readable) | `ven136` or `csc709` as a per-job parameter (`sbatch -A "$ACCOUNT"`); verified pslibrary copy, `MATSIM_PSEUDO_DIR` |
-| `deployments/frontier/...` | `campaigns/w-alloy-lux/deployments-lux/` (module chain, `qe-gpu-bind`, 8 ranks x 16 threads per node) |
+| `deployments/frontier/...` | `campaigns/w-alloy-lux/deployments-lux/` (module chain, `lux-gpu-bind.sh`, 8 ranks x 1 thread per node) |
 | `debug` QoS | partition `batch`; QoS from `sacctmgr`, never assumed |
 | `.venv` from `install.sh` | engine Python env (`MATSIM_PY`) for login stages; Apptainer ROCm image only for GPU/MLIP stages |
 | LLM stages | none today; proxy `http://login1:18181/v1` is reachable from compute nodes by hostname |
@@ -76,7 +76,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 ## Remaining to stage before the 128-atom DFT test
 
 1. Move the verified pslibrary copy to a stable Lux project-space path, set `MATSIM_PSEUDO_DIR`, regenerate inputs there (`pw.in` embeds the path).
-2. Resolve slow multi-rank pw.x (single-rank only today) and the qe module load hang; confirm `PW_BIN`.
+2. Validate the 8-rank 8-GPU run with the new launch settings and resolve the qe module load hang; confirm `PW_BIN`.
 3. Choose account (ven136 or csc709), QoS and partition from `sacctmgr`/`sinfo`; pass `-A "$ACCOUNT"` on the command line.
 4. Decide cutoffs and k: 100/1200 Ry and 3x3x3 are provisional; the k-conv stage tests k only (a cutoff test, runbook 4b, is not in the upstream guide).
 5. Radiation toolchain: a gfortran for SPECTRA-PKA, an OpenMC build with cross sections and chain file, LAMMPS, TENDL data (login node).

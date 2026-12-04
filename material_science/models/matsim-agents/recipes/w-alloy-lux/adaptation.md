@@ -45,7 +45,7 @@ configuration; no job was submitted and no `pw.x`, pytest or validate command wa
 - Cutoffs must be converged: the configured 100/1200 Ry is flagged provisional and unconverged upstream (the former 51/650 Ry
   is diagnostic-only; Re, Os, H, He cells need a separate check). The upstream scripts converge only k-points; add a cutoff test (runbook stage 4b) before any scientific claim.
 - Never use a tail of `pw.out` and never trust the exit code. Slurm `COMPLETED` is not success, and on Lux a success exits 134.
-- Do not set `--gpu-bind` or an explicit device mask around `qe-gpu-bind`; it reads `QE76_GPUS_PER_NODE` and overwrites
+- (Superseded 2026-12-04: `qe-gpu-bind` is a no-op; `lux-gpu-bind.sh` sets `ROCR_VISIBLE_DEVICES` per rank. Old note: do not set `--gpu-bind` or an explicit device mask around `qe-gpu-bind`; it reads `QE76_GPUS_PER_NODE` and overwrites
   `ROCR_VISIBLE_DEVICES` itself.
 - Keep MIOpen caches off NFS/Lustre (`/tmp/...`) for any MLIP stage.
 

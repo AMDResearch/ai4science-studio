@@ -4,8 +4,9 @@ Detail and citations: `material_science/models/matsim-agents/recipes/e3-qe-lux/K
 
 ## QE on Lux
 - `qe-gpu-bind` in the shared QE tree was replaced 2026-11-20 by a 22-byte no-op; guard with `wc -c`.
-- Multi-rank `pw.x`: 1 rank 17-23 s, 2 ranks 43-153 s, 4 ranks (`-nk 4`) 72 s, 8 ranks >780 s. Slowness, not a hang; wait >=15 min.
-  Workaround: 8 independent single-rank pw.x per node (`ROCR_VISIBLE_DEVICES=i`), `QE_SINGLE_RANK=1` in the launcher.
+- Multi-rank `pw.x` slowdown (1 rank 17-23 s, 4 ranks 72 s, 8 ranks >780 s) was caused by `OMP_PLACES`/`OMP_PROC_BIND` (or unset
+  `OMP_NUM_THREADS`): 4 ranks 77-107 s vs 8.7 s with `OMP_NUM_THREADS=1` and both unset. 16 ranks on one node also needs
+  `OMPI_MCA_coll_ucc_enable=0` (UCC hang). Launch with `srun --mpi=pmix`, one GPU per rank. Details: `QE-LAUNCH-FIX.md`.
 - Open MPI 5.0.10 is a debug build; exit 134 after `JOB DONE` is normal. Parse `pw.out`.
 - Health gate: phosphorene frame, ~17 s, energy about -55.9747 Ry, no `UCX ERROR`.
 

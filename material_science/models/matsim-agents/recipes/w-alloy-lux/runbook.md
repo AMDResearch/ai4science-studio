@@ -70,7 +70,7 @@ Files under `campaigns/w-alloy-lux/deployments-lux/`, `examples/fusion_bcc_1024/
    partition, `batch`, 1-day limit, 504 nodes; `sacctmgr` showed `normal`. Nothing else is assumed.
 4. `module avail qe rocm amd-llvm openmpi ucx ucc` and confirm the six modules in `lux-qe-env.sh`.
 
-Checklist before leaving stage 1: pw.x executable; `qe-gpu-bind` on PATH; six alloy UPFs present and hashed;
+Checklist before leaving stage 1: pw.x executable; `pw.x` resolvable (`lux-gpu-bind.sh` binds GPUs); six alloy UPFs present and hashed;
 `MATSIM_PY` imports `matsim_agents` with `PYTHONPATH=$PWD/src`; account is a valid association.
 
 ## Stage 2: offline checks (login node)

@@ -130,7 +130,7 @@ stages:
     walltime: "02:00:00"
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
     mode: wrapper
-    blocked: "2026-12-03: multi-rank pw.x on Lux extremely slow since 2026-11-20 (single-rank only); qe module load takes >25 s (cause unknown)"
+    blocked: "DFT is off by decision. 2026-12-04: the multi-rank slowdown is explained (OMP_PLACES/OMP_PROC_BIND; UCC hang) and lux_srun_pw applies the fix, but the 8-rank 8-GPU lux-tuned run is not yet validated; qe module load takes >25 s (cause unknown)"
   - id: dft_1024_scf
     kind: task
     ref: "matsim-agents:w-alloy-lux-dft-1024"
@@ -142,7 +142,7 @@ stages:
     needs_approval: true
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
     mode: wrapper
-    blocked: "2026-12-03: same multi-rank pw.x slowness; needs the 128-atom test and an approved node-hour budget"
+    blocked: "DFT is off by decision; needs the 128-atom test with the new launch settings and an approved node-hour budget"
   - id: defect_migration
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-migration"

@@ -16,7 +16,7 @@ and `material_science/models/matsim-agents/recipes/w-alloy-lux/adaptation.md` (e
 | `launchers/prepare-walloy-lux.sh` | Login-node input generation (`kconv` or `full`) plus the SCF override step |
 | `launchers/submit-qe-kconv-lux.sh`, `launchers/submit-qe-1024-lux.sh` | Print (default) or submit (`SUBMIT=1`) the two jobs; account from `ACCOUNT=` |
 | `launchers/check-pw-out.sh` | Pass/fail for any set of `pw.out` files, whole-file, ignoring the exit code |
-| `campaigns/qe-1024/qe_kconv_job.sbatch`, `qe_1024_job.sbatch` | The job scripts (8 ranks and 16 OpenMP threads per node, `qe-gpu-bind`) |
+| `campaigns/qe-1024/qe_kconv_job.sbatch`, `qe_1024_job.sbatch` | The job scripts (8 ranks per node, 1 OpenMP thread, GPU bound by `setup/lux-gpu-bind.sh`) |
 | `campaigns/qe-1024/apply_scf_overrides.py` | Adds `mixing_ndim`, `electron_maxstep` and `mixing_beta` to generated inputs, with a hash record |
 
 Rules kept (checked by `scripts/diagnostics/validate_deployments.py`, which is not run as part of preparation):
@@ -27,8 +27,9 @@ Two Lux facts every script here depends on:
 
 1. Lux's Open MPI 5.0.10 is a debug build: `pw.x` prints `JOB DONE.` and then exits 134. Success is read from
    the whole `pw.out` (`convergence has been achieved` and `JOB DONE`), never from the exit code or a file tail.
-2. The `qe/develop_omp5_76omp-lux-tuned` module needs its `qe-gpu-bind` wrapper (bare `pw.x` was 593 s against
-   43 s with it on a one-node smoke test), which also owns GPU binding: no `--gpu-bind` or `--gpus-per-node` on the step.
+2. Launch settings for multi-rank `pw.x` (validated 2026-12-04, see `recipes/e3-qe-lux/KNOWLEDGE-BASE.md` 2.1): `OMP_NUM_THREADS=1`
+   with `OMP_PLACES`/`OMP_PROC_BIND` unset, `OMPI_MCA_coll_ucc_enable=0`, `srun --mpi=pmix`, one GPU per rank via
+   `setup/lux-gpu-bind.sh`. The shared `qe-gpu-bind` is a no-op since 2026-11-20 and is not used. `lux_srun_pw` applies all of this.
 
 The AL driver and QE step wrapper used by E3-QE (`campaigns/w-alloy-lux/deployments-lux/launchers/_qe-step-lux.sh`) live on branch
 `feature/lux-qe-preset`; this branch deliberately does not copy them. See the runbook for how the driver stage reuses them.

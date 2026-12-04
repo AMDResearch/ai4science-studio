@@ -14,7 +14,7 @@
 #                     a success is skipped, so a resubmit continues where a timeout stopped.
 #       NPOOL         k-point pools, default = number of nodes (one 8-rank pool per node)
 #       PW_BIN        GPU pw.x (default: the QE module's pw.x via QE76_ROOT)
-#       OMP_NUM_THREADS  default 16 (128 CPUs / 8 ranks)
+#       OMP_NUM_THREADS  default 1 (validated; do NOT set OMP_PLACES/OMP_PROC_BIND, see lux-qe-env.sh)
 #SBATCH -J walloy-kconv
 #SBATCH -p batch
 #SBATCH -N 1
