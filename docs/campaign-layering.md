@@ -47,8 +47,17 @@ value but were not re-run at it.
 ## Accounts and keys
 
 The Slurm account is a per-job parameter, never config: the site names the env
-var (`scheduler.account.param: ACCOUNT`) and an allowlist (`ven136`, `csc709`);
-the launcher prints `sbatch -A "$ACCOUNT"`. The LLM key comes from
+var (`scheduler.account.param: ACCOUNT`), an allowlist (`ven136`, `csc709`) and a
+default (`csc709`); the launcher prints `sbatch -A "$ACCOUNT"` (with an `ACCOUNT=csc709`
+prefix when the site default applies). The account is still never an `#SBATCH`
+literal, and `make check` rejects a default outside the allowlist.
+Why `csc709` is the default (user decision 2026-12-04): ven136 Lustre was degraded in
+2026-12 (minutes per metadata operation) and csc709 is healthy; the default Lustre
+paths follow (`/lustre/orion/csc709/scratch/$USER/...` for run directories,
+`/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/...` for stable
+data, including the pslibrary pseudopotentials that `MATSIM_PSEUDO_DIR` defaults to).
+To switch back for one job: `ACCOUNT=ven136 tools/hpc/campaign_launch.sh ...`; the
+shell value always wins over the default. The LLM key comes from
 `MATSIM_VLLM_API_KEY` or a file named by `MATSIM_VLLM_KEY_FILE`; only its length
 is printed. Stage scripts `source tools/hpc/load_llm_key.sh`.
 
@@ -187,7 +196,7 @@ preflight, dry-run non-DFT stages in order, then a hard approval gate before any
 ```bash
 make fix && make check          # includes schemas/campaign|site checks
 make test                       # tools/ai4s_validate/tests/test_campaigns.py
-ACCOUNT=ven136 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
+ACCOUNT=csc709 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
   tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage offline_checks
 PYTHONPATH=tools python -m ai4s_validate.campaign_render campaigns/w-alloy-lux/campaign.yaml resources
 ```

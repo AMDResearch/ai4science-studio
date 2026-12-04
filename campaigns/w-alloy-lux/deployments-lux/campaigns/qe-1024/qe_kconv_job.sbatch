@@ -4,7 +4,7 @@
 #
 # NOT YET SUBMITTED ANYWHERE. Submit with the wrapper campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
 # (which prints the command unless SUBMIT=1). The account is ALWAYS given on the sbatch command line:
-#   sbatch --parsable -A <ven136|csc709> -N <nodes> -t <hh:mm:ss> \
+#   sbatch --parsable -A <csc709|ven136> -N <nodes> -t <hh:mm:ss> \
 #     --export=ALL,PROJECT_ROOT=<engine>,LUX_DIR=<studio deployments-lux>,KCONV_DIR=<dir>,MESHES="4" qe_kconv_job.sbatch
 #
 # Env:  PROJECT_ROOT  engine checkout root; LUX_DIR  Studio deployments-lux dir (both required: Slurm spools a copy of this script)

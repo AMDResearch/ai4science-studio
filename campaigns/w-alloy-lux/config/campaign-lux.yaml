@@ -73,7 +73,7 @@ qe:
   neb_images: 5
 slurm:
   # Metadata only (the code never submits). The real account is always passed on the sbatch command line.
-  account: ven136          # or csc709
+  account: csc709          # or ven136
   qos: normal              # the only QoS seen via sacctmgr for this user; re-check before submitting
   partition: batch         # the only Lux partition seen via sinfo (24 h limit); re-check
   nodes: 8

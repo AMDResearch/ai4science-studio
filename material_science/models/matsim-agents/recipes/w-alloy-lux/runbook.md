@@ -14,7 +14,7 @@ owner releases it.
 > written for the old campaign; the cost table is a lower bound for the new cutoffs (see the note under it).
 > Offline results: `OFFLINE-CHECKS.md` next to this file's staging copy.
 
-Conventions: run from the repository root. Accounts `ven136` or `csc709`, always on the command line.
+Conventions: run from the repository root. Accounts `csc709` (default since 2026-12-04) or `ven136`, always on the command line.
 Submit wrappers print the command unless `SUBMIT=1`.
 
 ```bash
@@ -96,7 +96,7 @@ fifteen SCF directories (every `*/pw.in` except `neb_*`) (beta 0.1, ndim 12, max
 ```bash
 bash campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh kconv runs/campaigns/wtacrvhfmo-kconv-lux
 # print, then (when released) submit, smallest job first:
-ACCOUNT=ven136 KCONV_DIR=$PWD/runs/campaigns/wtacrvhfmo-kconv-lux MESHES="4" NODES=1 WALLTIME=04:00:00 \
+ACCOUNT=csc709 KCONV_DIR=$PWD/runs/campaigns/wtacrvhfmo-kconv-lux MESHES="4" NODES=1 WALLTIME=04:00:00 \
   bash campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh          # add SUBMIT=1 to submit; QOS=<verified name> if needed
 # then k6 on NODES=2 WALLTIME=08:00:00, then k8 on NODES=4 WALLTIME=10:00:00
 bash campaigns/w-alloy-lux/deployments-lux/launchers/check-pw-out.sh runs/campaigns/wtacrvhfmo-kconv-lux/k*/pw.out
@@ -131,7 +131,7 @@ Gate: stage 4a (and ideally 4b) passed; an approved node-hour budget and QoS; st
 # 5a probe: a copy of the input stopped after 3 SCF steps, 8 nodes, 2 h
 $MATSIM_PY campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/apply_scf_overrides.py --set electron_maxstep=3 \
   --copy-to runs/campaigns/probe runs/campaigns/wtacrvhfmo-1024-lux/pristine_nonmagnetic
-ACCOUNT=ven136 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
+ACCOUNT=csc709 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
   bash campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
 ```
 

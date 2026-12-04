@@ -8,7 +8,7 @@ configuration; no job was submitted and no `pw.x`, pytest or validate command wa
 
 | # | Frontier item (where) | Lux replacement | Status |
 | --- | --- | --- | --- |
-| 1 | Account `LRN110` (guide sbatch lines, `campaign.yaml` `slurm.account`) | `ven136` or `csc709`, always `-A` on the sbatch command line (`campaign-lux.yaml` carries `ven136` as metadata only) | Done |
+| 1 | Account `LRN110` (guide sbatch lines, `campaign.yaml` `slurm.account`) | `csc709` (default) or `ven136`, always `-A` on the sbatch command line (`campaign-lux.yaml` carries `csc709` as metadata only) | Done |
 | 2 | QoS `debug` (2 h, 1 job per user; guide and `campaign.yaml`) | No QoS is assumed. `sacctmgr` showed only `normal` for this user. Submit wrappers pass `-q` only if `QOS=` is set | Verify with `sacctmgr show qos` before every submit |
 | 3 | Partition `batch`, 02:00:00 limit | Lux `sinfo` shows one partition, `batch`, 1-day limit, 504 nodes, `gpu:8`, 128 CPUs per node | Re-check |
 | 4 | `PROJECT_ROOT` default of the Frontier shared checkout | Required env var; no default path | Done |

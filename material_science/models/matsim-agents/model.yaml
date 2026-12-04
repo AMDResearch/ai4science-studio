@@ -62,7 +62,7 @@ recipes:
       Declared in campaigns/w-alloy-lux/campaign.yaml (pinned engine commit,
       sites/lux.yaml overlay, DFT gated off). Offline checks, input
       generation and a 128-atom DFT test; showcase for a future 100K-agent
-      demonstration. Slurm account (ven136 or csc709) is a per-job parameter.
+      demonstration. Slurm account (default csc709; ven136 also allowed) is a per-job parameter.
       Depends on the Lux QE lessons in recipes/e3-qe-lux/ (multi-rank pw.x launch
       settings validated 2026-12-04).
     recipe_path: recipes/w-alloy-lux/

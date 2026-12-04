@@ -10,10 +10,13 @@ scheduler:
   partition: batch
   gpus_per_node: 8
   exclusive: true
-  # The account is a per-job parameter: export ACCOUNT=<ven136|csc709> and the
-  # launcher prints `sbatch -A "$ACCOUNT"`. Never hard-code it in a script.
+  # The account is a per-job parameter: the launcher prints `sbatch -A "$ACCOUNT"`.
+  # Never hard-code it in a script. Default csc709 (user decision 2026-12-04): ven136
+  # Lustre is degraded (minutes per metadata op, 2026-12) and csc709 is healthy. Switch
+  # back per job with ACCOUNT=ven136. Only the allowed values are accepted.
   account:
     param: ACCOUNT
+    default: csc709
     allowed: [ven136, csc709]
 
 # Rendered into the engine's resources `geometry:` block (upstream has no Lux

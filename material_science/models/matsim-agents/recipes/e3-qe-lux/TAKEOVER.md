@@ -56,7 +56,8 @@ The pilot wrappers in `examples/active_learning/env-lux/pilot-launch/` on this b
 Sources: memory notes `project_e3_qe_lux_*`, `walloy-prep/SUMMARY.md`. The consolidation agent's actual
 commit list overrides this table; update it when the integration branch is final.
 
-Shared data root (Lustre, group ven136; documented default, adjust to your site):
+Shared data root of the 2026-11/12 runs (historical; ven136 Lustre degraded 2026-12; the stable default for new data is
+`/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/`, scratch `/lustre/orion/csc709/scratch/$USER/`):
 `/lustre/orion/ven136/proj-shared/ashwinaji/ai4science/matsim-eval/` containing `e3-qe-lux-inputs/`
 (validation sets, elemental references, qualification and k-mesh raw output), `pilot-phos/` (wrapper scripts),
 `lux-qe-regression/` (QE slowdown investigation), `images/` (ROCm SIF), `overlays/`.
@@ -94,7 +95,8 @@ Set MIOpen cache dirs to node-local `/tmp` (relax slowdown fix, `run_e3_mlip_lux
 
 **Accounts.** Pass the SLURM account on the command line (`sbatch -A <acct>` / `salloc -A <acct>`); do not
 hard-code it in committed scripts (`make check` flags `#SBATCH --account=`). The account is a configurable
-per-job parameter (user decision, 2026-12-02): `ven136` or `csc709`, whichever allocation the job should charge
+per-job parameter (user decision, 2026-12-02): `ven136` or `csc709`, whichever allocation the job should charge;
+`csc709` is the default (user decision 2026-12-04, ven136 Lustre degraded)
 (for example `ACCOUNT=csc709 sbatch -A "$ACCOUNT" ...`). Partition is `batch`. Note that `csc709` also appears as a
 QE module-name suffix (`...-afar-23.2.1-csc709`, payload under the csc709 proj-shared area) for users who only have
 csc709 access.

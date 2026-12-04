@@ -2,7 +2,7 @@
 
 Research/engineering use only. Status date 2026-12-02. Every number cites the file it came from. `env-lux/` means
 `examples/active_learning/env-lux/` in matsim-agents; raw data root is
-`/lustre/orion/ven136/proj-shared/ashwinaji/ai4science/matsim-eval/` (documented default). Items marked
+`/lustre/orion/ven136/proj-shared/ashwinaji/ai4science/matsim-eval/` (where the 2026-11/12 results live; historical, ven136 Lustre degraded 2026-12; new runs default to `/lustre/orion/csc709/scratch/$USER/` and `/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/`). Items marked
 (unverified) could not be re-checked against a primary file.
 
 ---
@@ -204,7 +204,7 @@ contact external parties.
 - Training trigger `E3_FORCE_ERROR_TOLERANCE` 0.2 eV/A unaddressed by Max; promotion gate is 0.02 (strict: expect "not
   promoted" in pilot; that is a result).
 - Lustre badly degraded (30-60 s per metadata op; git commits timed out on 2026-12-02); consider a local /tmp clone.
-- Slurm account is a per-job parameter (`ven136` or `csc709`); never hard-code it (TAKEOVER.md 3).
+- Slurm account is a per-job parameter (default `csc709`, `ven136` also allowed); never hard-code it (TAKEOVER.md 3).
 - AI4S relay bearer token was printed into an agent transcript: **user must rotate it**.
 - 5000-structure budget tabled until the 64-structure campaign finishes.
 - Cofolding and other Studio campaigns are unrelated and tabled.

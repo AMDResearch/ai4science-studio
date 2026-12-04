@@ -15,7 +15,7 @@ Then read, in order: `material_science/models/matsim-agents/recipes/e3-qe-lux/TA
 ## Step 1 - Health checks (cheap, no compute)
 
 1. **Lustre**: `timeout 60 ls <proj-shared>/ai4science/matsim-eval/` (one op). If it takes >30 s or times out, say so;
-   Lustre was degraded (30-60 s/op). Never run recursive `find` on `/lustre/orion`.
+   Lustre was degraded (30-60 s/op; ven136 Lustre degraded again in 2026-12, so run directories default to `/lustre/orion/csc709/scratch/$USER/`). Never run recursive `find` on `/lustre/orion`.
 2. **qe-gpu-bind** is a 22-byte no-op since 2026-11-20: bind GPUs yourself (`ROCR_VISIBLE_DEVICES` = local rank). The multi-rank
    slowdown was `OMP_PLACES`/`OMP_PROC_BIND` plus a UCC hang; see "Multi-rank launch" below. Do not "fix" the shared tree.
 3. **Secrets**: confirm the LLM key env file exists and `MATSIM_VLLM_API_KEY` is non-empty by printing only its length.
@@ -29,7 +29,7 @@ Then read, in order: `material_science/models/matsim-agents/recipes/e3-qe-lux/TA
   labels are not force-qualified (KNOWLEDGE-BASE.md 1.1); the phosphorene pilot keeps the fixed 7x5x1 mesh
   (unconverged; workflow verification only, user decision 2026-12-02). Production phosphorene labels need the 0.07 1/A
   density mesh.
-- **Account** (`ven136` or `csc709`, a per-job parameter): pass on the command line (`sbatch -A`), never edit it into committed scripts.
+- **Account** (default `csc709`; `ven136` also allowed; a per-job parameter, `ACCOUNT=csc709`): pass on the command line (`sbatch -A`), never edit it into committed scripts.
 - **Structures per round**: 64 (pilot). 5000 is tabled.
 - **Scope**: dry-run only / health gate only / full pilot.
 

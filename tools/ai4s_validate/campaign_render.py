@@ -309,8 +309,12 @@ def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: di
         put("MATSIM_VLLM_MAX_TOKENS", str(b["max_tokens"]["value"]), f"binding:{default}")
     for name, spec in (campaign.get("inputs") or {}).items():
         if spec.get("default"):
+            var = spec.get("env", name)
+            if environ.get(var):  # the CLI environment wins (to_shell never overrides a set variable)
+                put(var, environ[var], f"env:{var}")
+                continue
             text, missing = expand(spec["default"], environ)
-            put(spec.get("env", name), None if missing else text, "campaign-default")
+            put(var, None if missing else text, "campaign-default")
     res = campaign.get("resources") or {}
     mlip = res.get("mlip") or {}
     for name in mlip.get("gpus_env") or []:

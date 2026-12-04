@@ -4,7 +4,7 @@
 #
 # NOT YET SUBMITTED. Run it only after the 128-atom k-point test passed AND a node-hour budget is
 # approved (see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md). Use campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh.
-#   sbatch --parsable -A <ven136|csc709> -N <nodes> -t <hh:mm:ss> \
+#   sbatch --parsable -A <csc709|ven136> -N <nodes> -t <hh:mm:ss> \
 #     --export=ALL,PROJECT_ROOT=<engine>,LUX_DIR=<studio deployments-lux>,CALC_DIR=<calc dir> qe_1024_job.sbatch
 #
 # Env:  PROJECT_ROOT, LUX_DIR, CALC_DIR (dir with the gate-validated pw.in; required)

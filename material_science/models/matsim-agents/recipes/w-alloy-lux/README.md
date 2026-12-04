@@ -55,7 +55,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 
 | Frontier guide | Lux |
 |---|---|
-| Account `LRN110`, pseudo cache under `/lustre/orion/lrn110/` (not readable) | `ven136` or `csc709` as a per-job parameter (`sbatch -A "$ACCOUNT"`); verified pslibrary copy, `MATSIM_PSEUDO_DIR` |
+| Account `LRN110`, pseudo cache under `/lustre/orion/lrn110/` (not readable) | `csc709` (default) or `ven136` as a per-job parameter (`sbatch -A "$ACCOUNT"`); verified pslibrary copy at `/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/pslibrary-1.0.0-pbe-paw` (`MATSIM_PSEUDO_DIR` default) |
 | `deployments/frontier/...` | `campaigns/w-alloy-lux/deployments-lux/` (module chain, `lux-gpu-bind.sh`, 8 ranks x 1 thread per node) |
 | `debug` QoS | partition `batch`; QoS from `sacctmgr`, never assumed |
 | `.venv` from `install.sh` | engine Python env (`MATSIM_PY`) for login stages; Apptainer ROCm image only for GPU/MLIP stages |
