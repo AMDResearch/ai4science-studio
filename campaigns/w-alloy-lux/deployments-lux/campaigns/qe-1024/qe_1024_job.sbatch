@@ -8,14 +8,16 @@
 #     --export=ALL,PROJECT_ROOT=<engine>,LUX_DIR=<studio deployments-lux>,CALC_DIR=<calc dir> qe_1024_job.sbatch
 #
 # Env:  PROJECT_ROOT, LUX_DIR, CALC_DIR (dir with the gate-validated pw.in; required)
-#       NPOOL  default = nodes, capped at 8: one pool per node, 8 ranks (GPUs) per pool. NOT one pool per GPU: at 100/1200 Ry
+#       NPOOL  default = nodes/2 (min 1): pools of 2 nodes = 16 GPUs. Default job = 4 nodes, 2 pools of 7 k-points each
+#              (decision 2026-12-04). NOT one pool per GPU: at 100/1200 Ry
 #              the 1,024-atom cell needs very roughly 1.7 TB for the Davidson work arrays per pool (estimate, not measured),
 #              far above one 288 GB GPU, so each pool must span several GPUs. The 3x3x3 mesh has at most 14 irreducible
-#              k-points with time reversal only. For more memory headroom, use 2 nodes per pool (NPOOL = nodes/2).
+#              k-points with time reversal only. Two nodes per pool is about 37% of HBM by that
+#              estimate; one node per pool (NPOOL = nodes) would be about 74%, too tight.
 #       PW_BIN, OMP_NUM_THREADS as in qe_kconv_job.sbatch
 #SBATCH -J walloy-qe1024
 #SBATCH -p batch
-#SBATCH -N 8
+#SBATCH -N 4
 #SBATCH --gpus-per-node=8
 #SBATCH --exclusive
 #SBATCH -t 12:00:00
@@ -38,7 +40,7 @@ grep -Eq "nat *= *10[0-9]{2}" "${CALC_DIR}/pw.in" || { echo "pw.in is not a full
 grep -Eq '^K_POINTS' "${CALC_DIR}/pw.in" || { echo "pw.in has no K_POINTS card" >&2; exit 3; }
 
 NODES="${SLURM_JOB_NUM_NODES:-1}"
-NPOOL="${NPOOL:-$(( NODES > 8 ? 8 : NODES ))}"
+NPOOL="${NPOOL:-$(( NODES / 2 > 0 ? NODES / 2 : 1 ))}"
 echo "[qe1024] job=${SLURM_JOB_ID:-none} nodes=${NODES} npool=${NPOOL} calc=${CALC_DIR} $(date)"
 
 cd "${CALC_DIR}" || exit 2

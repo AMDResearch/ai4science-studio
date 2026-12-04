@@ -47,8 +47,8 @@ BCC refractory 128 atoms, 1,568-1,632 electrons, 2x2x2 mesh (8 k-points), 50/360
 | 4a k8 (260 k-points) | 4 nodes, npool 4 | 15 - 24 | wall 4-6 h |
 | 4a total | | about 23 - 38 | |
 | 4b cutoff test, k4 at a higher cutoff pair than the configured 100/1200 Ry | 1 node | not estimated | extra over 4a; cutoffs are the open scientific item (100/1200 Ry is provisional, not shown converged) |
-| 5a 3-iteration timing probe, 1,024 atoms | 8 nodes, 2 h cap | up to 16 | measures per-iteration time and memory |
-| 5b one full 1,024-atom SCF | 8 nodes, npool 8 | 80 - 600 (wall 10 - 75 h) | upper end exceeds the 24 h partition limit; do not submit before 5a |
+| 5a 3-iteration timing probe, 1,024 atoms | 4 nodes (2 pools of 2 nodes), 2 h cap | up to 8 | measures per-iteration time and memory |
+| 5b one full 1,024-atom SCF | 4 nodes, npool 2 (decision 2026-12-04; node-hours and wall time need re-estimating from 5a) | 80 - 600 (wall 10 - 75 h) | upper end exceeds the 24 h partition limit; do not submit before 5a |
 | 5c 15 SCF inputs (5 structures x nonmagnetic, ferromagnetic, antiferromagnetic) | | 15 x the single-SCF cost | pristine nonmagnetic first; magnetic states only after the nonmagnetic one converges |
 | 6 defect NEB (3 paths, relaxed endpoints) | | 10^3 - 10^5, very low confidence | every image is a 1,023-1,025-atom SCF; not plannable until 5a/5b exist |
 | 7 SPECTRA-PKA, OpenMC | login / 1 CPU node | < 1 each | smoke scale |
@@ -128,10 +128,10 @@ directories; never mix labels.
 Gate: stage 4a (and ideally 4b) passed; an approved node-hour budget and QoS; stage 5a timing known.
 
 ```bash
-# 5a probe: a copy of the input stopped after 3 SCF steps, 8 nodes, 2 h
+# 5a probe: a copy of the input stopped after 3 SCF steps, 4 nodes, 2 h
 $MATSIM_PY campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/apply_scf_overrides.py --set electron_maxstep=3 \
   --copy-to runs/campaigns/probe runs/campaigns/wtacrvhfmo-1024-lux/pristine_nonmagnetic
-ACCOUNT=ven136 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
+ACCOUNT=ven136 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=4 WALLTIME=02:00:00 \
   bash campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
 ```
 
