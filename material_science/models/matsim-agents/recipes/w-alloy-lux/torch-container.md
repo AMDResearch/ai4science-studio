@@ -52,9 +52,67 @@ place, then asserts `import torch` still reports the image's ROCm build and `mat
 `--ignore-installed` keeps the overlay self-contained regardless of what the image's venv holds (it was not the cause of the click failure).
 
 Do not set `MATSIM_CONTAINER_ROCM=1` on the login node (no GPU: `torch.cuda.is_available()` is False and the ROCm agent logs harmless
-`/sys/class/kfd` warnings). On GPU nodes set it; a GPU check on a compute node has not been done for this image and overlay.
+`/sys/class/kfd` warnings). On GPU nodes set it.
 
 Which W-alloy stages need torch: `properties run` (HydraGNN) and `active_learning` (MLIP MD and the fine-tuner). `validate`, `plan`,
-`properties plan`, input generation, magnetic/NEB prepare and `resources` do not. Note that the overlay carries only the engine dependencies:
-`properties run` also needs the HydraGNN package (and its PyG extensions) plus a checkpoint, see the HydraGNN overlay builder; without them
+`properties plan`, input generation, magnetic/NEB prepare and `resources` do not. The base overlay carries only the engine
+dependencies; `properties run` also needs the HydraGNN package, its dependencies and a checkpoint (next section). Without them
 it starts in the container and every model evaluation fails (`strain -0.030: model evaluation failed`).
+
+## HydraGNN overlay (validated on a Lux MI355X, 2026-12-04, engine fork branch d2fa5a81 = pin b09096cf + click dependency)
+
+`build-hydragnn-overlay.sh` copies the base overlay and adds, on a LOGIN node (about 1 minute, no GPU needed; final image 5 GB, ~0.55 GB added):
+
+| Path in overlay | Contents |
+| --- | --- |
+| `/opt/hydragnn-src` | `https://github.com/allaffa/HydraGNN.git` at the commit pinned by the engine (`benchmarks/e4_mlip/frozen-source.json`, 81d5b883), fetched as one commit with `.git`; the engine refuses a logdir unless the imported `hydragnn` is a clean checkout at that commit |
+| `/opt/hydragnn-pkgs` | the engine's `hydragnn` extra without torch/torchvision (torch-geometric 2.8.0, e3nn 0.5.1, torch-ema 0.3, torchmetrics 1.4.0), HydraGNN's runtime imports (tensorboard, scikit-learn, vesin, h5py, ...), mpi4py 4.1, and a pure-PyTorch `torch_scatter` stand-in |
+| `/opt/hydragnn-mpich` | MPICH 5.0.2 from PyPI (libmpi) loaded by mpi4py |
+
+```bash
+export MATSIM_SIF=...  MATSIM_AGENTS_REPO=...  MATSIM_CONTAINER_OVERLAY=<base overlay>           # as above
+export MATSIM_HYDRAGNN_OVERLAY=$AI4S_IMAGE_CACHE/overlays/matsim-hydragnn-overlay.img           # output
+material_science/models/matsim-agents/recipes/w-alloy-lux/build-hydragnn-overlay.sh
+
+# run on a GPU node (account on the sbatch command line only)
+export MATSIM_CONTAINER=1 MATSIM_CONTAINER_ROCM=1 MATSIM_CONTAINER_OVERLAY=$MATSIM_HYDRAGNN_OVERLAY
+export MATSIM_CONTAINER_PYPATH=/opt/matsim-pkgs:/opt/hydragnn-pkgs:/opt/hydragnn-src
+export MATSIM_CONTAINER_ENV=MPI4PY_LIBMPI=/opt/hydragnn-mpich/lib/libmpi.so.12   # comma-separated KEY=VAL, passed with --env
+export MATSIM_HYDRAGNN_LOGDIR=<BEST6 logdir>  MATSIM_HYDRAGNN_CHECKPOINT=multidataset_hpo-BEST6-fp64_epoch_97.pk
+```
+
+Things that are not obvious (each cost a failed attempt):
+- **No compiled PyG extensions.** `torch-scatter` has no ROCm wheel, and the rocm/pytorch 7.14.1 image has no `rocm[devel]` SDK (`hipcc`
+  fails: `rocm_sdk_devel module ... is not installed`, `clang++` missing), so torch-scatter/-sparse/-cluster cannot be built on a login or
+  compute node without first installing a multi-GB SDK. HydraGNN at the pinned commit imports `torch_scatter` at module level but only
+  calls `scatter` and `scatter_add`; `torch_scatter_shim/` implements those with `Tensor.scatter_add_`/`scatter_reduce_` (checked equal to
+  `torch_geometric.utils.scatter` for sum/mean/min/max, runs on the GPU). `scatter_max`/`scatter_min` raise (no argmax). The Looong01
+  pyg-rocm wheels that the HydraGNN model recipe uses are for torch 2.10/ROCm 7.1 and were not tried against torch 2.12/ROCm 7.14. The
+  engine's calculator builds its periodic neighbour lists with HydraGNN's `RadiusGraphPBC` (vesin), so `torch_cluster` is not needed on this path;
+  `torch_geometric.nn.radius_graph` (used by some HydraGNN example scripts) raises `requires 'pyg-lib>=0.6.0'`.
+- **mpi4py needs a libmpi.** HydraGNN imports `mpi4py` unconditionally, the image has no MPI, and mpi4py 4.1 loads libmpi at runtime
+  (`RuntimeError: cannot load MPI library`) unless `MPI4PY_LIBMPI` names it, hence `MATSIM_CONTAINER_ENV`. mpi4py 4.0.x does not build with the image's setuptools.
+  Do not bind the host `/opt/rocm*` or put the host `LD_LIBRARY_PATH` in front: the Lux host modules point at ROCm 7.2.4.
+- **PyPI `mpich` installs its libraries only with `--prefix`**; with `--target` only `bin/` and `include/` land.
+- **`opt_einsum_fx` (and e3nn, torch-ema, torchmetrics) depend on torch**: installing them with dependencies pulled the CUDA torch stack
+  (~5 GB, "No space left on device"). They are installed `--no-deps`; the builder strips torch/nvidia/triton anyway.
+- **The base overlay is copied, not modified**, so the other overlay keeps working; the new image is a superset of it.
+
+### Checkpoint (not obtained)
+
+`w_bcc_hydragnn.yaml` expects the BEST6 logdir (`multidataset_hpo-BEST6-fp64/` with `config.json` and `multidataset_hpo-BEST6-fp64_epoch_97.pk`,
+sha256 8532b032...; `energy-convention.json` and related files are read from the same logdir). It is not on Hugging Face (the
+`mlupopa/HydraGNN_Predictive_GFM_2024` model is the 2024 GFM ensemble, a different architecture without the OMat24 branch) and the engine's
+docs only say it is uploaded separately (see the engine's `docs/hydragnn-frozen-source.md`). Obtain it from the ORNL authors/the machine where it
+was uploaded (Frontier/Aurora trees mentioned there) and place it on project scratch; do not put it on NFS home.
+
+### GPU-node check (`smoke_hydragnn_overlay.py` run under `apptainer exec --rocm` with the overlay and the env above)
+
+One 1-GPU `batch` job (MI355X, gfx950): `torch 2.12.0+rocm7.14.1`, `cuda.is_available() True`, matmul on the GPU, `import hydragnn` from the
+pinned clean checkout, MPI init, shim `scatter` on the GPU, and a random-weight PAINN forward on a 54-atom bcc W cell (vesin PBC neighbour
+list, 26 neighbours per atom inside 5 A) all worked; peak GPU memory 268 MB, 30 s. This is a plumbing check only (random weights),
+not a physics result. `properties run` of a trimmed W bcc config (2x2x2, 5 strains, other stages off) through the `MATSIM_CONTAINER` +
+`MATSIM_CONTAINER_ROCM` stage path then starts and fails in 8 s at the missing checkpoint: the engine reports only `model evaluation
+failed`, and calling `matsim_agents.backends.mlip.calculator.build_hydragnn_calculator` on the same logdir shows the real error,
+`FileNotFoundError: HydraGNN config.json not found in <logdir>` (no longer an ImportError). The first check on a real BEST6 logdir is the
+next step; torch-scatter shim numerics, `verify_hydragnn_source` and the strict checkpoint load are exercised only then.

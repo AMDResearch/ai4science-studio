@@ -51,6 +51,24 @@ class ContainerModeTest(unittest.TestCase):
         )
         self.assertIn("--rocm", res.stdout.splitlines())
 
+    def test_container_env_and_multi_path_pypath(self):
+        res, engine = self.run_common(
+            {
+                "MATSIM_CONTAINER": "1",
+                "MATSIM_SIF": "/img/x.sif",
+                "MATSIM_CONTAINER_PYPATH": "/opt/matsim-pkgs:/opt/hydragnn-pkgs:/opt/hydragnn-src",
+                "MATSIM_CONTAINER_ENV": "MPI4PY_LIBMPI=/opt/hydragnn-mpich/lib/libmpi.so.12",
+            }
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = res.stdout.splitlines()
+        self.assertIn("MPI4PY_LIBMPI=/opt/hydragnn-mpich/lib/libmpi.so.12", lines)
+        self.assertIn(f"PYTHONPATH={engine}/src:/opt/matsim-pkgs:/opt/hydragnn-pkgs:/opt/hydragnn-src", lines)
+
+    def test_no_container_env_flag_by_default(self):
+        res, _ = self.run_common({"MATSIM_CONTAINER": "1", "MATSIM_SIF": "/img/x.sif"})
+        self.assertEqual(sum(1 for line in res.stdout.splitlines() if line == "--env"), 1)  # only PYTHONPATH
+
     def test_container_mode_requires_sif(self):
         res, _ = self.run_common({"MATSIM_CONTAINER": "1"})
         self.assertNotEqual(res.returncode, 0)

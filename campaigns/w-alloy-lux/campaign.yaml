@@ -23,7 +23,9 @@ description: >
   (gfortran 14.4.0 is at /sw/lux/gcc/14.4.0/bin, not on PATH); OpenMC is blocked
   (parallel-only HDF5, 3.4 GB nuclear data not fetched); LAMMPS/EAM is absent.
   The properties run stage needs torch (use MATSIM_CONTAINER=1, see
-  recipes/w-alloy-lux/torch-container.md).
+  recipes/w-alloy-lux/torch-container.md), the HydraGNN overlay
+  (build-hydragnn-overlay.sh; verified on a Lux GPU node up to model loading) and
+  the BEST6 checkpoint, which is not obtained yet (not on Hugging Face).
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
   are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
   config/campaign-lux.yaml: the one place AI4Science Studio deviates from engine

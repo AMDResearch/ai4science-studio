@@ -46,7 +46,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 2. **`qe/develop_omp5_76omp-lux-tuned` module load takes more than 25 s** (killed; rocm, amd-llvm, openmpi load in under 5 s); cause unknown,
    possibly a Lustre-backed modulefile. `check-lux-readiness.sh` hangs there.
 3. **Radiation toolchain (corrected 2026-12-04):** gfortran is not missing: `/sw/lux/gcc/14.4.0/bin/gfortran` (GNU Fortran 14.4.0) exists; the gcc module just does not put it on PATH, which the earlier check missed. SPECTRA-PKA builds. OpenMC: all Lux `hdf5/1.14.6` modules are parallel builds and the shared builder forces `OPENMC_USE_MPI=off`, so CMake fails; also no cross sections (3.4 GB) or chain file. LAMMPS/EAM: not installed.
-3b. **torch for the `properties run` stage:** the login-node venv has no torch; use the container mode (`MATSIM_CONTAINER=1`, `torch-container.md`).
+3b. **torch for the `properties run` stage:** the login-node venv has no torch; use the container mode (`MATSIM_CONTAINER=1`, `torch-container.md`). It also needs the HydraGNN overlay (`build-hydragnn-overlay.sh`) and the BEST6 checkpoint (not on Hugging Face; ask the ORNL authors).
 4. **Multi-rank pw.x launch settings** (validated 2026-12-04): `OMP_NUM_THREADS=1`, no `OMP_PLACES`/`OMP_PROC_BIND`, `OMPI_MCA_coll_ucc_enable=0`; applied by `lux_srun_pw`. 8-rank 8-GPU lux-tuned run still to validate; see `../e3-qe-lux/KNOWLEDGE-BASE.md` section 2.1.
    The 128-atom W-alloy run that tests this is pending (separate run); until it passes, treat the 1,024-atom stage as blocked. Success is read from `pw.out` (`convergence has been achieved` and `JOB DONE`), never
    from the exit code (debug Open MPI exits 134).
