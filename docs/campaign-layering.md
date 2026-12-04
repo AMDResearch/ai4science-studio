@@ -16,6 +16,8 @@ Studio never overrides physics values: `make check` rejects physics-value keys
 (`ecutwfc`, `kpts`, `conv_thr`, `composition`, ...) in campaigns and sites.
 Science changes are matsim-agents branches that bump the pin.
 
+See also: [`docs/architecture/studio-engine-boundary.md`](architecture/studio-engine-boundary.md) (ownership table, blurry spots, the contract for the infrastructure agent).
+
 ## File layout
 
 ```
