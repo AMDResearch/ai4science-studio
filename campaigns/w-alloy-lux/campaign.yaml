@@ -26,7 +26,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: c14bdebd30ccf67b8094c73731d2022c31e03662   # ORNL/matsim-agents main: Lux preset, QE/AL wrappers, Lux environment installer (#122, #123, #124)
+  commit: 4f8821c586f86682270b91a945443e9f393a58d3   # ORNL/matsim-agents main: Lux preset, QE/AL wrappers, Lux environment installer, pinned head-surgery repo (#122 to #125)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
