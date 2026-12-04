@@ -27,9 +27,12 @@ lux_load_qe_modules() {
   unset LD_PRELOAD PYTHONPATH || true
 }
 
-# PW_BIN: explicit env wins; otherwise the module's own pw.x (QE76_ROOT is set by the module).
+# PW_BIN: explicit env wins; otherwise the pw.x the loaded QE module put on PATH.
+# 2026-12-04: neither qe/develop_omp5_76omp-lux-tuned nor Robin Knauer's rocm7.14.0-shared module sets QE76_ROOT
+# (hers sets QE_ROOT = its bin dir), so the old QE76_ROOT lookup failed with "pw.x not found" on a real job.
 lux_resolve_pw_bin() {
   PW_BIN="${PW_BIN:-${QE76_ROOT:+${QE76_ROOT}/bin/pw.x}}"
+  [[ -n "${PW_BIN}" ]] || PW_BIN="$(command -v pw.x || true)"
   [[ -n "${PW_BIN}" && -x "${PW_BIN}" ]] || {
     echo "pw.x not found: set PW_BIN to the GPU pw.x of the QE module (PW_BIN='${PW_BIN:-}')" >&2
     return 2
@@ -70,11 +73,20 @@ lux_srun_pw() {
   unset OMP_PLACES OMP_PROC_BIND
   export OMP_TARGET_OFFLOAD="${OMP_TARGET_OFFLOAD:-MANDATORY}"   # fail loudly instead of silently running on CPU
   export OMPI_MCA_coll_ucc_enable="${OMPI_MCA_coll_ucc_enable:-0}"
+  # 2026-12-04: the first real 128-atom job (8 ranks, 1 node, Robin's module) died before SCF iteration 1 with
+  # `UCX ERROR ibv_reg_mr ... (rocm) ... Input/output error` (GPU-direct RDMA registration of device memory).
+  # Robin's module help lists UCX_IB_GPU_DIRECT_RDMA=no as required for multi-node; it is also needed here.
+  # The ucx/1.22.0 module itself exports UCX_IB_GPU_DIRECT_RDMA=y, so a ${VAR:-no} default would never apply: set it
+  # unconditionally, override with QE_UCX_GPU_DIRECT_RDMA.
+  export UCX_IB_GPU_DIRECT_RDMA="${QE_UCX_GPU_DIRECT_RDMA:-no}"
   export LIBOMPTARGET_AMDGPU_MAX_ASYNC_COPY_BYTES="${LIBOMPTARGET_AMDGPU_MAX_ASYNC_COPY_BYTES:-0}"   # per Robin's module
   export HSA_XNACK="${HSA_XNACK:-0}"
   local here
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  srun -N "${nodes}" --ntasks-per-node="${RANKS_PER_NODE:-8}" -c "${OMP_NUM_THREADS}" \
+  # --mem=0 on the STEP (2026-12-04): Lux has ConstrainRAMSpace=yes and a 24062M-per-CPU default, so an 8-rank step with
+  # -c 1 got only 8 x 24 GB = 192 GB and the 128-atom k4 ranks (23-28 GB RSS each) were OOM-killed. Even `sbatch --exclusive`
+  # did not lift the step limit; `#SBATCH --mem=0` was rejected at submission. Ranks may use the node's memory.
+  srun -N "${nodes}" --ntasks-per-node="${RANKS_PER_NODE:-8}" -c "${OMP_NUM_THREADS}" --mem=0 \
     --cpu-bind=none --mpi=pmix \
     "${here}/lux-gpu-bind.sh" "${PW_BIN}" -npool "${npool}" -i "${input}" "$@" > "${output}" 2> "${output%.out}.err"
 }
