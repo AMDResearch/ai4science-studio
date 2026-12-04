@@ -33,6 +33,8 @@ engine's `scripts/diagnostics/mlip_physics_eval.py`.
 
 ## Not for this use
 
+The three fine-tunes below were moved on 2026-12-04 to `runs/hydragnn-nodehead/omat24-WTa/_superseded/` (not deleted).
+
 - `multidataset_hpo-BEST6-fp64_epoch_97.pk` (the parent): graph readout, so energy per atom depends on supercell
   size; imaginary phonons. Use it only as a warm-start source.
 - `model-warmstart-long-v2` (ReLU): B about 2758 GPa, far too stiff. `model-frozen-silu-all`: B about 3082 GPa.
