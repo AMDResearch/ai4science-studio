@@ -39,7 +39,7 @@ runs `git -C "$MATSIM_AGENTS_REPO" rev-parse HEAD` and exits 3 on any mismatch;
 it also exits 3 if tracked files are modified (`AI4S_ALLOW_DIRTY_ENGINE=1`
 accepts that). Dry-run mode checks the pin too. Bump = edit `engine.commit`.
 First pin: `501f117236ad8c7e962e88a7b5c62e947a52fa41` (upstream main, 2026-12-03).
-Current pin for `w-alloy-lux`, `nb2o5-discovery` and `e3-mlip-lux`: `8e134b8a4d90801c796713fa4d41e246da75c4cc` (upstream main, 2026-12-04, includes #116, #117 and #118).
+Current pin for `w-alloy-lux`, `nb2o5-discovery` and `e3-mlip-lux`: `e9a10f938a164ae04af13704331cdc96b0d46c0a` (upstream main, 2026-12-04, includes #116 to #119).
 
 ## Accounts and keys
 
