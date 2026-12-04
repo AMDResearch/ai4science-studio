@@ -14,10 +14,12 @@ description: >
   15 SCF + 3 NEB, none blocked). DFT is ON by decision (resources.dft.enabled:
   true); the launcher still prints a dry run unless --submit is given, and
   dft_1024_scf, defect_migration and active_learning keep needs_approval. What is
-  validated: the Lux multi-rank QE launch recipe on a small phosphorene case.
-  NOT yet validated: any W-alloy DFT; the 128-atom W-alloy k-point test is still
-  pending (separate run), so the 1,024-atom SCF stays blocked on its result and
-  on an approved node-hour budget. Radiation stages: SPECTRA-PKA builds on Lux
+  validated: the Lux multi-rank QE launch recipe (phosphorene), and the 128-atom
+  W-alloy k-point test at k4 (1 node, 1h05, 42 SCF iterations) and k6 (3 nodes,
+  1h13, 41 iterations): both converged with JOB DONE, k4 vs k6 0.69 meV/atom
+  (run at engine 501f117; the k-conv inputs are unchanged at b09096cf). Not yet
+  run: k8, a cutoff test, the 1,024-atom SCF (blocked on an approved node-hour
+  budget), defect migration and active learning. Radiation stages: SPECTRA-PKA builds on Lux
   (gfortran 14.4.0 is at /sw/lux/gcc/14.4.0/bin, not on PATH); OpenMC is blocked
   (parallel-only HDF5, 3.4 GB nuclear data not fetched); LAMMPS/EAM is absent.
   The properties run stage needs torch (use MATSIM_CONTAINER=1, see
@@ -149,7 +151,7 @@ stages:
     needs_approval: true
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
     mode: wrapper
-    blocked: "needs the 128-atom W-alloy k-point result (pending, run separately) and an explicit approved node-hour budget; the launch recipe is validated on phosphorene only"
+    blocked: "128-atom k4 and k6 converged (see description); needs an explicit approved node-hour budget and a decision on the provisional cutoffs/k-mesh"
   - id: defect_migration
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-migration"
