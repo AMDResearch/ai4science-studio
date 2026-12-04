@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stage radiation_inputs (guide step 7): compute the neutron spectrum with OpenMC, then stage SPECTRA-PKA inputs.
-# Login node, CPU only (OpenMC transport ~15 s). Never builds or downloads anything and never runs SPECTRA-PKA itself.
+# Login node, CPU only (OpenMC transport ~15 s). Never builds or downloads anything and never runs SPECTRA-PKA itself (stage pka_spectra does).
 #
 #   1. SPECTRA-PKA tool check (engine `external spectra-pka check`).
 #   2. Neutron spectrum: NEUTRON_SPECTRUM_FILE if you supply one, else OpenMC fixed-source transport
@@ -91,7 +91,7 @@ if [ "${status}" = "READY" ]; then
     echo "RADIATION INPUTS: NOT GENERATED. 'spectra-pka prepare' failed:"; head -4 "${LOGS}/spectra-pka-prepare.log"
     echo "  (full log: ${LOGS}/spectra-pka-prepare.log)"; exit 1
   fi
-  echo "RADIATION INPUTS: STAGED in ${RAD}/spectra-pka (SPECTRA-PKA not executed; spectrum from ${SPECTRUM})"
+  echo "RADIATION INPUTS: STAGED in ${RAD}/spectra-pka (run stage pka_spectra to execute SPECTRA-PKA; spectrum from ${SPECTRUM})"
 else
   echo "RADIATION INPUTS: NOT GENERATED. Engine status ${status}; see ${LOGS}/spectra-pka-check-final.{json,err}"
 fi
