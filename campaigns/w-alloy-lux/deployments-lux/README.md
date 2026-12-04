@@ -13,11 +13,10 @@ and `material_science/models/matsim-agents/recipes/w-alloy-lux/adaptation.md` (e
 | `setup/check-lux-readiness.sh` | Read-only login-node report: modules, pw.x, pseudopotentials, sinfo/sacctmgr, script rules |
 | `setup/stage-pseudopotentials-lux.sh` | Login-node download of the pslibrary 1.0.0 PAW set into `MATSIM_PSEUDO_DIR` |
 | `setup/build-openmc-lux.sh`, `setup/build-spectra-pka-lux.sh` | Delegators to the engine's Lux builders for SPECTRA-PKA (works) and OpenMC (blocked: parallel-only HDF5) |
-| `launchers/prepare-walloy-lux.sh` | Login-node input generation (`kconv` or `full`) plus the SCF override step |
+| `launchers/prepare-walloy-lux.sh` | Login-node input generation (`kconv` or `full`); passes the campaign's engine SCF profile name (`AI4S_SCF_PROFILE`) to the engine |
 | `launchers/submit-qe-kconv-lux.sh`, `launchers/submit-qe-1024-lux.sh` | Print (default) or submit (`SUBMIT=1`) the two jobs; account from `ACCOUNT=` |
 | `launchers/check-pw-out.sh` | Pass/fail for any set of `pw.out` files, whole-file, ignoring the exit code |
 | `campaigns/qe-1024/qe_kconv_job.sbatch`, `qe_1024_job.sbatch` | The job scripts (8 ranks per node, 1 OpenMP thread, GPU bound by `setup/lux-gpu-bind.sh`) |
-| `campaigns/qe-1024/apply_scf_overrides.py` | Adds `mixing_ndim`, `electron_maxstep` and `mixing_beta` to generated inputs, with a hash record |
 
 Rules kept (checked by `scripts/diagnostics/validate_deployments.py`, which is not run as part of preparation):
 no `#SBATCH -A` (pass `-A` on the command line), no absolute `-o/-e` paths, no site project paths in files here.

@@ -32,14 +32,15 @@ description: >
   recipes/w-alloy-lux/torch-container.md), the HydraGNN overlay
   (build-hydragnn-overlay.sh; verified on a Lux GPU node up to model loading) and
   the BEST6 checkpoint, which is not obtained yet (not on Hugging Face).
-  Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
-  are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
-  config/campaign-lux.yaml: the one place AI4Science Studio deviates from engine
-  values (flagged for a decision; not for upstream; not specified by the engine).
+  Lux SCF-solver settings: selected BY NAME (engine.scf_profile: hard-metal-conservative). The engine owns the values
+  (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150) and writes them into pw.in; AI4Science Studio no longer
+  rewrites generated inputs. Values and rationale: matsim-agents src/matsim_agents/backends/dft/qe_scf_profiles.py.
+  Open: electron_maxstep 150 is below the engine default 200 (kept so the runs reproduce; raise in the engine if wanted).
 
 engine:
-  repo: ashwinma/matsim-agents   # fork branch feature/w-alloy-lux-engine-fixes = upstream main b09096cf + click dependency + test-portability fix (no physics change); back to ORNL/matsim-agents once merged upstream
-  commit: d2fa5a8187d5f790c7616ffbfc3c1f6c317f9fd6
+  repo: ashwinma/matsim-agents   # fork branch feature/w-alloy-lux-engine-fixes = upstream main b09096cf + click dependency + test-portability fix + named SCF profiles (no physics change); back to ORNL/matsim-agents once merged upstream
+  commit: b87b4ff5502cee36d579b3a663070ad049ac1109
+  scf_profile: hard-metal-conservative   # engine-owned SCF-solver profile, by name (exported as AI4S_SCF_PROFILE); not a physics override
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 

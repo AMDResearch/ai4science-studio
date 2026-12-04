@@ -109,11 +109,11 @@ promotion; a k-point test usually asks for much tighter differences). Record wal
 `Threads`/MPI lines of the first `pw.out` to confirm 8 ranks x 16 threads.
 
 Checklist before each 4a submission: readiness report all OK; the wrapper dry-run printed an `-A` account and no
-`#SBATCH -A` exists; the mesh's input has `mixing_ndim = 12`; for k6/k8 the previous mesh passed; log directory is the submit
+`#SBATCH -A` exists; the mesh's input has `mixing_ndim = 12` (from the engine profile `hard-metal-conservative`; if it is missing the stage did not receive `AI4S_SCF_PROFILE`); for k6/k8 the previous mesh passed; log directory is the submit
 directory (relative `-o/-e`).
 
-If SCF stalls (energy residual plateau): do not loosen `conv_thr` silently. Try `--set mixing_beta=0.05`, local-TF mixing,
-or more steps through `apply_scf_overrides.py --set`, and record that the label is pilot-only. If it diverges early,
+If SCF stalls (energy residual plateau): do not loosen `conv_thr` silently. Try a smaller beta, local-TF mixing,
+or more steps. Do that by adding or changing a named engine profile (reviewed in the engine), not by editing the input, and record that the label is pilot-only. If it diverges early,
 check the starting magnetization and the pseudopotential list first.
 
 ## Stage 4b: cutoff convergence (not in the upstream guide; recommended)
@@ -128,9 +128,10 @@ directories; never mix labels.
 Gate: stage 4a (and ideally 4b) passed; an approved node-hour budget and QoS; stage 5a timing known.
 
 ```bash
-# 5a probe: a copy of the input stopped after 3 SCF steps, 8 nodes, 2 h
-$MATSIM_PY campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/apply_scf_overrides.py --set electron_maxstep=3 \
-  --copy-to runs/campaigns/probe runs/campaigns/wtacrvhfmo-1024-lux/pristine_nonmagnetic
+# 5a probe (NOT a result): a throw-away copy of the input stopped after 3 SCF steps, 8 nodes, 2 h.
+# AI4Science Studio has no tool for this since apply_scf_overrides.py was removed; hand-edit the copy only:
+mkdir -p runs/campaigns/probe && cp -r runs/campaigns/wtacrvhfmo-1024-lux/pristine_nonmagnetic runs/campaigns/probe/
+sed -i 's/^\( *electron_maxstep *= *\)[0-9]*/\13/' runs/campaigns/probe/pristine_nonmagnetic/pw.in
 ACCOUNT=ven136 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
   bash campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
 ```

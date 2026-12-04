@@ -311,6 +311,9 @@ def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: di
         if spec.get("default"):
             text, missing = expand(spec["default"], environ)
             put(spec.get("env", name), None if missing else text, "campaign-default")
+    scf_profile = (campaign.get("engine") or {}).get("scf_profile")
+    if scf_profile:  # a NAME only; the engine owns the values (never rendered or applied here)
+        put("AI4S_SCF_PROFILE", scf_profile, "campaign.engine.scf_profile")
     res = campaign.get("resources") or {}
     mlip = res.get("mlip") or {}
     for name in mlip.get("gpus_env") or []:
