@@ -8,4 +8,4 @@ SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO="${PROJECT_ROOT:-${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO (engine checkout)}}"
 export SPECTRA_PKA_DIR="${SPECTRA_PKA_DIR:-${REPO}/.hpc-build/lux/SPECTRA-PKA}"
 export SPECTRA_PKA_SMOKE_DIR="${SPECTRA_PKA_SMOKE_DIR:-${REPO}/.hpc-build/lux/spectra-pka-smoke}"
-exec bash x
+exec bash "${REPO}/deployments/common/setup/build-spectra-pka.sh"

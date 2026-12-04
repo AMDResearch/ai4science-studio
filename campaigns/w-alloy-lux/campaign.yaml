@@ -8,8 +8,8 @@ description: >
   W-alloy first test on OLCF Lux: BCC W640Ta128Cr64V96Hf32Mo64, 1,024 sites,
   from ORNL/matsim-agents examples/fusion_bcc_1024 (upstream PR #83, on main).
   Engine cutoffs 100/1200 Ry and k 3x3x3 are provisional and unconverged. DFT
-  stages are enabled (resources.dft.enabled: true, user decision 2026-12-04) now that
-  the Lux QE GPU build in matsim-agents is validated; submissions still need approval. The 100K-agent orchestration is a north
+  stages are DISABLED (resources.dft.enabled: false, user decision 2026-12-04) while an
+  optimized QE GPU build is developed; re-enable once it is ready. Submissions need approval. The 100K-agent orchestration is a north
   star, not a current requirement.
   Status 2026-12-03 (details: recipes/w-alloy-lux/README.md): offline checks passed
   on engine main 501f117 (18 prepared entries: 15 SCF + 3 NEB, none blocked).
@@ -39,7 +39,7 @@ llm:
 
 resources:
   dft:
-    enabled: true           # DFT ON (2026-12-04): Lux QE GPU build validated in matsim-agents #107-#115
+    enabled: false          # DFT OFF (2026-12-04, user decision): paused while an optimized QE GPU build is developed; set true to re-enable
     job_groups: 8           # E3 pilot: 8 one-node groups (see e3-qe-lux KNOWLEDGE-BASE 1.6)
     nodes_per_job: 1
     max_concurrent: 8
