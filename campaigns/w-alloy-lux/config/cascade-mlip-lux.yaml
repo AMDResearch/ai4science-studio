@@ -1,0 +1,37 @@
+# Studio-side template for the cascades stage (stage 6). EXPLORATORY ONLY: no qualification record exists for the MLIP,
+# and branch-7 shows energy drift in NVE; every output is labelled exploratory_unqualified. Placeholders @@X@@ are
+# filled by stages/cascades.sh. The PKA energies come from the SPECTRA-PKA spectrum (pka_spectra stage), not from this file.
+campaign_id: w-alloy-lux-cascade-exploratory
+classification: exploratory
+seed: 7
+material:
+  element: W
+  lattice_parameter_A: @@LATTICE_A@@
+  n_cells: 8
+  counts: {W: 640, Ta: 128, Cr: 64, V: 96, Hf: 32, Mo: 64}
+pka:
+  spectrum_file: @@SPECTRUM_FILE@@
+  temperature_K: 300.0
+phases: {ballistic_fs: 200.0, thermal_spike_fs: 2000.0, cooling_fs: 5000.0}
+ensemble: {initial_realizations: 4, max_realizations: 16, relative_ci_half_width: 0.3}
+potential:
+  backend: mlip
+  checkpoint: @@MODEL_IDENTITY@@
+  native_short_range: false
+  short_range: zbl
+  short_range_justification: >-
+    HydraGNN branch-7 (OMat24) has no trained high-energy short-range repulsion; ZBL is joined for close approaches and the
+    result is exploratory.
+  mlip:
+    backend: hydragnn
+    logdir: @@LOGDIR@@
+    checkpoint: @@CHECKPOINT@@
+    inference_head: OMat24
+    max_neighbours: 80
+    spin: 1.0
+    device: cuda
+hypothesis:
+  hypothesis_id: w-alloy-lux-cascade-survival
+  claim: >-
+    PKA-spectrum-weighted cascades in the W-Ta-Cr-V-Hf-Mo cell leave a nonzero surviving Frenkel-pair population under
+    the (unqualified, drift-limited) HydraGNN branch-7 potential.

@@ -187,3 +187,24 @@ reported (a pilot-only loose `conv_thr` is not a qualified label).
 5. SCF stability of the 1,024-atom alloy (beta 0.1/ndim 12 is carried over from 128-atom BCC frames; magnetism of Cr-rich regions is untested; the campaign assumes non-magnetic).
 6. Python environment for stage 8 and for `MATSIM_PY`.
 7. SPECTRA-PKA data and OpenMC toolchain on Lux.
+
+## Extension (PR #50): MLIP property, alloy, finite-temperature, cascade and KMC stages
+
+Status 2026-12-04: **scripts and configs only; none of these stages has been run** except `properties plan` for W, Hf and the six-element alloy
+(validation only, no model calls). All use the HydraGNN branch-7 (OMat24) path exactly as the engine example configures it
+(max_neighbours 80, spin 1.0, `MATSIM_HYDRAGNN_LOGDIR`/`MATSIM_HYDRAGNN_CHECKPOINT`). Engine pin unchanged; bumping it to the commit that
+contains the kinetics PR is a follow-up. DFT stays disabled; every barrier or energy here is MLIP-grade evidence.
+
+Prerequisites (other workstream, not implemented here): `mlip_readiness` (weights, capabilities, element coverage) and `silu_model`
+(OMat24 subset, SiLU node_sum training, extensivity gate).
+
+| Stage | Script | Default | Notes |
+|---|---|---|---|
+| host_properties | `stages/host_properties.sh` | `properties plan` per element | W, Ta, Cr, V, Hf, Mo; E(V), phonons/QHA, surfaces, GSF, GB, dumbbell diffusion. `RUN=1` needs a GPU allocation. W checked by `check_w_literature.py` (reports "NOT FOUND" rather than passing). Hf bcc is dynamically unstable and Cr is magnetic: expect flagged results. |
+| alloy_sro_mc | `stages/alloy_sro_mc.sh` | plan | Six-species two-shell pair model + lattice MC (8x8x8, Warren-Cowley SRO). **No cluster expansion at the pin.** |
+| finite_temperature | `stages/finite_temperature.sh` | needs upstream outputs (exit 3) | `assemble_ft_bundle.py` builds the v1 bundle from equilibrium/phonons/alloy outputs. Alloy entries have no vibrational term. |
+| cascades | `stages/cascades.sh` | preview (`run`, no dispatch) | **Exploratory**: unqualified MLIP, NVE energy drift. ZBL joined, justification recorded in the config. Needs a PKA spectrum from `pka_spectra`. |
+| defect_catalog, defect_neb_mlip, kmc | `stages/defect_catalog.sh`, `defect_neb_mlip.sh`, `kmc.sh` | exit 6 (blocked) | Need the engine `defects catalog`, `neb mlip` and `kmc` subcommands (new matsim-agents PR). Configs are schema-pending drafts. Defects targeted: vacancy, SIA dumbbells (111/110/100), tetra/octa, divacancies, vacancy-solute and mixed dumbbells, small clusters. |
+
+Cost: planning is CPU/login only. `RUN=1` of host_properties is dominated by diffusion MD (93,000 steps per element) and phonon force
+calls; measure one element before the rest. Cascades at 1,024 atoms with an MLIP are expensive; run the preview first.

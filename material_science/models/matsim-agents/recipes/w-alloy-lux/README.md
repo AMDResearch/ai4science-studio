@@ -38,6 +38,10 @@ The full engine suite had 36 environment failures (torch/wheel missing, one real
 An engine-level fix for test collection aborting when the Frontier pseudo directory is unreadable exists on fork branch
 `fix/pseudo-validation-test-portability` @ cee03fd (not pushed; not needed for the pin).
 
+## Extension stages (PR #50)
+
+Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperature, cascades, defect_catalog, defect_neb_mlip, kmc) are declared in `campaigns/w-alloy-lux/campaign.yaml` with scripts and drafts; see runbook.md, "Extension". Nothing has been run; the last three need an unmerged engine PR.
+
 ## Blockers and Lux facts
 
 1. **Lustre small-file slowness.** `prepare_campaign` took 3.5 s on node-local `/tmp` but did not finish 4 of 18 directories in

@@ -19,6 +19,12 @@ description: >
   Pin bumped again 2026-12-04 to b09096c (#116: declares pymatgen, adds Lux SPECTRA-PKA/OpenMC builders) and to 443569b (#117: the Lux OpenMC builder installs a serial HDF5);
   examples/fusion_bcc_1024 is unchanged, offline_checks and generate_inputs re-run on it (see git log).
   radiation_inputs / pka_spectra: SPECTRA-PKA and OpenMC are built on Lux (engine #116/#117); the spectrum is computed by OpenMC, SPECTRA-PKA inputs are staged and SPECTRA-PKA is executed; no DFT has run.
+  Extension 2026-12-04 (PR #50, stages 3-7 of the plan): host_properties, alloy_sro_mc, finite_temperature, cascades,
+  defect_catalog, defect_neb_mlip, kmc, all with the HydraGNN branch-7 MLIP path as configured today. Prerequisites handled in
+  another workstream and only declared here, not implemented: mlip_readiness (weights, capabilities and element-coverage checks)
+  and silu_model (OMat24 subset, unfrozen SiLU node_sum training, hydragnn_extensivity_gate). Stage scripts default to plan/preview;
+  nothing in these stages has been run. defect_catalog, defect_neb_mlip and kmc are blocked until the engine PR adding those
+  subcommands is merged and engine.commit is bumped.
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
   are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
   config/campaign-lux.yaml: the one place Studio deviates from engine values
@@ -174,3 +180,70 @@ stages:
     uses: [mlip, dft, llm, train]   # MLIP MD (pool mlip), QE labels (pool dft), fine-tune (pool training, only when the engine al.yaml sets trainer.enabled)
     compute: true
     needs_approval: true
+  - id: host_properties
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-host-properties"
+    description: "Stage 3: per element (W, Ta, Cr, V, Hf, Mo) E(V), phonons/QHA, surfaces, GSF, GB and dumbbell diffusion with HydraGNN branch-7. W is checked against the literature values (check_w_literature.py). Default = properties plan; RUN=1 needs a GPU allocation. Prerequisites mlip_readiness and silu_model are handled elsewhere."
+    required_for_next: [alloy_sro_mc, finite_temperature]
+    uses: [mlip]
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/host_properties.sh
+    mode: login
+  - id: alloy_sro_mc
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-alloy-sro-mc"
+    description: "Stage 4: six-species two-shell pair model (ridge + leave-one-out) and lattice MC with Warren-Cowley SRO on 8x8x8 bcc (1,024 sites). No cluster expansion at the engine pin. Default = plan."
+    required_for_next: [finite_temperature]
+    uses: [mlip]
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/alloy_sro_mc.sh
+    mode: login
+  - id: finite_temperature
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-finite-temperature"
+    description: "Stage 5: bundle host_properties and alloy_sro_mc outputs (assemble_ft_bundle.py) and run thermodynamics finite-temperature. CPU only; exits 3 until the upstream outputs exist."
+    required_for_next: []
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/finite_temperature.sh
+    mode: login
+  - id: cascades
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-cascades"
+    description: "Stage 6: PKA spectrum (pka_spectra) into an MLIP cascade ensemble. EXPLORATORY (unqualified MLIP, NVE energy drift). Preview only; launching is resume --dispatch after approval."
+    required_for_next: []
+    uses: [mlip]
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/cascades.sh
+    mode: login
+  - id: defect_catalog
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-defect-catalog"
+    description: "Stage 7a: enumerate defect states (vacancy, SIA dumbbells, clusters, solute complexes). BLOCKED until the engine PR adding the defects catalog subcommand is merged and the pin is bumped."
+    required_for_next: [defect_neb_mlip]
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/defect_catalog.sh
+    mode: login
+  - id: defect_neb_mlip
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-defect-neb-mlip"
+    description: "Stage 7b: MLIP (HydraGNN) NEB barriers for catalog transitions. BLOCKED on the engine PR; MLIP-grade evidence only (DFT disabled)."
+    required_for_next: [kmc]
+    uses: [mlip]
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/defect_neb_mlip.sh
+    mode: login
+  - id: kmc
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-kmc"
+    description: "Stage 7c: kinetic Monte Carlo over the transition network. BLOCKED on the engine PR."
+    required_for_next: []
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/kmc.sh
+    mode: login

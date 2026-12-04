@@ -1,0 +1,6 @@
+# SCHEMA PENDING the engine PR (kmc CLI over science/kinetics: TransitionNetwork, harmonic TST, Gillespie run_kmc/run_ensemble).
+# Draft intent only.
+temperatures_K: [600, 900, 1200, 1500]
+attempt_prefactor: harmonic TST from the phonon stage (host_properties); fallback must be declared, never silent
+ensemble_size: 8
+inputs: [defect catalog, MLIP-NEB barriers, cascade surviving-defect list (exploratory)]

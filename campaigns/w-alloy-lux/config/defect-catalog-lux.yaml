@@ -1,0 +1,17 @@
+# SCHEMA PENDING the engine PR (ORNL/matsim-agents, kinetics defect catalog). Intent only: keys here are a draft
+# and WILL be aligned to the merged schema; do not treat as validated. Engine-side physics stays in the engine.
+# Defect classes to enumerate in the six-element bcc cell (as many as the engine supports):
+defect_classes:
+  - vacancy
+  - self_interstitial_111_dumbbell
+  - self_interstitial_110_dumbbell
+  - self_interstitial_100_dumbbell
+  - self_interstitial_tetrahedral
+  - self_interstitial_octahedral
+  - divacancy_1nn
+  - divacancy_2nn
+  - vacancy_solute_pair
+  - interstitial_solute_mixed_dumbbell
+  - small_vacancy_cluster
+  - small_interstitial_cluster
+species: [W, Ta, Cr, V, Hf, Mo]

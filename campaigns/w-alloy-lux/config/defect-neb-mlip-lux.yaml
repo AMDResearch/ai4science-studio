@@ -1,0 +1,5 @@
+# SCHEMA PENDING the engine PR (MLIP-NEB route). Draft intent: NEB barriers with HydraGNN branch-7 (current MLIP path, unchanged
+# setup) for the transitions in the defect catalog; barrier evidence is MLIP-grade, not DFT-validated (dft.enabled is false).
+mechanisms: [vacancy_hop_1nn, dumbbell_translation, dumbbell_rotation, divacancy_hop, solute_exchange]
+n_images: 7
+sampling: composition-resolved (sample local environments from the alloy_sro_mc configurations)
