@@ -255,6 +255,16 @@ def render_resources(site: dict, campaign: dict, bindings: dict[str, Any]) -> di
         shared_train = any("train" in p for p in pairs)
         pools["training"] = {"nodes": 1 if shared_train else int(train.get("nodes", 1)), "devices": int(train["gpus"])}
     pool_name = {"mlip": "mlip", "dft": "dft", "train": "training"}
+    # Pools on the same node overlap (dft takes all devices), so sharing is transitive: the engine needs
+    # share_with declared on every overlapping pair.
+    groups: list[set[str]] = []
+    for pair in pairs:
+        merged = set(pair)
+        for g in [g for g in groups if g & merged]:
+            merged |= g
+            groups.remove(g)
+        groups.append(merged)
+    pairs = {frozenset((a, b)) for g in groups for a in g for b in g if a != b}
     for pair in pairs:
         for name in pair:
             others = {pool_name[o] for o in pair if o != name}

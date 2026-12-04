@@ -193,10 +193,10 @@ echo "llm key: ${key_src}; length ${key_len}"
 tmp_plan="$(mktemp)"
 trap 'rm -f "${tmp_plan}"' EXIT
 render resources > "${tmp_plan}"
-export RENDERED_PLAN="${tmp_plan}"
+export RENDERED_PLAN="${tmp_plan}" ALLOC_NODES="${nodes}"
 if command -v matsim-agents >/dev/null 2>&1; then
   echo "engine resources validation:"
-  matsim-agents resources validate "${tmp_plan}" || echo "  (engine rejected the rendered plan; see above)"
+  matsim-agents resources validate "${tmp_plan}" --nodes "${nodes}" || echo "  (engine rejected the rendered plan; see above)"
 else
   echo "engine resources validation skipped: matsim-agents CLI not on PATH (run: matsim-agents resources validate <plan>)"
 fi

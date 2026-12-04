@@ -79,7 +79,7 @@ when the engine can consume them.
 
 ## Container image
 
-`containers.image` (env `MATSIM_IMAGE`, public `docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0`,
+`containers.image` (env `MATSIM_IMAGE_REF`, public `docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0`,
 ~20 GB) and `containers.fallback_image` (7.2.2, used only if the preferred pull fails) name what to pull. `containers.sif`
 (env `MATSIM_SIF`) defaults to `<cache>/pytorch_<tag>.sif`, where the cache is `AI4S_IMAGE_CACHE`, else
 `$MATSIM_SITE_ROOT/images`, else `$HOME/.cache/ai4s/images` (home quota can be too small for 20 GB: point
@@ -126,7 +126,7 @@ renders to the engine plan (`resources: {launcher, geometry, pools}`, plus
 the `dft` pool is omitted and DFT-gated stages (`requires_flag:
 resources.dft.enabled`) are refused by the launcher (exit 4). Allocation nodes:
 `job_groups * nodes_per_job` when MLIP shares DFT nodes, plus one otherwise.
-When `matsim-agents` is on PATH the launcher runs `matsim-agents resources
+Pools that share a node are rendered with `share_with` on every overlapping pair (transitively). The W-alloy plans were checked with the engine at the pin (`matsim-agents resources validate`): DFT off fits 1 node; DFT on fits 8 nodes (`--nodes 8`, the launcher passes the allocation size). When `matsim-agents` is on PATH the launcher runs `matsim-agents resources
 validate` on the rendered plan; otherwise that check is skipped and printed.
 
 ## Per-stage compute (`uses`)

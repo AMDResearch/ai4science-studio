@@ -171,6 +171,14 @@ class CampaignChecks(unittest.TestCase):
         s = self._summary({"MATSIM_VLLM_API_KEY": "sekrit-value"})
         self.assertNotIn("sekrit-value", json.dumps(s))
 
+    def test_shared_node_pools_share_transitively(self) -> None:
+        from ai4s_validate.campaign_render import summarize
+
+        self.codes(lambda d: d["resources"]["dft"].update(enabled=True))
+        pools = summarize(self.path, {"HOME": "/h"}, self.tmp)["resources_plan"]["resources"]["pools"]
+        self.assertEqual(pools["training"]["share_with"], ["dft", "mlip"])
+        self.assertEqual(pools["dft"]["share_with"], ["mlip", "training"])
+
 
 if __name__ == "__main__":
     unittest.main()

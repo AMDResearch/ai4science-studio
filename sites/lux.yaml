@@ -35,7 +35,7 @@ containers:
   # Preferred = the image used for E3 (public on Docker Hub, ~20 GB); fallback = the
   # validated ROCm 7.2.2 image, used only if the preferred pull fails.
   image:
-    env: MATSIM_IMAGE
+    env: MATSIM_IMAGE_REF
     default: "docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0"
   fallback_image:
     env: MATSIM_FALLBACK_IMAGE
@@ -63,6 +63,9 @@ containers:
     MIOPEN_USER_DB_PATH: "/tmp/miopen-${USER}"        # node-local, not NFS
     MIOPEN_CUSTOM_CACHE_DIR: "/tmp/miopen-${USER}"
 
+# Facts (2026-12-03): the proxy at login1:18181 lists ONLY muse-spark (ml4 is not listed there);
+# `module load qe/develop_omp5_76omp-lux-tuned` took >25 s (killed, cause unknown) while rocm/amd-llvm/openmpi
+# load in <5 s; compute stages should expect slow module loads.
 # Hosted LLMs. Studio does NOT launch them; it only declares client bindings.
 # The proxy on login1 is reachable from compute nodes by the login1 hostname
 # (not 127.0.0.1). Keys: env var MATSIM_VLLM_API_KEY, or a file named by

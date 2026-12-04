@@ -72,4 +72,13 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 1. Which account (ven136 or csc709) has allocation and QoS for each stage? Check `sacctmgr`/`sinfo` before submitting.
 2. Node budget for the full 1,024-atom SCF (needs explicit approval); the runbook cost table is a lower bound.
 3. Whether the Lux SCF-solver overrides should become an engine variant rather than a Studio config.
-4. Remaining before the 128-atom DFT test: stable pseudo path, working multi-rank pw.x and module load, account/QoS, a cutoff test (not in the upstream guide).
+
+## Remaining to stage before the 128-atom DFT test
+
+1. Move the verified pslibrary copy to a stable Lux project-space path, set `MATSIM_PSEUDO_DIR`, regenerate inputs there (`pw.in` embeds the path).
+2. Resolve slow multi-rank pw.x (single-rank only today) and the qe module load hang; confirm `PW_BIN`.
+3. Choose account (ven136 or csc709), QoS and partition from `sacctmgr`/`sinfo`; pass `-A "$ACCOUNT"` on the command line.
+4. Decide cutoffs and k: 100/1200 Ry and 3x3x3 are provisional; the k-conv stage tests k only (a cutoff test, runbook 4b, is not in the upstream guide).
+5. Radiation toolchain: a gfortran for SPECTRA-PKA, an OpenMC build with cross sections and chain file, LAMMPS, TENDL data (login node).
+6. Torch/HydraGNN/MACE environment (ROCm SIF, pulled by `/run-campaign` when missing; MACE overlay) for the MLIP-driven stages (`properties run`, active learning); the W-alloy stages that run with DFT off do not need it.
+7. Keep Lustre-heavy generation off `/lustre/orion`: generate on `/tmp`, copy a tarball.
