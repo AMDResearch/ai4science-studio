@@ -10,11 +10,11 @@ scheduler:
   partition: batch
   gpus_per_node: 8
   exclusive: true
-  # The account is a per-job parameter: export ACCOUNT=<ven136|csc709> and the
+  # The account is a per-job parameter: export ACCOUNT=<ven136|csc709|lrn130> and the
   # launcher prints `sbatch -A "$ACCOUNT"`. Never hard-code it in a script.
   account:
     param: ACCOUNT
-    allowed: [ven136, csc709]
+    allowed: [ven136, csc709, lrn130]
 
 # Rendered into the engine's resources `geometry:` block (upstream has no Lux
 # preset). cores_per_node (128, matches the Lux launcher docs) and device_memory_gb are UNVERIFIED estimates (set
