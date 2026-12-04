@@ -17,6 +17,14 @@ if [ -f "${INPUTS_TGZ}" ]; then
   trap 'rm -rf "${WORK}"' EXIT
   tar -xzf "${INPUTS_TGZ}" -C "${WORK}"
   IN="${WORK}/out"
+  # `magnetic collect` re-reads the UPFs named in pw.in. On Lustre each file open took ~10 s (collect did not finish in
+  # 5 min); point the extracted copies at a node-local pseudo copy (MATSIM_PSEUDO_LOCAL, else copied once from
+  # MATSIM_PSEUDO_DIR). Rewrites only the path string; the tarball itself is not modified.
+  if [ -n "${MATSIM_PSEUDO_DIR:-}" ]; then
+    LOCAL_PSEUDO="${MATSIM_PSEUDO_LOCAL:-${WORK}/pseudo}"
+    [ -d "${LOCAL_PSEUDO}" ] || cp -r "${MATSIM_PSEUDO_DIR}" "${LOCAL_PSEUDO}"
+    grep -rlF "${MATSIM_PSEUDO_DIR}" "${IN}" | xargs -r sed -i "s|${MATSIM_PSEUDO_DIR}|${LOCAL_PSEUDO}|g"
+  fi
   matsim_agents magnetic generate "${IN}/pristine_nonmagnetic/structure.extxyz" -o "${OUTPUT_DIR}/magnetic" --structure-id pristine
   matsim_agents magnetic collect "${IN}"      # expected: all groups provisional, selected=None (no DFT outputs)
 else

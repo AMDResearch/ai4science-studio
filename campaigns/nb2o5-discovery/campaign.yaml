@@ -14,7 +14,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 501f117236ad8c7e962e88a7b5c62e947a52fa41   # upstream main, 2026-12-03
+  commit: b09096cf98ca353cd41fad91d5df46834c86f76e   # upstream main, 2026-12-04 (pin bumped with W-alloy; NOT re-run at this commit)
 
 site: lux
 

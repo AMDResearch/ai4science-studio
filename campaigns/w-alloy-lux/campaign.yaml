@@ -7,21 +7,29 @@ name: w-alloy-lux
 description: >
   W-alloy first test on OLCF Lux: BCC W640Ta128Cr64V96Hf32Mo64, 1,024 sites,
   from ORNL/matsim-agents examples/fusion_bcc_1024 (upstream PR #83, on main).
-  Engine cutoffs 100/1200 Ry and k 3x3x3 are provisional and unconverged. DFT
-  stages are declared but gated off (resources.dft.enabled: false) while the
-  non-DFT stages are validated first. The 100K-agent orchestration is a north
-  star, not a current requirement.
-  Status 2026-12-03 (details: recipes/w-alloy-lux/README.md): offline checks pass
-  on engine main 501f117 (18 prepared entries: 15 SCF + 3 NEB, none blocked);
-  radiation stages are blocked on Lux (no gfortran, no OpenMC); no DFT has run.
+  Engine cutoffs 100/1200 Ry and k 3x3x3 are provisional and unconverged. The
+  100K-agent orchestration is a north star, not a current requirement.
+  Status 2026-12-04 (details: recipes/w-alloy-lux/README.md and PINBUMP-2026-12-04):
+  pinned to engine main b09096cf; offline checks pass (18 prepared entries:
+  15 SCF + 3 NEB, none blocked). DFT is ON by decision (resources.dft.enabled:
+  true); the launcher still prints a dry run unless --submit is given, and
+  dft_1024_scf, defect_migration and active_learning keep needs_approval. What is
+  validated: the Lux multi-rank QE launch recipe on a small phosphorene case.
+  NOT yet validated: any W-alloy DFT; the 128-atom W-alloy k-point test is still
+  pending (separate run), so the 1,024-atom SCF stays blocked on its result and
+  on an approved node-hour budget. Radiation stages: SPECTRA-PKA builds on Lux
+  (gfortran 14.4.0 is at /sw/lux/gcc/14.4.0/bin, not on PATH); OpenMC is blocked
+  (parallel-only HDF5, 3.4 GB nuclear data not fetched); LAMMPS/EAM is absent.
+  The properties run stage needs torch (use MATSIM_CONTAINER=1, see
+  recipes/w-alloy-lux/torch-container.md).
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
   are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
-  config/campaign-lux.yaml: the one place Studio deviates from engine values
-  (flagged for a decision; not for upstream).
+  config/campaign-lux.yaml: the one place AI4Science Studio deviates from engine
+  values (flagged for a decision; not for upstream; not specified by the engine).
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 501f117236ad8c7e962e88a7b5c62e947a52fa41   # upstream main, 2026-12-03
+  commit: b09096cf98ca353cd41fad91d5df46834c86f76e   # upstream main, 2026-12-04 (was 501f117; see PINBUMP-2026-12-04)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
@@ -36,7 +44,7 @@ llm:
 
 resources:
   dft:
-    enabled: false          # DFT OFF: validate all non-DFT stages first
+    enabled: true           # DFT ON (user decision 2026-12-04); stages stay dry-run unless --submit, big ones need approval
     job_groups: 8           # E3 pilot: 8 one-node groups (see e3-qe-lux KNOWLEDGE-BASE 1.6)
     nodes_per_job: 1
     max_concurrent: 8
@@ -109,7 +117,7 @@ stages:
     compute: false
     script: campaigns/w-alloy-lux/stages/radiation_inputs.sh
     mode: login
-    blocked: "2026-12-03: no gfortran (SPECTRA-PKA) and no OpenMC/cross sections on Lux; LAMMPS/EAM demo also absent"
+    blocked: "2026-12-04: SPECTRA-PKA is buildable (gfortran 14.4.0 at /sw/lux/gcc/14.4.0/bin; engine builder works, set SPECTRA_PKA_EXECUTABLE_PATH) but OpenMC is not (Lux HDF5 is parallel-only; 3.4 GB cross sections not fetched) and LAMMPS/EAM is absent"
   - id: higher_level_dry_runs
     kind: task
     ref: "matsim-agents:w-alloy-lux-higher-level-dry-runs"
@@ -122,7 +130,7 @@ stages:
   - id: dft_128atom_test
     kind: task
     ref: "matsim-agents:w-alloy-lux-dft-128"
-    description: "Guide step 4: 128-atom 4x4x4 k-point test. Gated by DFT."
+    description: "Guide step 4: 128-atom k-point test (k4/k6/k8). Gated by resources.dft.enabled (now true). The Lux launch recipe is validated on phosphorene only; the 128-atom W-alloy result is pending."
     required_for_next: [dft_1024_scf]
     requires_flag: resources.dft.enabled
     uses: [dft]   # QE pw.x on GPUs through the dft pool
@@ -130,7 +138,6 @@ stages:
     walltime: "02:00:00"
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
     mode: wrapper
-    blocked: "DFT is off by decision. 2026-12-04: the multi-rank slowdown is explained (OMP_PLACES/OMP_PROC_BIND; UCC hang) and lux_srun_pw applies the fix, but the 8-rank 8-GPU lux-tuned run is not yet validated; qe module load takes >25 s (cause unknown)"
   - id: dft_1024_scf
     kind: task
     ref: "matsim-agents:w-alloy-lux-dft-1024"
@@ -142,7 +149,7 @@ stages:
     needs_approval: true
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
     mode: wrapper
-    blocked: "DFT is off by decision; needs the 128-atom test with the new launch settings and an approved node-hour budget"
+    blocked: "needs the 128-atom W-alloy k-point result (pending, run separately) and an explicit approved node-hour budget; the launch recipe is validated on phosphorene only"
   - id: defect_migration
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-migration"

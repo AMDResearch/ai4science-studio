@@ -23,6 +23,16 @@ if [[ "${PREP_LOCAL:-1}" == "1" ]]; then
 fi
 PY="${MATSIM_PY:?set MATSIM_PY}"
 : "${MATSIM_PSEUDO_DIR:?set MATSIM_PSEUDO_DIR (see setup/stage-pseudopotentials-lux.sh)}"
+# The engine reads the UPFs from MATSIM_PSEUDO_DIR repeatedly; on Lustre that made generation take >10 min (1.9 s on
+# /tmp, measured at engine b09096cf; the one-time copy of the 23 MB set from Lustre took 3.5 min on a loaded day). So generate against a node-local copy of the same files, then rewrite only the
+# path string in the generated text files back to the final directory. No physics value is touched.
+FINAL_PSEUDO="${MATSIM_PSEUDO_DIR}"
+if [[ "${PREP_LOCAL:-1}" == "1" ]]; then
+  cp -r "${FINAL_PSEUDO}" "${WORK}/pseudo"
+  export MATSIM_PSEUDO_DIR="${WORK}/pseudo"
+fi
+# Bound BLAS/OpenMP threads: on a busy login node the default (all cores) oversubscribes badly.
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-4}" MKL_NUM_THREADS="${MKL_NUM_THREADS:-4}"
 CAMPAIGN="${CAMPAIGN:-${LUX_DIR}/../config/campaign-lux.yaml}"
 export PYTHONPATH="${PROJECT_ROOT}/src${PYTHONPATH:+:${PYTHONPATH}}"
 OVR="${LUX_DIR}/campaigns/qe-1024/apply_scf_overrides.py"
@@ -53,6 +63,9 @@ PYEOF
   *) echo "mode must be kconv or full" >&2; exit 2 ;;
 esac
 if [[ "${PREP_LOCAL:-1}" == "1" ]]; then
+  grep -rlF "${WORK}/pseudo" "${OUT}" | xargs -r sed -i "s|${WORK}/pseudo|${FINAL_PSEUDO}|g"
+  # campaign_manifest.json still records the node-local generation directory (a provenance string, not an input path).
+  if grep -rqF "${WORK}/pseudo" "${OUT}"; then echo "warning: node-local pseudo path still present" >&2; fi
   mkdir -p "$(dirname "${FINAL_OUT}")"
   tar -C "$(dirname "${OUT}")" -czf "${FINAL_OUT}.tgz" "$(basename "${OUT}")"
   echo "wrote ${FINAL_OUT}.tgz (extract with: mkdir -p DIR && tar -xzf ${FINAL_OUT}.tgz -C DIR --strip-components=1)"

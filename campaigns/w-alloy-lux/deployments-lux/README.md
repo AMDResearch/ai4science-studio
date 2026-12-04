@@ -12,7 +12,7 @@ and `material_science/models/matsim-agents/recipes/w-alloy-lux/adaptation.md` (e
 | `setup/lux-qe-env.sh` | Sourced helper: module chain, `PW_BIN` resolution, `lux_srun_pw`, `lux_pw_ok` (output-based success test) |
 | `setup/check-lux-readiness.sh` | Read-only login-node report: modules, pw.x, pseudopotentials, sinfo/sacctmgr, script rules |
 | `setup/stage-pseudopotentials-lux.sh` | Login-node download of the pslibrary 1.0.0 PAW set into `MATSIM_PSEUDO_DIR` |
-| `setup/build-openmc-lux.sh`, `setup/build-spectra-pka-lux.sh` | Login-node builds for the radiation stage (toolchain given by env, not guessed) |
+| `setup/build-openmc-lux.sh`, `setup/build-spectra-pka-lux.sh` | Delegators to the engine's Lux builders for SPECTRA-PKA (works) and OpenMC (blocked: parallel-only HDF5) |
 | `launchers/prepare-walloy-lux.sh` | Login-node input generation (`kconv` or `full`) plus the SCF override step |
 | `launchers/submit-qe-kconv-lux.sh`, `launchers/submit-qe-1024-lux.sh` | Print (default) or submit (`SUBMIT=1`) the two jobs; account from `ACCOUNT=` |
 | `launchers/check-pw-out.sh` | Pass/fail for any set of `pw.out` files, whole-file, ignoring the exit code |

@@ -103,16 +103,24 @@ class CampaignChecks(unittest.TestCase):
     def test_train_renders_to_training_pool(self) -> None:
         from ai4s_validate.campaign_render import summarize
 
-        self.codes(lambda d: None)
+        self.codes(lambda d: d["resources"]["dft"].update(enabled=False))  # DFT is on in the shipped campaign
         pools = summarize(self.path, {}, self.tmp)["resources_plan"]["resources"]["pools"]
         self.assertEqual(pools["training"], {"nodes": 1, "devices": 1, "share_with": ["mlip"]})
         self.assertEqual(pools["mlip"]["share_with"], ["training"])
         self.assertNotIn("dft", pools)
 
+    def test_dft_on_renders_dft_pool_and_needs_mlip_overlay(self) -> None:
+        from ai4s_validate.campaign_render import summarize
+
+        self.codes(lambda d: None)  # shipped campaign: resources.dft.enabled is true (2026-12-04 decision)
+        info = summarize(self.path, {"HOME": "/h"}, self.tmp)
+        self.assertIn("dft", info["resources_plan"]["resources"]["pools"])
+        self.assertTrue(info["container"]["overlays"]["mace"]["needed"])  # active_learning uses mlip once DFT is on
+
     def test_overlay_not_needed_without_mlip_stage(self) -> None:
         from ai4s_validate.campaign_render import summarize
 
-        self.codes(lambda d: None)
+        self.codes(lambda d: d["resources"]["dft"].update(enabled=False))
         info = summarize(self.path, {"HOME": "/h"}, self.tmp)["container"]
         self.assertFalse(info["overlays"]["mace"]["needed"])
         self.assertTrue(info["sif"].endswith("pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif"))

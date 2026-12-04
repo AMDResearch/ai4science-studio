@@ -38,7 +38,9 @@ engine pin, physics values and the account allowlist are not overridable.
 runs `git -C "$MATSIM_AGENTS_REPO" rev-parse HEAD` and exits 3 on any mismatch;
 it also exits 3 if tracked files are modified (`AI4S_ALLOW_DIRTY_ENGINE=1`
 accepts that). Dry-run mode checks the pin too. Bump = edit `engine.commit`.
-First pin: `501f117236ad8c7e962e88a7b5c62e947a52fa41` (upstream main, 2026-12-03).
+Current pin: `b09096cf98ca353cd41fad91d5df46834c86f76e` (upstream main, 2026-12-04; first pin was `501f117`, 2026-12-03). The
+W-alloy offline checks were re-run at this pin with identical results; the e3-mlip-lux and nb2o5-discovery campaigns share the
+value but were not re-run at it.
 
 ## Accounts and keys
 
@@ -61,7 +63,7 @@ Run-time selection: `llm.default` in the campaign is the declared default (muse-
 overrides it; the value must be a binding declared in the site overlay (otherwise the launcher exits 2 with the declared names), and
 the launcher prints `ACTIVE LLM binding: <name> (source) host=<host:port> model=<id> cap=<n>` (never the key).
 
-At commit 501f117 the engine supports:
+At commit b09096cf (unchanged from 501f117 for these items) the engine supports:
 
 - One endpoint per process from env: `MATSIM_LLM_PROVIDER`, `MATSIM_LLM_MODEL`,
   `MATSIM_VLLM_BASE_URL`, `MATSIM_VLLM_API_KEY`, `MATSIM_VLLM_MAX_TOKENS`

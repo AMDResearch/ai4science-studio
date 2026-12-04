@@ -4,7 +4,7 @@ Companion to [w-alloy-first-test.md](w-alloy-first-test.md) (Frontier) and
 [w-alloy-lux-adaptation.md](w-alloy-lux-adaptation.md). **Status: offline checks run, no compute submitted.** Do not start any stage with compute until the campaign
 owner releases it.
 
-> **Pinned to matsim-agents `origin/main` 501f117 (2026-12-03).** The campaign moved after the first version of
+> **Pinned to matsim-agents `origin/main` b09096cf (2026-12-04; offline results identical to 501f117, 2026-12-03).** The campaign moved after the first version of
 > this runbook: cutoffs 100/1200 Ry (not 51/650), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-7 (not 1e-6),
 > k-mesh 3x3x3 (not 2x2x2), Hf and Mo added to the alloy and the pslibrary manifest (ten UPFs, hashes in
 > `deployments/common/pseudopotentials/pslibrary-1.0.0-pbe-paw.yaml`), a `magnetism` block that prepares
@@ -86,7 +86,7 @@ is wired; the sbatch route below does not need it.
 bash campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh full runs/campaigns/wtacrvhfmo-1024-lux
 ```
 
-Expect the guide's table on origin/main 501f117: 18 entries (15 SCF in nonmagnetic, ferromagnetic and antiferromagnetic
+Expect the guide's table on origin/main (501f117 and b09096cf): 18 entries (15 SCF in nonmagnetic, ferromagnetic and antiferromagnetic
 states, 3 NEB), all PREPARED, with 1022-1025 atoms. Verified offline on Lux (see OFFLINE-CHECKS.md).
 `INPUT_BLOCKED: missing pseudopotentials` means `MATSIM_PSEUDO_DIR` is wrong. The override step patches `pw.in` of the
 fifteen SCF directories (every `*/pw.in` except `neb_*`) (beta 0.1, ndim 12, maxstep 150) and writes `pw.in.overrides.json`. Do not patch NEB endpoint inputs.
@@ -149,10 +149,10 @@ The NEB driver path on Lux needs a QE step launcher: use the Lux step wrapper fr
 
 ## Stage 7: radiation inputs
 
-- SPECTRA-PKA: `bash campaigns/w-alloy-lux/deployments-lux/setup/build-spectra-pka-lux.sh` (login node), obtain `pkas.zip` (adaptation item 21), then
+- SPECTRA-PKA: `MATSIM_AGENTS_REPO=<engine at pin> bash campaigns/w-alloy-lux/deployments-lux/setup/build-spectra-pka-lux.sh` (login node; delegates to the engine's builder; gfortran 14.4.0 is at `/sw/lux/gcc/14.4.0/bin`, not on PATH; built in ~14 s on 2026-12-04, ZR.indexes identical), obtain `pkas.zip` (adaptation item 21), then
   `matsim-agents external spectra-pka check|prepare|run -c examples/external/spectra-pka/campaign.yaml` (dry run unless `--execute`).
   Compare the smoke output with the Frontier record.
-- OpenMC: `OPENMC_HDF5_ROOT=... OPENMC_BASE_PYTHON=... bash campaigns/w-alloy-lux/deployments-lux/setup/build-openmc-lux.sh`, then
+- OpenMC: **blocked as of 2026-12-04**: all Lux `hdf5/1.14.6` modules are parallel (MPI) builds and the shared builder sets `OPENMC_USE_MPI=off`, so CMake stops ("Parallel HDF5 was detected, but MPI was not enabled"). Needs a serial HDF5 prefix or an upstream MPI option; plus 3.4 GB ENDF/B-VIII.0 data (not fetched). Intended command once unblocked: `OPENMC_HDF5_ROOT=<serial hdf5> OPENMC_BASE_PYTHON=... bash campaigns/w-alloy-lux/deployments-lux/setup/build-openmc-lux.sh`, then
   `examples/external/openmc_activation.py`. Frontier needed a newer g++ than the system one; print and check the Lux compiler.
   A compute-node run has not been done on either machine.
 

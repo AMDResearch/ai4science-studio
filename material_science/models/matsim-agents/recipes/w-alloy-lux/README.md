@@ -1,10 +1,10 @@
 # W-alloy campaign on Lux (top priority; keynote showcase)
 
-**Status 2026-12-03: offline stages have run (CPU only, no Slurm, no pw.x); no DFT has run.** Research and engineering use only.
+**Status 2026-12-04: offline stages re-run at engine b09096cf (CPU only, no Slurm, no pw.x), same results as at 501f117. DFT is switched ON in the campaign (user decision), still dry-run by default; the Lux QE launch recipe is validated on a small phosphorene case, the 128-atom W-alloy test is still pending, so no W-alloy DFT result exists yet.** Research and engineering use only.
 
 Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine `ORNL/matsim-agents` pinned to upstream main
-`501f117236ad8c7e962e88a7b5c62e947a52fa41` (PR #83 is already merged; no `w-alloy-campaing` branch needed), site overlay
-`sites/lux.yaml`, DFT stages gated off by `resources.dft.enabled: false`. See `docs/campaign-layering.md`.
+`b09096cf98ca353cd41fad91d5df46834c86f76e` (PR #83 is already merged; no `w-alloy-campaing` branch needed), site overlay
+`sites/lux.yaml`, DFT stages gated by `resources.dft.enabled` (now `true`; the 1,024-atom SCF, defect/NEB and active-learning stages keep `needs_approval`). See `docs/campaign-layering.md`.
 Dry run: `/run-campaign w-alloy-lux` or `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage <id>`.
 Lux launchers live in Studio: `campaigns/w-alloy-lux/{stages,deployments-lux,config}`; `runbook.md` (stage plan, node-hour
 lower bounds) and `adaptation.md` (24 Frontier-specific items and their Lux replacements) sit next to this file.
@@ -27,11 +27,11 @@ guide are obsolete. Physics lives in the engine; Studio never overrides it, with
 | Stage (campaign id) | Status | Evidence |
 |---|---|---|
 | `stage_pseudopotentials` (optional) | ran | 10/10 UPFs sha256-match the engine manifest; copy at the `MATSIM_PSEUDO_DIR` default in `campaign.yaml` (move to a stable project path before compute) |
-| `offline_checks` | ran, pass | `validate` exit 0 (1,024 sites, repeats 8,8,8), `plan` exit 0, pytest subset 37 passed |
-| `generate_inputs` | ran, pass | 18 entries PREPARED, pw.in sanity (nat, 100/1200 Ry, K_POINTS 3 3 3, UPFs present); 128-atom k4/k6/k8 inputs also prepared |
-| `radiation_inputs` | **blocked** | no gfortran (SPECTRA-PKA), no OpenMC or cross sections, no LAMMPS/EAM demo files on Lux; unit tests pass (SPECTRA-PKA 115, OpenMC 24 + 4 skipped) |
+| `offline_checks` | ran, pass (re-run at b09096cf, 2026-12-04) | `validate` exit 0 (1,024 sites, repeats 8,8,8), `plan` exit 0, pytest subset 37 passed |
+| `generate_inputs` | ran, pass (re-run at b09096cf: structures byte-identical, pw.in identical apart from the path and the three Lux solver keys) | 18 entries PREPARED, pw.in sanity (nat, 100/1200 Ry, K_POINTS 3 3 3, UPFs present); 128-atom k4/k6/k8 inputs also prepared |
+| `radiation_inputs` | **blocked** (partly) | 2026-12-04: SPECTRA-PKA builds on Lux (gfortran 14.4.0 at `/sw/lux/gcc/14.4.0/bin`, engine builder, ~14 s); OpenMC blocked (parallel-only HDF5, 3.4 GB cross sections not fetched); no LAMMPS/EAM demo files; unit tests pass (SPECTRA-PKA 115, OpenMC 24 + 4 skipped) |
 | `higher_level_dry_runs` | ran, pass | hierarchy coverage dry (cantor example), `resources plan/validate`, `properties plan`, AL `init-campaign`; AL `validate-config` needs a pw.x launcher, `active-learning run` not run (live) |
-| `dft_128atom_test`, `dft_1024_scf`, `defect_migration`, `active_learning` | skipped (DFT) | `dft.enabled: false` by user decision; also blocked by multi-rank pw.x (below) |
+| `dft_128atom_test`, `dft_1024_scf`, `defect_migration`, `active_learning` | DFT ON (2026-12-04, user decision); not run by this campaign yet | launcher stays dry-run unless `--submit`; the last three keep `needs_approval`; `dft_1024_scf` is declared blocked until the 128-atom W-alloy result (separate run, pending) and a node-hour budget exist. Validated so far: the Lux launch recipe on a small phosphorene case only |
 | LLM proxy one-token test | ran, pass | muse-spark answered 1 token (key length only); the proxy at :18181 listed muse-spark only, `ml4` was not listed; no W-alloy stage uses an LLM |
 
 The full engine suite had 36 environment failures (torch/wheel missing, one realpath mismatch) unrelated to these stages.
@@ -45,10 +45,10 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
    if that path changes. Never run recursive `find` on `/lustre/orion`.
 2. **`qe/develop_omp5_76omp-lux-tuned` module load takes more than 25 s** (killed; rocm, amd-llvm, openmpi load in under 5 s); cause unknown,
    possibly a Lustre-backed modulefile. `check-lux-readiness.sh` hangs there.
-3. **Missing toolchain:** no gfortran (gcc/14.4.0 provides none; amdflang exists but the SPECTRA-PKA Makefile needs gfortran flags),
-   no OpenMC build, no cross sections or chain file.
+3. **Radiation toolchain (corrected 2026-12-04):** gfortran is not missing: `/sw/lux/gcc/14.4.0/bin/gfortran` (GNU Fortran 14.4.0) exists; the gcc module just does not put it on PATH, which the earlier check missed. SPECTRA-PKA builds. OpenMC: all Lux `hdf5/1.14.6` modules are parallel builds and the shared builder forces `OPENMC_USE_MPI=off`, so CMake fails; also no cross sections (3.4 GB) or chain file. LAMMPS/EAM: not installed.
+3b. **torch for the `properties run` stage:** the login-node venv has no torch; use the container mode (`MATSIM_CONTAINER=1`, `torch-container.md`).
 4. **Multi-rank pw.x launch settings** (validated 2026-12-04): `OMP_NUM_THREADS=1`, no `OMP_PLACES`/`OMP_PROC_BIND`, `OMPI_MCA_coll_ucc_enable=0`; applied by `lux_srun_pw`. 8-rank 8-GPU lux-tuned run still to validate; see `../e3-qe-lux/KNOWLEDGE-BASE.md` section 2.1.
-   This blocks the 128-atom and 1,024-atom stages. Success is read from `pw.out` (`convergence has been achieved` and `JOB DONE`), never
+   The 128-atom W-alloy run that tests this is pending (separate run); until it passes, treat the 1,024-atom stage as blocked. Success is read from `pw.out` (`convergence has been achieved` and `JOB DONE`), never
    from the exit code (debug Open MPI exits 134).
 
 ## Frontier -> Lux adaptations
@@ -64,6 +64,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 ## Decisions (user)
 
 - 2026-11-25: accounts `ven136`/`csc709`; start with a minimal node set; all stages in scope; account never in `#SBATCH`.
+- 2026-12-04: "let DFT be on" (`resources.dft.enabled: true`); expensive stages keep `needs_approval` and the launcher stays dry-run by default.
 - 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
   non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
 
