@@ -3,7 +3,7 @@
 **Status 2026-12-03: offline stages have run (CPU only, no Slurm, no pw.x); no DFT has run.** Research and engineering use only.
 
 Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine `ORNL/matsim-agents` pinned to upstream main
-`04e7e7aa3c31234a15ef12a7dc120d04e8a0d1a8` (bumped from `501f117` on 2026-12-04; PR #83 is already merged; no `w-alloy-campaing` branch needed), site overlay
+`b09096cf98ca353cd41fad91d5df46834c86f76e` (bumped from `04e7e7a` on 2026-12-04 to include #116; was `501f117` before; PR #83 is already merged; no `w-alloy-campaing` branch needed), site overlay
 `sites/lux.yaml`, DFT stages enabled by `resources.dft.enabled: true` (2026-12-04). See `docs/campaign-layering.md`.
 Dry run: `/run-campaign w-alloy-lux` or `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage <id>`.
 Lux launchers live in Studio: `campaigns/w-alloy-lux/{stages,deployments-lux,config}`; `runbook.md` (stage plan, node-hour

@@ -16,6 +16,8 @@ description: >
   Pin bumped 2026-12-04 to 04e7e7a (adds the Lux QE build and launcher, VASP
   magnetism changes); examples/fusion_bcc_1024 is unchanged between the two pins,
   and offline_checks (37 tests) plus generate_inputs (18 entries) were re-run clean on 04e7e7a on 2026-12-04.
+  Pin bumped again 2026-12-04 to b09096c (#116: declares pymatgen, adds Lux SPECTRA-PKA/OpenMC builders);
+  examples/fusion_bcc_1024 is unchanged, offline_checks and generate_inputs re-run on it (see git log).
   radiation stages are blocked on Lux (no gfortran, no OpenMC); no DFT has run.
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
   are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
@@ -24,7 +26,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 04e7e7aa3c31234a15ef12a7dc120d04e8a0d1a8   # upstream main, 2026-12-04
+  commit: b09096cf98ca353cd41fad91d5df46834c86f76e   # upstream main, 2026-12-04 (#116: pymatgen dependency, Lux SPECTRA-PKA/OpenMC builders)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
