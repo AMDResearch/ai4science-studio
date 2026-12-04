@@ -48,7 +48,7 @@ sha256sum pw.in > pw.in.sha256
 lux_srun_pw "${NODES}" "${NPOOL}" pw.in pw.out
 rc=$?
 if lux_pw_ok pw.out; then
-  echo "[qe1024] OK (srun exit ${rc}; 134 is expected on Lux) $(date)"
+  echo "[qe1024] OK (srun exit ${rc}; judged from pw.out, any exit code accepted) $(date)"
   grep '^!' pw.out | tail -n 1
   exit 0
 fi

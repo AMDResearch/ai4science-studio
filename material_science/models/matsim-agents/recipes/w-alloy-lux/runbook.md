@@ -86,10 +86,15 @@ is wired; the sbatch route below does not need it.
 bash campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh full runs/campaigns/wtacrvhfmo-1024-lux
 ```
 
-Expect the guide's table on origin/main 04e7e7a (verified on 501f117; re-run to confirm after the bump): 18 entries (15 SCF in nonmagnetic, ferromagnetic and antiferromagnetic
+Expect the guide's table on origin/main 04e7e7a (verified on 501f117 and re-verified on 04e7e7a, 2026-12-04: offline_checks 37 passed, generate_inputs wrote 18 entries): 18 entries (15 SCF in nonmagnetic, ferromagnetic and antiferromagnetic
 states, 3 NEB), all PREPARED, with 1022-1025 atoms. Verified offline on Lux (see OFFLINE-CHECKS.md).
 `INPUT_BLOCKED: missing pseudopotentials` means `MATSIM_PSEUDO_DIR` is wrong. The override step patches `pw.in` of the
 fifteen SCF directories (every `*/pw.in` except `neb_*`) (beta 0.1, ndim 12, maxstep 150) and writes `pw.in.overrides.json`. Do not patch NEB endpoint inputs.
+
+k-points at 04e7e7a (checked 2026-12-04 with spglib on the generated inputs; the cells are random alloys with no spatial symmetry, P1, so only time reversal reduces the mesh):
+the 128-atom k4/k6/k8 meshes (Gamma-centred, nonmagnetic) have 36 / 112 / 260 irreducible k-points; the 1,024-atom 3x3x3 mesh has 14.
+The ferromagnetic and antiferromagnetic inputs use nspin=2, for which QE doubles the list (`set_kup_and_kdw`: spin-up block, then spin-down block) before dividing it over pools (`divide_et_impera`, contiguous blocks), so those have 28; with 2 pools one pool gets all spin-up and the other all spin-down (checked in the QE source used for the Lux build).
+A pool count must divide the rank count and should not exceed these numbers; 2 pools split 14 or 28 evenly.
 
 ## Stage 4a: 128-atom k-point convergence (smallest real compute)
 

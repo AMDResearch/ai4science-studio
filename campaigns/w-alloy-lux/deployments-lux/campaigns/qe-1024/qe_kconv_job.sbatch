@@ -40,7 +40,7 @@ MESHES="${MESHES:-4 6 8}"
 echo "[kconv] job=${SLURM_JOB_ID:-none} nodes=${NODES} npool=${NPOOL} meshes='${MESHES}' pw=${PW_BIN}"
 echo "[kconv] account/qos are whatever the sbatch command line gave: $(scontrol show job "${SLURM_JOB_ID:-0}" 2>/dev/null | grep -oE 'Account=[^ ]+|QOS=[^ ]+' | tr '\n' ' ')"
 
-# Slurm reports COMPLETED whatever pw.x did, and Lux's debug Open MPI exits 134 after a successful
+# Slurm reports COMPLETED whatever pw.x did, and the old Lux debug Open MPI exited 134 after a successful (not seen with the new QE stack)
 # "JOB DONE". A mesh therefore counts only if pw.out (whole file) has convergence AND JOB DONE.
 failed=0
 for mesh in ${MESHES}; do
@@ -56,7 +56,7 @@ for mesh in ${MESHES}; do
   lux_srun_pw "${NODES}" "${NPOOL}" pw.in pw.out
   rc=$?
   if lux_pw_ok pw.out; then
-    echo "[kconv] mesh ${mesh} OK (srun exit ${rc}; 134 is expected on Lux) $(date)"
+    echo "[kconv] mesh ${mesh} OK (srun exit ${rc}; judged from pw.out, any exit code accepted) $(date)"
     grep '^!' pw.out | tail -n 1
   else
     echo "[kconv] mesh ${mesh} FAILED (srun exit ${rc}); no converged SCF or no JOB DONE $(date)" >&2

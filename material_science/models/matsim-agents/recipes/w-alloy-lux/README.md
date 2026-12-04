@@ -49,7 +49,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
    no OpenMC build, no cross sections or chain file.
 4. **Multi-rank pw.x is extremely slow on Lux** since about 2026-11-20 (single-rank only); see `../e3-qe-lux/KNOWLEDGE-BASE.md` section 2.
    This blocks the 128-atom and 1,024-atom stages. Success is read from `pw.out` (`convergence has been achieved` and `JOB DONE`), never
-   from the exit code (debug Open MPI exits 134).
+   from the exit code (the old debug Open MPI exited 134; the new QE stack exits 0).
 
 ## Frontier -> Lux adaptations
 

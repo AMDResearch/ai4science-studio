@@ -25,7 +25,7 @@ Facility paths come from `PROJECT_ROOT`, `PW_BIN`, `MATSIM_PSEUDO_DIR`, `MATSIM_
 
 Two Lux facts every script here depends on:
 
-1. Lux's Open MPI 5.0.10 is a debug build: `pw.x` prints `JOB DONE.` and then exits 134. Success is read from
+1. The old Lux Open MPI debug build exited 134 after `JOB DONE.`; the new matsim-agents QE stack has exited 0 in every validated job (#107-#115), but 134 is still tolerated. Success is read from
    the whole `pw.out` (`convergence has been achieved` and `JOB DONE`), never from the exit code or a file tail.
 2. QE runs through the matsim-agents Lux QE GPU stack (`deployments/lux/launchers/run-pw-gpu-lux.sh` in the engine
    checkout at the pin, built by `deployments/lux/setup/build-qe-gpu-lux.sh`; guide: `docs/quantum-espresso-lux.md`). It owns the

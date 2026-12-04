@@ -38,8 +38,8 @@ lux_resolve_pw_bin() {
   export PW_BIN
 }
 
-# Success is decided from the OUTPUT, never from the exit code: Lux's Open MPI 5.0.10 is a debug
-# build that can exit 134 from MPI_Finalize after printing "JOB DONE.". grep reads the whole file
+# Success is decided from the OUTPUT, never from the exit code: the old Lux Open MPI 5.0.10 debug
+# build exited 134 from MPI_Finalize after "JOB DONE." (the new QE stack has exited 0 in all validated jobs). grep reads the whole file
 # (a QE output keeps its status lines far from the tail, so never `tail` it).
 # usage: lux_pw_ok pw.out   -> 0 only if SCF converged AND JOB DONE and no failure marker
 lux_pw_ok() {
@@ -61,7 +61,7 @@ lux_pw_ok() {
 # several ranks per pool. The launcher uses the whole
 # allocation, so <nnodes> must equal SLURM_JOB_NUM_NODES.
 # The launcher's banner goes to <output> ahead of pw.x's own output; pw.x's stderr goes to <output>.err.
-# Returns the launcher's exit code (may be 134 on success, so callers must use lux_pw_ok).
+# Returns the launcher's exit code (treat as informational; callers must use lux_pw_ok).
 lux_srun_pw() {
   local nodes="$1" npool="$2" input="$3" output="$4"
   shift 4

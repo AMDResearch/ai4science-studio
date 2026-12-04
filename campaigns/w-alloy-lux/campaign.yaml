@@ -15,7 +15,7 @@ description: >
   on engine main 501f117 (18 prepared entries: 15 SCF + 3 NEB, none blocked).
   Pin bumped 2026-12-04 to 04e7e7a (adds the Lux QE build and launcher, VASP
   magnetism changes); examples/fusion_bcc_1024 is unchanged between the two pins,
-  but the offline checks have NOT been re-run on 04e7e7a yet.
+  and offline_checks (37 tests) plus generate_inputs (18 entries) were re-run clean on 04e7e7a on 2026-12-04.
   radiation stages are blocked on Lux (no gfortran, no OpenMC); no DFT has run.
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
   are applied by deployments-lux/launchers/prepare-walloy-lux.sh from

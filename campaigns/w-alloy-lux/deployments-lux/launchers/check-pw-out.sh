@@ -1,7 +1,7 @@
 #!/bin/bash
 # Report whether each given pw.x output is a real success on Lux.
 # usage: check-pw-out.sh pw.out [pw.out ...]    (exit 0 only if ALL are successes)
-# Reads each whole file; the exit code of pw.x is irrelevant (Lux's debug Open MPI exits 134).
+# Reads each whole file; the exit code of pw.x is irrelevant (the old Lux debug Open MPI exited 134; the new stack exits 0).
 set -uo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck disable=SC1091
