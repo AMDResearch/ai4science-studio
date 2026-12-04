@@ -1,0 +1,13 @@
+{
+ "bulk_energy_eV_atom": -12.9,
+ "bulk_modulus_GPa": 310.0,
+ "converged": true,
+ "eos_minimum_energy_eV_atom": -12.9,
+ "fit_rms_eV_atom": 0.0001,
+ "lattice_parameter_A": 3.165,
+ "limitations": [],
+ "n_atoms": 54,
+ "points": [],
+ "problems": [],
+ "volume_per_atom_A3": 15.85
+}

@@ -1,0 +1,31 @@
+{
+ "converged": true,
+ "final_configuration_check": {
+  "difference_meV_atom": 1.0,
+  "ok": true
+ },
+ "finite_temperature_entries": [],
+ "fit": {
+  "compositions_varied": true,
+  "converged": true,
+  "limitations": [],
+  "loo_rms_meV_atom": 2.5,
+  "n_parameters": 21,
+  "n_structures": 30,
+  "problems": [],
+  "ridge_alpha": 1e-06,
+  "rms_meV_atom": 1.0
+ },
+ "limitations": [],
+ "monte_carlo": {},
+ "problems": [],
+ "species": [
+  "W",
+  "Ta",
+  "Cr",
+  "V",
+  "Hf",
+  "Mo"
+ ],
+ "training_structures": 30
+}

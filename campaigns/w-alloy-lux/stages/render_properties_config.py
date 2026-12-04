@@ -27,8 +27,10 @@ elif mode == "alloy":
     c["stacking_faults"] = []
     c["grain_boundaries"] = []
     c["diffusion"]["enabled"] = False
-    c["alloy"].update({k: v for k, v in a.items() if k not in ("lattice_parameter_A",)})
+    c["alloy"].update({k: v for k, v in a.items() if k not in ("lattice_parameter_A")})
     c["alloy"]["enabled"] = True
 else:
     sys.exit(f"unknown mode {mode}")
+# The engine resolves ${OUTPUT_DIR} from the process env first (execution/variables.py), so pin the absolute path here.
+c["output_dir"] = os.environ["OUTPUT_DIR"]
 pathlib.Path(out).write_text(yaml.safe_dump(c, sort_keys=False))

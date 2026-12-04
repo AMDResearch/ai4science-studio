@@ -6,6 +6,7 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 RENDER="${STAGE_DIR}/render_properties_config.py"
 mkdir -p "${OUTPUT_DIR}/logs" "${OUTPUT_DIR}/host"
 export MATSIM_HYDRAGNN_LOGDIR="${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}"

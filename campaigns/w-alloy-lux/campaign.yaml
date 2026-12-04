@@ -186,6 +186,7 @@ stages:
     description: "Stage 3: per element (W, Ta, Cr, V, Hf, Mo) E(V), phonons/QHA, surfaces, GSF, GB and dumbbell diffusion with HydraGNN branch-7. W is checked against the literature values (check_w_literature.py). Default = properties plan; RUN=1 needs a GPU allocation. Prerequisites mlip_readiness and silu_model are handled elsewhere."
     required_for_next: [alloy_sro_mc, finite_temperature]
     uses: [mlip]
+    mlip_backend: hydragnn
     compute: true
     needs_approval: true
     script: campaigns/w-alloy-lux/stages/host_properties.sh
@@ -196,6 +197,7 @@ stages:
     description: "Stage 4: six-species two-shell pair model (ridge + leave-one-out) and lattice MC with Warren-Cowley SRO on 8x8x8 bcc (1,024 sites). No cluster expansion at the engine pin. Default = plan."
     required_for_next: [finite_temperature]
     uses: [mlip]
+    mlip_backend: hydragnn
     compute: true
     needs_approval: true
     script: campaigns/w-alloy-lux/stages/alloy_sro_mc.sh
@@ -215,6 +217,7 @@ stages:
     description: "Stage 6: PKA spectrum (pka_spectra) into an MLIP cascade ensemble. EXPLORATORY (unqualified MLIP, NVE energy drift). Preview only; launching is resume --dispatch after approval."
     required_for_next: []
     uses: [mlip]
+    mlip_backend: hydragnn
     compute: true
     needs_approval: true
     script: campaigns/w-alloy-lux/stages/cascades.sh
@@ -234,6 +237,7 @@ stages:
     description: "Stage 7b: MLIP (HydraGNN) NEB barriers for catalog transitions. BLOCKED on the engine PR; MLIP-grade evidence only (DFT disabled)."
     required_for_next: [kmc]
     uses: [mlip]
+    mlip_backend: hydragnn
     compute: true
     needs_approval: true
     script: campaigns/w-alloy-lux/stages/defect_neb_mlip.sh

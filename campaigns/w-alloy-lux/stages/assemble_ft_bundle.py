@@ -5,6 +5,11 @@ alloy `finite_temperature_entries` emitted by the engine alloy stage. Nothing is
 Usage: assemble_ft_bundle.py <OUTPUT_DIR> <bundle.json> [T1,T2,...]"""
 import json, pathlib, sys
 
+# Engine outputs (verified identical at the pin 4f8821c5):
+#   equilibrium.json: converged, bulk_energy_eV_atom        workflows/materials_properties/equilibrium.py:71-80
+#   phonons.json: n_atoms, n_imaginary, frequencies_THz     phonon_stage.py:46-51 (frequencies in THz, the supercell mode set)
+#   alloy.json: finite_temperature_entries                  alloy_stage.py:127,149
+# Files are <stage>.json (runner.py:207,226); the alloy stage writes alloy.json under the Studio OUTPUT_DIR/alloy/out.
 THZ = 1e12
 root = pathlib.Path(sys.argv[1]); out = pathlib.Path(sys.argv[2])
 temps = [float(t) for t in (sys.argv[3] if len(sys.argv) > 3 else "300,600,1000,1500").split(",")]

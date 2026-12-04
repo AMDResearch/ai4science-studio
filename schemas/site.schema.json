@@ -83,6 +83,7 @@
               "env": {"$ref": "#/$defs/envName"},
               "default": {"type": "string"},
               "description": {"type": "string"},
+              "backend": {"enum": ["hydragnn", "mace", "uma"], "description": "MLIP backend this overlay serves; skipped when every matching stage declares another `mlip_backend`."},
               "needed_for": {"type": "array", "items": {"enum": ["mlip", "cpu-mlip", "dft", "llm", "train"]}, "description": "Stage `uses` values that need this overlay; it is skipped for campaigns with none of them."}
             }
           }

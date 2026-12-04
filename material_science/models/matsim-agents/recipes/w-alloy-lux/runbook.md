@@ -201,10 +201,21 @@ Prerequisites (other workstream, not implemented here): `mlip_readiness` (weight
 | Stage | Script | Default | Notes |
 |---|---|---|---|
 | host_properties | `stages/host_properties.sh` | `properties plan` per element | W, Ta, Cr, V, Hf, Mo; E(V), phonons/QHA, surfaces, GSF, GB, dumbbell diffusion. `RUN=1` needs a GPU allocation. W checked by `check_w_literature.py` (reports "NOT FOUND" rather than passing). Hf bcc is dynamically unstable and Cr is magnetic: expect flagged results. |
-| alloy_sro_mc | `stages/alloy_sro_mc.sh` | plan | Six-species two-shell pair model + lattice MC (8x8x8, Warren-Cowley SRO). **No cluster expansion at the pin.** |
+| alloy_sro_mc | `stages/alloy_sro_mc.sh` | plan | Six-species two-shell pair model + lattice MC (8x8x8, Warren-Cowley SRO). Pair cluster expansion only (no multi-body terms); see the guards list below. |
 | finite_temperature | `stages/finite_temperature.sh` | needs upstream outputs (exit 3) | `assemble_ft_bundle.py` builds the v1 bundle from equilibrium/phonons/alloy outputs. Alloy entries have no vibrational term. |
 | cascades | `stages/cascades.sh` | preview (`run`, no dispatch) | **Exploratory**: unqualified MLIP, NVE energy drift. ZBL joined, justification recorded in the config. Needs a PKA spectrum from `pka_spectra`. |
 | defect_catalog, defect_neb_mlip, kmc | `stages/defect_catalog.sh`, `defect_neb_mlip.sh`, `kmc.sh` | exit 6 (blocked) | Need the engine `defects catalog`, `neb mlip` and `kmc` subcommands (new matsim-agents PR). Configs are schema-pending drafts. Defects targeted: vacancy, SIA dumbbells (111/110/100), tetra/octa, divacancies, vacancy-solute and mixed dumbbells, small clusters. |
+
+Guards and checks added after review:
+- Every new stage calls `require_engine_pin` (`stages/_common.sh`): exit 7 unless the engine checkout is at `engine.commit`; a descendant
+  passes with a warning; `ENGINE_PIN_CHECK=skip` overrides loudly. It also checks that `MATSIM_PY` imports `matsim_agents` from that checkout.
+- `check_w_literature.py` and `assemble_ft_bundle.py` read the engine's real files (`equilibrium.json`, `surface_110.json`, `stacking_fault_gsf_110_111.json`,
+  `grain_boundary_sigma5_310.json`, `phonons.json`, `diffusion_dumbbell.json`, `alloy.json`) with file:line citations; the engine files involved are identical at the pin.
+- Stages declare `mlip_backend: hydragnn`, so the MACE container overlay is not required for them.
+- **alloy_sro_mc model, stated precisely:** a two-shell *pair* cluster expansion (engine `PairModel`, ridge fit, leave-one-out validated). Multi-body
+  (triplet and higher) terms are absent. `check_alloy_fit.py` compares the fit's LOO RMS with `max_loo_meV_atom` (5 meV/atom) and writes
+  `alloy-qualification.json`; above the threshold (or with engine fit problems) the MC is flagged UNQUALIFIED. It qualifies the pair-model class only.
+- **Engine follow-up (not done):** a general cluster expansion (multi-body clusters, symmetry-reduced basis, cross-validated selection) is missing at the pin.
 
 Cost: planning is CPU/login only. `RUN=1` of host_properties is dominated by diffusion MD (93,000 steps per element) and phonon force
 calls; measure one element before the rest. Cascades at 1,024 atoms with an MLIP are expensive; run the preview first.

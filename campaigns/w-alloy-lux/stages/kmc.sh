@@ -5,6 +5,7 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 mkdir -p "${OUTPUT_DIR}/logs"
 if ! matsim_agents kmc --help >/dev/null 2>&1; then
   echo "BLOCKED: 'matsim-agents kmc' is not in the engine at the pin; merge the engine PR and bump engine.commit (config/kmc-lux.yaml is a schema-pending draft)"; exit 6

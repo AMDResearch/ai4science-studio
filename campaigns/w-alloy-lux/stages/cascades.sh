@@ -5,6 +5,7 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 mkdir -p "${OUTPUT_DIR}/logs" "${OUTPUT_DIR}/cascades"
 SPEC="${CASCADE_SPECTRUM_FILE:-$(ls "${OUTPUT_DIR}"/radiation/*pka*spectrum*.json 2>/dev/null | head -1 || true)}"
 if [[ -z "${SPEC}" || ! -f "${SPEC}" ]]; then echo "FAIL: no PKA spectrum file (set CASCADE_SPECTRUM_FILE or run pka_spectra)"; exit 3; fi

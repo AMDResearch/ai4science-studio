@@ -40,10 +40,94 @@ def test_dft_stays_disabled_and_compute_stages_need_approval():
             assert s.get("needs_approval") is True
 
 
-def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
+FIX = Path(__file__).parent / "fixtures" / "engine_w_properties"   # built from the engine's own result models, see gen_engine_fixtures.py
+
+
+def _host_dir(tmp_path):
     d = tmp_path / "host" / "W"
     d.mkdir(parents=True)
-    (d / "equilibrium.json").write_text(json.dumps({"converged": True, "bulk_energy_eV_atom": -12.9}))
+    for f in FIX.glob("*.json"):
+        (d / f.name).write_text(f.read_text())
+    return d
+
+
+def test_fixture_uses_engine_stage_file_names():
+    assert {f.stem for f in FIX.glob("*.json")} >= {
+        "equilibrium", "phonons", "surface_110", "surface_100", "stacking_fault_gsf_110_111",
+        "grain_boundary_sigma5_310", "diffusion_dumbbell", "alloy"}
+
+
+def test_literature_checker_reads_real_engine_files(tmp_path):
+    d = _host_dir(tmp_path)
+    r = subprocess.run([sys.executable, str(CAMP / "stages" / "check_w_literature.py"), str(d)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+    assert "NOT FOUND" not in r.stdout and "OUTSIDE" not in r.stdout
+    assert "alpha(300K): 4.5e-06" in r.stdout and "Sigma5(310) GB: 2.4" in r.stdout
+    (d / "surface_110.json").unlink()
+    r = subprocess.run([sys.executable, str(CAMP / "stages" / "check_w_literature.py"), str(d)], capture_output=True, text=True)
+    assert r.returncode == 1 and "gamma(110): NOT FOUND" in r.stdout
+
+
+def test_alloy_fit_check_flags_unqualified(tmp_path):
+    d = tmp_path / "alloy"
+    d.mkdir()
+    a = json.loads((FIX / "alloy.json").read_text())
+    (d / "alloy.json").write_text(json.dumps(a))
+    run = lambda thr: subprocess.run([sys.executable, str(CAMP / "stages" / "check_alloy_fit.py"), str(d / "alloy.json"), thr], capture_output=True, text=True)
+    ok = run("5")
+    assert ok.returncode == 0 and "multi-body" in ok.stdout
+    bad = run("2")      # fixture LOO is 2.5 meV/atom
+    assert bad.returncode == 1 and "UNQUALIFIED" in bad.stdout
+    assert json.loads((d / "alloy-qualification.json").read_text())["mc_qualified"] is False
+
+
+def test_mlip_stages_declare_backend_and_hydragnn_skips_mace_overlay():
+    stages = _stages()
+    for sid in ("host_properties", "alloy_sro_mc", "cascades", "defect_neb_mlip"):
+        assert stages[sid]["mlip_backend"] == "hydragnn"
+    sys.path.insert(0, str(ROOT / "tools"))
+    from ai4s_validate.campaign_render import summarize
+    info = summarize(CAMP / "campaign.yaml", {"HOME": "/h"}, ROOT)["container"]
+    assert info["overlays"]["mace"]["needed"] is False
+
+
+def test_overlay_needed_when_backend_unspecified_or_mace():
+    sys.path.insert(0, str(ROOT / "tools"))
+    from ai4s_validate.campaign_render import overlay_needed
+    ov = {"needed_for": ["mlip"], "backend": "mace"}
+    mk = lambda **kw: {"stages": [{"uses": ["mlip"], **kw}]}
+    assert overlay_needed(ov, mk()) and overlay_needed(ov, mk(mlip_backend="mace"))
+    assert not overlay_needed(ov, mk(mlip_backend="hydragnn"))
+
+
+def _git(repo, *a):
+    return subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _pin_run(repo, want):
+    script = f'export MATSIM_AGENTS_REPO={repo} MATSIM_PY={sys.executable} ENGINE_COMMIT={want}; source {CAMP}/stages/_common.sh; require_engine_pin; echo PIN_OK'
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+
+
+def test_pin_check_with_fake_repo(tmp_path):
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "a")
+    pin = _git(repo, "rev-parse", "HEAD")
+    r = _pin_run(repo, pin)
+    assert "PIN_OK" in r.stdout and "WARNING" not in r.stderr
+    (repo / "x.txt").write_text("x"); _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "b")
+    r = _pin_run(repo, pin)
+    assert "PIN_OK" in r.stdout and "DESCENDANT" in r.stderr
+    _git(repo, "checkout", "-q", "--orphan", "other"); _git(repo, "commit", "-q", "-m", "c", "--allow-empty")
+    r = _pin_run(repo, pin)
+    assert r.returncode == 7 and "PIN_OK" not in r.stdout
+
+
+def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
+    d = _host_dir(tmp_path)
     (d / "phonons.json").write_text(json.dumps({"n_atoms": 54, "n_imaginary": 0, "frequencies_THz": [0.0, 3.0, 5.0]}))
     out = tmp_path / "bundle.json"
     subprocess.run([sys.executable, str(CAMP / "stages" / "assemble_ft_bundle.py"), str(tmp_path), str(out), "300,600"], check=True)

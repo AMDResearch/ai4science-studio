@@ -87,7 +87,7 @@ when the engine can consume them.
 `AI4S_IMAGE_CACHE` at project or scratch space). The launcher reports a missing SIF and prints the `apptainer pull`
 command with `APPTAINER_CACHEDIR`/`APPTAINER_TMPDIR` under the cache; it never pulls. `/run-campaign` pulls on a login
 node after asking. Overlays carry `needed_for` and are exported/checked only when a stage that would actually run
-(DFT-gated stages excluded while DFT is off) uses one of those; the W-alloy campaign with DFT off needs no MACE overlay.
+(DFT-gated stages excluded while DFT is off) uses one of those; the W-alloy campaign with DFT off needs no MACE overlay. An overlay may name a `backend` (MACE overlay: `mace`); it is also skipped when every matching stage declares a different stage-level `mlip_backend` (the W-alloy HydraGNN stages declare `hydragnn`).
 
 ## Stage scripts and modes
 

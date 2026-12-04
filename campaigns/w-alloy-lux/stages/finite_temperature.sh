@@ -4,6 +4,7 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 mkdir -p "${OUTPUT_DIR}/logs" "${OUTPUT_DIR}/finite-temperature"
 if [[ ! -d "${OUTPUT_DIR}/host" ]]; then echo "FAIL: ${OUTPUT_DIR}/host missing; run host_properties (RUN=1) first"; exit 3; fi
 B="${OUTPUT_DIR}/finite-temperature/bundle.json"

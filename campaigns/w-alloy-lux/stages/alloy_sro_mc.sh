@@ -5,6 +5,7 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 mkdir -p "${OUTPUT_DIR}/logs" "${OUTPUT_DIR}/alloy"
 export MATSIM_HYDRAGNN_LOGDIR="${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}"
 if [[ -z "${LATTICE_A:-}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
@@ -18,4 +19,9 @@ if [[ "${RUN:-0}" == 1 ]]; then
   matsim_agents properties run "${CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/alloy-sro.log"
 else
   matsim_agents properties plan "${CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/alloy-sro-plan.log"
+fi
+echo "alloy_sro_mc model: two-shell PAIR cluster expansion (engine PairModel, ridge fit, leave-one-out); multi-body terms are absent."
+if [[ "${RUN:-0}" == 1 ]]; then
+  THR="$("${MATSIM_PY}" -I -c 'import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))["max_loo_meV_atom"])' "${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml")"
+  "${MATSIM_PY}" -I "${STAGE_DIR}/check_alloy_fit.py" "${OUTPUT_DIR}/alloy/out/alloy.json" "${THR}" | tee "${OUTPUT_DIR}/logs/alloy-fit-check.log" || echo "WARNING: MC flagged unqualified; see alloy-qualification.json"
 fi

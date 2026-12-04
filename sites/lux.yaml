@@ -55,6 +55,7 @@ containers:
     mace:
       env: MATSIM_MACE_OVERLAY
       default: "${MATSIM_SITE_ROOT}/overlays/mace-overlay.img"
+      backend: mace
       needed_for: [mlip, cpu-mlip]
   # srun/scontrol must be visible inside the container or placement falls back to
   # the placeholder node name slurm-node-0 (see e3-qe-lux KNOWLEDGE-BASE 1.6).

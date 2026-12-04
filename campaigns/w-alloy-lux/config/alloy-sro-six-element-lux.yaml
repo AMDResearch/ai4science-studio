@@ -1,4 +1,6 @@
-# Studio-side bindings for alloy_sro_mc (stage 4). Pair model + lattice MC at the pin (no cluster expansion).
+# Studio-side bindings for alloy_sro_mc (stage 4). Engine pair model + lattice MC at the pin (no general cluster-expansion basis).
+# MODEL: a two-shell PAIR cluster expansion (engine PairModel: constant + point + unlike-pair terms in two neighbour shells,
+# ridge-fit, leave-one-out validated). Multi-body (triplet, quadruplet) terms and a general cluster-expansion basis are ABSENT.
 # Target W640Ta128Cr64V96Hf32Mo64 (1,024 sites = 8x8x8 bcc, integer counts). Training supercell 4x4x4 (128 atoms)
 # with compositions chosen as multiples of 1/128 so counts are integers.
 species: [W, Ta, Cr, V, Hf, Mo]
@@ -17,3 +19,4 @@ mc_temperatures_K: [2000, 1200, 800]
 equilibration_sweeps: 200
 production_sweeps: 800
 seed: 7
+max_loo_meV_atom: 5.0      # engine default; stages/check_alloy_fit.py flags the MC unqualified above this leave-one-out RMS

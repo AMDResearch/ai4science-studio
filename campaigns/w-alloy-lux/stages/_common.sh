@@ -14,3 +14,27 @@ export LUX_DIR OUTPUT_DIR
 cd "${PROJECT_ROOT}" || exit 2
 # The engine installs a `matsim-agents` entry point (matsim_agents.cli:app) but has no __main__; call the app directly.
 matsim_agents() { "${MATSIM_PY}" -c 'from matsim_agents.cli import app; app()' "$@"; }
+
+# require_engine_pin: refuse to work unless the engine checkout is at engine.commit (campaign.yaml), or a descendant (warns).
+# Exit 7: not at the pin / unrelated history. Override (loudly): ENGINE_PIN_CHECK=skip. Expected sha: ENGINE_COMMIT or campaign.yaml.
+require_engine_pin() {
+  local want have
+  want="${ENGINE_COMMIT:-$(sed -n 's/^  commit: *\([0-9a-f]\{40\}\).*/\1/p' "${STAGE_DIR}/../campaign.yaml" | head -1)}"
+  if [[ "${ENGINE_PIN_CHECK:-}" == skip ]]; then echo "WARNING: engine pin check SKIPPED (ENGINE_PIN_CHECK=skip); results are not reproducible at ${want:-?}" >&2; return 0; fi
+  [[ ${#want} -eq 40 ]] || { echo "FAIL: cannot determine engine.commit (set ENGINE_COMMIT)" >&2; exit 7; }
+  have="$(git -C "${MATSIM_AGENTS_REPO}" rev-parse HEAD 2>/dev/null)" || { echo "FAIL: ${MATSIM_AGENTS_REPO} is not a git checkout" >&2; exit 7; }
+  if [[ "${have}" == "${want}" ]]; then
+    :
+  elif git -C "${MATSIM_AGENTS_REPO}" merge-base --is-ancestor "${want}" "${have}" 2>/dev/null; then
+    echo "WARNING: engine checkout ${have:0:8} is a DESCENDANT of the pin ${want:0:8}; not the pinned commit" >&2
+  else
+    echo "FAIL: engine checkout ${have:0:8} is not the pin ${want:0:8} nor a descendant" >&2; exit 7
+  fi
+  if [[ -n "$(git -C "${MATSIM_AGENTS_REPO}" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+    echo "WARNING: engine checkout has uncommitted changes to tracked files" >&2
+  fi
+  # MATSIM_PY must import matsim_agents from this checkout (PYTHONPATH puts it first), not another install.
+  local loc
+  loc="$("${MATSIM_PY}" -c 'import matsim_agents,os;print(os.path.realpath(matsim_agents.__file__))' 2>/dev/null)" || { echo "FAIL: MATSIM_PY cannot import matsim_agents" >&2; exit 7; }
+  case "${loc}" in "$(realpath "${MATSIM_AGENTS_REPO}")"/*) ;; *) echo "FAIL: MATSIM_PY imports matsim_agents from ${loc}, not ${MATSIM_AGENTS_REPO}" >&2; exit 7 ;; esac
+}

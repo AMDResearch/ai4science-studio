@@ -116,6 +116,7 @@
           "compute": {"type": "boolean", "description": "True when the stage needs compute nodes (sbatch); false for login-node work."},
           "walltime": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$"},
           "needs_approval": {"type": "boolean"},
+          "mlip_backend": {"enum": ["hydragnn", "mace", "uma"], "description": "MLIP backend the stage uses. Lets site overlays that belong to one backend (e.g. the MACE overlay) be skipped when no active mlip stage needs them. Omitted = unknown, assumed to need every overlay."},
           "llm": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}
         }
       }

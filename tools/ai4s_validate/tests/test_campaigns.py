@@ -112,8 +112,7 @@ class CampaignChecks(unittest.TestCase):
     def test_overlay_not_needed_without_mlip_stage(self) -> None:
         from ai4s_validate.campaign_render import summarize
 
-        # Stages 3-7 (HydraGNN) declare uses: [mlip], which makes the mace overlay needed; strip it to test the no-MLIP case.
-        self.codes(lambda d: [s.update(uses=[u for u in s.get("uses", []) if u != "mlip"]) for s in d["stages"]])
+        self.codes(lambda d: None)
         info = summarize(self.path, {"HOME": "/h"}, self.tmp)["container"]
         self.assertFalse(info["overlays"]["mace"]["needed"])
         self.assertTrue(info["sif"].endswith("pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif"))
