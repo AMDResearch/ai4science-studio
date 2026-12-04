@@ -26,7 +26,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: cb0c580e6bff67bacb9c76f3c23889a3e43de028   # upstream main, 2026-12-04 (#120: Lux QE GPU port gpsi fix; includes #116 to #119)
+  commit: d4bcb6eef585acf8190cd94edb198783c402cc7c   # upstream main, 2026-12-04 (#121: QE Lux patch SHA-256 docs; includes #116 to #120)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 

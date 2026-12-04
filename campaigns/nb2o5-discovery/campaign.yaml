@@ -14,7 +14,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: cb0c580e6bff67bacb9c76f3c23889a3e43de028   # upstream main, 2026-12-04 (#117: serial-HDF5 Lux OpenMC builder)
+  commit: d4bcb6eef585acf8190cd94edb198783c402cc7c   # upstream main, 2026-12-04 (#117: serial-HDF5 Lux OpenMC builder)
 
 site: lux
 
