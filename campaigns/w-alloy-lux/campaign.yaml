@@ -32,7 +32,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 0df6e187ccabab48fd7dd0db9d8ba472b7102745   # ORNL/matsim-agents main: HydraGNN stress + QE supplement data #129 (on top of kinetics/defect-catalog #128)
+  commit: 3f8bf239be484e45f4fe4e2595fd62d4e1df2a21   # ORNL/matsim-agents main: Lux QE CPU build fix #130 (on top of HydraGNN stress #129, kinetics/defect-catalog #128)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
