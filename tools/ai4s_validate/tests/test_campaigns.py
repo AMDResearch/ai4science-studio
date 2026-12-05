@@ -103,7 +103,8 @@ class CampaignChecks(unittest.TestCase):
     def test_train_renders_to_training_pool(self) -> None:
         from ai4s_validate.campaign_render import summarize
 
-        self.codes(lambda d: None)
+        # With DFT off the training pool shares only with mlip (with DFT on it also shares with dft).
+        self.codes(lambda d: d["resources"]["dft"].update(enabled=False))
         pools = summarize(self.path, {}, self.tmp)["resources_plan"]["resources"]["pools"]
         self.assertEqual(pools["training"], {"nodes": 1, "devices": 1, "share_with": ["mlip"]})
         self.assertEqual(pools["mlip"]["share_with"], ["training"])

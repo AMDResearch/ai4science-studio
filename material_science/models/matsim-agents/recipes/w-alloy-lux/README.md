@@ -69,6 +69,7 @@ Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperat
 
 - 2026-11-25: accounts `ven136`/`csc709`; start with a minimal node set; all stages in scope; account never in `#SBATCH`.
 - 2026-12-04: DFT turned ON (`dft.enabled: true`) after the Lux QE GPU build in matsim-agents (#107-#115) was validated.
+- 2026-12-04 (later): DFT paused (`dft.enabled: false`) while an optimized QE GPU build was developed, then turned ON again the same day.
 - 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
   non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
 

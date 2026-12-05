@@ -31,9 +31,10 @@ def test_chain_references_existing_stages():
     assert stages["host_properties"]["required_for_next"] == ["alloy_sro_mc", "finite_temperature"]
 
 
-def test_dft_stays_disabled_and_compute_stages_need_approval():
+def test_dft_flag_is_boolean_and_compute_stages_need_approval():
+    # resources.dft.enabled is a user decision (off/on 2026-12-04); only its type is checked here.
     c = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    assert c["resources"]["dft"]["enabled"] is False
+    assert isinstance(c["resources"]["dft"]["enabled"], bool)
     for sid in NEW:
         s = _stages()[sid]
         if s["compute"]:

@@ -193,7 +193,7 @@ reported (a pilot-only loose `conv_thr` is not a qualified label).
 Status 2026-12-04: **scripts and configs only; none of these stages has been run** except `properties plan` for W, Hf and the six-element alloy
 (validation only, no model calls). All use the HydraGNN branch-7 (OMat24) path exactly as the engine example configures it
 (max_neighbours 80, spin 1.0, `MATSIM_HYDRAGNN_LOGDIR`/`MATSIM_HYDRAGNN_CHECKPOINT`). Engine pin unchanged; bumping it to the commit that
-contains the kinetics PR is a follow-up. DFT stays disabled; every barrier or energy here is MLIP-grade evidence.
+contains the kinetics PR is a follow-up. DFT is enabled again (2026-12-04), but these stages do not use it: every barrier or energy here is MLIP-grade evidence.
 
 Prerequisites (other workstream, not implemented here): `mlip_readiness` (weights, capabilities, element coverage) and `silu_model`
 (OMat24 subset, SiLU node_sum training, extensivity gate).
