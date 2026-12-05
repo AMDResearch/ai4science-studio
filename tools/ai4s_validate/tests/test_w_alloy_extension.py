@@ -154,3 +154,13 @@ def test_dft_validation_is_gated_on_the_dft_flag():
     doc = yaml.safe_load((CAMP / "campaign.yaml").read_text())
     stage = next(s for s in doc["stages"] if s["id"] == "dft_validation")
     assert stage["requires_flag"] == "resources.dft.enabled"
+
+
+def test_new_check_stages_declared_and_use_the_model_record():
+    stages = _stages()
+    for sid in ("md_thermal_expansion", "ood_committee", "cascade_tde"):
+        assert stages[sid]["uses"] == ["mlip"]
+        script = ROOT / stages[sid]["script"]
+        assert script.stat().st_mode & 0o111
+        assert "\nrequire_qualified_model" in script.read_text()
+    assert "provenance.json" in (CAMP / "stages" / "cascades.sh").read_text()

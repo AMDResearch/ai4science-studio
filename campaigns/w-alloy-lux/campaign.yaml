@@ -32,7 +32,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 1931cdcf75337264049be83dfc459821b08b7740   # allaffa/matsim-agents hydragnn-stress-phonons (merge of PR #1, model gates; not yet in main) on top of main c9eb686a: cluster expansion #134 (on top of TST prefactors #133, catalog chemical potentials #132, Lux QE #130/#131, HydraGNN stress #129, kinetics/defect-catalog #128)
+  commit: 5bbb180b58c13ec7891d8aec54d5c71dce8f6f57   # allaffa/matsim-agents branch w-alloy-gaps-7-9 (on top of the merged model gates, PR #1; unmerged) on top of main c9eb686a: cluster expansion #134 (on top of TST prefactors #133, catalog chemical potentials #132, Lux QE #130/#131, HydraGNN stress #129, kinetics/defect-catalog #128)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
@@ -200,6 +200,27 @@ stages:
     mlip_backend: hydragnn
     compute: true
     script: campaigns/w-alloy-lux/stages/cascade_tde.sh
+    mode: login
+  - id: md_thermal_expansion
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-md-thermal-expansion"
+    description: "NPT thermal expansion of the qualified model against its own QHA alpha_L (engine md_thermal_expansion.py). Default = plan; RUN=1 needs the model record."
+    required_for_next: []
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/md_thermal_expansion.sh
+    mode: login
+  - id: ood_committee
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-ood-committee"
+    description: "Out-of-distribution flags: disagreement of several model variants on a trajectory (engine mlip_committee.py). Needs COMMITTEE_MEMBERS, COMMITTEE_FRAMES and both tolerances; exits 1 when frames are flagged."
+    required_for_next: []
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    script: campaigns/w-alloy-lux/stages/ood_committee.sh
     mode: login
   - id: dft_validation
     kind: task
