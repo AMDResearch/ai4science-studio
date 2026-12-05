@@ -6,7 +6,7 @@ upstream matsim-agents repo's five-step Perlmutter reproduction guide
 `work/e3-generation-feasibility-recovery` branch). That guide is this lab's
 reference spec; this recipe reuses the same underlying building blocks
 (`benchmarks.e3.structure_generation`, `matsim_agents.backends.mlip`,
-`matsim_agents.campaign.registry`) but swaps the Perlmutter-specific
+`matsim_agents.workflows.candidate_registry`) but swaps the Perlmutter-specific
 orchestration for Lux-appropriate equivalents.
 
 ## Relationship to the upstream protocol

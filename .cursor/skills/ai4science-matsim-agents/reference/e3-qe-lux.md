@@ -22,3 +22,11 @@ Detail and citations: `material_science/models/matsim-agents/recipes/e3-qe-lux/K
 - FCC SCF: conv_thr 1e-3, beta 0.05-0.1, ndim 20, `diago_full_acc`. LiFePO4: floor ~3e-4 Ry; Hubbard state selection untried.
 - Cutoff x1.2 costs ~15%; raise only for magnetic systems if forces plateau (follow-ups blocked by the QE slowdown).
 - After any k-mesh/cutoff/SCF change regenerate manifests/signatures once.
+
+## Studio drivers vs the engine pin
+- Engine APIs moved (pins d4bcb6e and later): `campaign.registry` -> `workflows.candidate_registry`; `discovery.composition` -> `core.composition`;
+  `discovery.seeds` -> `science.structures.seed_structures`; `discovery.stability` -> `science.thermodynamics.stability`.
+- `RelaxStructureInput` takes a nested `mlip={"backend": "mace", "family": ..., "model": ..., "device": ...}`; the flat `mlip_backend`/`mace_*`/`mlp_device` fields fail validation. `family: checkpoint` validates that `model` is an existing file, so build the input only after the path is filled in.
+- After a pin bump, import-test every driver a campaign runs (`python -c "import <driver>"` with the engine on `PYTHONPATH`), not just the stage scripts.
+- Do not hard-code LLM `--model` choices: accept the id from the active binding (`MATSIM_LLM_MODEL`; `custom` bindings use arbitrary ids).
+- Scripts that `srun` from an salloc on the login node (e3-mlip-lux) need `mode: login` in campaign.yaml: under the `compute: true` default of sbatch, Slurm spools the script (breaking `BASH_SOURCE` paths) and the LLM calls would run on a compute node.

@@ -10,4 +10,7 @@ if [ -z "${MATSIM_VLLM_API_KEY:-}" ] && [ -n "${MATSIM_VLLM_KEY_FILE:-}" ]; then
   MATSIM_VLLM_API_KEY="$(tr -d '\n' < "${MATSIM_VLLM_KEY_FILE}")"
   export MATSIM_VLLM_API_KEY
 fi
-echo "llm key length: ${#MATSIM_VLLM_API_KEY}" >&2
+# Safe under `set -u`: no key at all reports length 0 instead of aborting the stage.
+_llm_key="${MATSIM_VLLM_API_KEY:-}"
+echo "llm key length: ${#_llm_key}" >&2
+unset _llm_key

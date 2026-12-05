@@ -74,9 +74,15 @@ def check_site(root: Path, path: Path, result: Result) -> dict | None:
     except Exception as exc:  # noqa: BLE001
         result.add(Finding("error", "site-yaml", str(exc), file=rel))
         return None
+    schema_ok = True
     for err in _schema(root, "site.schema.json").iter_errors(data):
+        schema_ok = False
         loc = "/".join(str(p) for p in err.absolute_path) or "(root)"
         result.add(Finding("error", "site-schema", f"{loc}: {err.message}", file=rel))
+    if not schema_ok:
+        # Campaign checks index into the site (e.g. scheduler.gpus_per_node); an invalid site would
+        # raise there instead of returning findings, so it is reported here and not handed on.
+        return None
     if data.get("name") != path.stem:
         result.add(Finding("error", "site-name", f"name {data.get('name')!r} must equal file stem {path.stem!r}", file=rel))
     _check_forbidden(data, rel, result, allow_account_block=True)

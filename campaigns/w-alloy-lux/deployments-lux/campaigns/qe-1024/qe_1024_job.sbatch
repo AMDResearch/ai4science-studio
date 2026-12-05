@@ -40,7 +40,16 @@ grep -Eq "nat *= *10[0-9]{2}" "${CALC_DIR}/pw.in" || { echo "pw.in is not a full
 grep -Eq '^K_POINTS' "${CALC_DIR}/pw.in" || { echo "pw.in has no K_POINTS card" >&2; exit 3; }
 
 NODES="${SLURM_JOB_NUM_NODES:-1}"
-NPOOL="${NPOOL:-$(( NODES / 2 > 0 ? NODES / 2 : 1 ))}"
+# lux_srun_pw starts NODES * GPUS_PER_NODE ranks; QE needs the pool count to divide them evenly.
+RANKS=$(( NODES * ${GPUS_PER_NODE:-8} ))
+if [[ -z "${NPOOL:-}" ]]; then
+  # Default: about one pool per two nodes, lowered to the nearest divisor of the rank count
+  # (seven nodes x 8 GPUs = 56 ranks gives 2 pools, not 3).
+  NPOOL=$(( NODES / 2 > 0 ? NODES / 2 : 1 ))
+  while (( RANKS % NPOOL != 0 )); do NPOOL=$(( NPOOL - 1 )); done
+fi
+[[ "${NPOOL}" =~ ^[1-9][0-9]*$ ]] && (( RANKS % NPOOL == 0 )) \
+  || { echo "NPOOL=${NPOOL} does not divide the ${RANKS} MPI ranks (${NODES} nodes x ${GPUS_PER_NODE:-8} GPUs)" >&2; exit 2; }
 echo "[qe1024] job=${SLURM_JOB_ID:-none} nodes=${NODES} npool=${NPOOL} calc=${CALC_DIR} $(date)"
 
 cd "${CALC_DIR}" || exit 2

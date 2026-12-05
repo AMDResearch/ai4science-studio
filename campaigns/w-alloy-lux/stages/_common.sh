@@ -8,6 +8,9 @@ export PROJECT_ROOT="${MATSIM_AGENTS_REPO}"
 export PYTHONPATH="${PROJECT_ROOT}/src${PYTHONPATH:+:${PYTHONPATH}}"
 export XALT_EXECUTABLE_TRACKING=no
 OUTPUT_DIR="${OUTPUT_DIR:-$PWD/walloy-run-$(date +%Y%m%d)}"
+# Resolve against the caller's directory now: the `cd` into the engine checkout below would
+# otherwise put a relative --output-dir (e.g. runs/demo) inside the engine repository.
+[[ "${OUTPUT_DIR}" = /* ]] || OUTPUT_DIR="${PWD}/${OUTPUT_DIR}"
 STAGE_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${STAGE_DIR}/../deployments-lux" && pwd -P)"
 export LUX_DIR OUTPUT_DIR

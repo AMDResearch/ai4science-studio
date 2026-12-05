@@ -14,7 +14,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO to a matsim-agents checkout}"
 : "${MATSIM_VENV:?set MATSIM_VENV to a venv with matsim-agents deps installed}"
 : "${MATSIM_VLLM_BASE_URL:?set MATSIM_VLLM_BASE_URL, e.g. http://127.0.0.1:18180/v1}"
-: "${MATSIM_LLM_MODEL:?set MATSIM_LLM_MODEL to le-chonk or muse-spark}"
+: "${MATSIM_LLM_MODEL:?set MATSIM_LLM_MODEL to the model id of the active LLM binding}"
 : "${MATSIM_VLLM_API_KEY:?set MATSIM_VLLM_API_KEY to the Ignite proxy bearer key}"
 
 OUTPUT_DIR="${OUTPUT_DIR:-${AI4S_OUTPUT_DIR:-$SCRIPT_DIR/results}/nb2o5-run}"

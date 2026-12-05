@@ -8,7 +8,7 @@ Perlmutter (Copilot LLM provider, SLURM/NERSC account QOS, 64 physical
 A100 GPU workers, a 768-GPU-hour cap). This recipe reuses the same
 underlying generation/relaxation/SOAP/LLM-feedback building blocks
 (``benchmarks.e3.structure_generation``, ``matsim_agents.backends.mlip``,
-``matsim_agents.campaign.registry``) but with Lux-appropriate orchestration:
+``matsim_agents.workflows.candidate_registry``) but with Lux-appropriate orchestration:
 no SLURM job array, GPU-parallel dispatch via the existing node-local
 ``MLIPWorkerPool`` across one node's GPUs, and muse-spark (this site's
 Ignite-hosted vLLM proxy) instead of Copilot.
@@ -63,7 +63,7 @@ from matsim_agents.backends.llm.provider import get_chat_model
 from matsim_agents.backends.llm.replies import invoke_model
 from matsim_agents.backends.mlip.pool import MLIPWorkerPool, WorkerSlot
 from matsim_agents.backends.mlip.relaxation import RelaxStructureInput
-from matsim_agents.campaign.registry import soap_descriptor, soap_novelty
+from matsim_agents.workflows.candidate_registry import soap_descriptor, soap_novelty
 
 MATERIAL = "phosphorene"
 FORMULA = "P"
@@ -75,7 +75,7 @@ SOAP_SPECIES = ["P"]
 # number. A fixed cutoff (this file previously used 0.0001) can reject every
 # candidate in a round if the pool's natural novelty spread sits below it, as
 # happened here -- the relative rule is the real upstream policy (confirmed
-# by reading soap_novelty() in matsim_agents/campaign/registry.py: it returns
+# by reading soap_novelty() in matsim_agents/workflows/candidate_registry.py: it returns
 # a raw cosine-based distance with no built-in thresholding at all).
 DUPLICATE_FRACTION_OF_MEDIAN_NN = 0.05
 ROUNDS = 3
@@ -341,11 +341,14 @@ def stage_generate(output_root: Path, round_no: int, structures_per_round: int) 
             dict(
                 structure_path=cand["structure_path"],
                 output_dir=str(candidate_dir),
-                mlip_backend="mace",
-                mace_family="checkpoint",
-                mace_model="__CHECKPOINT_PATH__",  # filled in by relax stage invocation
+                # Nested engine MLIP block; the checkpoint path is filled in by the relax stage.
+                mlip={
+                    "backend": "mace",
+                    "family": "checkpoint",
+                    "model": "__CHECKPOINT_PATH__",
+                    "device": "cuda",
+                },
                 cell_mask=list(PHOSPHORENE_CELL_MASK),
-                mlp_device="cuda",
                 **PHOSPHORENE_OPTIMIZER_SETTINGS,
             )
         )
@@ -373,7 +376,7 @@ def stage_relax(checkpoint_path: str, n_gpus: int, relax_input_path: Path, relax
     verify_checkpoint(checkpoint_path)
     input_dicts = json.loads(relax_input_path.read_text())
     for d in input_dicts:
-        d["mace_model"] = checkpoint_path
+        d["mlip"]["model"] = checkpoint_path
     inputs = [RelaxStructureInput(**d) for d in input_dicts]
 
     results = []
@@ -484,7 +487,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--stage", required=True, choices=["init", "generate", "relax", "finish"]
     )
-    parser.add_argument("--model", choices=["le-chonk", "muse-spark"])
+    # Any model id served by the active LLM binding (campaign.yaml llm.bindings), not a fixed list.
+    parser.add_argument("--model", help="LLM model id from the active binding (MATSIM_LLM_MODEL).")
     parser.add_argument("--base-url")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--checkpoint", help="Path to the verified MACE-OMAT-0-medium checkpoint.")
