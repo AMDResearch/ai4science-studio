@@ -32,7 +32,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: ec7cfbb9a95e42a1a6f7f8b42d4566e03a661590   # allaffa/matsim-agents branch w-alloy-gaps-7-9 (on top of the merged model gates, PR #1; unmerged) on top of main c9eb686a: cluster expansion #134 (on top of TST prefactors #133, catalog chemical potentials #132, Lux QE #130/#131, HydraGNN stress #129, kinetics/defect-catalog #128)
+  commit: 1b56c6af9bdc85025cc58c98bffe62174533077d   # allaffa/matsim-agents branch w-alloy-gaps-7-9 (on top of the merged model gates, PR #1; unmerged) on top of main c9eb686a: cluster expansion #134 (on top of TST prefactors #133, catalog chemical potentials #132, Lux QE #130/#131, HydraGNN stress #129, kinetics/defect-catalog #128)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
