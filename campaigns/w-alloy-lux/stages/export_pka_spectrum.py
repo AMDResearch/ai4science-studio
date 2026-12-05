@@ -1,6 +1,9 @@
 """Write the cascade-ready PKA spectrum (DisplacementSpectrum, channel "elastic") from validated SPECTRA-PKA output.
 
 Usage: python export_pka_spectrum.py <spectra-pka-campaign.yaml> <out.json>   (run with the engine on PYTHONPATH)
+Env:   NEUTRON_SPECTRUM_FILE  the OpenMC neutron-spectrum JSON; its SHA-256 goes into the scenario identity.
+Also writes <out stem>-full.json: the UNFILTERED PKASpectrum (rate_basis per_target_atom_per_s), including the H/He
+(emitted_light_ion) and transmutation-daughter entries, as input for the engine's source builder (CascadeSourceSpec).
 
 Selection (an APPROXIMATION, written to <out>.notes.json): the SPECTRA-PKA global isotope blocks sum every channel. Only recoils
 whose element is a lattice element of the alloy are kept, with parent := species (an unchanged-isotope displacement, the only form
@@ -9,7 +12,9 @@ here; they are not simulated as lattice recoils. Recoils of an alloy element tha
 counted as displacements. The result remains NOT_VALIDATED.
 """
 
+import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,6 +30,13 @@ def main(campaign_yaml: str, out: str) -> int:
         print(f"FAIL: no spectrum ({result.status}: {result.message})", file=sys.stderr)
         return 1
     doc = json.loads(result.spectrum.model_dump_json())
+    nfile = os.environ.get("NEUTRON_SPECTRUM_FILE")
+    if nfile and Path(nfile).is_file():
+        sha = hashlib.sha256(Path(nfile).read_bytes()).hexdigest()
+        doc["scenario"]["neutron_spectrum_identity"] = (
+            f"OpenMC 3D sector spectrum {Path(nfile).name} sha256:{sha}"
+        )
+    Path(out).with_name(Path(out).stem + "-full.json").write_text(json.dumps(doc))
     lattice = set(doc["scenario"]["composition"])
     kept, dropped = [], {}
     for entry in doc["spectra"]:
