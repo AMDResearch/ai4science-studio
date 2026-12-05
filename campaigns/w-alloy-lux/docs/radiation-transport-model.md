@@ -132,7 +132,7 @@ https://scipub.euro-fusion.org/wp-content/uploads/eurofusion/WPBBPR18_21090_subm
 ## Higher-fidelity option: transported 3D sector spectrum (engine `docs/external/fusion-neutronics-model.md`)
 
 Instead of the layered slab above, `NEUTRON_SPECTRUM_FILE` can point at the spectrum of the generic EU-DEMO-class 22.5° sector
-(CadQuery -> DAGMC -> OpenMC, engine commit f7041c8b or later). Same JSON schema; still `unvalidated`, still generic (HCPB internals
+(CadQuery -> DAGMC -> OpenMC, engine commit 59b2a0e1 or later (was f7041c8b before the squash merge of engine PR #137)). Same JSON schema; still `unvalidated`, still generic (HCPB internals
 are assumed, see the engine document's verified/assumed table). Run in the engine checkout, Lux, array of 32 seeds x 1M histories:
 
     DEMO_GEOMETRY=<dir with dagmc.h5m> DEMO_OUT=<dir> OPENMC_DAGMC_ENV=<openmc-dagmc env> \

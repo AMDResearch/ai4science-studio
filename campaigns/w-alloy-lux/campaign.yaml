@@ -32,7 +32,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: f7041c8beffc012080d94b26bf8dfe5b50d24926   # allaffa/matsim-agents branch hydragnn-stress-phonons (engine PR #137, draft): contains the gaps 7-9 work, the QE/stress/phonon fixes and the 3D sector neutronics model
+  commit: 59b2a0e1e2cb58b9f4fcf53cc62726b8a90d6e03   # ORNL/matsim-agents main (engine PR #137, squash-merged); replaces f7041c8b from the deleted branch hydragnn-stress-phonons
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
