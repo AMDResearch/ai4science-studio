@@ -15,7 +15,9 @@
 #       NPOOL         k-point pools, default = number of ranks (8 per node, one rank per pool; measured 2026-12-04:
 #                     npool 1 on one node needed 24 min for wfcinit and >9 min for SCF iteration 1 with idle GPUs, npool 8: 2 min and ~30 s)
 #       PW_BIN        GPU pw.x (default: the pw.x the loaded QE module puts on PATH)
-#       OMP_NUM_THREADS  default 1 (validated; do NOT set OMP_PLACES/OMP_PROC_BIND, see lux-qe-env.sh)
+#       OMP_NUM_THREADS  default floor(128 / RANKS_PER_NODE) capped at 16 = 16 at 8 ranks/node (128-atom k4: 8 and 16 threads gave
+#                     identical results, 28m/27m vs 65 min at 1; see lux-qe-env.sh). Do NOT set OMP_PLACES/OMP_PROC_BIND.
+#       SRUN_CPU_BIND default `cores` when threads > 1, `none` when 1
 #SBATCH -J walloy-kconv
 #SBATCH -p batch
 #SBATCH -N 1

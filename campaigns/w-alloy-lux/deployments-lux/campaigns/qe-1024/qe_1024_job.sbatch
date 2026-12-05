@@ -8,8 +8,13 @@
 #     --export=ALL,PROJECT_ROOT=<engine>,LUX_DIR=<studio deployments-lux>,CALC_DIR=<calc dir> qe_1024_job.sbatch
 #
 # Env:  PROJECT_ROOT, LUX_DIR, CALC_DIR (dir with the gate-validated pw.in; required)
-#       NPOOL  default = nodes, capped at 8 (the configured 3x3x3 mesh has at most 14 irreducible k-points with time reversal only)
-#       PW_BIN, OMP_NUM_THREADS as in qe_kconv_job.sbatch
+#       NPOOL  default = 4 when NODES=8 (the only memory-feasible shape measured: npool 4 x 16 ranks, QE estimate 209.5 GB/rank);
+#              any other node count REQUIRES an explicit NPOOL (error otherwise). npool = ranks needs ~2.6 TB/rank at 1,024 atoms
+#              and npool 8 x 8 ranks 338 GB/rank (no margin); the 3x3x3 mesh has only 14 irreducible k-points, so npool <= 14.
+#              Allow ~3.5 TB of wavefunction .save on Lustre at the end of the run.
+#       PW_BIN, OMP_NUM_THREADS, SRUN_CPU_BIND as in qe_kconv_job.sbatch. The OMP default (16) is NOT validated for the
+#              1,024-atom cell: the 2026-12-04 probe at OMP=1 did not reach SCF iteration 1 in 34 min on 8 nodes;
+#              a 16-thread re-probe is pending approval.
 #SBATCH -J walloy-qe1024
 #SBATCH -p batch
 #SBATCH -N 8
@@ -35,7 +40,15 @@ grep -Eq "nat *= *10[0-9]{2}" "${CALC_DIR}/pw.in" || { echo "pw.in is not a full
 grep -Eq '^K_POINTS' "${CALC_DIR}/pw.in" || { echo "pw.in has no K_POINTS card" >&2; exit 3; }
 
 NODES="${SLURM_JOB_NUM_NODES:-1}"
-NPOOL="${NPOOL:-$(( NODES > 8 ? 8 : NODES ))}"
+# A wrong default here wastes node-hours: npool = min(nodes,8) would need 338 GB/rank at 8 nodes (probe 2026-12-04).
+if [[ -z "${NPOOL:-}" ]]; then
+  if (( NODES == 8 )); then
+    NPOOL=4
+  else
+    echo "NPOOL must be set explicitly for NODES=${NODES}: only 8 nodes with NPOOL=4 (16 ranks/pool, est. 209 GB/rank) is a measured memory-feasible shape; see runbook 5b" >&2
+    exit 2
+  fi
+fi
 echo "[qe1024] job=${SLURM_JOB_ID:-none} nodes=${NODES} npool=${NPOOL} calc=${CALC_DIR} $(date)"
 
 cd "${CALC_DIR}" || exit 2

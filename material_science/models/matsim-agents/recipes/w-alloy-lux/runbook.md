@@ -43,12 +43,12 @@ BCC refractory 128 atoms, 1,568-1,632 electrons, 2x2x2 mesh (8 k-points), 50/360
 | --- | --- | --- | --- |
 | 1-3 setup, offline checks, input generation | login node | 0 | CPU minutes |
 | 4a k4 (36 k-points) | 1 node, npool 1 | 2 - 3.5 | 1.4 node-h at E3 BCC cost, x1.5-2.5 |
-| 4a k6 (112 k-points) | 2 nodes, npool 2 | 6 - 10 | wall 3-5 h |
+| 4a k6 (112 k-points) | 2 nodes, npool 2 (estimate) | 6 - 10 (estimate) | measured 2026-12-04: 3 nodes, npool 24, 73 min = 3.7 node-hours at `OMP_NUM_THREADS=1`, well under the estimate |
 | 4a k8 (260 k-points) | 4 nodes, npool 4 | 15 - 24 | wall 4-6 h |
 | 4a total | | about 23 - 38 | |
 | 4b cutoff test, k4 at a higher cutoff pair than the configured 100/1200 Ry | 1 node | not estimated | extra over 4a; cutoffs are the open scientific item (100/1200 Ry is provisional, not shown converged) |
 | 5a 3-iteration timing probe, 1,024 atoms | 8 nodes, 2 h cap | up to 16 | measures per-iteration time and memory |
-| 5b one full 1,024-atom SCF | 8 nodes, npool 8 | 80 - 600 (wall 10 - 75 h) | upper end exceeds the 24 h partition limit; do not submit before 5a |
+| 5b one full 1,024-atom SCF | 8 nodes, npool 4 x 16 ranks | unknown (order 10^3 node-hours at `OMP_NUM_THREADS=1`; the old 80 - 600 estimate was wrong) | npool 8 x 8 ranks needs 338 GB/rank (no margin) and npool = ranks 2.6 TB/rank; npool 4 x 16 ranks fits memory (QE estimate 209.5 GB/rank, node ceiling about 330). 5a (34 min on 8 nodes at OMP=1) did not reach SCF iteration 1, so the 24 h limit is likely exceeded at OMP=1; wall time is pending a 16-thread probe (needs approval). npool is capped at 14 by the irreducible k-points. Expect a ~3.5 TB wavefunction `.save` on Lustre. Do not submit as configured |
 | 5c 15 SCF inputs (5 structures x nonmagnetic, ferromagnetic, antiferromagnetic) | | 15 x the single-SCF cost | pristine nonmagnetic first; magnetic states only after the nonmagnetic one converges |
 | 6 defect NEB (3 paths, relaxed endpoints) | | 10^3 - 10^5, very low confidence | every image is a 1,023-1,025-atom SCF; not plannable until 5a/5b exist |
 | 7 SPECTRA-PKA, OpenMC | login / 1 CPU node | < 1 each | smoke scale |

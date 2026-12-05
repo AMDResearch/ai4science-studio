@@ -140,6 +140,7 @@ contact external parties.
   (4 ranks) 10.0 s. `srun --mpi=pmix` and `mpirun` match at 4 ranks (mpirun still fails on 2 nodes). GPU use verified by
   `rocm-smi` and `OMP_TARGET_OFFLOAD=MANDATORY`. Unsetting `LIBOMPTARGET_AMDGPU_MAX_ASYNC_COPY_BYTES` changed neither
   speed nor energy here; keep it at 0 anyway (Robin's module warns of silent wrong results on larger cases).
+- **Threads > 1 (2026-12-04, W-alloy 128 atoms, k4, 1 node, 8 ranks)**: `OMP_NUM_THREADS=8` and `16` with `srun -c <threads> --cpu-bind=cores` (OMP_PLACES/OMP_PROC_BIND still unset) took PWSCF from 65 min to 28m19s and 26m34s with identical energy, forces and pressure; the force/stress tail fell from 37 min to 8-10 min. Each configuration ran once; not validated at 1,024 atoms. Phosphorene-size cases stay at `OMP_NUM_THREADS=1`. Table: `QE-LAUNCH-FIX.md`.
 - **Not determined**: why the old environment (2026-11-20 re-stage, 2026-11-23 image) started to depend on these;
   8 ranks on 8 GPUs with the lux-tuned module; multi-node with lux-tuned; larger cells (the LiFePO4 accuracy divergence
   seen after 2026-11-20 is not re-tested).

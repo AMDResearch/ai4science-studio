@@ -770,6 +770,7 @@ A `status: blocked` lever in one model's `lever_catalog.yaml` is evidence about 
 ## Lux: multi-rank QE/Open MPI launch settings (2026-12-04)
 - `OMP_PLACES` + `OMP_PROC_BIND` (or an unset `OMP_NUM_THREADS`) made 4-rank offloaded `pw.x` 9-12x slower; use `OMP_NUM_THREADS=1` with both unset.
 - 16 ranks on one node hang under UCC collectives; export `OMPI_MCA_coll_ucc_enable=0` (a login shell already has it from the OLCF site file, jobs may not).
+- Threads > 1 (W-alloy 128 atoms, 2026-12-04): need `srun -c <threads> --cpu-bind=cores` with `OMP_PLACES`/`OMP_PROC_BIND` still UNSET (`--cpu-bind=none` lets all ranks' threads share one floating mask). The host-side force/stress tail was 37 min at 1 thread and 8-10 min at 8-16; total 65 -> 27-28 min, results identical (each config run once). Small cases (phosphorene) stay at 1 thread. `lux_srun_pw` has the `SRUN_CPU_BIND` hook.
 - Details and tables: `material_science/models/matsim-agents/recipes/e3-qe-lux/QE-LAUNCH-FIX.md`.
 
 ## matsim-agents torch container overlay (Lux, 2026-12-04)

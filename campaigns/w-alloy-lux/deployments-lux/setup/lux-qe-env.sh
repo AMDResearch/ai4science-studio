@@ -59,17 +59,35 @@ lux_pw_ok() {
 # One MPI rank per GPU (8/node). GPU binding is done by lux-gpu-bind.sh (ROCR_VISIBLE_DEVICES = local rank);
 # the shared `qe-gpu-bind` has been a no-op since 2026-11-20, so it is no longer used.
 # Launch settings validated 2026-12-04 (KNOWLEDGE-BASE.md 2.1), phosphorene f0000, energy exact, 8-18 s:
-#   - OMP_NUM_THREADS=1 and OMP_PLACES / OMP_PROC_BIND UNSET. Setting them (or leaving OMP_NUM_THREADS
-#     unset) made 4-rank pw.x 9-12x slower; this was the multi-rank "regression".
+#   - OMP_PLACES / OMP_PROC_BIND UNSET, always. Setting them (or leaving OMP_NUM_THREADS unset) made 4-rank pw.x
+#     9-12x slower; this was the multi-rank "regression".
 #   - OMPI_MCA_coll_ucc_enable=0. With UCC on, 16 ranks on one node hang at 0 SCF iterations.
-#   - --mpi=pmix and --cpu-bind=none; mpirun gives the same speed at 4 ranks but fails on 2 nodes.
+#   - --mpi=pmix; mpirun gives the same speed at 4 ranks but fails on 2 nodes.
+# Threads and binding (2026-12-04, W-alloy 128 atoms, k4, 1 node, 8 ranks, npool 8, QE-LAUNCH-FIX.md):
+#   OMP_NUM_THREADS=1 (baseline) 65 min -> 8 threads 28m19s -> 16 threads 26m34s PWSCF wall; energy, forces, pressure and
+#   iteration count identical. The host-side force/stress tail drops from 37 min to 8-10 min. Threads > 1 need
+#   `srun -c <threads> --cpu-bind=cores` so each rank gets its own block of cores (with `none` every rank's mask is the whole step
+#   and the threads float over the same CPUs). Each configuration ran ONCE; the effect was not isolated from the binding change.
+#   - OMP_NUM_THREADS default (explicit env wins): floor(cores_per_node / RANKS_PER_NODE), cores_per_node from SLURM_CPUS_ON_NODE
+#     or 128, capped at 16 (8 ranks x 16 = a whole 128-core node). This is the W-alloy default; it is NOT validated for the
+#     1,024-atom cell (its stall is in MPI FFT scatter, which threads may not help) nor for other cases. Phosphorene-size cases
+#     were validated at OMP_NUM_THREADS=1 and are fine there: export OMP_NUM_THREADS=1 for them.
+#   - SRUN_CPU_BIND: explicit env wins; otherwise `cores` when OMP_NUM_THREADS > 1 and `none` when it is 1 (the phosphorene recipe).
 # Validated with Robin Knauer's module (qe/develop_omp5_76omp-rocm7.14.0-shared) and a 4-rank run of the
 # lux-tuned module; 8 ranks on 8 GPUs with lux-tuned is not yet run. Check the first SCF iteration time.
 # Returns pw.x's real exit code (expect 134 on success, so callers must use lux_pw_ok).
 lux_srun_pw() {
   local nodes="$1" npool="$2" input="$3" output="$4"
   shift 4
-  export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
+  local rpn="${RANKS_PER_NODE:-8}" cores="${SLURM_CPUS_ON_NODE:-128}" dflt
+  dflt=$(( cores / (rpn > 0 ? rpn : 1) ))
+  (( dflt > 16 )) && dflt=16
+  (( dflt < 1 )) && dflt=1
+  export OMP_NUM_THREADS="${OMP_NUM_THREADS:-${dflt}}"
+  local cpu_bind="${SRUN_CPU_BIND:-}"
+  if [[ -z "${cpu_bind}" ]]; then
+    if (( OMP_NUM_THREADS > 1 )); then cpu_bind=cores; else cpu_bind=none; fi
+  fi
   unset OMP_PLACES OMP_PROC_BIND
   export OMP_TARGET_OFFLOAD="${OMP_TARGET_OFFLOAD:-MANDATORY}"   # fail loudly instead of silently running on CPU
   export OMPI_MCA_coll_ucc_enable="${OMPI_MCA_coll_ucc_enable:-0}"
@@ -86,7 +104,7 @@ lux_srun_pw() {
   # --mem=0 on the STEP (2026-12-04): Lux has ConstrainRAMSpace=yes and a 24062M-per-CPU default, so an 8-rank step with
   # -c 1 got only 8 x 24 GB = 192 GB and the 128-atom k4 ranks (23-28 GB RSS each) were OOM-killed. Even `sbatch --exclusive`
   # did not lift the step limit; `#SBATCH --mem=0` was rejected at submission. Ranks may use the node's memory.
-  srun -N "${nodes}" --ntasks-per-node="${RANKS_PER_NODE:-8}" -c "${OMP_NUM_THREADS}" --mem=0 \
-    --cpu-bind=none --mpi=pmix \
+  srun -N "${nodes}" --ntasks-per-node="${rpn}" -c "${OMP_NUM_THREADS}" --mem=0 \
+    --cpu-bind="${cpu_bind}" --mpi=pmix \
     "${here}/lux-gpu-bind.sh" "${PW_BIN}" -npool "${npool}" -i "${input}" "$@" > "${output}" 2> "${output%.out}.err"
 }

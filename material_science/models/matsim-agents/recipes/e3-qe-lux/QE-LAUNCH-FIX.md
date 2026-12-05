@@ -56,3 +56,23 @@ first job; none showed up in the phosphorene smoke tests above, because those ce
 `pw.out` is block-buffered when redirected, so the force list stops mid-way and the file can look frozen for 30+ min while forces and the PAW stress run
 (host BLIS zgemm at `OMP_NUM_THREADS=1`; about 37 min after SCF convergence for k4). Check `squeue`, `gdb -p <pid> -batch -ex bt` and rocm-smi, not the file tail.
 Results: k4 1 node 65 min, k6 3 nodes (npool 24) 73 min; both `convergence has been achieved` and `JOB DONE`, srun exit 0 (no 134).
+
+## OMP threads for the W-alloy 128-atom case (2026-12-04, account csc709, k4, 1 node, 8 ranks, npool 8)
+
+The `OMP_NUM_THREADS=1` recipe above remains valid and is the right setting for small cases (phosphorene-size). For the 128-atom W-alloy cell most of the wall
+time was host-side (force/stress tail, calbec, sum_band, wfcinit), and threads help there. Launch: `srun -c <threads> --cpu-bind=cores`, `OMP_PLACES` and
+`OMP_PROC_BIND` UNSET, everything else as in the recipe.
+
+| | baseline 459533 (OMP 1, `--cpu-bind=none`) | OMP 8: 461641 | OMP 16: 461642 |
+|---|---|---|---|
+| PWSCF wall | 65 min | 28m19s | 26m34s |
+| SCF (`electrons`) wall | 1511 s | 1025 s | 1024 s |
+| host tail (forces + PAW stress) | 2233 s (37 min) | 576 s | 474 s |
+| iterations / energy / forces / pressure | 42 / -82705.56319989 Ry / reference / 23.80 kbar | identical | identical |
+| step MaxRSS per rank | 57.8 GB | 57.9 GB | 57.9 GB |
+
+- Speedup 2.3x (8 threads) and 2.5x (16 threads); 16 vs 8 is only 6 % overall (18 % on the tail, 0 % on the SCF, which is bounded by the GPUs). GPUs stayed busy in the SCF and idle in the tail, as before.
+- Binding: with `--cpu-bind=none` every rank's mask is the whole step allocation, so the threads of all ranks float over the same CPUs; use `--cpu-bind=cores` for threads > 1.
+  Binding was not verified directly (no `taskset`), and `cores` vs `none` at the same thread count was not compared. `lux_srun_pw` now takes `SRUN_CPU_BIND` (default `cores` for threads > 1, `none` for 1).
+- Each configuration ran once; run-to-run timing variance is untested. Not validated for the 1,024-atom cell or for other cases.
+- Tracked default: `lux_srun_pw` uses `OMP_NUM_THREADS = floor(cores_per_node / RANKS_PER_NODE)` capped at 16 (16 at 8 ranks per node); export `OMP_NUM_THREADS=1` for phosphorene-size cases.

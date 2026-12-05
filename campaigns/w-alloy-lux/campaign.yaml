@@ -20,6 +20,11 @@ description: >
   (run at engine 501f117; the k-conv inputs are unchanged at b09096cf). Not yet
   run: the 1,024-atom SCF (blocked on an approved node-hour
   budget), defect migration and active learning.
+  OMP threads at k4 (2026-12-04, 1 node, 8 ranks, npool 8, srun --cpu-bind=cores): OMP 8 / 16 took 28m / 27m PWSCF
+  wall versus 65 min at OMP 1, with identical energy, forces and pressure; each configuration ran once. The Lux launcher
+  now defaults to 16 threads per rank. Not validated at 1,024 atoms: the 1,024-atom probe at OMP=1 (8 nodes, npool 4 x 16
+  ranks) did not reach SCF iteration 1 in 34 min (stuck in wfcinit host FFT, GPUs idle) and was cancelled; a 16-thread
+  re-probe is pending approval.
   k4 cutoff test (2026-12-04, 1 node each, all converged), energy relative to
   160/1920: 80/960 +6.07, 100/1200 +2.44, 120/1440 +1.13, 140/1680 +0.27 meV/atom;
   forces agree to 0.72 meV/A and pressure to 0.41 kbar at 100/1200. Against the
