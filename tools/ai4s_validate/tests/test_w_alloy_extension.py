@@ -135,3 +135,23 @@ def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
     b = json.loads(out.read_text())
     assert b["schema"] == "matsim_agents.finite_temperature_bundle.v1"
     assert len(b["entries"]) == 2 and all(e["vibrational_frequencies_hz"] == [3e12, 5e12] for e in b["entries"])
+
+
+def test_every_mlip_stage_requires_the_qualified_model():
+    camp = (CAMP / "campaign.yaml").read_text()
+    gate = camp.split("- id: mlip_qualification")[1].split("\n  - id:")[0]
+    for stage in ("host_properties", "alloy_sro_mc", "cascades", "defect_neb_mlip", "cascade_tde"):
+        assert stage in gate.split("required_for_next:")[1].split("\n")[0], stage
+        text = (CAMP / "stages" / f"{stage}.sh").read_text()
+        assert "\nrequire_qualified_model" in text, stage
+    helper = (CAMP / "stages" / "_common.sh").read_text().split("require_qualified_model()")[1]
+    assert "SKIP" not in helper.upper().replace("SKIPPED", "")
+
+
+def test_dft_validation_stays_off_and_gated():
+    import yaml
+
+    doc = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    stage = next(s for s in doc["stages"] if s["id"] == "dft_validation")
+    assert stage["requires_flag"] == "resources.dft.enabled"
+    assert doc["resources"]["dft"]["enabled"] is False

@@ -32,7 +32,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: c9eb686a22bfefce1479baf26c75a68149925cf8   # ORNL/matsim-agents main: cluster expansion #134 (on top of TST prefactors #133, catalog chemical potentials #132, Lux QE #130/#131, HydraGNN stress #129, kinetics/defect-catalog #128)
+  commit: 231029a4de76c3681ee265ba8ba75e0e6bf85ba1   # ORNL/matsim-agents branch w-alloy-model-gates (unmerged; carries the qualification gate #hydragnn-stress-phonons) on top of main c9eb686a: cluster expansion #134 (on top of TST prefactors #133, catalog chemical potentials #132, Lux QE #130/#131, HydraGNN stress #129, kinetics/defect-catalog #128)
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
@@ -184,13 +184,33 @@ stages:
   - id: mlip_qualification
     kind: task
     ref: "matsim-agents:w-alloy-lux-mlip-qualification"
-    description: "Gate before every MLIP stage: engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). Exits 3 until engine.commit includes the gate (currently only on the engine branch hydragnn-stress-phonons)."
-    required_for_next: [host_properties, alloy_sro_mc, cascades, defect_neb_mlip]
+    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). Exits 3 until engine.commit includes the gate (currently only on the engine branch hydragnn-stress-phonons)."
+    required_for_next: [cascade_tde, host_properties, alloy_sro_mc, cascades, defect_neb_mlip]
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true
     script: campaigns/w-alloy-lux/stages/mlip_qualification.sh
     mode: login
+  - id: cascade_tde
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-cascade-tde"
+    description: "Threshold displacement energy of the qualified model with the cascades' ZBL short-range repulsion, against a reference window. Default = plan; RUN=1 needs the model record."
+    required_for_next: [cascades]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    script: campaigns/w-alloy-lux/stages/cascade_tde.sh
+    mode: login
+  - id: dft_validation
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-dft-validation"
+    description: "Small QE validation data (never training data): cutoff 80/960 vs 100/1200 Ry, Cr AFM vs NM, mixing/defect/collision sets for the model. Prepare-only; labelling is manual."
+    required_for_next: []
+    requires_flag: resources.dft.enabled
+    script: campaigns/w-alloy-lux/stages/dft_validation.sh
+    uses: [dft]
+    compute: true
+    needs_approval: true
   - id: host_properties
     kind: task
     ref: "matsim-agents:w-alloy-lux-host-properties"

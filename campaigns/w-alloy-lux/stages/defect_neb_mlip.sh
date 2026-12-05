@@ -6,6 +6,7 @@ set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
+require_qualified_model
 # Guard (exit 6): the engine at the checkout must provide the subcommand (added by engine PR #128, present at the pin).
 need() { matsim_agents "$@" --help >/dev/null 2>&1 || { echo "BLOCKED: 'matsim-agents $*' is not in this engine checkout; use an engine checkout containing engine PR #128 (the campaign pin)"; exit 6; }; }
 need neb mlip

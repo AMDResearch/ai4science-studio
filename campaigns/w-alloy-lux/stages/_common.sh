@@ -38,3 +38,17 @@ require_engine_pin() {
   loc="$("${MATSIM_PY}" -c 'import matsim_agents,os;print(os.path.realpath(matsim_agents.__file__))' 2>/dev/null)" || { echo "FAIL: MATSIM_PY cannot import matsim_agents" >&2; exit 7; }
   case "${loc}" in "$(realpath "${MATSIM_AGENTS_REPO}")"/*) ;; *) echo "FAIL: MATSIM_PY imports matsim_agents from ${loc}, not ${MATSIM_AGENTS_REPO}" >&2; exit 7 ;; esac
 }
+
+# require_qualified_model: in run/dispatch mode (RUN=1 or DISPATCH=1) refuse to use the model unless the
+# record written by mlip_qualification.sh (engine mlip_qualify.py) passed for exactly these model files.
+# No skip switch: requalify after any change to the checkpoint. Plan mode (default) does not call the model.
+# Exit 8: record missing, failed, or made for another model.
+require_qualified_model() {
+  [[ "${RUN:-0}" == 1 || "${DISPATCH:-0}" == 1 ]] || return 0
+  local dest="${OUTPUT_DIR}/mlip-qualification" q=scripts/diagnostics/mlip_qualify.py
+  [[ -f "${q}" ]] || { echo "FAIL: engine checkout has no ${q}; the pin must include the model gate" >&2; exit 8; }
+  [[ -f "${dest}/mlip-eval.yaml" && -f "${dest}/model-qualification.json" ]] \
+    || { echo "FAIL: no model record in ${dest}; run mlip_qualification with RUN=1 MATSIM_HYDRAGNN_GATE=1 first" >&2; exit 8; }
+  "${MATSIM_PY}" "${q}" verify --mlip-config "${dest}/mlip-eval.yaml" --record "${dest}/model-qualification.json" \
+    || { echo "FAIL: model not qualified (see above)" >&2; exit 8; }
+}

@@ -28,24 +28,46 @@ mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 LOGDIR="${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}"
 printf 'mlip:\n  backend: hydragnn\n  logdir: %s\n  device: cpu\n  precision: fp64\n  max_neighbours: %s\n' \
   "${LOGDIR}" "${MATSIM_HYDRAGNN_MAX_NEIGHBOURS:-80}" > "${DEST}/mlip-eval.yaml"
-cargs=(); els=()
-for c in ${CRYSTALS}; do cargs+=(--crystal "${c}"); els+=(--element "${c%%:*}"); done
+# The record can only name a pinned model: the checkpoint must be a fixed file (the same one the stages use).
+[[ -n "${MATSIM_HYDRAGNN_CHECKPOINT:-}" ]] && printf '  checkpoint: %s\n' "${MATSIM_HYDRAGNN_CHECKPOINT}" >> "${DEST}/mlip-eval.yaml"
+cargs=(); els=(); eargs=()
+for c in ${CRYSTALS}; do cargs+=(--crystal "${c}"); els+=(--element "${c%%:*}"); eargs+=(--element "${c%%:*}"); done
 eval_cmd=("${MATSIM_PY}" "${EVAL_PY}" --mlip-config "${DEST}/mlip-eval.yaml" "${cargs[@]}" --reference "${REF}" --out "${DEST}/physics-eval.json")
 ext=()
+ext_cmds=()
 if [[ "${MATSIM_HYDRAGNN_GATE:-0}" == 1 ]]; then
-  ext_cmd=("${MATSIM_PY}" scripts/diagnostics/hydragnn_extensivity_gate.py --logdir "${LOGDIR}" --element W --lattice bcc --a 3.184 --out "${DEST}/extensivity-gate.json")
-  ext=(--extensivity "${DEST}/extensivity-gate.json")
+  for c in ${CRYSTALS}; do
+    IFS=: read -r el lat a _ <<<"${c}"
+    ext_cmds+=("${MATSIM_PY} scripts/diagnostics/hydragnn_extensivity_gate.py --logdir ${LOGDIR} --element ${el} --lattice ${lat} --a ${a} ${MATSIM_HYDRAGNN_TEST_SPLIT:+--test-split ${MATSIM_HYDRAGNN_TEST_SPLIT} }--out ${DEST}/extensivity-${el}.json")
+  done
+  ext=(--extensivity "${DEST}/extensivity-W.json")
 fi
 gate_cmd=("${MATSIM_PY}" "${GATE_PY}" --physics-eval "${DEST}/physics-eval.json" "${ext[@]}" "${els[@]}" --out "${DEST}/qualification.json")
+# The record ties the verdict to the SHA-256 of the model files; every MLIP stage verifies it
+# (require_qualified_model in _common.sh). Needs the engine's mlip_qualify.py and the extensivity
+# report of every crystal, so MATSIM_HYDRAGNN_GATE=1 is required for a record.
+QUALIFY_PY=scripts/diagnostics/mlip_qualify.py
+record_cmd=()
+if [[ "${MATSIM_HYDRAGNN_GATE:-0}" == 1 && -f "${QUALIFY_PY}" ]]; then
+  espec=(); for c in ${CRYSTALS}; do espec+=("${DEST}/extensivity-${c%%:*}.json:${c%%:*}"); done
+  record_cmd=("${MATSIM_PY}" "${QUALIFY_PY}" run --mlip-config "${DEST}/mlip-eval.yaml" --physics "${DEST}/physics-eval.json" --extensivity "${espec[@]}" "${eargs[@]}" --out "${DEST}/model-qualification.json")
+fi
 if [[ "${RUN:-0}" != 1 ]]; then
   echo "plan (RUN=1 to execute):"
-  [[ -n "${ext_cmd+x}" ]] && printf '  %q' "${ext_cmd[@]}" && echo
+  for e in "${ext_cmds[@]}"; do echo "  ${e}"; done
   printf '  %q' "${eval_cmd[@]}"; echo
   printf '  %q' "${gate_cmd[@]}"; echo
+  [[ ${#record_cmd[@]} -gt 0 ]] && { printf '  %q' "${record_cmd[@]}"; echo; }
   exit 0
 fi
 [[ -d "${LOGDIR}" ]] || { echo "set MATSIM_HYDRAGNN_LOGDIR to the model logdir" >&2; exit 2; }
 # The extensivity gate exits 1 on failure; record it and let the qualification gate report it.
-[[ -n "${ext_cmd+x}" ]] && { "${ext_cmd[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/extensivity-gate.log" || true; }
+for e in "${ext_cmds[@]}"; do eval "${e}" 2>&1 | tee -a "${OUTPUT_DIR}/logs/extensivity-gate.log" || true; done
 "${eval_cmd[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/physics-eval.log"
 "${gate_cmd[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/qualification.log"
+# The physics gate and the model record both have to pass; only the record is what the stages check.
+if [[ ${#record_cmd[@]} -gt 0 ]]; then
+  "${record_cmd[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/model-qualification.log"
+else
+  echo "WARNING: no model record written (needs MATSIM_HYDRAGNN_GATE=1 and the engine's mlip_qualify.py); MLIP stages will refuse to run" >&2
+fi
