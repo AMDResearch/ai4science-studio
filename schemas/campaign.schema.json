@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AMDResearch/ai4science-studio/schemas/campaign.schema.json",
+  "title": "AI4Science Studio campaign declaration (layered format)",
+  "description": "Declares WHICH engine campaign to run, pinned by commit, plus deployment bindings (site, LLM binding names, resource pools, stages). It never carries physics values (protocol, DFT settings, gates): those live in the engine's application/campaign files.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "engine", "site", "stages"],
+  "$defs": {
+    "envName": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "bindingName": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "stageId": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+  },
+  "properties": {
+    "schema_version": {"const": "2"},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "description": {"type": "string"},
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "commit"],
+      "properties": {
+        "repo": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "Full 40-char sha. The launcher refuses to run when the checkout at $MATSIM_AGENTS_REPO is not at this commit."},
+        "application": {"type": "string", "description": "Engine-relative path of the application file this campaign runs (selects, never overrides)."},
+        "workflow_config": {"type": "string", "description": "Engine-relative path of the engine campaign/workflow file."},
+        "scf_profile": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Name of an engine-owned SCF-solver profile (matsim_agents.backends.dft.qe_scf_profiles), selected by name only. The engine owns the values (mixing_beta, mixing_ndim, electron_maxstep) and records them; AI4Science Studio never carries or applies them. Exported to stages as AI4S_SCF_PROFILE. Omit for the engine default. The name must exist at engine.commit (an unknown name fails loudly in the engine)."}
+      }
+    },
+    "site": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Name of sites/<name>.yaml."},
+    "llm": {
+      "description": "Maps roles/stages to named site bindings. The engine at the pinned commit selects one endpoint per process via env (the `default` binding); roles/stages are rendered into the engine's `llm` resource pool as named external servers.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {"$ref": "#/$defs/bindingName"},
+        "roles": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"}, "additionalProperties": {"$ref": "#/$defs/bindingName"}},
+        "stages": {"type": "object", "propertyNames": {"$ref": "#/$defs/stageId"}, "additionalProperties": {"$ref": "#/$defs/bindingName"}}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dft": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "job_groups": {"type": "integer", "minimum": 1, "description": "Concurrent DFT job slots of nodes_per_job nodes each."},
+            "nodes_per_job": {"type": "integer", "minimum": 1},
+            "max_concurrent": {"type": "integer", "minimum": 1},
+            "ranks_per_device": {"type": "integer", "minimum": 1},
+            "threads_per_rank": {"type": "integer", "minimum": 1}
+          }
+        },
+        "mlip": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "gpus": {"type": "integer", "minimum": 1, "description": "MLIP relaxation workers (one per GPU) on the driver node."},
+            "max_concurrent": {"type": "integer", "minimum": 1},
+            "gpus_env": {"type": "array", "items": {"$ref": "#/$defs/envName"}, "description": "Engine/script env vars that receive the gpus value (e.g. MATSIM_E3_GPUS_PER_NODE)."},
+            "shares_nodes_with": {"type": "array", "items": {"enum": ["dft", "train"]}, "uniqueItems": true}
+          }
+        },
+        "train": {
+          "description": "Training pool (engine pool `training`): one fine-tune process, e.g. the built-in HydraGNN fine-tuner (needs exactly 1 device unless the engine al.yaml sets trainer.train_launcher). Used only when the engine's trainer.enabled is true.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "gpus": {"type": "integer", "minimum": 1},
+            "nodes": {"type": "integer", "minimum": 1, "description": "Nodes of a dedicated (non-shared) training pool; default 1."},
+            "shares_nodes_with": {"type": "array", "items": {"enum": ["mlip", "dft"]}, "uniqueItems": true, "description": "Must be present (possibly []) when enabled; mlip sharing must also be declared on resources.mlip."}
+          }
+        }
+      }
+    },
+    "inputs": {
+      "description": "Environment variables the run needs (names only, never values). Secrets are named here but only read from the environment.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/envName"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {"enum": ["path", "string"]},
+          "required": {"type": "boolean"},
+          "env": {"$ref": "#/$defs/envName"},
+          "default": {"type": "string", "description": "Overridable default (CLI environment wins)."},
+          "description": {"type": "string"}
+        }
+      }
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "ref", "uses"],
+        "properties": {
+          "id": {"$ref": "#/$defs/stageId"},
+          "kind": {"enum": ["task"]},
+          "ref": {"type": "string", "pattern": "^matsim-agents:[a-z0-9-]+$"},
+          "description": {"type": "string"},
+          "required_for_next": {"type": "array", "items": {"$ref": "#/$defs/stageId"}},
+          "requires_flag": {"enum": ["resources.dft.enabled"], "description": "Stage is declared but skipped unless the flag is true."},
+          "script": {"type": ["string", "null"], "description": "Studio-owned stage script (repo-relative). null = declared TODO, not yet integrated."},
+          "uses": {"type": "array", "uniqueItems": true, "items": {"enum": ["mlip", "cpu-mlip", "dft", "llm", "train"]}, "description": "Compute the stage needs. mlip = GPU MLIP workers on the driver node (needs resources.mlip.gpus > 0); cpu-mlip = MLIP on CPU; dft = QE pool (stage must be gated by resources.dft.enabled); train = training pool (needs resources.train.enabled and gpus > 0); llm = hosted LLM binding. Empty = CPU/no-LLM work."},
+          "mode": {"enum": ["login", "sbatch", "wrapper"], "description": "login = run the script on a login node; sbatch = the launcher builds an sbatch for the script; wrapper = the script submits for itself (launcher passes SUBMIT=1 only with --submit). Default: sbatch if compute else login."},
+          "blocked": {"type": "string", "description": "Declared blocker (with date/evidence). The launcher refuses the stage (exit 5) and prints this."},
+          "optional": {"type": "boolean", "description": "Pre-step outside the required_for_next chain."},
+          "compute": {"type": "boolean", "description": "True when the stage needs compute nodes (sbatch); false for login-node work."},
+          "walltime": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$"},
+          "needs_approval": {"type": "boolean"},
+          "llm": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}
+        }
+      }
+    }
+  }
+}

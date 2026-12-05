@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AMDResearch/ai4science-studio/schemas/site.schema.json",
+  "title": "AI4Science Studio site overlay",
+  "description": "Reusable, campaign-independent description of one HPC site: scheduler, node geometry, containers, and hosted LLM client bindings. Site overlays never carry physics values and never carry a literal Slurm account or an API key.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "scheduler", "node_geometry", "llm"],
+  "$defs": {
+    "envName": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "envDefault": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["env"],
+      "properties": {
+        "env": {"$ref": "#/$defs/envName"},
+        "default": {"type": "string"},
+        "description": {"type": "string"}
+      }
+    },
+    "stringOrEnv": {
+      "oneOf": [{"type": "string", "minLength": 1}, {"$ref": "#/$defs/envDefault"}]
+    }
+  },
+  "properties": {
+    "schema_version": {"const": "1"},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "description": {"type": "string"},
+    "scheduler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "partition", "gpus_per_node", "account"],
+      "properties": {
+        "type": {"enum": ["slurm"]},
+        "partition": {"type": "string", "minLength": 1},
+        "gpus_per_node": {"type": "integer", "minimum": 1},
+        "exclusive": {"type": "boolean"},
+        "account": {
+          "description": "The Slurm account is a per-job parameter, never a literal: the launcher reads it from env var `param` and passes sbatch -A \"$param\". `allowed` is an allowlist of valid choices.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["param", "allowed"],
+          "properties": {
+            "param": {"$ref": "#/$defs/envName"},
+            "default": {"description": "Account used when the env var `param` is unset; must be one of `allowed`. Still passed as sbatch -A, never an #SBATCH literal.", "type": "string", "pattern": "^[a-z0-9]+$"},
+            "allowed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9]+$"}}
+          }
+        }
+      }
+    },
+    "node_geometry": {
+      "description": "Rendered to the engine resources `geometry:` block (matsim_agents.execution.presets.NodeGeometry) because upstream has no Lux preset.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vendor", "devices_per_node", "cores_per_node", "launcher"],
+      "properties": {
+        "vendor": {"enum": ["cuda", "rocm", "xpu", "cpu"]},
+        "devices_per_node": {"type": "integer", "minimum": 0},
+        "cores_per_node": {"type": "integer", "minimum": 1},
+        "device_memory_gb": {"type": "number", "exclusiveMinimum": 0},
+        "device_unit": {"type": "string"},
+        "launcher": {"enum": ["srun", "mpiexec"]},
+        "verified": {"type": "boolean", "description": "False while any geometry value is an unverified estimate."}
+      }
+    },
+    "containers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {"enum": ["apptainer"]},
+        "flags": {"type": "array", "items": {"type": "string"}},
+        "root": {"$ref": "#/$defs/envDefault"},
+        "image": {"$ref": "#/$defs/envDefault", "description": "docker:// reference pulled into the SIF cache when the SIF is missing."},
+        "fallback_image": {"$ref": "#/$defs/envDefault", "description": "Used only if pulling `image` fails."},
+        "cache_dir": {"$ref": "#/$defs/envDefault"},
+        "sif": {"$ref": "#/$defs/envDefault"},
+        "overlays": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["env"],
+            "properties": {
+              "env": {"$ref": "#/$defs/envName"},
+              "default": {"type": "string"},
+              "description": {"type": "string"},
+              "needed_for": {"type": "array", "items": {"enum": ["mlip", "cpu-mlip", "dft", "llm", "train"]}, "description": "Stage `uses` values that need this overlay; it is skipped for campaigns with none of them."}
+            }
+          }
+        },
+        "host_binds": {"type": "array", "items": {"type": "string"}},
+        "env": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "llm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bindings"],
+      "properties": {
+        "bindings": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["provider", "model", "base_url", "max_tokens", "key"],
+            "properties": {
+              "description": {"type": "string"},
+              "provider": {"enum": ["vllm"]},
+              "model": {"$ref": "#/$defs/stringOrEnv"},
+              "base_url": {"$ref": "#/$defs/envDefault"},
+              "max_tokens": {"oneOf": [{"type": "integer", "minimum": 1}, {"$ref": "#/$defs/envDefault"}], "description": "Token cap, or {env, default} for a runtime-configurable cap."},
+              "key": {
+                "description": "Where the bearer key comes from. Only env var NAMES appear here; the launcher prints key length, never the key.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["env"],
+                "properties": {
+                  "env": {"$ref": "#/$defs/envName"},
+                  "file_env": {"$ref": "#/$defs/envName"}
+                }
+              },
+              "verified": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "env": {"type": "object", "additionalProperties": {"type": "string"}}
+  }
+}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ai4s_validate.campaigns import check_campaigns
 from ai4s_validate.discover import discover_models, repo_root_from
 from ai4s_validate.docs import check_docs
 from ai4s_validate.findings import Result
@@ -29,6 +30,7 @@ def run_fast(root: Path | None = None) -> Result:
         return result
     result.extend(check_manifests(root, models).findings)
     result.extend(check_index(root, models).findings)
+    result.extend(check_campaigns(root).findings)
     return result
 
 

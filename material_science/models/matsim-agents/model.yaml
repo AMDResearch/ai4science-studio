@@ -1,0 +1,103 @@
+name: matsim-agents
+hf_id: N/A
+license: BSD-3-Clause
+task: LLM-guided multi-agent crystal structure discovery (MLIP relaxation, SOAP novelty filtering, stability ranking)
+summary: Multi-agent AI framework coupling LLM hypothesis loops with MACE/ASE relaxation for crystal-structure discovery
+domain: material_science
+upstream_code: https://github.com/ORNL/matsim-agents
+upstream_branch: research/numerical-results-refresh
+paper: null
+weight_source: >
+  No bundled weights for matsim-agents itself. The MLIP backend used by this
+  recipe (MACE-OMAT-0 medium) auto-downloads from its GitHub release on first
+  use and is cached under ~/.cache/mace/. The LLM is not a local weight at
+  all — it is served by this site's existing Ignite-hosted vLLM proxy.
+validated_hardware:
+  - "OLCF Lux login node: CPU-only MACE/FIRE relaxation; LLM calls routed through the site's Ignite-hosted vLLM proxy (no self-hosted LLM, no SLURM job)"
+  - "OLCF Lux compute node (MI355X/gfx950, ROCm 7.14.1): GPU-parallel MACE/FIRE relaxation via Apptainer, one worker process per GPU (see recipes/e3-mlip-lux/)"
+
+recipes:
+  - task: nb2o5-discovery
+    description: >
+      Three-round LLM-guided Nb2O5 discovery smoke test: up to one
+      AFLOW-prototype decoration and one pyXtal random structure per round,
+      SOAP-novelty filtering against previously retained structures,
+      fixed-cell MACE/FIRE relaxation, and cumulative energy-per-atom
+      ranking fed back to the LLM to revise its hypothesis. DFT and
+      active-learning handoff are disabled.
+    recipe_path: recipes/nb2o5-discovery/
+    script: examples/run_nb2o5_discovery.sh
+  - task: e3-mlip-lux
+    description: >
+      Lux-native port of the upstream LLM-guided E3-MLIP phosphorene
+      exploration (3 rounds): bounded in-plane-strain candidate generation,
+      SOAP-novelty filtering, GPU-parallel cell-relaxed MACE/FIRE relaxation
+      across one node's GPUs via Apptainer, cumulative energy-per-atom
+      ranking fed back to muse-spark. Deliberately narrower than the
+      upstream Perlmutter protocol: one material (phosphorene), a small
+      explicit structures-per-round default (8, not 64 or 5000). DFT is not
+      part of the upstream protocol either (MLIP-only exploration).
+    recipe_path: recipes/e3-mlip-lux/
+    script: examples/run_e3_mlip_lux.sh
+  - task: e3-qe-lux
+    description: >
+      Port of Max Lupo Pasini's E3-QE/MACE three-iteration active-learning
+      protocol (MACE-OMAT-0 + Quantum ESPRESSO labels, six materials) to Lux.
+      Lives in the matsim-agents fork (ashwinma/matsim-agents, branch
+      feature/e3-qe-lux-handoff, on top of feature/lux-qe-preset): Lux QE
+      preset/launcher, per-material reviewed DFT settings
+      (examples/active_learning/env-lux/*.sh), native DFT+U (LiFePO4),
+      density-based k-mesh, label qualification and convergence scripts,
+      site-configurable LLM, 64/5000 structures per round. Agent takeover
+      entry point: recipes/e3-qe-lux/TAKEOVER.md and KNOWLEDGE-BASE.md (what
+      works, pending issues). Launch with /run-matsim-e3-qe-lux. Phosphorene
+      pilot not completed (capacity-rejected proposal); multi-rank QE on Lux needs
+      the validated launch settings (recipes/e3-qe-lux/QE-LAUNCH-FIX.md).
+    recipe_path: recipes/e3-qe-lux/
+  - task: w-alloy-lux
+    description: >
+      WIP scaffold (nothing run yet) for the W-alloy 1,024-atom
+      W640Ta128Cr64V96Hf32Mo64 BCC DFT campaign on Lux, from ORNL/matsim-agents
+      PR #83 (on upstream main; docs/workflows/w-alloy-first-test.md, Frontier).
+      Declared in campaigns/w-alloy-lux/campaign.yaml (pinned engine commit,
+      sites/lux.yaml overlay, DFT gated off). Offline checks, input
+      generation and a 128-atom DFT test; showcase for a future 100K-agent
+      demonstration. Slurm account (default csc709; ven136 also allowed) is a per-job parameter.
+      Depends on the Lux QE lessons in recipes/e3-qe-lux/ (multi-rank pw.x launch
+      settings validated 2026-12-04).
+    recipe_path: recipes/w-alloy-lux/
+
+env_vars:
+  MATSIM_AGENTS_REPO:
+    description: Path to the cloned ORNL/matsim-agents checkout (its src/ layout goes on PYTHONPATH).
+    required: true
+  MATSIM_VENV:
+    description: Python venv with matsim-agents' deps installed (mace-torch, dscribe, pyxtal, langchain-core).
+    required: true
+  MATSIM_VLLM_BASE_URL:
+    description: "Base URL of the Ignite-hosted vLLM proxy for the target model, e.g. http://127.0.0.1:18180/v1."
+    required: true
+  MATSIM_LLM_MODEL:
+    description: Ignite-hosted model id driving the hypothesis loop (e.g. le-chonk, muse-spark).
+    required: true
+  MATSIM_VLLM_API_KEY:
+    description: Bearer key for the Ignite vLLM proxy. Never commit; export from a gitignored key file.
+    required: true
+  OUTPUT_DIR:
+    description: Directory for this run's seeds/relaxations/run.json; must not already exist. Defaults under AI4S_OUTPUT_DIR inside a campaign.
+    required: false
+  MATSIM_SIF:
+    description: ROCm 7.14.1 PyTorch base SIF image (e3-mlip-lux recipe only).
+    required: false
+  MATSIM_MACE_OVERLAY:
+    description: Apptainer overlay (.img) with mace-torch/e3nn/dscribe/spglib/pymatgen/langchain-core on the base SIF's own ROCm torch (e3-mlip-lux recipe only).
+    required: false
+  MATSIM_MACE_CHECKPOINT:
+    description: Verified MACE-OMAT-0-medium checkpoint path, sha256 d4b14be9afa294eebdbe31a0280b26a0fa29715771e978cbfd3ca24e0d90307a (e3-mlip-lux recipe only).
+    required: false
+  MATSIM_E3_LUX_STRUCTURES_PER_ROUND:
+    description: Candidates generated per round for e3-mlip-lux (default 8). Not the upstream 64/5000 ceiling.
+    required: false
+  MATSIM_E3_LUX_GPUS:
+    description: GPU workers for parallel relaxation on one Lux node, e3-mlip-lux recipe (default 8).
+    required: false
