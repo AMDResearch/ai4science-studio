@@ -142,3 +142,9 @@ are assumed, see the engine document's verified/assumed table). Run in the engin
 Result of the first run (2026-12-04): 32 seeds, 0 lost particles, mean TBR 1.436 (100 % coverage, overestimate), first-wall flux
 about 5e14 n/cm2/s. Use with `NEUTRON_SPECTRUM_FILE=<DEMO_OUT>/neutron-spectrum.json bash stages/radiation_inputs.sh`; the
 spectrum SHA-256 is then recorded with the cascade provenance (`spectrum_sha256`).
+
+Cascade input (2026-12-04): `pka_spectra` now also writes `radiation/pka-spectrum.json` (+ `.notes.json`) via `stages/export_pka_spectrum.py`,
+the file the `cascades` stage reads. It keeps only recoils of the alloy's own elements (55 of 155 entries) with parent := species; Yb, Zr,
+Nb, Ti, ... transmutation daughters and H/He ions are dropped, and capture-product recoils of alloy elements count as displacements.
+`cascades.sh` runs the cascade (not only a preview) when `matsim-agents run` is called, so run it on a GPU node, never on a login node;
+dispatch needs a passing `mlip_qualification` record (job script pattern: sbatch --gpus=1, no -c, account per campaign).
