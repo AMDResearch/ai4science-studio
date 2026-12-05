@@ -128,3 +128,17 @@ https://scipub.euro-fusion.org/wp-content/uploads/eurofusion/WPBBPR18_21090_subm
 [11] ITER wall-loading figures from search results (IAEA "Focus on Fusion", ITER-FEAT overview, OSTI 969021). Search-snippet only.
 
 [12] IAEA Nuclear Data Section, FENDL-3.2c. https://nds.iaea.org/fendl/ (search-snippet).
+
+## Higher-fidelity option: transported 3D sector spectrum (engine `docs/external/fusion-neutronics-model.md`)
+
+Instead of the layered slab above, `NEUTRON_SPECTRUM_FILE` can point at the spectrum of the generic EU-DEMO-class 22.5° sector
+(CadQuery -> DAGMC -> OpenMC, engine commit f7041c8b or later). Same JSON schema; still `unvalidated`, still generic (HCPB internals
+are assumed, see the engine document's verified/assumed table). Run in the engine checkout, Lux, array of 32 seeds x 1M histories:
+
+    DEMO_GEOMETRY=<dir with dagmc.h5m> DEMO_OUT=<dir> OPENMC_DAGMC_ENV=<openmc-dagmc env> \
+      sbatch -A <account> deployments/lux/jobs/job-demo-sector-transport-lux.sh
+    python3 scripts/neutronics/merge_spectra.py <DEMO_OUT> --out <DEMO_OUT>/neutron-spectrum.json
+
+Result of the first run (2026-12-04): 32 seeds, 0 lost particles, mean TBR 1.436 (100 % coverage, overestimate), first-wall flux
+about 5e14 n/cm2/s. Use with `NEUTRON_SPECTRUM_FILE=<DEMO_OUT>/neutron-spectrum.json bash stages/radiation_inputs.sh`; the
+spectrum SHA-256 is then recorded with the cascade provenance (`spectrum_sha256`).
