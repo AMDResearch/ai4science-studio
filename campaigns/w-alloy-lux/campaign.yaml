@@ -180,6 +180,16 @@ stages:
     uses: [mlip, dft, llm, train]   # MLIP MD (pool mlip), QE labels (pool dft), fine-tune (pool training, only when the engine al.yaml sets trainer.enabled)
     compute: true
     needs_approval: true
+  - id: mlip_qualification
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-mlip-qualification"
+    description: "Gate before every MLIP stage: engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). Exits 3 until engine.commit includes the gate (currently only on the engine branch hydragnn-stress-phonons)."
+    required_for_next: [host_properties, alloy_sro_mc, cascades, defect_neb_mlip]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    script: campaigns/w-alloy-lux/stages/mlip_qualification.sh
+    mode: login
   - id: host_properties
     kind: task
     ref: "matsim-agents:w-alloy-lux-host-properties"

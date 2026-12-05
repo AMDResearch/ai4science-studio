@@ -157,9 +157,9 @@ The NEB driver path on Lux needs a QE step launcher: use the Lux step wrapper fr
 - SPECTRA-PKA: `bash campaigns/w-alloy-lux/deployments-lux/setup/build-spectra-pka-lux.sh` (login node), obtain `pkas.zip` (adaptation item 21), then
   `matsim-agents external spectra-pka check|prepare|run -c examples/external/spectra-pka/campaign.yaml` (dry run unless `--execute`).
   Compare the smoke output with the Frontier record.
-- OpenMC: `OPENMC_HDF5_ROOT=... OPENMC_BASE_PYTHON=... bash campaigns/w-alloy-lux/deployments-lux/setup/build-openmc-lux.sh`, then
-  `examples/external/openmc_activation.py`. Frontier needed a newer g++ than the system one; print and check the Lux compiler.
-  A compute-node run has not been done on either machine.
+- OpenMC: `MATSIM_AGENTS_REPO=... OPENMC_BASE_PYTHON=... bash campaigns/w-alloy-lux/deployments-lux/setup/build-openmc-lux.sh`
+  (runs the engine's `deployments/lux/setup/build-openmc-lux.sh`; a serial HDF5 is installed when `OPENMC_HDF5_ROOT` is unset,
+  and `OPENMC_USE_DAGMC=1` adds the DAGMC build for CAD geometry), then `examples/external/openmc_activation.py`.
 
 ## Stage 8: higher-level stages
 
@@ -200,6 +200,7 @@ Prerequisites (other workstream, not implemented here): `mlip_readiness` (weight
 
 | Stage | Script | Default | Notes |
 |---|---|---|---|
+| mlip_qualification | `stages/mlip_qualification.sh` | plan (prints the commands); `RUN=1` evaluates on CPU (fp64) | Required before host_properties, alloy_sro_mc, cascades and defect_neb_mlip. Engine `mlip_physics_eval.py` against `pbe.yaml`, then `mlip_qualification_gate.py` with the engine limits in `benchmarks/refractory_physics/gate.yaml`: a within 1%; B, C11, C12 within 15%; C44 within 20%; α(300 K) within 25%; phonons stable and linear; B_Voigt consistent with B_EOS; Cr gated on its NM lattice constant only. `MATSIM_HYDRAGNN_GATE=1` adds the extensivity gate. Exits 1 when the model does not qualify, and 3 when the engine checkout predates the gate. The gate is on the engine branch `hydragnn-stress-phonons` and is not yet in `engine.commit`. |
 | host_properties | `stages/host_properties.sh` | `properties plan` per element | W, Ta, Cr, V, Hf, Mo; E(V), phonons/QHA, surfaces, GSF, GB, dumbbell diffusion. `RUN=1` needs a GPU allocation. W checked by `check_w_literature.py` (reports "NOT FOUND" rather than passing). Hf bcc is dynamically unstable and Cr is magnetic: expect flagged results. |
 | alloy_sro_mc | `stages/alloy_sro_mc.sh` | plan | Six-species two-shell pair model + lattice MC (8x8x8, Warren-Cowley SRO). Pair cluster expansion only (no multi-body terms); see the guards list below. |
 | finite_temperature | `stages/finite_temperature.sh` | needs upstream outputs (exit 3) | `assemble_ft_bundle.py` builds the v1 bundle from equilibrium/phonons/alloy outputs. Alloy entries have no vibrational term. |
