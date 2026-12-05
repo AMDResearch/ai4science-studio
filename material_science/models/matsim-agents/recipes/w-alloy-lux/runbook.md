@@ -208,7 +208,7 @@ Prerequisites (other workstream, not implemented here): `mlip_readiness` (weight
 | defect_neb_mlip | `stages/defect_neb_mlip.sh` | `neb mlip` dry run: builds and validates every transition (16: vacancy, divacancies, solute-vacancy exchange for all 7 solutes incl. Re/Os, He/H-vacancy hops, dumbbell rotations); `DISPATCH=1` runs them (GPU, approval) | Endpoints referenced by catalog label; dumbbell atom_ids are taken from the structure (closest pair). MLIP-grade barriers only. Exit 3 without a catalog. |
 | kmc | `stages/kmc.sh` | exit 3 until NEB results exist | `kinetics build-network` -> `validate` -> `kmc`. `initial_state` is resolved from `manifest.json` to an `entry_id` (`KMC_INITIAL_ENTRY` = label or id, default V1). Attempt frequency 1e13 Hz is an assumption recorded by the engine; `require: exploratory`. |
 
-These three stages use the engine kinetics/defect-catalog PR (ORNL/matsim-agents#128), included in `engine.commit` (3f8bf239, which contains #128). As a safety guard they still exit 6 if the engine checkout lacks the real subcommands (`defects catalog`, `neb mlip`, `kinetics kmc|build-network|validate`, probed with `--help`), e.g. an older checkout run with `ENGINE_PIN_CHECK=skip`.
+These three stages use the engine kinetics/defect-catalog PR (ORNL/matsim-agents#128), included in `engine.commit` (c9eb686a, which contains #128, #132 reference chemical potentials, #133 TST prefactors and #134 cluster expansion). As a safety guard they still exit 6 if the engine checkout lacks the real subcommands (`defects catalog`, `neb mlip`, `kinetics kmc|build-network|validate`, probed with `--help`), e.g. an older checkout run with `ENGINE_PIN_CHECK=skip`.
 
 Guards and checks added after review:
 - Every new stage calls `require_engine_pin` (`stages/_common.sh`): exit 7 unless the engine checkout is at `engine.commit`; a descendant
@@ -223,3 +223,9 @@ Guards and checks added after review:
 
 Cost: planning is CPU/login only. `RUN=1` of host_properties is dominated by diffusion MD (93,000 steps per element) and phonon force
 calls; measure one element before the rest. Cascades at 1,024 atoms with an MLIP are expensive; run the preview first.
+
+### New engine features available at the pin (not yet staged)
+
+- `defect_catalog` now sets `relax.references: auto` with `gas_references {He: atom, H: molecule}` (engine #132), so non-host formation energies are computed under `--relax`. Gas references are indicative only for an MLIP.
+- `kmc` accepts `VIBRATIONS_FILE` (engine #133): per-`transition_id` `frequencies_min_THz` and `frequencies_saddle_THz` give Vineyard prefactors. Without it the assumed 1e13 Hz attempt frequency is used and recorded as an assumption. Nothing in the campaign produces this file yet.
+- `matsim-agents kinetics cluster-dynamics` (#133) and `matsim-agents alloy-ce run` (#134) exist at the pin but have no Studio stage. `alloy_sro_mc` still uses the pair-only model.

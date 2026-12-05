@@ -30,4 +30,9 @@ relax:
     device: cuda
   fmax_eV_per_A: 0.05
   max_steps: 300
-  # chemical_potentials_eV: formation energies of non-host species stay null until these are supplied (e.g. from host_properties).
+  # Reference chemical potentials (engine #132) for Re/Os/Ta/Cr/V/Hf/Mo/He/H formation energies, computed with the same MLIP
+  # from relaxed elemental reference cells. Provenance goes to manifest relax.chemical_potential_provenance. Gases have no
+  # default: atom-in-a-box (He) and H2 molecule (H) are the engine example's choice, indicative only for an MLIP.
+  references: auto
+  gas_references: {He: atom, H: molecule}
+  # chemical_potentials_eV: {Re: -12.4}   # optional manual override of any automatic value
