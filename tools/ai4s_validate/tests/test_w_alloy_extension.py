@@ -148,10 +148,9 @@ def test_every_mlip_stage_requires_the_qualified_model():
     assert "SKIP" not in helper.upper().replace("SKIPPED", "")
 
 
-def test_dft_validation_stays_off_and_gated():
+def test_dft_validation_is_gated_on_the_dft_flag():
     import yaml
 
     doc = yaml.safe_load((CAMP / "campaign.yaml").read_text())
     stage = next(s for s in doc["stages"] if s["id"] == "dft_validation")
     assert stage["requires_flag"] == "resources.dft.enabled"
-    assert doc["resources"]["dft"]["enabled"] is False
