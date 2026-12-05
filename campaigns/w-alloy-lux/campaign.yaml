@@ -32,7 +32,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 59b2a0e1e2cb58b9f4fcf53cc62726b8a90d6e03   # ORNL/matsim-agents main (engine PR #137, squash-merged); replaces f7041c8b from the deleted branch hydragnn-stress-phonons
+  commit: 366bc64eac55a0b03d6fdce5571cf1086746fae1   # hydragnn-stress-phonons on ORNL main 679ba744 (#141): neb prepare --magnetic-state for NM/FM/AFM NEB paths
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
