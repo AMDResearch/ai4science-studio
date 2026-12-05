@@ -1,0 +1,23 @@
+#!/bin/bash
+# Submit (or, by default, only PRINT) one full 1,024-atom SCF job on Lux.
+# usage: ACCOUNT=<ven136|csc709> CALC_DIR=<dir with pw.in> [NODES=4] [WALLTIME=12:00:00] \
+#        [QOS=<name>] [SUBMIT=1] submit-qe-1024-lux.sh
+# Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md.
+set -euo pipefail
+SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns/w-alloy-lux/deployments-lux
+PROJECT_ROOT="${PROJECT_ROOT:-${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO (engine checkout at the campaign pin)}}"
+ACCOUNT="${ACCOUNT:?set ACCOUNT (ven136 or csc709)}"
+CALC_DIR="${CALC_DIR:?set CALC_DIR}"
+NODES="${NODES:-4}"
+WALLTIME="${WALLTIME:-12:00:00}"
+QOS_ARGS=()
+[[ -n "${QOS:-}" ]] && QOS_ARGS=(-q "${QOS}")
+CMD=(sbatch --parsable -A "${ACCOUNT}" "${QOS_ARGS[@]}" -N "${NODES}" -t "${WALLTIME}"
+     --export="ALL,PROJECT_ROOT=${PROJECT_ROOT},LUX_DIR=${LUX_DIR},CALC_DIR=${CALC_DIR}"
+     "${LUX_DIR}/campaigns/qe-1024/qe_1024_job.sbatch")
+if [[ "${SUBMIT:-0}" == "1" ]]; then
+  "${CMD[@]}"
+else
+  printf 'DRY RUN (set SUBMIT=1 to submit):\n  %q ' "${CMD[@]}"; echo
+fi

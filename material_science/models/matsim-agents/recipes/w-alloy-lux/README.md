@@ -1,0 +1,90 @@
+# W-alloy campaign on Lux (top priority; keynote showcase)
+
+**Status 2026-12-03: offline stages have run (CPU only, no Slurm, no pw.x); no DFT has run.** Research and engineering use only.
+
+Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine `ORNL/matsim-agents` pinned to upstream main
+`d4bcb6eef585acf8190cd94edb198783c402cc7c` (bumped on 2026-12-04 to include #117, after #116 from `04e7e7a`; was `501f117` before; PR #83 is already merged; no `w-alloy-campaing` branch needed), site overlay
+`sites/lux.yaml`, DFT stages enabled by `resources.dft.enabled: true` (2026-12-04). See `docs/campaign-layering.md`.
+Dry run: `/run-campaign w-alloy-lux` or `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage <id>`.
+Lux launchers live in Studio: `campaigns/w-alloy-lux/{stages,deployments-lux,config}`; `runbook.md` (stage plan, node-hour
+lower bounds) and `adaptation.md` (24 Frontier-specific items and their Lux replacements) sit next to this file.
+
+Upstream reference: `docs/workflows/w-alloy-first-test.md` at the pinned commit. Target: BCC W640Ta128Cr64V96Hf32Mo64,
+8x8x8 cells, 1,024 sites, a = 3.16 A, ten pslibrary 1.0.0 PBE PAW UPFs (W Ta Cr V Hf Mo Re Os H He). The 100K-agent demonstration
+is a north star, not a current requirement; the focus is correctness of the campaign.
+
+## Engine protocol at the pin (provisional, not converged)
+
+Cutoffs 100/1200 Ry, degauss 0.010 (mv), conv_thr 1e-7, mixing_beta 0.2, k 3x3x3 (derived from k-spacing 0.10 2pi/A). A magnetism
+block (Cr, starting 0.1) prepares every structure nonmagnetic, ferromagnetic and antiferromagnetic: **18 prepared entries
+(15 SCF + 3 NEB), none `INPUT_BLOCKED`**. Directories are state-qualified (`vacancy_nonmagnetic`, ...). Minimum pseudopotential
+cutoffs (53.793/645.077 Ry) are enforced in code. No converged 1,024-atom QE result exists. The former 51/650 Ry, 2x2x2 and nine-entry
+guide are obsolete. Physics lives in the engine; Studio never overrides it, with one flagged exception: the Lux SCF-solver settings
+(mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150) applied by `prepare-walloy-lux.sh` from `config/campaign-lux.yaml`.
+
+## Status and results of offline checks
+
+| Stage (campaign id) | Status | Evidence |
+|---|---|---|
+| `stage_pseudopotentials` (optional) | ran | 10/10 UPFs sha256-match the engine manifest; copy at the `MATSIM_PSEUDO_DIR` default in `campaign.yaml` (move to a stable project path before compute) |
+| `offline_checks` | ran, pass | `validate` exit 0 (1,024 sites, repeats 8,8,8), `plan` exit 0, pytest subset 37 passed |
+| `generate_inputs` | ran, pass | 18 entries PREPARED, pw.in sanity (nat, 100/1200 Ry, K_POINTS 3 3 3, UPFs present); 128-atom k4/k6/k8 inputs also prepared |
+| `radiation_inputs` | **blocked** | no gfortran (SPECTRA-PKA), no OpenMC or cross sections, no LAMMPS/EAM demo files on Lux; unit tests pass (SPECTRA-PKA 115, OpenMC 24 + 4 skipped) |
+| `higher_level_dry_runs` | ran, pass | hierarchy coverage dry (cantor example), `resources plan/validate`, `properties plan`, AL `init-campaign`; AL `validate-config` needs a pw.x launcher, `active-learning run` not run (live) |
+| `dft_128atom_test`, `dft_1024_scf`, `defect_migration`, `active_learning` | enabled (DFT), not run | `dft.enabled: true` by user decision 2026-12-04 (was off; multi-rank pw.x slowness of 2026-12-03 not re-tested on the new QE build); 1,024-atom SCF and later stages need approval |
+| LLM proxy one-token test | ran, pass | muse-spark answered 1 token (key length only); the proxy at :18181 listed muse-spark only, `ml4` was not listed; no W-alloy stage uses an LLM |
+
+The full engine suite had 36 environment failures (torch/wheel missing, one realpath mismatch) unrelated to these stages.
+An engine-level fix for test collection aborting when the Frontier pseudo directory is unreadable exists on fork branch
+`fix/pseudo-validation-test-portability` @ cee03fd (not pushed; not needed for the pin).
+
+## Extension stages (PR #50)
+
+Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperature, cascades, defect_catalog, defect_neb_mlip, kmc) are declared in `campaigns/w-alloy-lux/campaign.yaml` with scripts and drafts; see runbook.md, "Extension". Nothing has been run; the last three need the engine kinetics/defect-catalog PR (their configs now match its real schemas; dry runs verified on engine branch kinetics-kmc-defect-catalog).
+
+## Blockers and Lux facts
+
+1. **Lustre small-file slowness.** `prepare_campaign` took 3.5 s on node-local `/tmp` but did not finish 4 of 18 directories in
+   580 s on Lustre. Stage scripts generate under `/tmp` and copy a tarball. Generated `pw.in` embeds `MATSIM_PSEUDO_DIR`: regenerate
+   if that path changes. Never run recursive `find` on `/lustre/orion`.
+2. **`qe/develop_omp5_76omp-lux-tuned` module load takes more than 25 s** (killed; rocm, amd-llvm, openmpi load in under 5 s); cause unknown,
+   possibly a Lustre-backed modulefile. `check-lux-readiness.sh` hangs there.
+3. **Missing toolchain:** no gfortran (gcc/14.4.0 provides none; amdflang exists but the SPECTRA-PKA Makefile needs gfortran flags),
+   no OpenMC build, no cross sections or chain file.
+4. **Multi-rank pw.x is extremely slow on Lux** since about 2026-11-20 (single-rank only); see `../e3-qe-lux/KNOWLEDGE-BASE.md` section 2.
+   This blocks the 128-atom and 1,024-atom stages. Success is read from `pw.out` (`convergence has been achieved` and `JOB DONE`), never
+   from the exit code (the old debug Open MPI exited 134; the new QE stack exits 0).
+
+## Frontier -> Lux adaptations
+
+| Frontier guide | Lux |
+|---|---|
+| Account `LRN110`, pseudo cache under `/lustre/orion/lrn110/` (not readable) | `ven136` or `csc709` as a per-job parameter (`sbatch -A "$ACCOUNT"`); verified pslibrary copy, `MATSIM_PSEUDO_DIR` |
+| `deployments/frontier/...` | `campaigns/w-alloy-lux/deployments-lux/` (matsim-agents Lux QE launcher: one rank per GPU, k-point pools) |
+| `debug` QoS | partition `batch`; QoS from `sacctmgr`, never assumed |
+| `.venv` from `install.sh` | engine Python env (`MATSIM_PY`) for login stages; Apptainer ROCm image only for GPU/MLIP stages |
+| LLM stages | none today; proxy `http://login1:18181/v1` is reachable from compute nodes by hostname |
+
+## Decisions (user)
+
+- 2026-11-25: accounts `ven136`/`csc709`; start with a minimal node set; all stages in scope; account never in `#SBATCH`.
+- 2026-12-04: DFT turned ON (`dft.enabled: true`) after the Lux QE GPU build in matsim-agents (#107-#115) was validated.
+- 2026-12-04 (later): DFT paused (`dft.enabled: false`) while an optimized QE GPU build was developed, then turned ON again the same day.
+- 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
+  non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
+
+## Open questions
+
+1. Which account (ven136 or csc709) has allocation and QoS for each stage? Check `sacctmgr`/`sinfo` before submitting.
+2. Node budget for the full 1,024-atom SCF (needs explicit approval); the runbook cost table is a lower bound.
+3. Whether the Lux SCF-solver overrides should become an engine variant rather than a Studio config.
+
+## Remaining to stage before the 128-atom DFT test
+
+1. Move the verified pslibrary copy to a stable Lux project-space path, set `MATSIM_PSEUDO_DIR`, regenerate inputs there (`pw.in` embeds the path).
+2. Resolve slow multi-rank pw.x (single-rank only today) and the qe module load hang; confirm `PW_BIN`.
+3. Choose account (ven136 or csc709), QoS and partition from `sacctmgr`/`sinfo`; pass `-A "$ACCOUNT"` on the command line.
+4. Decide cutoffs and k: 100/1200 Ry and 3x3x3 are provisional; the k-conv stage tests k only (a cutoff test, runbook 4b, is not in the upstream guide).
+5. Radiation toolchain: a gfortran for SPECTRA-PKA, an OpenMC build with cross sections and chain file, LAMMPS, TENDL data (login node).
+6. Torch/HydraGNN/MACE environment (ROCm SIF, pulled by `/run-campaign` when missing; MACE overlay) for the MLIP-driven stages (`properties run`, active learning); the W-alloy stages that run with DFT off do not need it.
+7. Keep Lustre-heavy generation off `/lustre/orion`: generate on `/tmp`, copy a tarball.

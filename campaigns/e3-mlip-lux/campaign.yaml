@@ -1,0 +1,60 @@
+# Layered campaign declaration (schema_version 2); see docs/campaign-layering.md.
+schema_version: "2"
+name: e3-mlip-lux
+description: >
+  Single-stage campaign running matsim-agents' Lux-native port of the
+  LLM-guided E3-MLIP phosphorene exploration (3 rounds, GPU-parallel MACE
+  relaxation via Apptainer, muse-spark over the site's hosted vLLM proxy).
+  See material_science/models/matsim-agents/recipes/e3-mlip-lux/README.md
+  for the relationship to the upstream Perlmutter/5000-structure protocol
+  and this recipe's deliberately narrower scope. NOTE: the recipe was
+  validated against the work/e3-generation-feasibility-recovery branch; it has
+  not been re-run at the pinned upstream main commit.
+
+engine:
+  repo: ORNL/matsim-agents
+  commit: d4bcb6eef585acf8190cd94edb198783c402cc7c   # upstream main, 2026-12-04 (#117: serial-HDF5 Lux OpenMC builder)
+
+site: lux
+
+llm:
+  default: muse-spark
+
+resources:
+  dft:
+    enabled: false          # MLIP-only protocol
+  mlip:
+    gpus: 8
+    gpus_env: [MATSIM_E3_LUX_GPUS]
+
+inputs:
+  MATSIM_AGENTS_REPO:
+    type: path
+    required: true
+    description: Path to a matsim-agents checkout at engine.commit.
+  MATSIM_MACE_CHECKPOINT:
+    type: path
+    required: true
+    description: Verified MACE-OMAT-0-medium checkpoint (sha256 d4b14be9afa294eebdbe31a0280b26a0fa29715771e978cbfd3ca24e0d90307a).
+  MATSIM_E3_LUX_STRUCTURES_PER_ROUND:
+    type: string
+    required: false
+    description: Candidates generated per round (default 8). NOT the upstream 64/5000 ceiling; see the recipe README before raising this.
+  OUTPUT_DIR:
+    type: path
+    required: false
+    description: Overrides the run output directory; defaults under AI4S_OUTPUT_DIR.
+
+stages:
+  - id: e3_mlip_lux_phosphorene
+    kind: task
+    ref: "matsim-agents:e3-mlip-lux"
+    required_for_next: []
+    script: material_science/models/matsim-agents/examples/run_e3_mlip_lux.sh
+    uses: [mlip, llm]
+    compute: true
+    # The script runs on the LOGIN node inside an salloc allocation and srun's only the GPU relax
+    # step; under sbatch the LLM calls would run on a compute node, which cannot POST to the proxy.
+    # Launch: salloc -A <acct> -p batch -N 1 --gpus-per-node=8 -t 02:00:00 \
+    #           tools/hpc/campaign_launch.sh campaigns/e3-mlip-lux/campaign.yaml --stage e3_mlip_lux_phosphorene --submit
+    mode: login

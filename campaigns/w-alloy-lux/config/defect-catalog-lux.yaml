@@ -1,0 +1,38 @@
+# Defect catalog for the six-element W alloy host (engine: matsim-agents defects catalog, kinetics-and-defect-catalog.md).
+# Host W with the five solutes of the target composition; Re/Os transmutation products; He/H gas complexes. Everything
+# is EXPLORATORY: MLIP evidence only, magnetic_verdict not_assessed, DFT disabled. Plan: matsim-agents defects catalog plan <this>
+# The `relax` block (HydraGNN branch-7, as in the properties config) is used ONLY with `generate --relax` (GPU, approval).
+catalog:
+  host: W
+  lattice_parameter_A: 3.17          # replaced by the W a0 from host_properties via LATTICE_A when available
+  supercell: 4                       # 128 sites
+  solutes: [Ta, Cr, V, Hf, Mo]
+  transmutation: [Re, Os]
+  vacancy_clusters: {max_size: 4, max_shell: 3}
+  voids: {sizes: [9]}
+  sia_dumbbells: {}                  # <111>, <110>, <100>
+  sia_sites: {crowdion: true}        # tetrahedral, octahedral, crowdion
+  sia_clusters: {sizes: [2, 3, 4]}
+  loops: {radii_A: [4.0]}
+  vi_pairs: {}
+  solute_vacancy: {}
+  solute_sia: {}
+  solute_pairs: {}
+  gas: {species: [He, H], max_vacancies: 2}
+relax:
+  mlip:
+    backend: hydragnn
+    logdir: ${MATSIM_HYDRAGNN_LOGDIR}
+    checkpoint: ${MATSIM_HYDRAGNN_CHECKPOINT:-}
+    inference_head: OMat24           # branch-7 only
+    max_neighbours: 80
+    spin: 1.0
+    device: cuda
+  fmax_eV_per_A: 0.05
+  max_steps: 300
+  # Reference chemical potentials (engine #132) for Re/Os/Ta/Cr/V/Hf/Mo/He/H formation energies, computed with the same MLIP
+  # from relaxed elemental reference cells. Provenance goes to manifest relax.chemical_potential_provenance. Gases have no
+  # default: atom-in-a-box (He) and H2 molecule (H) are the engine example's choice, indicative only for an MLIP.
+  references: auto
+  gas_references: {He: atom, H: molecule}
+  # chemical_potentials_eV: {Re: -12.4}   # optional manual override of any automatic value

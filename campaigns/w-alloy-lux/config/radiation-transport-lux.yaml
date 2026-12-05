@@ -1,0 +1,76 @@
+# OpenMC fixed-source transport that PRODUCES the neutron spectrum for the radiation_inputs stage
+# (matsim-agents external openmc spectrum). UNVALIDATED, approximate 1D model of a D-T fusion first wall.
+# Every design choice, its source and its confidence is documented in docs/radiation-transport-model.md
+# (next to this campaign). Summary: stack modelled on the EU-DEMO helium-cooled pebble-bed (HCPB) outboard
+# blanket, normalised to the DEMO neutron wall load; tally in a W-alloy armour layer on the plasma side.
+#
+# Stack from the plasma side (z=0 is the wall): vacuum gap + plane source | alloy armour (tally) |
+# EUROFER first wall with He | homogenised HCPB blanket | vacuum-vessel shield (SS316L(N) + water).
+# Lateral faces reflective (infinite 1D stack), back face vacuum.
+#
+# Normalisation: wall load 1.05 MW/m2. A 14.08 MeV neutron carries 2.2559e-12 J, so 1.05 MW/m2 =
+# 4.655e13 n/cm2/s crossing the wall. A plane isotropic source next to the wall delivers half of its
+# emission forward, so source_rate = 2 x 4.655e13 x lateral area (100x100 cm2 = 1e4 cm2) = 9.31e17 n/s.
+# Scale source_rate_per_s linearly for another wall load (e.g. 1.4 MW/m2 outboard-equatorial peak).
+#
+# Armour: atom fractions of the 1,024-site cell (W640 Ta128 Cr64 V96 Hf32 Mo64 / 1024), density 16.42 g/cm3
+# (ideal mixing, not measured). Ta is declared pure Ta-181 via isotope_overrides, matching the SPECTRA-PKA
+# campaign (mendeleev has no Ta-180 abundance).
+model:
+  kind: layered_slab
+  lateral_dimensions_cm: [100, 100]
+  source_gap_cm: 1.0
+  source_energy_eV: 14080000
+  tally_layer: armor
+  layers:
+    - name: armor
+      thickness_cm: 0.2
+      components:
+        - composition: {W: 0.625, Ta: 0.125, Cr: 0.0625, V: 0.09375, Hf: 0.03125, Mo: 0.0625}
+          isotope_overrides: {Ta: {181: 1.0}}
+          density_g_cm3: 16.42
+    - name: first_wall
+      thickness_cm: 2.0
+      components:
+        - composition: {Fe: 0.88075, Cr: 0.095, W: 0.012, Mn: 0.006, V: 0.0024, Ta: 0.0014, C: 0.0012, Si: 0.0005, Ni: 0.0001, Ti: 0.0002, N: 0.00045}
+          fraction_type: wo
+          density_g_cm3: 7.8
+          volume_fraction: 0.88
+        - composition: {He: 1.0}
+          density_g_cm3: 0.005
+          volume_fraction: 0.12
+    - name: hcpb_blanket
+      thickness_cm: 78
+      components:
+        - composition: {Be: 1.0}
+          density_g_cm3: 1.85
+          volume_fraction: 0.379
+        - composition: {Li: 0.444444, Si: 0.111111, O: 0.444445}
+          isotope_overrides: {Li: {6: 0.6, 7: 0.4}}
+          density_g_cm3: 2.4
+          volume_fraction: 0.13
+        - composition: {Fe: 0.88075, Cr: 0.095, W: 0.012, Mn: 0.006, V: 0.0024, Ta: 0.0014, C: 0.0012, Si: 0.0005, Ni: 0.0001, Ti: 0.0002, N: 0.00045}
+          fraction_type: wo
+          density_g_cm3: 7.8
+          volume_fraction: 0.118
+        - composition: {He: 1.0}
+          density_g_cm3: 0.005
+          volume_fraction: 0.373
+    - name: vacuum_vessel
+      thickness_cm: 30
+      components:
+        - composition: {C: 0.0003, Mn: 0.02, Si: 0.005, Cr: 0.18, Ni: 0.125, Mo: 0.027, Cu: 0.003, Ti: 0.001, N: 0.0008, Fe: 0.6379}
+          fraction_type: wo
+          density_g_cm3: 7.93
+          volume_fraction: 0.6
+        - composition: {H: 0.666667, O: 0.333333}
+          density_g_cm3: 1.0
+          volume_fraction: 0.4
+cross_sections: ${OPENMC_CROSS_SECTIONS}
+executable: ${OPENMC_EXECUTABLE}
+energy_boundaries_eV: [1e-05, 1.60331e-05, 2.5706e-05, 4.12146e-05, 6.60798e-05, 0.000105946, 0.000169865, 0.000272345, 0.000436654, 0.000700091, 0.00112246, 0.00179965, 0.0028854, 0.00462619, 0.00741721, 0.0118921, 0.0190667, 0.0305697, 0.0490127, 0.0785826, 0.125992, 0.202004, 0.323875, 0.519272, 0.832553, 1.33484, 2.14016, 3.43134, 5.50149, 8.82059, 14.1421, 22.6742, 36.3538, 58.2863, 93.4509, 149.831, 240.225, 385.155, 617.522, 990.078, 1587.4, 2545.09, 4080.57, 6542.42, 10489.5, 16817.9, 26964.3, 43232.1, 69314.5, 111133, 178180, 285677, 458029, 734361, 1.17741e+06, 1.88775e+06, 3.02664e+06, 4.85264e+06, 7.78029e+06, 1.24742e+07, 2e+07]
+source_rate_per_s: 9.31e+17
+particles: 50000
+batches: 30
+seed: 20261204
+identity: w-ta-cr-v-hf-mo-dt-hcpb-firstwall-1p05MWm2-unvalidated

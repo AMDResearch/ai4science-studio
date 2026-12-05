@@ -1,0 +1,13 @@
+# Studio-side bindings for the host_properties stage (stage 3). NOT physics: engine physics stays in the
+# pinned examples/materials_properties/w_bcc_hydragnn.yaml, which stages/render_properties_config.py
+# copies per element. Only the element table (starting lattice guess, a sample alloy partner) lives here.
+# Starting lattice values are initial guesses for the E(V) scan (linear_strains +-3%); the stage fits a0.
+elements:
+  W:  {lattice_parameter_A: 3.16, alloy_partner: Ta}
+  Ta: {lattice_parameter_A: 3.31, alloy_partner: W}
+  Cr: {lattice_parameter_A: 2.88, alloy_partner: W}    # AFM/paramagnetic in reality; model spin flag is a constant, not a magnetic state
+  V:  {lattice_parameter_A: 3.03, alloy_partner: W}
+  Hf: {lattice_parameter_A: 3.50, alloy_partner: W}    # ground state is hcp; bcc Hf is dynamically unstable at 0 K (expect imaginary phonons)
+  Mo: {lattice_parameter_A: 3.15, alloy_partner: W}
+# W is the only element validated against literature (check_w_literature.py); the others are reported, not checked.
+literature_validated: [W]

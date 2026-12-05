@@ -1,0 +1,447 @@
+"""Load a layered campaign (site overlay + campaign) and render it for the engine.
+
+Precedence, lowest to highest: site overlay < campaign.yaml < CLI environment.
+Rendered environment lines therefore use ``export VAR="${VAR:-value}"``: a value
+already set by the caller always wins. The engine pin and physics values are
+never overridable from here.
+
+CLI (used by tools/hpc/campaign_launch.sh)::
+
+    python -m ai4s_validate.campaign_render <campaign.yaml> summary|json|env|resources
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shlex
+import sys
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from ai4s_validate.discover import repo_root_from
+
+_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^${}]*))?\}")
+SECRET_ENVS = ("MATSIM_VLLM_API_KEY",)
+
+
+def load_yaml_file(path: Path) -> dict[str, Any]:
+    with path.open(encoding="utf-8") as fh:
+        data = yaml.safe_load(fh)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: top level must be a mapping")
+    return data
+
+
+def load_layers(campaign_path: Path, root: Path | None = None) -> tuple[dict, dict]:
+    root = root or repo_root_from()
+    campaign = load_yaml_file(campaign_path)
+    site = load_yaml_file(root / "sites" / f"{campaign.get('site')}.yaml")
+    return site, campaign
+
+
+def expand(value: str, environ: dict[str, str]) -> tuple[str, list[str]]:
+    """Expand ``${NAME}`` and ``${NAME:-literal}`` (nestable) from *environ*; return (text, unresolved)."""
+    missing: list[str] = []
+
+    def sub(match: re.Match[str]) -> str:
+        name, fallback = match.group(1), match.group(2)
+        if environ.get(name):
+            return environ[name]
+        if fallback is not None:
+            return fallback
+        missing.append(name)
+        return ""
+
+    for _ in range(8):  # innermost first
+        new = _VAR.sub(sub, value)
+        if new == value:
+            break
+        value = new
+    return value, missing
+
+
+def _envdefault(spec: Any, environ: dict[str, str]) -> dict[str, Any]:
+    """Resolve a literal or {env, default} spec to value/source/unresolved."""
+    if isinstance(spec, str):
+        return {"value": spec, "source": "site", "unresolved": []}
+    name = spec["env"]
+    if environ.get(name):
+        return {"value": environ[name], "source": f"env:{name}", "unresolved": []}
+    if "default" in spec:
+        text, missing = expand(spec["default"], environ)
+        return {"value": None if missing else text, "source": "site-default", "unresolved": missing}
+    return {"value": None, "source": "unset", "unresolved": [name]}
+
+
+class BindingError(ValueError):
+    """The selected LLM binding is unknown or lacks required environment."""
+
+
+def _cap(spec: Any, environ: dict[str, str]) -> dict[str, Any]:
+    if isinstance(spec, int):
+        return {"value": spec, "source": "site", "unresolved": []}
+    r = _envdefault(spec, environ)
+    if r["value"] is not None:
+        try:
+            r["value"] = int(r["value"])
+        except ValueError:
+            raise BindingError(f"{spec['env']} must be an integer token cap, got {r['value']!r}") from None
+    return r
+
+
+# Engine-native variables: when set in the CLI environment they win over the active binding.
+ENGINE_OVERRIDES = {"model": "MATSIM_LLM_MODEL", "base_url": "MATSIM_VLLM_BASE_URL", "max_tokens": "MATSIM_VLLM_MAX_TOKENS"}
+
+
+def resolve_bindings(site: dict, campaign: dict, environ: dict[str, str]) -> dict[str, Any]:
+    """Return {used, default, default_source, roles, stages}.
+
+    The default binding is `llm.default` unless env MATSIM_LLM_BINDING selects another declared binding.
+    """
+    llm = campaign.get("llm") or {}
+    known = site["llm"]["bindings"]
+    default = llm.get("default")
+    source = "campaign llm.default" if default else None
+    chosen = environ.get("MATSIM_LLM_BINDING")
+    if chosen:
+        if chosen not in known:
+            raise BindingError(
+                f"MATSIM_LLM_BINDING={chosen!r} is not a binding of site {site['name']!r}; declared: {', '.join(sorted(known))}"
+            )
+        default, source = chosen, "env MATSIM_LLM_BINDING"
+    wanted: list[str] = []
+    if default:
+        wanted.append(default)
+    wanted += list((llm.get("roles") or {}).values())
+    wanted += list((llm.get("stages") or {}).values())
+    for stage in campaign.get("stages", []):
+        if stage.get("llm"):
+            wanted.append(stage["llm"])
+    used: dict[str, Any] = {}
+    for name in dict.fromkeys(wanted):
+        b = known[name]
+        used[name] = {
+            "model": _envdefault(b["model"], environ),
+            "base_url": _envdefault(b["base_url"], environ),
+            "max_tokens": _cap(b["max_tokens"], environ),
+            "key": b["key"],
+            "verified": b.get("verified"),
+            "overrides": {},
+        }
+    if default:
+        act = used[default]
+        for field, var in ENGINE_OVERRIDES.items():
+            if environ.get(var) and act[field]["source"] != f"env:{var}":
+                if field == "max_tokens":
+                    act[field] = {"value": int(environ[var]), "source": f"env:{var}", "unresolved": []}
+                else:
+                    act[field] = {"value": environ[var], "source": f"env:{var}", "unresolved": []}
+                act["overrides"][field] = var
+        missing = act["model"]["unresolved"] + act["base_url"]["unresolved"] + act["max_tokens"]["unresolved"]
+        if missing:
+            raise BindingError(
+                f"LLM binding {default!r} ({source}) needs these environment variables set: {', '.join(sorted(set(missing)))}"
+            )
+    return {
+        "used": used,
+        "default": default,
+        "default_source": source,
+        "roles": llm.get("roles") or {},
+        "stages": llm.get("stages") or {},
+    }
+
+
+def active_uses(campaign: dict) -> set[str]:
+    """`uses` of stages that would actually run (DFT-gated stages drop out while DFT is off)."""
+    dft_on = bool(((campaign.get("resources") or {}).get("dft") or {}).get("enabled"))
+    return {
+        u
+        for st in campaign.get("stages", [])
+        if dft_on or not st.get("requires_flag")
+        for u in st.get("uses") or []
+    }
+
+
+def overlay_needed(ov: dict, campaign: dict) -> bool:
+    """Is a container overlay needed by a stage that would run? An overlay with `backend` (e.g. mace) is skipped when every
+    matching mlip stage declares a different `mlip_backend` (e.g. hydragnn); a stage without `mlip_backend` is assumed to need it."""
+    needed_for = set(ov.get("needed_for") or [])
+    if not needed_for:
+        return True
+    dft_on = bool(((campaign.get("resources") or {}).get("dft") or {}).get("enabled"))
+    for st in campaign.get("stages", []):
+        if not (dft_on or not st.get("requires_flag")) or not needed_for & set(st.get("uses") or []):
+            continue
+        backend = st.get("mlip_backend")
+        if not ov.get("backend") or backend is None or backend == ov["backend"]:
+            return True
+    return False
+
+
+def sharing_pairs(res: dict) -> set[frozenset[str]]:
+    """Pairs of enabled pools that share nodes, from mlip/train `shares_nodes_with`."""
+    enabled = {"mlip"} if res.get("mlip") else set()
+    if (res.get("dft") or {}).get("enabled"):
+        enabled.add("dft")
+    if (res.get("train") or {}).get("enabled"):
+        enabled.add("train")
+    pairs: set[frozenset[str]] = set()
+    for owner in ("mlip", "train"):
+        for other in (res.get(owner) or {}).get("shares_nodes_with") or []:
+            if owner in enabled and other in enabled:
+                pairs.add(frozenset((owner, other)))
+    return pairs
+
+
+def allocation_nodes(campaign: dict) -> int:
+    res = campaign.get("resources") or {}
+    dft = res.get("dft") or {}
+    pairs = sharing_pairs(res)
+    nodes = 0
+    if dft.get("enabled"):
+        nodes += int(dft.get("job_groups", 1)) * int(dft.get("nodes_per_job", 1))
+        # mlip/train on a dft node add nothing; otherwise they need their own node
+        mlip_extra = 1 if frozenset(("mlip", "dft")) not in pairs else 0
+    else:
+        mlip_extra = 1
+    if res.get("mlip"):
+        nodes += mlip_extra
+    train = res.get("train") or {}
+    if train.get("enabled"):
+        if not any("train" in p for p in pairs):
+            nodes += int(train.get("nodes", 1))
+    if not res.get("mlip") and not nodes:
+        nodes = 1
+    return max(nodes, 1)
+
+
+def render_resources(site: dict, campaign: dict, bindings: dict[str, Any]) -> dict[str, Any]:
+    """Render the engine resources plan (matsim_agents.execution.placement.ResourcePlan)."""
+    res = campaign.get("resources") or {}
+    geo = site["node_geometry"]
+    geometry = {
+        k: geo[k]
+        for k in ("vendor", "devices_per_node", "cores_per_node", "device_memory_gb", "device_unit")
+        if k in geo
+    }
+    pools: dict[str, Any] = {}
+    if bindings["used"]:
+        pools["llm"] = {
+            "servers": [
+                {
+                    "name": name,
+                    "kind": "external",
+                    "base_url": b["base_url"]["value"] or f"UNRESOLVED:{b['base_url']['unresolved']}",
+                    "served_name": b["model"]["value"] or f"UNRESOLVED:{b['model']['unresolved']}",
+                    "api_key_env": b["key"]["env"],
+                }
+                for name, b in bindings["used"].items()
+            ]
+        }
+    mlip = res.get("mlip")
+    dft = res.get("dft") or {}
+    dft_on = bool(dft.get("enabled"))
+    train = res.get("train") or {}
+    pairs = sharing_pairs(res)
+    if mlip:
+        pools["mlip"] = {
+            "nodes": 1,
+            "devices": int(mlip.get("gpus", geo["devices_per_node"])),
+        }
+        if mlip.get("max_concurrent"):
+            pools["mlip"]["max_concurrent"] = int(mlip["max_concurrent"])
+    if dft_on:
+        shared_dft = any("dft" in p for p in pairs)
+        pool: dict[str, Any] = {
+            "nodes": "all" if shared_dft else int(dft.get("job_groups", 1)) * int(dft.get("nodes_per_job", 1)),
+            "devices": "all",
+            "nodes_per_job": int(dft.get("nodes_per_job", 1)),
+        }
+        for key in ("ranks_per_device", "threads_per_rank", "max_concurrent"):
+            if dft.get(key):
+                pool[key] = int(dft[key])
+        pools["dft"] = pool
+    if train.get("enabled"):
+        # Engine pool `training`: one fine-tune process; devices = gpus (HydraGNN needs 1).
+        shared_train = any("train" in p for p in pairs)
+        pools["training"] = {"nodes": 1 if shared_train else int(train.get("nodes", 1)), "devices": int(train["gpus"])}
+    pool_name = {"mlip": "mlip", "dft": "dft", "train": "training"}
+    # Pools on the same node overlap (dft takes all devices), so sharing is transitive: the engine needs
+    # share_with declared on every overlapping pair.
+    groups: list[set[str]] = []
+    for pair in pairs:
+        merged = set(pair)
+        for g in [g for g in groups if g & merged]:
+            merged |= g
+            groups.remove(g)
+        groups.append(merged)
+    pairs = {frozenset((a, b)) for g in groups for a in g for b in g if a != b}
+    for pair in pairs:
+        for name in pair:
+            others = {pool_name[o] for o in pair if o != name}
+            target = pools[pool_name[name]]
+            target["share_with"] = sorted(set(target.get("share_with", [])) | others)
+    return {
+        "preview": {"nodes": allocation_nodes(campaign)},
+        "resources": {"launcher": geo["launcher"], "geometry": geometry, "pools": pools},
+    }
+
+
+def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: dict[str, str]) -> dict[str, dict]:
+    """Return {VAR: {value, source}} for everything the launcher exports (no secrets)."""
+    out: dict[str, dict] = {}
+
+    def put(name: str, value: str | None, source: str) -> None:
+        if value is not None:
+            out[name] = {"value": value, "source": source}
+
+    cont = site.get("containers") or {}
+    if cont.get("sif"):
+        r = _envdefault(cont["sif"], environ)
+        put(cont["sif"]["env"], r["value"], r["source"])
+    for ov in (cont.get("overlays") or {}).values():
+        if not overlay_needed(ov, campaign):
+            continue
+        r = _envdefault(ov, environ)
+        put(ov["env"], r["value"], r["source"])
+    for name, text in (cont.get("env") or {}).items():
+        val, missing = expand(text, {**environ, "USER": environ.get("USER", "")})
+        put(name, None if missing else val, "site")
+    for name, text in (site.get("env") or {}).items():
+        put(name, text, "site")
+
+    default = bindings["default"]
+    if default:
+        b = bindings["used"][default]
+        put("MATSIM_LLM_PROVIDER", "vllm", f"binding:{default}")
+        put("MATSIM_LLM_MODEL", b["model"]["value"], f"binding:{default}")
+        put("MATSIM_VLLM_BASE_URL", b["base_url"]["value"], f"binding:{default}")
+        put("MATSIM_VLLM_MAX_TOKENS", str(b["max_tokens"]["value"]), f"binding:{default}")
+    for name, spec in (campaign.get("inputs") or {}).items():
+        if spec.get("default"):
+            text, missing = expand(spec["default"], environ)
+            put(spec.get("env", name), None if missing else text, "campaign-default")
+    res = campaign.get("resources") or {}
+    mlip = res.get("mlip") or {}
+    for name in mlip.get("gpus_env") or []:
+        put(name, str(mlip["gpus"]), "campaign.resources.mlip.gpus")
+    return out
+
+
+def to_shell(env: dict[str, dict]) -> str:
+    """Shell exports where an already-set variable (CLI environment) wins."""
+    lines = []
+    for name, item in sorted(env.items()):
+        lines.append(f'if [ -z "${{{name}:-}}" ]; then export {name}={shlex.quote(item["value"])}; fi')
+    return "\n".join(lines)
+
+
+def container_info(site: dict, campaign: dict, environ: dict[str, str]) -> dict[str, Any]:
+    """Image/SIF/overlay facts for the launcher (paths only; nothing is pulled here)."""
+    cont = site.get("containers") or {}
+    if not cont.get("sif"):
+        return {}
+    sif = _envdefault(cont["sif"], environ)["value"]
+    cache = _envdefault(cont["cache_dir"], environ)["value"] if cont.get("cache_dir") else None
+    image = _envdefault(cont["image"], environ)["value"] if cont.get("image") else None
+    fallback = _envdefault(cont["fallback_image"], environ)["value"] if cont.get("fallback_image") else None
+    fb_sif = None
+    if fallback and cache:
+        fb_sif = f"{cache}/pytorch_{fallback.rsplit(':', 1)[-1]}.sif"
+    overlays = {}
+    for name, ov in (cont.get("overlays") or {}).items():
+        needed = overlay_needed(ov, campaign)
+        path = _envdefault(ov, environ)["value"]
+        overlays[name] = {"env": ov["env"], "path": path, "needed": needed}
+    return {"sif": sif, "image": image, "fallback_image": fallback, "fallback_sif": fb_sif, "cache_dir": cache, "overlays": overlays}
+
+
+def _host(url: str | None) -> str | None:
+    if not url:
+        return None
+    from urllib.parse import urlparse
+
+    p = urlparse(url)
+    return f"{p.hostname}:{p.port}" if p.port else p.hostname
+
+
+def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: Path | None = None) -> dict[str, Any]:
+    environ = dict(os.environ) if environ is None else environ
+    site, campaign = load_layers(campaign_path, root)
+    bindings = resolve_bindings(site, campaign, environ)
+    return {
+        "name": campaign["name"],
+        "engine": campaign["engine"],
+        "site": site["name"],
+        "scheduler": site["scheduler"],
+        "allocation_nodes": allocation_nodes(campaign),
+        "dft_enabled": bool(((campaign.get("resources") or {}).get("dft") or {}).get("enabled")),
+        "bindings": {
+            n: {
+                "model": b["model"]["value"],
+                "base_url": b["base_url"]["value"],
+                "max_tokens": b["max_tokens"]["value"],
+                "overrides": b["overrides"],
+                "key_env": b["key"]["env"],
+                "key_file_env": b["key"].get("file_env"),
+                "verified": b["verified"],
+                "unresolved": b["model"]["unresolved"] + b["base_url"]["unresolved"],
+                "host": _host(b["base_url"]["value"]),
+            }
+            for n, b in bindings["used"].items()
+        },
+        "default_binding": bindings["default"],
+        "default_binding_source": bindings["default_source"],
+        "env": render_env(site, campaign, bindings, environ),
+        "container": container_info(site, campaign, environ),
+        "resources_plan": render_resources(site, campaign, bindings),
+        "stages": campaign["stages"],
+        "inputs": campaign.get("inputs") or {},
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="ai4s_validate.campaign_render")
+    p.add_argument("campaign", type=Path)
+    p.add_argument("what", choices=("summary", "json", "env", "resources", "get"))
+    p.add_argument("key", nargs="?", help="for `get`: dotted path into the summary")
+    a = p.parse_args(argv)
+    try:
+        s = summarize(a.campaign)
+    except BindingError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if a.what == "json":
+        json.dump(s, sys.stdout, indent=2)
+        print()
+    elif a.what == "env":
+        print(to_shell(s["env"]))
+    elif a.what == "resources":
+        yaml.safe_dump(s["resources_plan"], sys.stdout, sort_keys=False)
+    elif a.what == "get":
+        cur: Any = s
+        for part in (a.key or "").split("."):
+            cur = cur[part]
+        print(cur if not isinstance(cur, (dict, list)) else json.dumps(cur))
+    else:
+        print(f"campaign {s['name']} on site {s['site']}; engine pin {s['engine']['commit']}")
+        print(f"allocation nodes: {s['allocation_nodes']}; dft enabled: {s['dft_enabled']}")
+        if s["default_binding"]:
+            b = s["bindings"][s["default_binding"]]
+            ov = f" engine-env overrides: {', '.join(sorted(b['overrides'].values()))}" if b["overrides"] else ""
+            print(f"ACTIVE LLM binding: {s['default_binding']} ({s['default_binding_source']}) host={b['host']} model={b['model']} cap={b['max_tokens']} verified={b['verified']}{ov}")
+        for n, b in s["bindings"].items():
+            flag = " (default)" if n == s["default_binding"] else ""
+            print(f"binding {n}{flag}: model={b['model']} url={b['base_url']} cap={b['max_tokens']} verified={b['verified']} unresolved={b['unresolved']}")
+        for name, item in s["env"].items():
+            print(f"env {name}={item['value']}  [{item['source']}]")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
