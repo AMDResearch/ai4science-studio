@@ -84,6 +84,14 @@ State: CLEAN = one owner, one place. BLURRY = split, duplicated, or on the wrong
 | 32 | Engine pin | AI4S Studio | `campaign.yaml:145`; `campaign_launch.sh:77-94` | CLEAN |
 | 33 | Offline-check selection (which engine tests = "offline") | Engine | `stages/offline_checks.sh:11-12` lists three test files | BLURRY |
 | 34 | Node-hour budget | AI4S Studio | Engine `execution/budget.py:1-9`, `core/contracts.py:57` (`max_node_hours`) | BLURRY (B9) |
+| 35 | Performance scaling agent (plans 1-node and 2-node trials, reads memory, compute and network signals, recommends nodes, ranks, npool and threads) | AI4S Studio | Not written. Related today: rows 11 to 13 and 29; known Lux facts in `recipes/e3-qe-lux/QE-LAUNCH-FIX.md`; perf branch `origin/lux/orbit-inference-perf-mvp` (`tools/ai4s`) holds the runner it would reuse | PLANNED, not added. Proposes only; submits nothing without user approval; never changes physics values |
+| 36 | Performance analysis agent (reads finished job logs, writes measured-versus-expected summaries) | AI4S Studio | Not written. Existing `ai4science-perf-analysis` skill and the run logs | PLANNED, not added |
+| 37 | Node and network preflight agent (node health, GPUs, RCCL allreduce, memory-registration check, gate before a large job) | AI4S Studio | Not written. A first manual preflight is under way for the 1,024-atom probe retry | PLANNED, not added. A failed check means do not launch |
+| 38 | Campaign runner agent (dry run, pin check, approval gates, submit approved stages, state-only polling) | AI4S Studio | Not written as an agent. Today: `campaign_launch.sh` and `.claude/commands/run-campaign.md` (rows 26 and 27) | PLANNED, not added |
+| 39 | Run reporter agent (logs to HTML report and status text) | AI4S Studio | Not written as an agent. Today: hand-built reports and the status text in `campaign.yaml` | PLANNED, not added |
+| 40 | Lesson capture agent (the CLAUDE.md lesson-capture rule: fix, propagate, document) | AI4S Studio | Not written as an agent. Today: the rule in `CLAUDE.md` and manual propagation | PLANNED, not added |
+
+Rows 35 to 40 are infrastructure-side. matsim-agents keeps the physics values and the science judgement they depend on. They are listed so the line is settled before any agent is built. The `agents:` campaign-schema proposal stays tabled and lands last (section 7).
 
 ## 3. Blurry spots
 
