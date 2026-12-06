@@ -60,8 +60,9 @@ recipes:
       W640Ta128Cr64V96Hf32Mo64 BCC DFT campaign on Lux, from ORNL/matsim-agents
       PR #83 (on upstream main; docs/workflows/w-alloy-first-test.md, Frontier).
       Declared in campaigns/w-alloy-lux/campaign.yaml (pinned engine commit,
-      sites/lux.yaml overlay, DFT gated off). Offline checks, input
-      generation and a 128-atom DFT test; showcase for a future 100K-agent
+      sites/lux.yaml overlay, DFT enabled, submissions need approval). Offline
+      checks, input generation and the 1,024-atom DFT SCF at 180/2160 Ry (owner
+      decision 2026-12-05); showcase for a future 100K-agent
       demonstration. Slurm account (ven136 or csc709) is a per-job parameter.
       Depends on the Lux QE lessons in recipes/e3-qe-lux/ (multi-rank pw.x is
       currently very slow on Lux).

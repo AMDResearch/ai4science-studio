@@ -1,4 +1,4 @@
-# OLCF Lux port of campaign.yaml (same physics and cutoffs as origin/main 04e7e7a (examples/fusion_bcc_1024 identical to 501f117); only site and SCF-stability
+# OLCF Lux port of campaign.yaml (same physics and cutoffs as the engine pin 34df99cb, ORNL main after #145); only site and SCF-stability
 # fields differ: campaign_id, mixing_beta, slurm block, pseudo-dir comment).
 # Production 1,024-atom W-Ta-Cr-V-Hf-Mo QE campaign. Validated by
 # matsim_agents.workflows.full_supercell_campaign before any input is written.
@@ -52,17 +52,21 @@ qe:
   # Cutoff classes, kept apart on purpose:
   #  1. Pseudopotential-recommended minima (UPF headers, this library): wfc max 53.8 Ry (Os),
   #     rho max 645 Ry (V). Enforced by backends.dft.pseudo_validation; below these is rejected.
-  #  2. The values below are the evidence-based provisional recommendation from the 54-site W
-  #     convergence scans (deployments/common/qe-protocols.yaml, provisional_recommendation;
-  #     detail in dft-parameterization.md). conv_thr is qualified; the k-mesh is the k-spacing
-  #     0.10 2pi/A equivalent (3x3x3 on this 25.28 A cell, derived, not run); 100/1200 Ry and
-  #     degauss 0.010 are provisional and NOT shown converged.
-  #  3. Numerically qualified production values: none yet. Every protocol in
-  #     deployments/common/qe-protocols.yaml is unqualified.
-  # The former 51/650 Ry sat below the Os wfc recommendation and is diagnostic-only; the former
-  # 60/720 Ry, 2x2x2, degauss 0.02, conv_thr 1e-6 pre-dated the scans.
-  ecutwfc_ry: 100.0
-  ecutrho_ry: 1200.0
+  #  2. Owner decision (2026-12-05), for every campaign calculation, labels and this 1,024-site
+  #     production alike, not conditional on a test run (engine #143-#145, same values as the engine
+  #     examples/fusion_bcc_1024/campaign.yaml at the pin):
+  #       cutoff 180/2160 Ry. On 2-atom cells at 12x12x12, 140/1680 - 100/1200 was -1.1 to -5.4
+  #         meV/atom and up to 0.18 GPa, above the 1 meV/atom and 0.1 GPa criteria.
+  #       k-points no coarser than 6x6x6 on the 54-site cell (|b_i|/n_i <= 0.1105 2pi/A, n*L >= 57 A).
+  #         3x3x3 on this 25.28 A cell is n*L = 76 A (spacing 0.083), denser than the floor, so it stays.
+  #     Evidence: engine docs/hydragnn-finetune-dataset-protocol.md ("Round-0 k-point and cutoff checks")
+  #     and examples/fusion_bcc_1024/dft-parameterization.md. conv_thr is qualified; mv 0.010 Ry stays
+  #     until the smearing scan reports.
+  # The former 100/1200 Ry (and the 80/960 Ry side of the old cutoff check) are retired. The former
+  # 51/650 Ry sat below the Os wfc recommendation and is diagnostic-only; the former 60/720 Ry, 2x2x2,
+  # degauss 0.02, conv_thr 1e-6 pre-dated the scans.
+  ecutwfc_ry: 180.0
+  ecutrho_ry: 2160.0
   smearing: mv
   degauss_ry: 0.010
   kpts: [3, 3, 3]

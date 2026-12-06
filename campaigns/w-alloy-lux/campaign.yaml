@@ -7,7 +7,9 @@ name: w-alloy-lux
 description: >
   W-alloy first test on OLCF Lux: BCC W640Ta128Cr64V96Hf32Mo64, 1,024 sites,
   from ORNL/matsim-agents examples/fusion_bcc_1024 (upstream PR #83, on main).
-  Engine cutoffs 100/1200 Ry and k 3x3x3 are provisional and unconverged. DFT
+  Engine cutoffs 180/2160 Ry and k 3x3x3 on the 1,024-site cell: owner decision 2026-12-05 for every
+  campaign calculation, not conditional on a test run (engine #143-#145). 3x3x3 (n*L = 76 A) is denser
+  than the k floor of 6x6x6 on the 54-site cell (n*L >= 57 A), so it stays. DFT
   stages are ENABLED (resources.dft.enabled: true, user decision 2026-12-04; re-enabled after
   a pause earlier that day for the QE GPU build work). Submissions need approval. The 100K-agent orchestration is a north
   star, not a current requirement.
@@ -32,7 +34,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 366bc64eac55a0b03d6fdce5571cf1086746fae1   # hydragnn-stress-phonons on ORNL main 679ba744 (#141): neb prepare --magnetic-state for NM/FM/AFM NEB paths
+  commit: 34df99cb3b7826e6b8b892f393c9a8f119d9a4bd   # ORNL main after #145 (2026-12-05): #142-#145: Hf lattice fix, QE checkpoint/restart, magnetic fine-tuning, 180/2160 Ry and the k floor; replaces 366bc64e on the retired hydragnn-stress-phonons branch
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
@@ -106,7 +108,7 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-generate-inputs"
     description: "Guide step 3: prepare_campaign writes the 1,024-atom QE inputs; nothing is submitted."
-    required_for_next: [radiation_inputs, higher_level_dry_runs]
+    required_for_next: [radiation_inputs, higher_level_dry_runs, dft_1024_scf]
     uses: []   # CPU only: builds the 1,024-site parent and writes QE inputs; no MLIP
     compute: false
     script: campaigns/w-alloy-lux/stages/generate_inputs.sh
@@ -138,17 +140,6 @@ stages:
     compute: false
     script: campaigns/w-alloy-lux/stages/higher_level_dry_runs.sh
     mode: login
-  - id: dft_128atom_test
-    kind: task
-    ref: "matsim-agents:w-alloy-lux-dft-128"
-    description: "Guide step 4: 128-atom 4x4x4 k-point test. Gated by DFT."
-    required_for_next: [dft_1024_scf]
-    requires_flag: resources.dft.enabled
-    uses: [dft]   # QE pw.x on GPUs through the dft pool
-    compute: true
-    walltime: "02:00:00"
-    script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
-    mode: wrapper
   - id: dft_1024_scf
     kind: task
     ref: "matsim-agents:w-alloy-lux-dft-1024"
@@ -184,7 +175,7 @@ stages:
   - id: mlip_qualification
     kind: task
     ref: "matsim-agents:w-alloy-lux-mlip-qualification"
-    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). Exits 3 until engine.commit includes the gate (currently only on the engine branch hydragnn-stress-phonons)."
+    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
     required_for_next: [cascade_tde, host_properties, alloy_sro_mc, cascades, defect_neb_mlip]
     uses: [mlip]
     mlip_backend: hydragnn
@@ -225,7 +216,7 @@ stages:
   - id: dft_validation
     kind: task
     ref: "matsim-agents:w-alloy-lux-dft-validation"
-    description: "Small QE validation data (never training data): cutoff 80/960 vs 100/1200 Ry, Cr AFM vs NM, mixing/defect/collision sets for the model. Prepare-only; labelling is manual."
+    description: "Small QE validation data (never training data): Cr AFM vs NM, mixing/defect/collision sets for the model. Prepare-only; labelling is manual."
     required_for_next: []
     requires_flag: resources.dft.enabled
     script: campaigns/w-alloy-lux/stages/dft_validation.sh

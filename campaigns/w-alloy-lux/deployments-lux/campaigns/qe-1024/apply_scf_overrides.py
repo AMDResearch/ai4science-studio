@@ -4,8 +4,7 @@
 Why: `QEControls` in the W-alloy campaign config exposes mixing_beta and conv_thr_ry but not
 mixing_ndim or electron_maxstep, and the Lux E3-QE work found those necessary on large metallic
 cells with the GPU pw.x (beta 0.1 + ndim 12 converged BCC 128-atom frames where beta 0.3 diverged or
-stalled). This tool applies such overrides AFTER `prepare_campaign` / `qe_kpoint_convergence.py
-prepare`, on the login node, so the change is explicit and recorded (new input sha256 is written to
+stalled). This tool applies such overrides AFTER `prepare_campaign`, on the login node, so the change is explicit and recorded (new input sha256 is written to
 `<input>.overrides.json`). It never touches physics keys (cutoffs, k-points, pseudopotentials).
 
 Profiles (`--profile`):
@@ -13,7 +12,7 @@ Profiles (`--profile`):
   none              only the explicit --set values
 
 Examples (nothing here runs pw.x):
-  apply_scf_overrides.py runs/campaigns/wtacrvhfmo-kconv                      # dirs searched for pw.in
+  apply_scf_overrides.py runs/campaigns/wtacrvhfmo-1024-lux                   # dirs searched for pw.in
   apply_scf_overrides.py --set electron_maxstep=3 --copy-to probe DIR          # 3-iteration timing probe
   apply_scf_overrides.py --dry-run DIR
 """

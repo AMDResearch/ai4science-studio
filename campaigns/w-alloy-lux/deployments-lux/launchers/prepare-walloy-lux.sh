@@ -1,16 +1,16 @@
 #!/bin/bash
 # Login-node preparation for the W-alloy campaign on Lux. Writes inputs only; submits nothing, runs no pw.x.
 # usage: MATSIM_PY=<python with matsim_agents deps> MATSIM_PSEUDO_DIR=<pslibrary dir> \
-#        prepare-walloy-lux.sh {kconv|full} OUT_DIR
-#   kconv : 128-atom meshes k4/k6/k8 (equal k-spacing to 2x2x2/3x3x3/4x4x4 of the full cell; the configured full-cell mesh is 3x3x3 = k6),
-#           then the lux-large-metal SCF overrides (beta 0.1, ndim 12, maxstep 150).
+#        prepare-walloy-lux.sh full OUT_DIR
 #   full  : the 18 prepared calculations (15 SCF cells of 1,022-1,025 atoms, 3 NEB endpoint records) from
-#           prepare_campaign, then the same overrides on every SCF directory (not on NEB endpoint inputs).
+##           prepare_campaign, then the lux-large-metal SCF overrides (beta 0.1, ndim 12, maxstep 150) on every
+#           SCF directory (not on NEB endpoint inputs).
+# The former kconv mode (128-atom k-point test) was removed on 2026-12-05: the k floor is the owner's decision.
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns/w-alloy-lux/deployments-lux
 PROJECT_ROOT="${PROJECT_ROOT:-${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO (engine checkout at the campaign pin)}}"
-MODE="${1:?mode: kconv|full}"
+MODE="${1:?mode: full}"
 OUT="${2:?output directory}"
 # Lustre small-file latency made prepare_campaign not finish in 580 s (3.5 s on node-local /tmp), so generate under
 # node-local /tmp and copy a tarball. Set PREP_LOCAL=0 to write straight into OUT. pw.in embeds MATSIM_PSEUDO_DIR:
@@ -28,10 +28,6 @@ export PYTHONPATH="${PROJECT_ROOT}/src${PYTHONPATH:+:${PYTHONPATH}}"
 OVR="${LUX_DIR}/campaigns/qe-1024/apply_scf_overrides.py"
 
 case "${MODE}" in
-  kconv)
-    "${PY}" "${PROJECT_ROOT}/scripts/qe_kpoint_convergence.py" prepare --campaign "${CAMPAIGN}" --out "${OUT}"
-    "${PY}" "${OVR}" "${OUT}"
-    ;;
   full)
     REV="$(git -C "${PROJECT_ROOT}" rev-parse HEAD)"
     CAMPAIGN="${CAMPAIGN}" OUT="${OUT}" REV="${REV}" "${PY}" - <<'PYEOF'
@@ -50,7 +46,7 @@ PYEOF
       "${PY}" "${OVR}" "${f}"
     done
     ;;
-  *) echo "mode must be kconv or full" >&2; exit 2 ;;
+  *) echo "mode must be full (the kconv mode was removed)" >&2; exit 2 ;;
 esac
 if [[ "${PREP_LOCAL:-1}" == "1" ]]; then
   mkdir -p "$(dirname "${FINAL_OUT}")"

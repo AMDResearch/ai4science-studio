@@ -4,8 +4,8 @@ Companion to [w-alloy-first-test.md](w-alloy-first-test.md) (Frontier) and
 [w-alloy-lux-adaptation.md](w-alloy-lux-adaptation.md). **Status: offline checks run, no compute submitted.** Do not start any stage with compute until the campaign
 owner releases it.
 
-> **Pinned to matsim-agents `origin/main` 443569b (2026-12-04; was b09096c, was 04e7e7a, then 501f117 on 2026-12-03).** The campaign moved after the first version of
-> this runbook: cutoffs 100/1200 Ry (not 51/650), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-7 (not 1e-6),
+> **Pinned to matsim-agents ORNL main 34df99cb (2026-12-05; was 366bc64e on the retired `hydragnn-stress-phonons` branch, earlier main 443569b, b09096c, 04e7e7a, 501f117).** The campaign moved after the first version of
+> this runbook: cutoffs 180/2160 Ry (owner decision 2026-12-05 for every campaign calculation, not conditional on a test run; not 100/1200 or 51/650), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-7 (not 1e-6),
 > k-mesh 3x3x3 (not 2x2x2), Hf and Mo added to the alloy and the pslibrary manifest (ten UPFs, hashes in
 > `deployments/common/pseudopotentials/pslibrary-1.0.0-pbe-paw.yaml`), a `magnetism` block that prepares
 > nonmagnetic, ferromagnetic and antiferromagnetic inputs for every structure (15 SCF inputs plus 3 NEB records,
@@ -34,25 +34,24 @@ BCC refractory 128 atoms, 1,568-1,632 electrons, 2x2x2 mesh (8 k-points), 50/360
   6x6x6 = 112, 8x8x8 = 260 points) and is split almost linearly across pools (one pool per node).
 - The W-alloy cell has about 1,756 valence electrons (128 atoms, PSlibrary W 14, Ta 13, Cr 14, V 13, Hf 12, Mo 14) and a
   denser FFT grid (ecutrho 650 against 360 Ry in the E3 BCC set); factor 1.5-2.5 on wall time for that.
-  **The campaign now uses 100/1200 Ry, which is about 2.8x the plane waves and 3.3x the density grid of the E3 50/360 Ry
-  basis: multiply every row below by roughly 3-6. The rows are lower bounds, not estimates for the current inputs.**
+  **The campaign now uses 180/2160 Ry, which is about 6.8x the plane waves and 15x the density grid of the E3 50/360 Ry
+  basis (about 2.4x of 100/1200). The 5a/5b rows below were first written for 100/1200 and are scaled by 2.4; all rows are lower
+  bounds, not measurements.**
 - 1,024 atoms: 8x atoms, 14 irreducible k-points for the configured 3x3x3 mesh (27 points, time reversal only); per k-point cost grows as N^2.5 to N^3 (181x-512x), iterations 1.0-1.5x.
 - No GPU memory, parallel-efficiency or startup (`wfcinit`) measurement exists for 1,024 atoms.
 
 | Stage | Resource | Node-hours (low - high) | Note |
 | --- | --- | --- | --- |
 | 1-3 setup, offline checks, input generation | login node | 0 | CPU minutes |
-| 4a k4 (36 k-points) | 1 node, npool 1 | 2 - 3.5 | 1.4 node-h at E3 BCC cost, x1.5-2.5 |
-| 4a k6 (112 k-points) | 2 nodes, npool 2 | 6 - 10 | wall 3-5 h |
-| 4a k8 (260 k-points) | 4 nodes, npool 4 | 15 - 24 | wall 4-6 h |
-| 4a total | | about 23 - 38 | |
-| 4b cutoff test, k4 at a higher cutoff pair than the configured 100/1200 Ry | 1 node | not estimated | extra over 4a; cutoffs are the open scientific item (100/1200 Ry is provisional, not shown converged) |
-| 5a 3-iteration timing probe, 1,024 atoms | 4 nodes (2 pools of 2 nodes), 2 h cap | up to 8 | measures per-iteration time and memory |
-| 5b one full 1,024-atom SCF | 4 nodes, npool 2 (decision 2026-12-04; node-hours and wall time need re-estimating from 5a) | 80 - 600 (wall 10 - 75 h) | upper end exceeds the 24 h partition limit; do not submit before 5a |
+| 5a 3-iteration timing probe, 1,024 atoms | 8 nodes (2 pools of 4 nodes), 2 h cap | up to 16 | sizes nodes and walltime of 5b (per-iteration time, memory); it does not decide cutoff or k |
+| 5b one full 1,024-atom SCF | 8 nodes, npool 2 (pools of 4 nodes: about 4.1 TB per pool at 180/2160 by estimate, 44% of HBM) | 190 - 1,440 (wall 24 - 180 h) | 2.4x the 100/1200 estimate; at or above the 24 h partition limit, so plan chained jobs with a restart (see stage 5) |
 | 5c 15 SCF inputs (5 structures x nonmagnetic, ferromagnetic, antiferromagnetic) | | 15 x the single-SCF cost | pristine nonmagnetic first; magnetic states only after the nonmagnetic one converges |
 | 6 defect NEB (3 paths, relaxed endpoints) | | 10^3 - 10^5, very low confidence | every image is a 1,023-1,025-atom SCF; not plannable until 5a/5b exist |
 | 7 SPECTRA-PKA, OpenMC | login / 1 CPU node | < 1 each | smoke scale |
 | 8 higher-level stages | per E3 AL budget | not estimated | dispatch needs approval fields set |
+
+The former stage 4 (128-atom k-point test, 4a, and cutoff test, 4b) was dropped on 2026-12-05: the cutoff and the k floor are the
+owner's decision, with evidence in the engine (`docs/hydragnn-finetune-dataset-protocol.md`, "Round-0 k-point and cutoff checks").
 
 Reference for stage 8 sizing: the E3 pilot allocation was 8 nodes x 8 GPUs for 64-structure rounds.
 
@@ -92,51 +91,24 @@ states, 3 NEB), all PREPARED, with 1022-1025 atoms. Verified offline on Lux (see
 fifteen SCF directories (every `*/pw.in` except `neb_*`) (beta 0.1, ndim 12, maxstep 150) and writes `pw.in.overrides.json`. Do not patch NEB endpoint inputs.
 
 k-points at 04e7e7a (checked 2026-12-04 with spglib on the generated inputs; the cells are random alloys with no spatial symmetry, P1, so only time reversal reduces the mesh):
-the 128-atom k4/k6/k8 meshes (Gamma-centred, nonmagnetic) have 36 / 112 / 260 irreducible k-points; the 1,024-atom 3x3x3 mesh has 14.
+the 1,024-atom 3x3x3 mesh has 14 irreducible k-points (n*L = 76 A, above the owner's floor of 57 A, 6x6x6 on the 54-site cell).
 The ferromagnetic and antiferromagnetic inputs use nspin=2, for which QE doubles the list (`set_kup_and_kdw`: spin-up block, then spin-down block) before dividing it over pools (`divide_et_impera`, contiguous blocks), so those have 28; with 2 pools one pool gets all spin-up and the other all spin-down (checked in the QE source used for the Lux build).
 A pool count must divide the rank count and should not exceed these numbers; 2 pools split 14 or 28 evenly.
 
-## Stage 4a: 128-atom k-point convergence (smallest real compute)
+## Stage 4: removed
 
-```bash
-bash campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh kconv runs/campaigns/wtacrvhfmo-kconv-lux
-# print, then (when released) submit, smallest job first:
-ACCOUNT=ven136 KCONV_DIR=$PWD/runs/campaigns/wtacrvhfmo-kconv-lux MESHES="4" NODES=1 WALLTIME=04:00:00 \
-  bash campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh          # add SUBMIT=1 to submit; QOS=<verified name> if needed
-# then k6 on NODES=2 WALLTIME=08:00:00, then k8 on NODES=4 WALLTIME=10:00:00
-bash campaigns/w-alloy-lux/deployments-lux/launchers/check-pw-out.sh runs/campaigns/wtacrvhfmo-kconv-lux/k*/pw.out
-$MATSIM_PY scripts/qe_kpoint_convergence.py analyze --out runs/campaigns/wtacrvhfmo-kconv-lux
-```
-
-Pass criterion (from the guide): each `pw.out` has `convergence has been achieved` and `JOB DONE`. Beyond that,
-the convergence thresholds are for the science owner to set (the E3 gates are force 0.02 eV/A, energy 0.1 eV/atom for
-promotion; a k-point test usually asks for much tighter differences). Record wall time, SCF iteration count and the
-`Threads`/MPI lines of the first `pw.out` to confirm 8 ranks x 16 threads.
-
-Checklist before each 4a submission: readiness report all OK; the wrapper dry-run printed an `-A` account and no
-`#SBATCH -A` exists; the mesh's input has `mixing_ndim = 12`; for k6/k8 the previous mesh passed; log directory is the submit
-directory (relative `-o/-e`).
-
-If SCF stalls (energy residual plateau): do not loosen `conv_thr` silently. Try `--set mixing_beta=0.05`, local-TF mixing,
-or more steps through `apply_scf_overrides.py --set`, and record that the label is pilot-only. If it diverges early,
-check the starting magnetization and the pseudopotential list first.
-
-## Stage 4b: cutoff convergence (not in the upstream guide; recommended)
-
-Copy `campaign-lux.yaml` to a variant with `ecutwfc_ry` and `ecutrho_ry` changed (for example 120/1440 Ry, or 80/960 Ry for the
-cheaper side), run `CAMPAIGN=<variant> prepare-walloy-lux.sh kconv <other dir>` and run only `MESHES="4"`. Compare energy, forces
-and stress with the 100/1200 k4 result. Add a Re/Os/H/He check (the Os header suggests 53.8 Ry wfc; this is below 100 Ry). Keep the two cutoff sets in separate output
-directories; never mix labels.
+The 128-atom k-point test (4a) and cutoff test (4b) were removed on 2026-12-05, together with `prepare-walloy-lux.sh kconv`,
+`submit-qe-kconv-lux.sh` and `qe_kconv_job.sbatch`. 180/2160 Ry and 3x3x3 are the owner's decision; no test run gates stage 5.
 
 ## Stage 5: full 1,024-atom SCF
 
-Gate: stage 4a (and ideally 4b) passed; an approved node-hour budget and QoS; stage 5a timing known.
+Before submitting: an approved node-hour budget and QoS. The 5a probe sizes nodes and walltime only.
 
 ```bash
-# 5a probe: a copy of the input stopped after 3 SCF steps, 4 nodes, 2 h
+# 5a probe: a copy of the input stopped after 3 SCF steps, 8 nodes, 2 h
 $MATSIM_PY campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/apply_scf_overrides.py --set electron_maxstep=3 \
   --copy-to runs/campaigns/probe runs/campaigns/wtacrvhfmo-1024-lux/pristine_nonmagnetic
-ACCOUNT=ven136 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=4 WALLTIME=02:00:00 \
+ACCOUNT=ven136 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
   bash campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
 ```
 
@@ -145,6 +117,10 @@ The probe ends "convergence NOT achieved" by design, so the job script reports F
 extrapolated wall exceeds 24 h, plan a restart strategy first (`restart_mode`, `disk_io`) before submitting 5b.
 Then, with the approved budget: `CALC_DIR=<...>/pristine_nonmagnetic NODES=<n> WALLTIME=<limit> submit-qe-1024-lux.sh`.
 The script refuses a `pw.in` that is not a full-size cell and passes only on both success strings in the whole output.
+
+If SCF stalls (energy residual plateau): do not loosen `conv_thr` silently. Try `--set mixing_beta=0.05`, local-TF mixing,
+or more steps through `apply_scf_overrides.py --set`, and record that the label is pilot-only. If it diverges early,
+check the starting magnetization and the pseudopotential list first.
 
 ## Stage 6: defect migration
 
@@ -174,15 +150,15 @@ under `/tmp`. The working example is the E3 pilot launcher set in the matsim-eva
 ## Stage 9: check results
 
 `matsim-agents status` and `evidence RUN_ID` as in the guide. Read the whole `pw.out`; record `git rev-parse HEAD`, `input_sha256`
-and the override hash. Treat nothing as a scientific result until cutoffs and k-points are converged and the SCF residual is
-reported (a pilot-only loose `conv_thr` is not a qualified label).
+and the override hash. Cutoffs and k-points are fixed by the owner's decision (180/2160 Ry, k floor); treat nothing as a scientific result until the SCF
+residual is reported (a pilot-only loose `conv_thr` is not a qualified label).
 
 ## Open questions and blockers
 
 1. Pseudopotentials: a verified copy (ten UPFs, sha256 equal to the matsim-agents manifest) exists at the offline-check
    directory documented in OFFLINE-CHECKS.md; stage it in a stable Lux project-space location before any compute stage.
 2. QoS and per-QoS limits on Lux (node cap, walltime, job count) must be read from `sacctmgr`; only `normal` was seen.
-3. Whether the lux-tuned QE build supports everything this input needs at 1,024 atoms (PAW at 650 Ry, memory per GPU, `wfcinit` time, npool > 1 across nodes); only 128-atom single-node runs are measured.
+3. Whether the lux-tuned QE build supports everything this input needs at 1,024 atoms (PAW at 180/2160 Ry, memory per GPU, `wfcinit` time, npool > 1 across nodes); measured so far: 128-atom single-node runs (E3) and 54-site 8-GPU k-pool runs (engine round 0).
 4. Walltime beyond 24 h: if 5a says so, a restart strategy is required before 5b.
 5. SCF stability of the 1,024-atom alloy (beta 0.1/ndim 12 is carried over from 128-atom BCC frames; magnetism of Cr-rich regions is untested; the campaign assumes non-magnetic).
 6. Python environment for stage 8 and for `MATSIM_PY`.
@@ -192,19 +168,18 @@ reported (a pilot-only loose `conv_thr` is not a qualified label).
 
 Status 2026-12-04: **scripts and configs only; none of these stages has been run** except `properties plan` for W, Hf and the six-element alloy
 (validation only, no model calls). All use the HydraGNN branch-7 (OMat24) path exactly as the engine example configures it
-(max_neighbours 80, spin 1.0, `MATSIM_HYDRAGNN_LOGDIR`/`MATSIM_HYDRAGNN_CHECKPOINT`). Engine pin unchanged; bumping it to the commit that
-contains the kinetics PR is a follow-up. DFT is enabled again (2026-12-04), but these stages do not use it: every barrier or energy here is MLIP-grade evidence.
+(max_neighbours 80, spin 1.0, `MATSIM_HYDRAGNN_LOGDIR`/`MATSIM_HYDRAGNN_CHECKPOINT`). The engine pin (34df99cb) contains the kinetics PR. DFT is enabled again (2026-12-04), but these stages do not use it: every barrier or energy here is MLIP-grade evidence.
 
 Prerequisites (other workstream, not implemented here): `mlip_readiness` (weights, capabilities, element coverage) and `silu_model`
 (OMat24 subset, SiLU node_sum training, extensivity gate).
 
 | Stage | Script | Default | Notes |
 |---|---|---|---|
-| mlip_qualification | `stages/mlip_qualification.sh` | plan (prints the commands); `RUN=1` evaluates on CPU (fp64) | Required before host_properties, alloy_sro_mc, cascades and defect_neb_mlip. Engine `mlip_physics_eval.py` against `pbe.yaml`, then `mlip_qualification_gate.py` with the engine limits in `benchmarks/refractory_physics/gate.yaml`: a within 1%; B, C11, C12 within 15%; C44 within 20%; α(300 K) within 25%; phonons stable and linear; B_Voigt consistent with B_EOS; Cr gated on its NM lattice constant only. `MATSIM_HYDRAGNN_GATE=1` adds the extensivity gate. Exits 1 when the model does not qualify, and 3 when the engine checkout predates the gate. With `MATSIM_HYDRAGNN_GATE=1` (and `MATSIM_HYDRAGNN_CHECKPOINT`, `MATSIM_HYDRAGNN_TEST_SPLIT` for the held-out errors) it also runs the extensivity gate per crystal and writes `model-qualification.json` via the engine `mlip_qualify.py`: every check plus the SHA-256 of the model files. host_properties, alloy_sro_mc, cascades, cascade_tde and defect_neb_mlip call `require_qualified_model` (_common.sh) in RUN/DISPATCH mode and exit 8 unless that record passed for exactly the model in use; there is no skip switch. The gate is on `engine.commit` (engine branch `hydragnn-stress-phonons`, which includes the model gates from engine PR #1; not yet merged to main). |
+| mlip_qualification | `stages/mlip_qualification.sh` | plan (prints the commands); `RUN=1` evaluates on CPU (fp64) | Required before host_properties, alloy_sro_mc, cascades and defect_neb_mlip. Engine `mlip_physics_eval.py` against `pbe.yaml`, then `mlip_qualification_gate.py` with the engine limits in `benchmarks/refractory_physics/gate.yaml`: a within 1%; B, C11, C12 within 15%; C44 within 20%; α(300 K) within 25%; phonons stable and linear; B_Voigt consistent with B_EOS; Cr gated on its NM lattice constant only. `MATSIM_HYDRAGNN_GATE=1` adds the extensivity gate. Exits 1 when the model does not qualify, and 3 when the engine checkout predates the gate. With `MATSIM_HYDRAGNN_GATE=1` (and `MATSIM_HYDRAGNN_CHECKPOINT`, `MATSIM_HYDRAGNN_TEST_SPLIT` for the held-out errors) it also runs the extensivity gate per crystal and writes `model-qualification.json` via the engine `mlip_qualify.py`: every check plus the SHA-256 of the model files. host_properties, alloy_sro_mc, cascades, cascade_tde and defect_neb_mlip call `require_qualified_model` (_common.sh) in RUN/DISPATCH mode and exit 8 unless that record passed for exactly the model in use; there is no skip switch. The gate is in `engine.commit` (ORNL main 34df99cb). |
 | cascade_tde | `stages/cascade_tde.sh` | plan; `RUN=1` evaluates | Threshold displacement energy of the qualified model with the cascades' ZBL repulsion (`short_range: zbl` is already in `config/cascade-mlip-lux.yaml`), per direction, against an 80-120 eV window for W. Required before cascades. |
 | md_thermal_expansion | `stages/md_thermal_expansion.sh` | plan; `RUN=1` evaluates | NPT lattice constant vs T for the qualified model; `alpha_L` against the QHA value (`QHA_ALPHA`, same T range). Classical MD: compare above the Debye temperature only. |
 | ood_committee | `stages/ood_committee.sh` | plan; `RUN=1` evaluates | Frames where several model variants disagree beyond `COMMITTEE_ENERGY_TOL`/`COMMITTEE_FORCE_TOL` (no defaults: choose them from the spread on held-out frames). Exit 1 when any frame is flagged. |
-| dft_validation | `stages/dft_validation.sh` | prepare-only; needs `resources.dft.enabled` | Cutoff check (80/960 vs 100/1200 Ry), Cr AFM vs NM, and mixing/defect/collision validation sets. Builds inputs; QE labelling is manual and a few node-hours. These are validation data, not training data. |
+| dft_validation | `stages/dft_validation.sh` | prepare-only; needs `resources.dft.enabled` | Cr AFM vs NM, and mixing/defect/collision validation sets, labelled at 180/2160 Ry. The former 80/960 vs 100/1200 Ry cutoff check (retired settings) was removed. Builds inputs; QE labelling is manual and a few node-hours. These are validation data, not training data. |
 | host_properties | `stages/host_properties.sh` | `properties plan` per element | W, Ta, Cr, V, Hf, Mo; E(V), phonons/QHA, surfaces, GSF, GB, dumbbell diffusion. `RUN=1` needs a GPU allocation. W checked by `check_w_literature.py` (reports "NOT FOUND" rather than passing). Hf bcc is dynamically unstable and Cr is magnetic: expect flagged results. |
 | alloy_sro_mc | `stages/alloy_sro_mc.sh` | plan | Six-species two-shell pair model + lattice MC (8x8x8, Warren-Cowley SRO). Pair cluster expansion only (no multi-body terms); see the guards list below. |
 | finite_temperature | `stages/finite_temperature.sh` | needs upstream outputs (exit 3) | `assemble_ft_bundle.py` builds the v1 bundle from equilibrium/phonons/alloy outputs. Alloy entries have no vibrational term. |
@@ -213,7 +188,7 @@ Prerequisites (other workstream, not implemented here): `mlip_readiness` (weight
 | defect_neb_mlip | `stages/defect_neb_mlip.sh` | `neb mlip` dry run: builds and validates every transition (16: vacancy, divacancies, solute-vacancy exchange for all 7 solutes incl. Re/Os, He/H-vacancy hops, dumbbell rotations); `DISPATCH=1` runs them (GPU, approval) | Endpoints referenced by catalog label; dumbbell atom_ids are taken from the structure (closest pair). MLIP-grade barriers only. Exit 3 without a catalog. |
 | kmc | `stages/kmc.sh` | exit 3 until NEB results exist | `kinetics build-network` -> `validate` -> `kmc`. `initial_state` is resolved from `manifest.json` to an `entry_id` (`KMC_INITIAL_ENTRY` = label or id, default V1). Attempt frequency 1e13 Hz is an assumption recorded by the engine; `require: exploratory`. |
 
-These three stages use the engine kinetics/defect-catalog PR (ORNL/matsim-agents#128), included in `engine.commit` (c9eb686a, which contains #128, #132 reference chemical potentials, #133 TST prefactors and #134 cluster expansion). As a safety guard they still exit 6 if the engine checkout lacks the real subcommands (`defects catalog`, `neb mlip`, `kinetics kmc|build-network|validate`, probed with `--help`), e.g. an older checkout run with `ENGINE_PIN_CHECK=skip`.
+These three stages use the engine kinetics/defect-catalog PR (ORNL/matsim-agents#128), included in `engine.commit` (34df99cb; since c9eb686a, which contains #128, #132 reference chemical potentials, #133 TST prefactors and #134 cluster expansion). As a safety guard they still exit 6 if the engine checkout lacks the real subcommands (`defects catalog`, `neb mlip`, `kinetics kmc|build-network|validate`, probed with `--help`), e.g. an older checkout run with `ENGINE_PIN_CHECK=skip`.
 
 Guards and checks added after review:
 - Every new stage calls `require_engine_pin` (`stages/_common.sh`): exit 7 unless the engine checkout is at `engine.commit`; a descendant

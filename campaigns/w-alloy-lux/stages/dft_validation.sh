@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Stage dft_validation (DFT-gated): the small QE checks that fix the one DFT protocol and give the
-# model qualification its missing reference data. Prepare-only: it builds the inputs and prints the
-# QE commands; labelling stays manual (near_equilibrium_qe.py label / qe_protocol_check.py *-run).
-#   1. cutoff: stress and Cij of 2-atom cells at 80/960 vs 100/1200 Ry   (qe_protocol_check.py cutoff-*)
-#   2. magnetism: Cr AFM vs NM energy and moment                         (qe_protocol_check.py magnetism-*)
-#   3. validation sets: mixing, defects, close-range collisions          (validation_sets.py build/compare)
+# Stage dft_validation (DFT-gated): small QE checks that give the model qualification its missing
+# reference data. Prepare-only: it builds the inputs and prints the QE commands; labelling stays
+# manual (near_equilibrium_qe.py label / qe_protocol_check.py magnetism-*).
+#   1. magnetism: Cr AFM vs NM energy and moment                         (qe_protocol_check.py magnetism-*)
+#   2. validation sets: mixing, defects, close-range collisions          (validation_sets.py build/compare)
+# The cutoff is not checked here: 180/2160 Ry is the owner's decision of 2026-12-05 for every campaign
+# calculation (config/campaign-lux.yaml). The former 80/960 vs 100/1200 Ry cutoff check
+# (qe_protocol_check.py cutoff-*) compared two retired settings and was removed.
+# Label with a QE config at 180/2160 Ry. The sets' k-spacing (0.22 1/A, 2pi included) is denser than
+# the campaign floor (0.1105 2pi/A = 0.694 1/A).
 # These are validation data, never training data. Needs resources.dft.enabled (campaign.yaml).
 set -euo pipefail
 # shellcheck disable=SC1091
@@ -16,14 +20,11 @@ done
 DEST="${OUTPUT_DIR}/dft-validation"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 A_W="${LATTICE_A:-3.184}"
-for el_a in ${CUTOFF_CRYSTALS:-W:3.184 Ta:3.319}; do
-  "${MATSIM_PY}" scripts/datasets/qe_protocol_check.py cutoff-build --element "${el_a%%:*}" --a "${el_a##*:}" --out "${DEST}/cutoff-${el_a%%:*}"
-done
 "${MATSIM_PY}" scripts/datasets/validation_sets.py build --a "${A_W}" --families mixing defects collisions --out "${DEST}/sets" \
   2>&1 | tee "${OUTPUT_DIR}/logs/validation-sets-build.log"
 cat <<MSG
 Prepared in ${DEST}. Next, by hand and after approval (QE on Lux, a few node-hours in total):
-  label each cutoff-* and sets/ directory with scripts/datasets/near_equilibrium_qe.py label (see the engine docs/mlip-qualification-gate.md)
-  qe_protocol_check.py cutoff-compare / magnetism-run + magnetism-report   -> fix the cutoff and the Cr treatment
+  label sets/ with scripts/datasets/near_equilibrium_qe.py label at 180/2160 Ry (see the engine docs/mlip-qualification-gate.md)
+  qe_protocol_check.py magnetism-run + magnetism-report   -> the Cr treatment
   validation_sets.py compare --mlip-config ${OUTPUT_DIR}/mlip-qualification/mlip-eval.yaml   -> MLIP error on mixing/defects/collisions
 MSG

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Submit (or, by default, only PRINT) one full 1,024-atom SCF job on Lux.
-# usage: ACCOUNT=<ven136|csc709> CALC_DIR=<dir with pw.in> [NODES=4] [WALLTIME=12:00:00] \
+# usage: ACCOUNT=<ven136|csc709> CALC_DIR=<dir with pw.in> [NODES=8] [WALLTIME=12:00:00] \
 #        [QOS=<name>] [SUBMIT=1] submit-qe-1024-lux.sh
 # Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md.
 set -euo pipefail
@@ -9,7 +9,7 @@ LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns
 PROJECT_ROOT="${PROJECT_ROOT:-${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO (engine checkout at the campaign pin)}}"
 ACCOUNT="${ACCOUNT:?set ACCOUNT (ven136 or csc709)}"
 CALC_DIR="${CALC_DIR:?set CALC_DIR}"
-NODES="${NODES:-4}"
+NODES="${NODES:-8}"
 WALLTIME="${WALLTIME:-12:00:00}"
 QOS_ARGS=()
 [[ -n "${QOS:-}" ]] && QOS_ARGS=(-q "${QOS}")

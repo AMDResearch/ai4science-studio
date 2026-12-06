@@ -2,22 +2,23 @@
 # W-alloy full 1,024-atom QE SCF on OLCF Lux. Lux port of
 # deployments/frontier/campaigns/qe-1024/qe_1024_job.sbatch.
 #
-# NOT YET SUBMITTED. Run it only after the 128-atom k-point test passed AND a node-hour budget is
-# approved (see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md). Use campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh.
+# NOT YET SUBMITTED. Needs an approved node-hour budget (see
+# material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md). Use campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh.
+# Cutoff 180/2160 Ry and k 3x3x3 are the owner's decision (2026-12-05), not conditional on a test run.
 #   sbatch --parsable -A <ven136|csc709> -N <nodes> -t <hh:mm:ss> \
 #     --export=ALL,PROJECT_ROOT=<engine>,LUX_DIR=<studio deployments-lux>,CALC_DIR=<calc dir> qe_1024_job.sbatch
 #
 # Env:  PROJECT_ROOT, LUX_DIR, CALC_DIR (dir with the gate-validated pw.in; required)
-#       NPOOL  default = nodes/2 (min 1): pools of 2 nodes = 16 GPUs. Default job = 4 nodes, 2 pools of 7 k-points each
-#              (decision 2026-12-04). NOT one pool per GPU: at 100/1200 Ry
-#              the 1,024-atom cell needs very roughly 1.7 TB for the Davidson work arrays per pool (estimate, not measured),
-#              far above one 288 GB GPU, so each pool must span several GPUs. The 3x3x3 mesh has at most 14 irreducible
-#              k-points with time reversal only. Two nodes per pool is about 37% of HBM by that
-#              estimate; one node per pool (NPOOL = nodes) would be about 74%, too tight.
-#       PW_BIN, OMP_NUM_THREADS as in qe_kconv_job.sbatch
+#       NPOOL  default = nodes/4 (min 1): pools of 4 nodes = 32 GPUs. Default job = 8 nodes, 2 pools of 7 k-points each.
+#              NOT one pool per GPU: at 100/1200 Ry the 1,024-atom cell needed very roughly 1.7 TB for the Davidson
+#              work arrays per pool (estimate, not measured); 180/2160 Ry has about 2.4x the plane waves, so about
+#              4.1 TB per pool. Four nodes per pool (8 x 288 GB x 4 = 9.2 TB) is about 44% of HBM by that estimate;
+#              two nodes per pool would be about 88%, too tight. The 3x3x3 mesh has at most 14 irreducible
+#              k-points with time reversal only. Wall time at 180/2160 is not measured.
+#       PW_BIN   pw.x (default from setup/lux-qe-env.sh); OMP_NUM_THREADS as exported
 #SBATCH -J walloy-qe1024
 #SBATCH -p batch
-#SBATCH -N 4
+#SBATCH -N 8
 #SBATCH --gpus-per-node=8
 #SBATCH --exclusive
 #SBATCH -t 12:00:00
@@ -43,9 +44,9 @@ NODES="${SLURM_JOB_NUM_NODES:-1}"
 # lux_srun_pw starts NODES * GPUS_PER_NODE ranks; QE needs the pool count to divide them evenly.
 RANKS=$(( NODES * ${GPUS_PER_NODE:-8} ))
 if [[ -z "${NPOOL:-}" ]]; then
-  # Default: about one pool per two nodes, lowered to the nearest divisor of the rank count
-  # (seven nodes x 8 GPUs = 56 ranks gives 2 pools, not 3).
-  NPOOL=$(( NODES / 2 > 0 ? NODES / 2 : 1 ))
+  # Default: about one pool per four nodes, lowered to the nearest divisor of the rank count
+  # (fourteen nodes x 8 GPUs = 112 ranks gives 2 pools, not 3).
+  NPOOL=$(( NODES / 4 > 0 ? NODES / 4 : 1 ))
   while (( RANKS % NPOOL != 0 )); do NPOOL=$(( NPOOL - 1 )); done
 fi
 [[ "${NPOOL}" =~ ^[1-9][0-9]*$ ]] && (( RANKS % NPOOL == 0 )) \
