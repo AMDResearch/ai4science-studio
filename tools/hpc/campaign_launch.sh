@@ -224,10 +224,12 @@ fi
 acct_prefix=""
 [ -z "${account}" ] || [ -n "${!account_param:-}" ] || acct_prefix="${account_param}=${account} "  # account came from the site default
 echo "stage mode: ${mode}"
-# Wrapper stages build their own sbatch line from NODES and WALLTIME. Forward only values that are set: an explicit
-# --nodes/--time, else the resolved campaign value unless the caller already exported NODES/WALLTIME.
-fwd_nodes="${nodes_cli}"; [ -n "${nodes_cli}" ] || [ -n "${NODES:-}" ] || fwd_nodes="${nodes}"
-fwd_walltime="${walltime_cli}"; [ -n "${walltime_cli}" ] || [ -n "${WALLTIME:-}" ] || fwd_walltime="${walltime}"
+# Wrapper stages build their own sbatch line from NODES and WALLTIME (launch-plan workloads row, else the wrapper's literals).
+# Forward ONLY what the user set: --nodes/--time, else an NODES/WALLTIME already in the environment. A campaign-derived value
+# (allocation_nodes, the stage walltime) is never forwarded: it is the campaign allocation, not the shape of this stage, and as an
+# explicit value it would override the workloads row (e.g. 128 atoms x 4 k-points = 1 node).
+fwd_nodes="${nodes_cli:-${NODES:-}}"
+fwd_walltime="${walltime_cli:-${WALLTIME:-}}"
 case "${mode}" in
   sbatch) build_sbatch "\$${account_param}"; echo "sbatch command (dry run):"; echo "  ${acct_prefix}${cmd[*]} ${script}" ;;
   login)  echo "login-node command (dry run):"; echo "  ${script}" ;;

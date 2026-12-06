@@ -8,8 +8,8 @@
 #
 #   prepare : generate the k4 input at the pin (prepare-walloy-lux.sh kconv, AI4S_SCF_PROFILE from campaign.yaml, node-local pseudo copy),
 #             then make a THROW-AWAY copy with `sed` setting electron_maxstep=3 (a documented hand edit; the copy is "not a result").
-#   submit  : ACCOUNT=csc709 NODES=1 WALLTIME=00:20:00 SUBMIT=1 submit-qe-kconv-lux.sh with MESHES=4. NODES=1 is set EXPLICITLY: the validated k4 shape
-#             is 1 node, while `campaign_launch.sh --stage dft_128atom_test` forwards NODES=8 (the campaign allocation_nodes; see the S3 golden).
+#   submit  : ACCOUNT=csc709 NODES=1 WALLTIME=00:20:00 SUBMIT=1 submit-qe-kconv-lux.sh with MESHES=4. NODES=1 is set EXPLICITLY (the validated k4 shape
+#             is 1 node); `campaign_launch.sh` no longer forwards the campaign allocation_nodes (8) to wrapper stages, so the plan row gives 1 node too.
 #             Defaults of lux-qe-env.sh apply (OMP 16 with cores binding at 128 atoms, npool 8, 8 ranks).
 #   compare : smoke_compare.py of the job's pw.out against the validated 2026-12-04 k4 pw.out (tolerance 1e-4 Ry on iteration 1).
 #             With a JOBID it also reads State/ExitCode from sacct. The 3-iteration probe is EXPECTED to end FAILED, exit 1:0, after `JOB DONE`

@@ -22,5 +22,5 @@ llm key: unset (set MATSIM_VLLM_API_KEY or MATSIM_VLLM_KEY_FILE before a real ru
 engine resources validation skipped: matsim-agents CLI not on PATH (run: matsim-agents resources validate <plan>)
 stage mode: wrapper
 wrapper command (dry run; the wrapper itself prints or submits):
-  ACCOUNT="$ACCOUNT" NODES=8 WALLTIME=02:00:00 campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh   # SUBMIT=1 is added only with --submit
+  ACCOUNT="$ACCOUNT" campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh   # SUBMIT=1 is added only with --submit
 [exit 0]

@@ -221,9 +221,10 @@ are byte-identical; the plan also carries the site `partition`.
 `submit-qe-kconv-lux.sh` and `submit-qe-1024-lux.sh` read the plan (`LAUNCH_PLAN=<json>`, which `campaign_launch.sh --submit` exports for
 wrapper stages, or `AI4S_PYTHON` set so the wrapper renders it; see `setup/lux-launch-plan.sh`). Precedence: explicit `NODES`/`WALLTIME`/`NPOOL`/
 `PARTITION` > a matching WORKLOAD row (exact `n_atoms`+`n_kpoints`, else `n_atoms`; the default row never applies) > the wrapper literal (kconv
-1 node 04:00:00; 1,024 atoms 8 nodes 12:00:00). The site partition becomes `-p` on the command line when a plan is read; `#SBATCH -p/-N/-t` stay in the job
-scripts, and the command line overrides them. A `NODES` that `campaign_launch.sh` forwards from `allocation_nodes` is an explicit value, so it still wins
-over a plan row for `dft_128atom_test`. Slurm logs go to `LOG_DIR` (default `OUTPUT_DIR/logs`, else `<run dir>/slurm-logs`), not the repo worktree.
+1 node 04:00:00; 1,024 atoms 8 nodes 12:00:00). The site partition becomes `-p` on the command line when a plan is read; the job scripts carry no
+`#SBATCH -p/-N/-t` lines, so nodes, partition and walltime come only from the command line. `campaign_launch.sh` forwards `NODES`/`WALLTIME` to a wrapper
+stage only when the user set them (`--nodes`/`--time` or an exported `NODES`/`WALLTIME`); the campaign `allocation_nodes` is never forwarded, so the workloads row
+(128 atoms x 4 k-points = 1 node) takes effect for `dft_128atom_test`. Slurm logs go to `LOG_DIR` (default `OUTPUT_DIR/logs`, else `<run dir>/slurm-logs`), not the repo worktree.
 
 ## Site launch facts (declared copy)
 

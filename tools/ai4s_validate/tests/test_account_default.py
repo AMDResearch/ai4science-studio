@@ -84,7 +84,7 @@ class LauncherAccount(unittest.TestCase):
         git = bindir / "git"
         git.write_text(f'#!/usr/bin/env bash\ncase "$*" in *rev-parse*) echo {pin};; esac\nexit 0\n')
         git.chmod(git.stat().st_mode | stat.S_IXUSR)
-        env = {k: v for k, v in os.environ.items() if k not in ("ACCOUNT", "MATSIM_PSEUDO_DIR")}
+        env = {k: v for k, v in os.environ.items() if k not in ("ACCOUNT", "MATSIM_PSEUDO_DIR", "NODES", "WALLTIME")}
         env.update(PATH=f"{bindir}:{env['PATH']}", MATSIM_AGENTS_REPO=td, AI4S_PYTHON=sys.executable, **extra)
         return subprocess.run(["bash", str(LAUNCH), str(CAMPAIGN), *args], env=env, capture_output=True, text=True)
 
@@ -109,10 +109,23 @@ class LauncherAccount(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=6 WALLTIME=01:00:00 \S*submit-qe-kconv-lux\.sh")
 
-    def test_wrapper_stage_keeps_an_exported_nodes_value(self) -> None:
+    def test_wrapper_stage_forwards_nothing_when_nothing_is_set(self) -> None:
+        # The campaign allocation_nodes (8) and the stage walltime are NOT the shape of a wrapper stage: the launch-plan workloads
+        # row (128 atoms x 4 k-points = 1 node) and the wrapper literals must apply.
+        r = self.run_launcher(("--stage", "dft_128atom_test"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" \S*submit-qe-kconv-lux\.sh")
+        self.assertNotIn("NODES=", r.stdout.split("wrapper command", 1)[1])
+        self.assertNotIn("WALLTIME=", r.stdout.split("wrapper command", 1)[1])
+
+    def test_wrapper_stage_forwards_an_exported_nodes_value(self) -> None:
         r = self.run_launcher(("--stage", "dft_128atom_test"), NODES="3")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotRegex(r.stdout, r"ACCOUNT=\S+ NODES=")  # not overridden by the campaign allocation
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=3 \S*submit-qe-kconv-lux\.sh")
+
+    def test_wrapper_stage_cli_nodes_wins_over_exported(self) -> None:
+        r = self.run_launcher(("--stage", "dft_128atom_test", "--nodes", "2"), NODES="3")
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=2 \S*submit-qe-kconv-lux\.sh")
 
     def test_unlisted_account_rejected(self) -> None:
         r = self.run_launcher(ACCOUNT="lrn999")
