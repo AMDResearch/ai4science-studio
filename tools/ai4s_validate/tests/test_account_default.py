@@ -25,11 +25,11 @@ SBATCH_ACCT = re.compile(r"^\s*#SBATCH\s+(?:-A|--account)(?:=|\s+)(\S+)")
 
 
 class SiteDefault(unittest.TestCase):
-    def test_default_is_csc709_and_allowlist_unchanged(self) -> None:
+    def test_default_is_csc709_and_allowlist_adds_lrn130_only(self) -> None:
         acct = yaml.safe_load((REAL / "sites" / "lux.yaml").read_text())["scheduler"]["account"]
         self.assertEqual(acct["param"], "ACCOUNT")
         self.assertEqual(acct["default"], "csc709")
-        self.assertEqual(acct["allowed"], ["ven136", "csc709"])
+        self.assertEqual(acct["allowed"], ["ven136", "csc709", "lrn130"])
         self.assertEqual(check_campaigns(REAL).errors, [])
 
     def test_default_outside_allowlist_rejected(self) -> None:
