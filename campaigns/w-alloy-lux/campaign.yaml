@@ -41,7 +41,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 3d3d0332ecd25bc862189658993200917729ea48
+  commit: 3d3fca79773c2f366f6029ef4f0c4ac5875d65b6
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
