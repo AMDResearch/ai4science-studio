@@ -43,8 +43,9 @@ accepts that). Dry-run mode checks the pin too. Bump = edit `engine.commit`.
 Current pins (first pin was `501f117`, 2026-12-03):
 
 - `e3-mlip-lux`, `nb2o5-discovery`: `b09096cf98ca353cd41fad91d5df46834c86f76e` (upstream main, 2026-12-04; not re-run at it).
-- `w-alloy-lux`: `47f3c5e049838e88a04c0d2074918195555029a9` (ORNL main after #147, 2026-12-05: 180/2160 Ry, k-points
-  fixed per cell size, QE checkpoint/restart; #146 and #147 are docs only, so the code equals the earlier pin `34df99cb`). This engine has no named SCF profiles, so `w-alloy-lux` selects none; its
+- `w-alloy-lux`: `844b89dca12bcc8161e7618106b3412702d78ed2` (ORNL main after #148, 2026-12-05: 180/2160 Ry, k-points
+  fixed per cell size, QE checkpoint/restart; #146 and #147 are docs only; #148 adds an optional QE checkpoint segment cap,
+  `segment_sec`, off unless a QE config sets it, and `w-alloy-lux` sets none). This engine has no named SCF profiles, so `w-alloy-lux` selects none; its
   Lux solver settings are applied by `deployments-lux/campaigns/qe-1024/apply_scf_overrides.py`.
 
 ## SCF-solver profile (selected by name)

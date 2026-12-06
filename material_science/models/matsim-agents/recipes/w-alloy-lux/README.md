@@ -3,9 +3,9 @@
 **Status 2026-12-04: offline stages re-run at engine b09096cf (CPU only, no Slurm, no pw.x), same results as at 501f117. DFT is switched ON in the campaign (user decision), still dry-run by default; the Lux QE launch recipe is validated on a small phosphorene case, the 128-atom W-alloy test is still pending, so no W-alloy DFT result exists yet.** Research and engineering use only.
 
 Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine `ORNL/matsim-agents` pinned to upstream main
-`47f3c5e049838e88a04c0d2074918195555029a9` (bumped on 2026-12-05 to main after #147, which carries #142-#147: Hf lattice fix, QE
-checkpoint/restart, magnetic fine-tuning, 180/2160 Ry, k fixed per cell size and the round-0 check record; before that
-`caf14eed` (#146) and `34df99cb` (#145), same code (#146 and #147 changed docs and config comments only) and `366bc64e` on the retired engine branch `hydragnn-stress-phonons`,
+`844b89dca12bcc8161e7618106b3412702d78ed2` (bumped on 2026-12-05 to main after #148, which carries #142-#148: Hf lattice fix, QE
+checkpoint/restart (since #148 with an optional segment cap, `segment_sec`, that `w-alloy-lux` does not set), magnetic fine-tuning, 180/2160 Ry, k fixed per cell size and the round-0 check record; before that
+`47f3c5e0` (#147), `caf14eed` (#146) and `34df99cb` (#145), same code (#146 and #147 changed docs and config comments only) and `366bc64e` on the retired engine branch `hydragnn-stress-phonons`,
 and earlier main `d4bcb6e`, `04e7e7a`, `501f117`; PR #83 is already merged), site overlay
 `sites/lux.yaml`, DFT stages enabled by `resources.dft.enabled: true` (2026-12-04). See `docs/campaign-layering.md`.
 Dry run: `/run-campaign w-alloy-lux` or `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage <id>`.
@@ -36,7 +36,7 @@ nothing rewrites a generated `pw.in`.
 |---|---|---|
 | `stage_pseudopotentials` (optional) | ran | 10/10 UPFs sha256-match the engine manifest; copy at the `MATSIM_PSEUDO_DIR` default in `campaign.yaml` (move to a stable project path before compute) |
 | `offline_checks` | ran, pass | `validate` exit 0 (1,024 sites, repeats 8,8,8), `plan` exit 0, pytest subset 37 passed |
-| `generate_inputs` | ran, pass (2026-12-04, at 100/1200 Ry; regenerate at the 47f3c5e0 pin for 180/2160) | 18 entries PREPARED, pw.in sanity (nat, cutoffs, K_POINTS 3 3 3, UPFs present) |
+| `generate_inputs` | ran, pass (2026-12-04, at 100/1200 Ry; regenerate at the 844b89dc pin for 180/2160) | 18 entries PREPARED, pw.in sanity (nat, cutoffs, K_POINTS 3 3 3, UPFs present) |
 | `radiation_inputs` | SPECTRA-PKA and OpenMC built by the engine's Lux builders (#116/#117; gfortran 14.4.0 is at `/sw/lux/gcc/14.4.0/bin`, not on PATH); no LAMMPS/EAM demo files on Lux; unit tests pass (SPECTRA-PKA 115, OpenMC 24 + 4 skipped) |
 | `higher_level_dry_runs` | ran, pass | hierarchy coverage dry (cantor example), `resources plan/validate`, `properties plan`, AL `init-campaign`; AL `validate-config` needs a pw.x launcher, `active-learning run` not run (live) |
 | `dft_1024_scf`, `defect_migration`, `active_learning` | enabled (DFT), not run | `dft.enabled: true` by user decision 2026-12-04 (was off; multi-rank pw.x slowness of 2026-12-03 not re-tested on the new QE build); 1,024-atom SCF and later stages need approval |
