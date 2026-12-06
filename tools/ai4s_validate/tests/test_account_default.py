@@ -75,7 +75,7 @@ class PseudoLabel(unittest.TestCase):
 class LauncherAccount(unittest.TestCase):
     """Dry-run the launcher with a stub `git` that reports the pinned engine commit."""
 
-    def run_launcher(self, **extra: str) -> subprocess.CompletedProcess:
+    def run_launcher(self, args: tuple[str, ...] = (), **extra: str) -> subprocess.CompletedProcess:
         td = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, td, True)
         pin = yaml.safe_load(CAMPAIGN.read_text())["engine"]["commit"]
@@ -86,7 +86,7 @@ class LauncherAccount(unittest.TestCase):
         git.chmod(git.stat().st_mode | stat.S_IXUSR)
         env = {k: v for k, v in os.environ.items() if k not in ("ACCOUNT", "MATSIM_PSEUDO_DIR")}
         env.update(PATH=f"{bindir}:{env['PATH']}", MATSIM_AGENTS_REPO=td, AI4S_PYTHON=sys.executable, **extra)
-        return subprocess.run(["bash", str(LAUNCH), str(CAMPAIGN)], env=env, capture_output=True, text=True)
+        return subprocess.run(["bash", str(LAUNCH), str(CAMPAIGN), *args], env=env, capture_output=True, text=True)
 
     def test_unset_uses_site_default(self) -> None:
         r = self.run_launcher()
@@ -98,6 +98,21 @@ class LauncherAccount(unittest.TestCase):
         r = self.run_launcher(ACCOUNT="ven136")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("account: ven136 [env $ACCOUNT]", r.stdout)
+
+    def test_lrn130_accepted_via_env_but_is_not_the_default(self) -> None:
+        r = self.run_launcher(ACCOUNT="lrn130")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("account: lrn130 [env $ACCOUNT]", r.stdout)
+
+    def test_wrapper_stage_forwards_nodes_and_walltime(self) -> None:
+        r = self.run_launcher(("--stage", "dft_128atom_test", "--nodes", "6", "--time", "01:00:00"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=6 WALLTIME=01:00:00 \S*submit-qe-kconv-lux\.sh")
+
+    def test_wrapper_stage_keeps_an_exported_nodes_value(self) -> None:
+        r = self.run_launcher(("--stage", "dft_128atom_test"), NODES="3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotRegex(r.stdout, r"ACCOUNT=\S+ NODES=")  # not overridden by the campaign allocation
 
     def test_unlisted_account_rejected(self) -> None:
         r = self.run_launcher(ACCOUNT="lrn999")

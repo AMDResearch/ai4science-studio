@@ -130,6 +130,7 @@ fi
 # 5. Resolve the stage.
 partition="$(render get scheduler.partition)"
 gpus="$(render get scheduler.gpus_per_node)"
+nodes_cli="${nodes}"; walltime_cli="${walltime}"   # explicit --nodes/--time win over an exported NODES/WALLTIME for wrapper stages
 nodes="${nodes:-$(render get allocation_nodes)}"
 script=""
 mode="sbatch"
@@ -222,11 +223,15 @@ fi
 acct_prefix=""
 [ -z "${account}" ] || [ -n "${!account_param:-}" ] || acct_prefix="${account_param}=${account} "  # account came from the site default
 echo "stage mode: ${mode}"
+# Wrapper stages build their own sbatch line from NODES and WALLTIME. Forward only values that are set: an explicit
+# --nodes/--time, else the resolved campaign value unless the caller already exported NODES/WALLTIME.
+fwd_nodes="${nodes_cli}"; [ -n "${nodes_cli}" ] || [ -n "${NODES:-}" ] || fwd_nodes="${nodes}"
+fwd_walltime="${walltime_cli}"; [ -n "${walltime_cli}" ] || [ -n "${WALLTIME:-}" ] || fwd_walltime="${walltime}"
 case "${mode}" in
   sbatch) build_sbatch "\$${account_param}"; echo "sbatch command (dry run):"; echo "  ${acct_prefix}${cmd[*]} ${script}" ;;
   login)  echo "login-node command (dry run):"; echo "  ${script}" ;;
   wrapper) echo "wrapper command (dry run; the wrapper itself prints or submits):"
-           echo "  ACCOUNT=\"$([ -n "${acct_prefix}" ] && echo "${account}" || echo "\$${account_param}")\" ${script}   # SUBMIT=1 is added only with --submit" ;;
+           echo "  ACCOUNT=\"$([ -n "${acct_prefix}" ] && echo "${account}" || echo "\$${account_param}")\"${fwd_nodes:+ NODES=${fwd_nodes}}${fwd_walltime:+ WALLTIME=${fwd_walltime}} ${script}   # SUBMIT=1 is added only with --submit" ;;
 esac
 
 if [ "${submit}" -eq 1 ]; then
@@ -240,6 +245,8 @@ if [ "${submit}" -eq 1 ]; then
     login) exec "${REPO_ROOT}/${script}" ;;
     wrapper)
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
+      [ -z "${fwd_nodes}" ] || export NODES="${fwd_nodes}"
+      [ -z "${fwd_walltime}" ] || export WALLTIME="${fwd_walltime}"
       ACCOUNT="${account}" SUBMIT=1 exec "${REPO_ROOT}/${script}" ;;
   esac
 fi
