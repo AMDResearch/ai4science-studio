@@ -4,7 +4,7 @@
 set -uo pipefail
 HERE="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 fail=0
-for check in shell_syntax boundary_check golden_launch golden_wrappers pwout_verdict; do
+for check in shell_syntax boundary_check pin_check golden_launch golden_wrappers pwout_verdict; do
   if [ "${check}" = shell_syntax ] || [ "${check}" = boundary_check ]; then args=(); else args=("$@"); fi
   "${HERE}/${check}.sh" "${args[@]}" || fail=1
 done

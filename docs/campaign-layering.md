@@ -44,6 +44,20 @@ Current pin: `b09096cf98ca353cd41fad91d5df46834c86f76e` (upstream main, 2026-12-
 W-alloy offline checks were re-run at this pin with identical results; the e3-mlip-lux and nb2o5-discovery campaigns share the
 value but were not re-run at it.
 
+### Bumping the pin
+
+Never bump `engine.commit` together with another change. Check out the candidate in a matsim-agents checkout and run
+`MATSIM_AGENTS_REPO=<checkout> MATSIM_PY=<python with its deps> tools/hpc/pin_bump_check.sh <new-40-char-sha> [--with-pytest]`.
+It edits nothing: it re-runs, on a scratch copy of this tree with only `engine.commit` changed, the launcher goldens
+(`tests/golden/launch`), the pin list (`tests/golden/pins`, which must also descend from upstream `b09096cf`, see
+`tools/regress/pin_check.sh`), the generated W-alloy input goldens (`tests/golden/walloy-inputs`, `make regress-engine`) and the
+consumer contract test (`tests/test_engine_contract.py`), prints every golden line that would change plus the `git diff --stat`
+of the matsim-agents paths AI4Science Studio consumes, and exits 1 if any golden changed unless `--accept` is given. A pin bump
+passes only when the printed differences are exactly the intended ones (the pin lines, and whatever matsim-agents change the bump is
+for); then commit `engine.commit` and the updated goldens (`--update` of `golden_launch.sh`, `walloy_inputs_golden.sh`,
+`pin_check.sh`) together, and run `tools/regress/no_inflight.sh` first if any job might be queued. Today the three campaigns pin two
+different commits (`tests/golden/pins/pins.txt`).
+
 ## SCF-solver profile (selected by name)
 
 Solver-stability settings (`mixing_beta`, `mixing_ndim`, `electron_maxstep`) are neither AI4Science Studio config nor a
@@ -206,7 +220,9 @@ preflight, dry-run non-DFT stages in order, then a hard approval gate before any
 
 ```bash
 make fix && make check          # includes schemas/campaign|site checks
-make test                       # tools/ai4s_validate/tests/test_campaigns.py
+make test                       # unit tests; `make test-fast` is a ~2 s subset
+make regress                    # no-compute golden snapshots (launch, wrappers, pw.out verdicts, pins, boundary ratchet)
+make regress-engine             # needs MATSIM_AGENTS_REPO + MATSIM_PY: generated W-alloy inputs + consumer contract
 ACCOUNT=csc709 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
   tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage offline_checks
 PYTHONPATH=tools python -m ai4s_validate.campaign_render campaigns/w-alloy-lux/campaign.yaml resources
