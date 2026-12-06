@@ -60,7 +60,10 @@ if [[ "${MATSIM_HYDRAGNN_GATE:-0}" == 1 ]]; then
     # The crystal's magnetic state (last field nm|fm=M|afm=M, as in mlip_physics_eval --crystal) is the gate's
     # --magnetic (engine #149), so the gate evaluates the same state as the physics eval; a c/a field is not one.
     mag=""; [[ "${rest##*:}" =~ ^(nm|fm=.+|afm=.+)$ ]] && mag="${rest##*:}"
-    ext_cmds+=("${MATSIM_PY} scripts/diagnostics/hydragnn_extensivity_gate.py --logdir ${LOGDIR} --element ${el} --lattice ${lat} --a ${a} ${mag:+--magnetic ${mag} }${MATSIM_HYDRAGNN_TEST_SPLIT:+--test-split ${MATSIM_HYDRAGNN_TEST_SPLIT} }--out ${DEST}/extensivity-${el}.json")
+    # hcp c/a (the field after A) goes to the gate too, so both evaluate the same cell; gates without
+    # --c-over-a cannot build hcp cells at all (fix on engine branch extensivity-gate-hcp).
+    coa=""; [[ "${lat}" == hcp && "${rest%%:*}" =~ ^[0-9.]+$ ]] && grep -q -- '"--c-over-a"' scripts/diagnostics/hydragnn_extensivity_gate.py && coa="${rest%%:*}"
+    ext_cmds+=("${MATSIM_PY} scripts/diagnostics/hydragnn_extensivity_gate.py --logdir ${LOGDIR} --element ${el} --lattice ${lat} --a ${a} ${coa:+--c-over-a ${coa} }${mag:+--magnetic ${mag} }${MATSIM_HYDRAGNN_TEST_SPLIT:+--test-split ${MATSIM_HYDRAGNN_TEST_SPLIT} }--out ${DEST}/extensivity-${el}.json")
   done
   ext=(--extensivity "${DEST}/extensivity-W.json")
 fi

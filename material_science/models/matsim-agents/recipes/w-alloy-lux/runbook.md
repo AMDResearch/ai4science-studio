@@ -4,6 +4,8 @@ Companion to [w-alloy-first-test.md](w-alloy-first-test.md) (Frontier) and
 [w-alloy-lux-adaptation.md](w-alloy-lux-adaptation.md). **Status: offline checks run, no compute submitted.** Do not start any stage with compute until the campaign
 owner releases it.
 
+> **Engine checkout at the pin (Lux):** `MATSIM_AGENTS_REPO=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/matsim-agents-pin-9ad83ee8` (detached worktree; the live `matsim-agents` checkout is older, is read by running jobs and fails the pin check, exit 7).
+>
 > **Pinned to matsim-agents ORNL main 9ad83ee8 (2026-12-06, after #152: #149 magnetic extensivity gate, #150 cascade yields tied to their spectrum (`kinetics write-yields`), #151 round-0 record, #152 composition apportionment; DFT code unchanged since 844b89dc). Before that 844b89dc (2026-12-05, after #148, which adds an optional QE checkpoint segment cap that this campaign does not set; was 47f3c5e0 (#147), caf14eed (#146) and 34df99cb (#145), same code as each other, 366bc64e on the retired `hydragnn-stress-phonons` branch, earlier main 443569b, b09096c, 04e7e7a, 501f117).** The campaign moved after the first version of
 > this runbook: cutoffs 180/2160 Ry (owner decision 2026-12-05 for every campaign calculation, not conditional on a test run; not 100/1200 or 51/650), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-7 (not 1e-6),
 > k-mesh 3x3x3 (not 2x2x2), Hf and Mo added to the alloy and the pslibrary manifest (ten UPFs, hashes in
