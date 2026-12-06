@@ -23,7 +23,7 @@
 &ELECTRONS
   conv_thr         = 1.00000000d-09
   mixing_beta      = 1.00000000d-01
-  electron_maxstep = 150
+  electron_maxstep = 200
   mixing_ndim      = 12
 /
 &IONS

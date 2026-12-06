@@ -89,7 +89,7 @@ bash campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh full 
 Expect the guide's table on origin/main (501f117 and b09096cf): 18 entries (15 SCF in nonmagnetic, ferromagnetic and antiferromagnetic
 states, 3 NEB), all PREPARED, with 1022-1025 atoms. Verified offline on Lux (see OFFLINE-CHECKS.md).
 `INPUT_BLOCKED: missing pseudopotentials` means `MATSIM_PSEUDO_DIR` is wrong. The override step patches `pw.in` of the
-fifteen SCF directories (every `*/pw.in` except `neb_*`) (beta 0.1, ndim 12, maxstep 150) and writes `pw.in.overrides.json`. Do not patch NEB endpoint inputs.
+fifteen SCF directories (every `*/pw.in` except `neb_*`) (beta 0.1, ndim 12, maxstep 200 at pin 446a375b; 150 before) and writes `pw.in.overrides.json`. Do not patch NEB endpoint inputs.
 
 ## Stage 4a: 128-atom k-point convergence (smallest real compute)
 

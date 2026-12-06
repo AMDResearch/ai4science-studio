@@ -48,7 +48,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -119,7 +118,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -190,7 +188,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -261,7 +258,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -332,7 +328,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -403,7 +398,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -474,7 +468,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -545,7 +538,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -616,7 +608,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -687,7 +678,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -758,7 +748,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -829,7 +818,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -900,7 +888,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -971,7 +958,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -1042,7 +1028,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -1103,7 +1088,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -1163,7 +1147,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",
@@ -1223,7 +1206,6 @@
    "ecutrho_ry": 1200.0,
    "ecutwfc_ry": 100.0,
    "extra_electrons": {
-    "electron_maxstep": 150,
     "mixing_ndim": 12
    },
    "functional": "PBE",

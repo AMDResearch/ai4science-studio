@@ -20,7 +20,7 @@ block (Cr, starting 0.1) prepares every structure nonmagnetic, ferromagnetic and
 (15 SCF + 3 NEB), none `INPUT_BLOCKED`**. Directories are state-qualified (`vacancy_nonmagnetic`, ...). Minimum pseudopotential
 cutoffs (53.793/645.077 Ry) are enforced in code. No converged 1,024-atom QE result exists. The former 51/650 Ry, 2x2x2 and nine-entry
 guide are obsolete. Physics lives in the engine; AI4Science Studio never overrides it. The Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12,
-electron_maxstep 150) are an engine-owned named profile, `hard-metal-conservative`, selected by `engine.scf_profile` in `campaign.yaml`;
+electron_maxstep 200, inherited from the matsim-agents default since pin 446a375b; earlier k4/k6/k8, cutoff and vacancy runs used 150 with conv_thr 1e-7 and never reached the limit, 42 iterations) are an engine-owned named profile, `hard-metal-conservative`, selected by `engine.scf_profile` in `campaign.yaml`;
 nothing rewrites a generated `pw.in`.
 
 ## Status and results of offline checks
@@ -73,7 +73,7 @@ An engine-level fix for test collection aborting when the Frontier pseudo direct
 
 1. Which account (ven136 or csc709) has allocation and QoS for each stage? Check `sacctmgr`/`sinfo` before submitting.
 2. Node budget for the full 1,024-atom SCF (needs explicit approval); the runbook cost table is a lower bound.
-3. (Resolved 2026-12-04: engine named profile.) Open: whether `electron_maxstep` 150 should be raised to the engine default 200; the engine PR for the profile is not yet upstream.
+3. (Resolved 2026-12-04: engine named profile.) `electron_maxstep` now inherits the matsim-agents default of 200 (pin 446a375b; earlier runs used 150 and never reached it); the engine PR for the profile is not yet upstream.
 
 ## Remaining to stage before the 128-atom DFT test
 
