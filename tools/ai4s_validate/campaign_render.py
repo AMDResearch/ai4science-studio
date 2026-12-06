@@ -8,6 +8,10 @@ never overridable from here.
 CLI (used by tools/hpc/campaign_launch.sh)::
 
     python -m ai4s_validate.campaign_render <campaign.yaml> summary|json|env|resources
+    python -m ai4s_validate.campaign_render <campaign.yaml> launch-plan [--out launch-plan.json]
+    python -m ai4s_validate.campaign_render <campaign.yaml> agents
+
+`launch-plan` and `agents` are separate subcommands on purpose: nothing in the launcher or the existing renders reads them.
 """
 
 from __future__ import annotations
@@ -276,6 +280,67 @@ def render_resources(site: dict, campaign: dict, bindings: dict[str, Any]) -> di
     }
 
 
+LAUNCH_PLAN_SCHEMA = "ai4s-launch-plan/1"
+
+
+def launch_plan(site: dict, campaign: dict) -> dict[str, Any]:
+    """Per-workload launch settings for the DFT pool, keyed by (n_atoms, n_kpoints), not by stage name.
+
+    One row per ``resources.dft.workloads`` entry plus a default row (``n_atoms`` null) built from the
+    ``resources.dft`` defaults, so one plan serves a size ladder as well as a single large cell. Settings that the
+    campaign does not declare are null (the consumer then keeps its own literal default). Nothing reads this artifact
+    yet; it is a declaration, not a submission.
+    """
+    geo = site["node_geometry"]
+    dft = (campaign.get("resources") or {}).get("dft") or {}
+    devices = int(geo["devices_per_node"])
+    rpd = int(dft.get("ranks_per_device", 1))
+
+    def row(n_atoms: int | None, n_kpoints: int | None, over: dict, source: str) -> dict[str, Any]:
+        nodes = int(over.get("nodes", dft.get("nodes_per_job", 1)))
+        pick = lambda key: over.get(key, dft.get(key))  # noqa: E731
+        return {
+            "n_atoms": n_atoms,
+            "n_kpoints": n_kpoints,
+            "nodes": nodes,
+            "ranks_per_node": devices * rpd,
+            "ranks": nodes * devices * rpd,
+            "npool": pick("npool"),
+            "walltime": pick("walltime"),
+            "mem": pick("mem"),
+            "omp": pick("threads_per_rank"),
+            "source": source,
+        }
+
+    rows: list[dict[str, Any]] = []
+    if dft:
+        rows.append(row(None, None, {}, "resources.dft"))
+        for w in sorted(dft.get("workloads") or [], key=lambda w: (w["n_atoms"], w.get("n_kpoints") or 0)):
+            rows.append(row(w["n_atoms"], w.get("n_kpoints"), w, "resources.dft.workloads"))
+    return {
+        "schema": LAUNCH_PLAN_SCHEMA,
+        "campaign": campaign["name"],
+        "site": site["name"],
+        "engine_commit": campaign["engine"]["commit"],
+        "dft_enabled": bool(dft.get("enabled")),
+        "devices_per_node": devices,
+        "workloads": rows,
+    }
+
+
+def lookup_workload(plan: dict, n_atoms: int, n_kpoints: int | None = None) -> dict[str, Any]:
+    """Best row for a workload: exact (n_atoms, n_kpoints), else n_atoms with no k-point key, else the default row."""
+    rows = plan["workloads"]
+    for want in ((n_atoms, n_kpoints), (n_atoms, None)):
+        for r in rows:
+            if r["n_atoms"] is not None and (r["n_atoms"], r["n_kpoints"]) == want:
+                return r
+    for r in rows:
+        if r["n_atoms"] is None:
+            return r
+    raise KeyError(f"no launch-plan row for n_atoms={n_atoms}")
+
+
 def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: dict[str, str]) -> dict[str, dict]:
     """Return {VAR: {value, source}} for everything the launcher exports (no secrets)."""
     out: dict[str, dict] = {}
@@ -401,9 +466,18 @@ def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="ai4s_validate.campaign_render")
     p.add_argument("campaign", type=Path)
-    p.add_argument("what", choices=("summary", "json", "env", "resources", "get"))
+    p.add_argument("what", choices=("summary", "json", "env", "resources", "get", "launch-plan"))
     p.add_argument("key", nargs="?", help="for `get`: dotted path into the summary")
+    p.add_argument("--out", type=Path, help="for `launch-plan`: write the JSON here instead of stdout")
     a = p.parse_args(argv)
+    if a.what == "launch-plan":
+        site, campaign = load_layers(a.campaign)
+        text = json.dumps(launch_plan(site, campaign), indent=2) + "\n"
+        if a.out:
+            a.out.write_text(text, encoding="utf-8")
+        else:
+            sys.stdout.write(text)
+        return 0
     try:
         s = summarize(a.campaign)
     except BindingError as exc:

@@ -152,6 +152,7 @@ def check_campaign(root: Path, path: Path, sites: dict[str, dict | None], result
     groups = int(dft.get("job_groups", 1))
     if dft.get("max_concurrent") and int(dft["max_concurrent"]) > groups:
         result.add(Finding("error", "campaign-resources", f"dft.max_concurrent {dft['max_concurrent']} exceeds job_groups {groups} (engine rejects this)", file=rel))
+    _check_dft_plan(dft, site, rel, result)
     if site is not None:
         per_node = site["scheduler"]["gpus_per_node"]
         gpus = (res.get("mlip") or {}).get("gpus")
@@ -166,6 +167,27 @@ def check_campaign(root: Path, path: Path, sites: dict[str, dict | None], result
             result.add(Finding("info", "campaign-gated", f"dft.enabled is false; gated stages skipped: {', '.join(gated_flags)}", file=rel))
     _check_uses(data, site, rel, result)
     allocation_nodes(data)  # smoke: must not raise
+
+
+def _check_dft_plan(dft: dict, site: dict | None, rel: str, result: Result) -> None:
+    """Launch-plan consistency: npool must divide the rank count; workload keys must be unique."""
+    seen: set[tuple[int, int | None]] = set()
+    for w in dft.get("workloads") or []:
+        key = (w["n_atoms"], w.get("n_kpoints"))
+        if key in seen:
+            result.add(Finding("error", "campaign-resources", f"resources.dft.workloads: duplicate (n_atoms, n_kpoints) {key}", file=rel))
+        seen.add(key)
+    if site is None:
+        return
+    devices = int(site["node_geometry"]["devices_per_node"])
+    rpd = int(dft.get("ranks_per_device", 1))
+    rows = [("resources.dft", int(dft.get("nodes_per_job", 1)), dft.get("npool"))]
+    for w in dft.get("workloads") or []:
+        rows.append((f"resources.dft.workloads[n_atoms={w['n_atoms']}]", int(w.get("nodes", dft.get("nodes_per_job", 1))), w.get("npool", dft.get("npool"))))
+    for where, nodes, npool in rows:
+        ranks = nodes * devices * rpd
+        if npool is not None and (int(npool) > ranks or ranks % int(npool)):
+            result.add(Finding("error", "campaign-resources", f"{where}: npool {npool} must divide the rank count {ranks} ({nodes} node(s) x {devices} devices x {rpd} ranks/device)", file=rel))
 
 
 def _check_uses(data: dict, site: dict | None, rel: str, result: Result) -> None:

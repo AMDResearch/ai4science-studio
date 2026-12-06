@@ -209,6 +209,16 @@ all CPU. MLIP-only GPU stages exist in `e3-mlip-lux` (`uses: [mlip, llm]`).
 Unverified: whether defect generation or radiation chains will be configured
 with an MLIP potential in a later pin (those need a new stage and a pin bump).
 
+## Launch plan (declared, not yet consumed)
+
+`resources.dft` may carry optional `npool`, `walltime` and `mem` defaults, and an optional `workloads:` list (`n_atoms`, optional
+`n_kpoints`, optional `nodes`/`npool`/`walltime`/`mem`/`threads_per_rank`) for a size ladder. `python -m ai4s_validate.campaign_render
+<campaign.yaml> launch-plan [--out launch-plan.json]` renders one row per workload (plus a default row) with nodes, ranks, npool,
+walltime, mem and omp; undeclared settings are `null`. `n_atoms`/`n_kpoints` are lookup keys only, never passed to matsim-agents. The
+check `campaign-resources` rejects an `npool` that does not divide the rank count and duplicate workload keys. No launcher, wrapper or
+stage reads the plan yet (the stage and wrapper defaults are unchanged), and it is a separate subcommand, so the existing renders
+are byte-identical.
+
 ## Running a campaign
 
 `/run-campaign <name>` (Claude Code; Cursor skill `ai4science-matsim-agents`)

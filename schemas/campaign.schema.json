@@ -52,7 +52,29 @@
             "nodes_per_job": {"type": "integer", "minimum": 1},
             "max_concurrent": {"type": "integer", "minimum": 1},
             "ranks_per_device": {"type": "integer", "minimum": 1},
-            "threads_per_rank": {"type": "integer", "minimum": 1}
+            "threads_per_rank": {"type": "integer", "minimum": 1},
+            "npool": {"type": "integer", "minimum": 1, "description": "Optional default QE k-point pools (-npool). Must divide the rank count (nodes x devices_per_node x ranks_per_device). Read only by `campaign_render ... launch-plan` today; no stage or wrapper consumes it yet."},
+            "walltime": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$", "description": "Optional default DFT job wall time (HH:MM:SS). Launch-plan only, as npool."},
+            "mem": {"type": "string", "pattern": "^(0|[0-9]+[KMGT]?)$", "description": "Optional per-node memory for the DFT job in Slurm --mem syntax (0 = whole node). Launch-plan only, as npool."},
+            "workloads": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Optional size ladder: per-workload overrides of nodes/npool/walltime/mem/threads, looked up by (n_atoms, n_kpoints). n_atoms/n_kpoints are lookup keys for the launch plan, NOT values handed to the engine (the engine owns the physics and the real cell). Omitted fields fall back to the resources.dft defaults.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["n_atoms"],
+                "properties": {
+                  "n_atoms": {"type": "integer", "minimum": 1},
+                  "n_kpoints": {"type": "integer", "minimum": 1},
+                  "nodes": {"type": "integer", "minimum": 1},
+                  "npool": {"type": "integer", "minimum": 1},
+                  "walltime": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$"},
+                  "mem": {"type": "string", "pattern": "^(0|[0-9]+[KMGT]?)$"},
+                  "threads_per_rank": {"type": "integer", "minimum": 1}
+                }
+              }
+            }
           }
         },
         "mlip": {
