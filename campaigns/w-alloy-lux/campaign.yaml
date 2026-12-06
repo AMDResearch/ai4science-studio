@@ -315,7 +315,7 @@ stages:
   - id: kinetics_sources
     kind: task
     ref: "matsim-agents:w-alloy-lux-kinetics-sources"
-    description: "Engine `kinetics build-sources` (#140): cluster source terms from the reaction-labelled PKA spectrum and the cascade report's per-bin yields. EXPLORATORY. Exits 5 while config/kinetics-sources-lux.yaml has unset decisions, 3 until a cascade report with yields exists."
+    description: "Engine `kinetics build-sources` (#140): cluster source terms from the reaction-labelled PKA spectrum and the cascade report's per-bin yields. EXPLORATORY. Yields via engine `kinetics write-yields` (spectrum identity). Exits 5 while config/kinetics-sources-lux.yaml has unset decisions, 6 while the engine lacks write-yields (not yet on ORNL main), 3 until a cascade report with yields exists."
     required_for_next: [cluster_dynamics]
     uses: []
     compute: false

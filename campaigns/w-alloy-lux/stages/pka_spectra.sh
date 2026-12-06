@@ -37,7 +37,9 @@ for k, v in sorted((imp.get("species_probabilities") or {}).items(), key=lambda 
     print(f"  PKA species {k}: {v:.4f}")
 PY
 [ $? -eq 0 ] || { echo "FAIL: could not read the run/import JSON (see ${LOGS}/spectra-pka-{run,import}.json)"; exit 1; }
-# Cascade-ready file (elastic channel; approximation and dropped entries are written next to it, see export_pka_spectrum.py).
+# Cascade-ready files (see export_pka_spectrum.py): pka-spectrum.json (elastic channel; approximation and dropped entries
+# written next to it), -reaction.json (labelled, for build-sources) and -cascade.json (labelled, reaction_products, the
+# non-yield rates zeroed; the cascade input on engines with `kinetics write-yields`).
 NEUTRON_SPECTRUM_FILE="${NEUTRON_SPECTRUM_FILE:-}" "${MATSIM_PY}" "${STAGE_DIR}/export_pka_spectrum.py" "${CFG}" "${OUTPUT_DIR}/radiation/pka-spectrum.json" \
   || { echo "FAIL: could not write the cascade PKA spectrum"; exit 1; }
 echo "PKA SPECTRA: PRODUCED (NOT_VALIDATED; spectrum from the unvalidated OpenMC model)"

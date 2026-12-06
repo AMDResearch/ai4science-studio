@@ -5,8 +5,10 @@ Env:   NEUTRON_SPECTRUM_FILE  the OpenMC neutron-spectrum JSON; its SHA-256 goes
 Also writes <out stem>-full.json: the UNFILTERED global-block PKASpectrum (no reaction/product_kind labels), and
 <out stem>-reaction.json: the LABELLED PKASpectrum from the engine's select_products (reaction, parent, product_kind:
 displacement / transmutation_daughter / emitted_light_ion; marginal distributions, not correlated events). The labelled
-file is the input for the engine's CascadeSourceSpec. Re/Os are not in it: they arise from decay after (n,gamma) on W
-(activation/depletion), not from PKA recoils.
+file is the input for the engine's CascadeSourceSpec and build-sources. Re/Os are not in it: they arise from decay after
+(n,gamma) on W (activation/depletion), not from PKA recoils. And <out stem>-cascade.json: the labelled spectrum as a
+DisplacementSpectrum (reaction_products) with the non-yield rates zeroed (write_cascade_spectrum), the cascade input on
+engines with `kinetics write-yields`.
 
 Selection (an APPROXIMATION, written to <out>.notes.json): the SPECTRA-PKA global isotope blocks sum every channel. Only recoils
 whose element is a lattice element of the alloy are kept, with parent := species (an unchanged-isotope displacement, the only form
@@ -20,6 +22,26 @@ import json
 import os
 import sys
 from pathlib import Path
+
+
+def write_cascade_spectrum(rdoc: dict, path: Path) -> None:
+    """The labelled spectrum as the cascades sample it: channel reaction_products, every entry kept in place (yield bins
+    index positions), and the rates of the entries build-sources does not route to the yield lookup (emitted light ions,
+    non-host transmutation daughters: one atom per event there, their recoil damage unused) set to zero, so they are
+    never sampled and need no emission offset. Same rule as the engine build_sources._subset / is_yield_entry; the
+    engine's yield_spectrum_identity is therefore the same for this file and for -reaction.json (engine
+    cascade-source-terms-checks; at older engines the zero-rate entries still demand an emission offset)."""
+    doc = json.loads(json.dumps(rdoc))
+    host = set(doc["scenario"]["composition"])
+    zeroed: dict[str, int] = {}
+    for entry in doc["spectra"]:
+        kind, element = entry.get("product_kind"), entry["species"]["element"]
+        if kind == "displacement" or (kind == "transmutation_daughter" and element in host):
+            continue
+        entry["rates"] = [0.0] * len(entry["rates"])
+        zeroed[f"{kind}:{element}"] = zeroed.get(f"{kind}:{element}", 0) + 1
+    path.write_text(json.dumps({"channel": "reaction_products", "spectrum": doc}))
+    print(f"cascade spectrum -> {path}: {len(doc['spectra'])} entries, rates zeroed for {zeroed or 'none'}")
 
 
 def main(campaign_yaml: str, out: str) -> int:
@@ -53,6 +75,7 @@ def main(campaign_yaml: str, out: str) -> int:
     rdoc["scenario"]["neutron_spectrum_identity"] = doc["scenario"]["neutron_spectrum_identity"]
     Path(out).with_name(Path(out).stem + "-reaction.json").write_text(json.dumps(rdoc))
     print(f"reaction-labelled spectrum: {len(selection.selected)} blocks, {len(selection.excluded)} excluded")
+    write_cascade_spectrum(rdoc, Path(out).with_name(Path(out).stem + "-cascade.json"))
     lattice = set(doc["scenario"]["composition"])
     kept, dropped = [], {}
     for entry in doc["spectra"]:

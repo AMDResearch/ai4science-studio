@@ -9,7 +9,15 @@ require_engine_pin
 require_qualified_model
 mkdir -p "${OUTPUT_DIR}/logs" "${OUTPUT_DIR}/cascades"
 # The cascade-ready file by name: a glob would pick pka-spectrum-full.json (a bare PKASpectrum, sorts first).
-SPEC="${CASCADE_SPECTRUM_FILE:-${OUTPUT_DIR}/radiation/pka-spectrum.json}"
+# Engines with `kinetics write-yields` (fork cascade-source-terms-checks, not yet on ORNL main) accept zero-rate
+# emitted entries: sample the labelled spectrum (reaction_products, pka-spectrum-cascade.json), whose yields
+# kinetics_sources turns into build-sources input. Older engines: the elastic pka-spectrum.json (no per-bin yields).
+if matsim_agents kinetics write-yields --help >/dev/null 2>&1; then
+  SPEC_DEFAULT="${OUTPUT_DIR}/radiation/pka-spectrum-cascade.json"
+else
+  SPEC_DEFAULT="${OUTPUT_DIR}/radiation/pka-spectrum.json"
+fi
+SPEC="${CASCADE_SPECTRUM_FILE:-${SPEC_DEFAULT}}"
 if [[ -z "${SPEC}" || ! -f "${SPEC}" ]]; then echo "FAIL: no PKA spectrum file (set CASCADE_SPECTRUM_FILE or run pka_spectra)"; exit 3; fi
 : "${MATSIM_HYDRAGNN_LOGDIR:?}" "${MATSIM_HYDRAGNN_CHECKPOINT:?}" || exit 4
 [[ -d "${MATSIM_HYDRAGNN_LOGDIR}" ]] || { echo "FAIL: MATSIM_HYDRAGNN_LOGDIR missing"; exit 4; }
@@ -45,8 +53,9 @@ else:
         if rep:
             print("BLOCKED (exit 5): cascade_sources is set but " + os.environ["SPEC"] + " is unlabelled with several "
                   f"isotope entries per element {dict(sorted(rep.items()))}; the engine cannot build per-bin yields from "
-                  "it (it would fail after the ensemble). Needs the labelled spectrum on the reaction_products channel "
-                  "(open question with the engine); unset [cascade_sources] to run cascades without yields.")
+                  "it (it would fail after the ensemble). Needs the labelled radiation/pka-spectrum-cascade.json "
+                  "(reaction_products), which needs an engine with `kinetics write-yields`; or unset [cascade_sources] "
+                  "to run cascades without yields.")
             sys.exit(5)
     c["cascade_sources"] = src
 p.write_text(yaml.safe_dump(c, sort_keys=False))' || exit $?

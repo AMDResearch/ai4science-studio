@@ -12,9 +12,10 @@ cascade_sources:
   spectrum_relative_sigma: null    # >= 0: relative 1-sigma of the PKA spectrum rates (OpenMC + SPECTRA-PKA)
 #
 # build_sources: engine SourceBuildConfig (workflows/radiation/build_sources.py), the --config of
-# `matsim-agents kinetics build-sources`. Its spectrum is the reaction-labelled one (radiation/pka-spectrum-reaction.json),
-# while the cascades ran on the elastic channel (radiation/pka-spectrum.json); yields are looked up by element and
-# energy bin.
+# `matsim-agents kinetics build-sources`. Its spectrum is the reaction-labelled one (radiation/pka-spectrum-reaction.json).
+# Per-bin yields need the cascades to sample the same labelled spectrum: radiation/pka-spectrum-cascade.json
+# (reaction_products, non-yield rates zeroed; same yield identity), on engines with `kinetics write-yields` (fork
+# cascade-source-terms-checks, not yet on ORNL main). Older engines: cascades on the elastic pka-spectrum.json, no yields.
 # A ClusterSourceSpec is {state: <ClusterState>, n_target_atoms: <atoms of the cluster-dynamics cell>,
 # reservoir: <name>}. All mappings share one n_target_atoms, which must match volume_m3 in cluster-dynamics-lux.yaml.
 # The unit states are fixed by the engine (check_unit_defect_mapping): vacancies ->

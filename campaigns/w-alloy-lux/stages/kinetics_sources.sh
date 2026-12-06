@@ -6,10 +6,14 @@
 #   2. the cascade report must hold per-bin yields: report.json `cascade_sources`, present when the cascade config
 #      carried the [cascade_sources] block (stages/cascades.sh adds it once complete). No report yet: exit 3
 #      (the cascade ensemble is blocked until a model passes mlip_qualification).
-#   3. stages/kinetics_inputs.py yields: report.json -> yields.json (transcription), then build-sources.
+#   3. engine `kinetics write-yields`: report.json -> yields.json carrying the identity of the spectrum the cascades
+#      sampled (it refuses any other spectrum, and reports not on reaction_products), then build-sources.
+#      Engines without write-yields (ORNL main 844b89dc; it is on fork branch cascade-source-terms-checks): exit 6.
 # Inputs: CASCADE_REPORT (default: the one ${OUTPUT_DIR}/cascades/**/report.json), REACTION_SPECTRUM (default
-# ${OUTPUT_DIR}/radiation/pka-spectrum-reaction.json, written by pka_spectra), DEPLETION (optional --depletion JSON:
-# solute production that is not a PKA recoil, e.g. Re/Os from (n,gamma) on W, with provenance).
+# ${OUTPUT_DIR}/radiation/pka-spectrum-reaction.json, written by pka_spectra), CASCADE_SPECTRUM (the file the cascades
+# sampled; default ${OUTPUT_DIR}/radiation/pka-spectrum-cascade.json; same yield identity as REACTION_SPECTRUM),
+# DEPLETION (optional --depletion JSON: solute production that is not a PKA recoil, e.g. Re/Os from (n,gamma) on W,
+# with provenance).
 # Output: ${OUTPUT_DIR}/kinetics/sources.json (SourceTerm records, host composition drift, light-ion rates).
 set -euo pipefail
 # shellcheck disable=SC1091
@@ -29,6 +33,8 @@ rc=0
 "${MATSIM_PY}" -c 'import json,sys
 from matsim_agents.workflows.radiation.build_sources import SourceBuildConfig
 SourceBuildConfig.model_validate(json.load(open(sys.argv[1]))); print("build-sources config: valid")' "${K}/build-sources.json"
+matsim_agents kinetics write-yields --help >/dev/null 2>&1 \
+  || { echo "BLOCKED (exit 6): 'matsim-agents kinetics write-yields' is not in this engine checkout (fork branch cascade-source-terms-checks, not yet on ORNL main); build-sources would refuse yields without the spectrum identity"; exit 6; }
 REPORT="${CASCADE_REPORT:-}"
 if [[ -z "${REPORT}" ]]; then
   mapfile -t found < <(find "${OUTPUT_DIR}/cascades" -name report.json 2>/dev/null | sort)
@@ -39,7 +45,9 @@ if [[ -z "${REPORT}" || ! -f "${REPORT}" ]]; then
   echo "BLOCKED (exit 3): no cascade report with yields yet; the cascade ensemble waits for a model that passes mlip_qualification"
   exit 3
 fi
-"${MATSIM_PY}" -I "${STAGE_DIR}/kinetics_inputs.py" yields "${REPORT}" "${K}/yields.json"
+CSPEC="${CASCADE_SPECTRUM:-${OUTPUT_DIR}/radiation/pka-spectrum-cascade.json}"
+[[ -f "${CSPEC}" ]] || { echo "FAIL: ${CSPEC} missing (the spectrum the cascades sampled; set CASCADE_SPECTRUM)"; exit 3; }
+matsim_agents kinetics write-yields "${REPORT}" --spectrum "${CSPEC}" --out "${K}/yields.json"
 DEP=(); [[ -n "${DEPLETION:-}" ]] && DEP=(--depletion "${DEPLETION}")
 matsim_agents kinetics build-sources "${SPEC}" --yields "${K}/yields.json" --config "${K}/build-sources.json" \
   --out "${K}/sources.json" "${DEP[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/kinetics-build-sources.log"

@@ -5,14 +5,11 @@ It transcribes engine records and adds no physics.
     kinetics_inputs.py check CONFIG SECTION|- [--spectrum S] exit 5 while SECTION holds an unset (null) value;
                                                          with --spectrum, list the species that need a mapping
     kinetics_inputs.py section CONFIG SECTION OUT        write one section of CONFIG as its own YAML/JSON file
-    kinetics_inputs.py yields REPORT OUT                 cascade report.json (cascade_sources) -> build-sources --yields
     kinetics_inputs.py merge-sources CD_IN SOURCES CD_OUT    add build-sources SourceTerms to a cluster-dynamics config
 
 Records used, all in the engine at the pin:
-- report.json ``cascade_sources.observables.<obs>``: ``yield_bins`` (asdict YieldBin) and ``source`` (asdict
-  DefectSource: defect_class, material, temperature_K, cascade_provenance), workflows/radiation/source_terms.py.
-- ``--yields`` layout: ``tables`` of defect_class, material, temperature_K, cascade_provenance, bins
-  (workflows/radiation/build_sources.py load_yield_tables).
+- The build-sources ``--yields`` file is written by the engine (``kinetics write-yields``, with the spectrum identity),
+  not here: a transcription without that identity is refused by build-sources.
 - build-sources output ``source_terms``: SourceTerm (state_key, rate_per_s, reservoir, basis), the same fields as the
   cluster-dynamics ``sources`` entries, whose ``state`` is the NAME of a declared state; names are matched by key.
 """
@@ -75,27 +72,6 @@ def section(config: Path, name: str, out: Path) -> int:
     return 0
 
 
-def yields(report: Path, out: Path) -> int:
-    cs = json.loads(report.read_text()).get("cascade_sources")
-    if not cs or cs.get("status") == "unavailable":
-        reason = (cs or {}).get("reason", "the cascade config had no cascade_sources block")
-        sys.exit(f"{report}: no cascade yields ({reason})")
-    tables = []
-    for obs, rec in sorted(cs["observables"].items()):
-        # Species or pair sources split the counts (host_/unpaired_ bins): which table build-sources should get is a
-        # decision for the campaign, so refuse rather than pick one.
-        split = sorted(k for k in rec if k.endswith("yield_bins") and k != "yield_bins")
-        if split:
-            sys.exit(f"{report}: {obs} has split yields {split}; choose explicitly, not transcribed")
-        src = rec["source"]
-        tables.append({"defect_class": src["defect_class"], "material": src["material"],
-                       "temperature_K": src["temperature_K"], "cascade_provenance": src["cascade_provenance"],
-                       "bins": rec["yield_bins"]})
-    out.write_text(json.dumps({"source_report": str(report), "status": cs.get("status"), "tables": tables}, indent=2) + "\n")
-    print(f"yields: {len(tables)} tables ({', '.join(t['defect_class'] for t in tables)}) -> {out}")
-    return 0
-
-
 def merge_sources(cd_in: Path, sources: Path, cd_out: Path) -> int:
     from matsim_agents.science.kinetics.cluster_dynamics import ClusterState
 
@@ -127,8 +103,6 @@ def main(argv: list[str]) -> int:
         return check(Path(args[0]), args[1], spec)
     if cmd == "section" and len(args) == 3:
         return section(Path(args[0]), args[1], Path(args[2]))
-    if cmd == "yields" and len(args) == 2:
-        return yields(Path(args[0]), Path(args[1]))
     if cmd == "merge-sources" and len(args) == 3:
         return merge_sources(*map(Path, args))
     sys.exit(__doc__)
