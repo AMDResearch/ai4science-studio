@@ -1,0 +1,150 @@
+# Active Learning Configuration for W-alloy-Lux Campaign
+# Generated: 2026-12-06
+# 
+# STATUS: FULLY PRE-CONFIGURED for w-alloy-lux campaign
+#   - All physics decisions baked in (MD, temperature, fine-tuning)
+#   - All stages set to "plan" mode (no execution, just verification)
+#   - To activate: change RUN_MODE=plan → RUN_MODE=dispatch in this file OR set env var
+#
+# USAGE:
+#   Dry-run (verify only, no execution):
+#     $ resume stage active_learning --plan
+#
+#   Full execution (all 4 AL rounds + fine-tuning):
+#     $ RUN_MODE=dispatch resume stage active_learning --dispatch
+#   OR edit this file: change `run_mode: plan` → `run_mode: dispatch`
+
+# ---------------------------------------------------------------------------
+# MASTER CONTROL: Stage Execution Mode
+# ---------------------------------------------------------------------------
+# This single setting controls whether stages execute or just validate.
+# Change to "dispatch" when ready to run the full campaign.
+
+run_mode: plan                # plan (dry-run, verify) | dispatch (execute stages)
+
+# ---------------------------------------------------------------------------
+# Active Learning Loop Configuration
+# ---------------------------------------------------------------------------
+
+mlip:
+  backend: hydragnn
+  fine_tuner: finetune_hydragnn_newhead  # fine-tunes HydraGNN branch-7 (OMat24) only
+  inference_head: OMat24                 # ONLY branch-7, head index 7
+  charge: 0.0
+  spin: 1.0                              # Spin-polarized (match finite_temperature)
+  precision: fp32
+  device: cuda
+
+md:
+  # DECISION (2026-12-06): 100 steps per trajectory (fast, exploratory)
+  # Set by user decision on 2026-12-06 in APPROVAL_DECISIONS_REQUIRED.md
+  # To use 500 steps instead: change to 500 below
+  n_steps: 100                           # Trajectory length (steps)
+  
+  # DECISION (2026-12-06): Temperature 300 K (ambient, matches finite_temperature)
+  # Set by user decision on 2026-12-06 in APPROVAL_DECISIONS_REQUIRED.md
+  # To use 500 K instead: change to 500 below
+  temperature_K: 300.0                   # MD simulation temperature (K)
+  
+  timestep_fs: 1.0                       # 1 fs per step
+  thermostat: langevin
+  friction_inv_ps: 0.1
+  sample_every: 10                       # Sample every 10 steps (10 fs)
+  max_force_threshold_eV_per_A: 50.0
+  max_displacement_A: 5.0
+
+acquisition:
+  strategy: random                       # random | ensemble | mc_dropout
+  n_select: 16                           # Structures per round (4×4 ensemble)
+  diversity_filter: true
+  min_uncertainty_eV_per_A: 0.0
+
+dft:
+  backend: qe                            # QE labeller (matches dft_1024_scf settings)
+  
+  qe:
+    # Settings inherited from campaign-lux.yaml
+    pseudo_dir: ${MATSIM_PSEUDO_DIR}
+    kpts: [6, 6, 6]                      # 54-atom cell: 6×6×6 k-mesh (from campaign)
+    koffset: [0, 0, 0]
+    occupations: smearing
+    smearing: mv
+    degauss_ry: 0.010                    # Same as parent (campaign-lux.yaml)
+    ecutwfc_ry: 180.0                    # Same as parent
+    ecutrho_ry: 2160.0                   # Same as parent
+    extra_control: {}
+    extra_system: {}
+    extra_electrons:
+      mixing_beta: 0.1                   # Lux tuning (from campaign-lux.yaml)
+    timeout_sec: 7200
+
+trainer:
+  enabled: true                          # Enable fine-tuning after each round
+  promote_model: true                    # Use fine-tuned model in next round
+  promotion_approved: true               # Auto-approve candidate model
+  validation_fraction: 0.2
+  epochs_per_iter: 5
+
+loop:
+  n_iterations: 4                        # 4 AL rounds (round 0-3)
+  resume: true
+  fail_fast: false
+  dataset_format: extxyz
+
+# ---------------------------------------------------------------------------
+# Fine-Tuning Configuration (Stage 11: finetune)
+# ---------------------------------------------------------------------------
+# These settings are passed to the finetune stage after each AL round.
+
+finetune:
+  # DECISION (2026-12-06): Stress weight = 0.01 (1% stress contribution)
+  # Set by user decision on 2026-12-06 in APPROVAL_DECISIONS_REQUIRED.md
+  # To use different weight: change to 0.001, 0.1, 1.0, etc. below
+  ft_stress_weight: 0.01                 # Stress loss weight (balanced training)
+  
+  # DECISION (2026-12-06): Magnetic model variant = magnetic=2
+  # Set by user decision on 2026-12-06 in APPROVAL_DECISIONS_REQUIRED.md
+  # To use control model: change to "control" below
+  ft_variant: magnetic                   # magnetic (moment-size head) | control
+  
+  ft_readout: node_sum                   # Magnetic moment readout on driver node
+  ft_rounds: null                        # Accumulate all rounds (auto-detect)
+
+# ---------------------------------------------------------------------------
+# Resources: Lux Configuration (from campaign.yaml)
+# ---------------------------------------------------------------------------
+
+resources:
+  dft:
+    nodes: 8                             # DFT pool: 8 GPU nodes (from campaign)
+    job_groups: 8
+    nodes_per_job: 1
+    max_concurrent: 8
+  
+  mlip:
+    gpus: 7                              # MLIP pool: 7 GPUs on driver (from campaign)
+    shares_nodes_with: [dft, train]
+  
+  train:
+    gpus: 1                              # Training pool: 1 GPU (from campaign)
+    shares_nodes_with: [mlip, dft]
+
+# ---------------------------------------------------------------------------
+# Variables (Lux paths and environment)
+# ---------------------------------------------------------------------------
+
+vars:
+  PROJ_ROOT: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/ai4science-studio
+  RUNS_ROOT: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/w-alloy-lux-runs
+  RUN_TAG: w-alloy-lux-al-round
+  
+  # Set via campaign inputs
+  MATSIM_AGENTS_REPO: ${MATSIM_AGENTS_REPO:?Set MATSIM_AGENTS_REPO to matsim-agents checkout}
+  MATSIM_PSEUDO_DIR: ${MATSIM_PSEUDO_DIR:-/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/pslibrary-1.0.0-pbe-paw}
+  PW_BIN: ${PW_BIN:?Set PW_BIN to QE pw.x binary on Lux}
+
+# ---------------------------------------------------------------------------
+# Validation and Serialization
+# ---------------------------------------------------------------------------
+# schema_version: 2 (ALConfig from matsim_agents.workflows.active_learning)
+# random_seed: 42 (deterministic AL, used in all MLIP MD runs)

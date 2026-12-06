@@ -1,0 +1,169 @@
+╔═════════════════════════════════════════════════════════════════════════════╗
+║                                                                             ║
+║                   W-ALLOY-LUX CAMPAIGN: ACTIVATION GUIDE                   ║
+║                                                                             ║
+║          Stages 7, 8, 10, 11 Pre-Configured & Ready to Activate            ║
+║                     Change ONE Value to Run Everything                     ║
+║                                                                             ║
+║                        Generated: 2026-12-06                               ║
+║                        Status: ✅ READY                                    ║
+║                                                                             ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+
+QUICK START (Choose One Method):
+─────────────────────────────────
+
+METHOD A: Edit YAML File (Persistent)
+  1. nano config/STAGE_EXECUTION_CONTROL.yaml
+  2. Change line 24: RUN_MODE: plan → RUN_MODE: dispatch
+  3. Save and dispatch:
+     $ resume stage dft_1024_scf --dispatch
+     $ resume stage active_learning --dispatch
+
+METHOD B: Set Environment Variable (One-Time)
+  $ export RUN_MODE=dispatch
+  $ resume stage dft_1024_scf --dispatch
+  $ resume stage active_learning --dispatch
+
+METHOD C: Use Pre-Made Environment Files
+  $ source deployments-lux/.env.lux-dispatch
+  $ resume stage dft_1024_scf --dispatch
+  $ resume stage active_learning --dispatch
+
+═════════════════════════════════════════════════════════════════════════════
+
+WHAT'S BEEN PRE-CONFIGURED:
+──────────────────────────
+
+✅ Stage 7 (dft_1024_scf):        config/campaign-lux.yaml
+   └─ DFT settings: 180/2160 Ry, k-mesh 3×3×3, mixing_beta=0.1
+
+✅ Stage 8 (defect_migration):    (inherits from stage 7)
+   └─ NEB settings: 5 replicas, climbing-image method
+
+✅ Stage 10 (active_learning):    config/al.yaml
+   └─ AL settings: 300 K, 100 steps, trainer enabled
+   └─ 4 rounds → 64 labeled frames
+
+✅ Stage 11 (finetune):           config/al.yaml
+   └─ Fine-tuning: stress weight 0.01, magnetic=2 (Cr AFM)
+
+═════════════════════════════════════════════════════════════════════════════
+
+CURRENT STATUS:
+───────────────
+
+  RUN_MODE: plan           (dry-run mode, nothing running)
+  
+  All stages:              configured ✓
+  All physics:             frozen ✓
+  GPU resources:           not consumed ✓
+  Jobs submitted:          none ✓
+
+═════════════════════════════════════════════════════════════════════════════
+
+RESOURCE BUDGET (Before You Activate):
+──────────────────────────────────────
+
+  Total needed:    ~450 node-hours
+  Wall time:       ~1 week (stages 7 & 10 in parallel)
+  
+  Breakdown:
+    Stage 7:  180-360 node-hours     (~24 h wall, 8 jobs concurrent)
+    Stage 8:  10-20 node-hours       (~6 h wall, after stage 7)
+    Stage 10: 200+ node-hours        (~5-7 days, parallel with stage 7)
+    Stage 11: <1 node-hour           (~2-3 h wall, auto after AL)
+
+  ⚠️  Verify allocation:
+      $ sacctmgr show association user=$USER format=Account,GrpTRESMins
+      (Need: 300+ GPU-hours available)
+
+═════════════════════════════════════════════════════════════════════════════
+
+DOCUMENTATION (If You Want Details):
+────────────────────────────────────
+
+  READY_TO_ACTIVATE.md ..................... How to activate (this file)
+  config/STAGE_EXECUTION_CONTROL.yaml ..... Master control (RUN_MODE switch)
+  config/al.yaml .......................... Active learning config (all frozen)
+  config/campaign-lux.yaml ............... DFT config (stages 7-8)
+  deployments-lux/.env.lux-plan ......... Env vars for dry-run mode
+  deployments-lux/.env.lux-dispatch ..... Env vars for full execution
+  docs/APPROVAL_CHECKLIST_2026-12-06.md . Detailed rationale (reference)
+
+═════════════════════════════════════════════════════════════════════════════
+
+EXECUTION SEQUENCE (When You Activate):
+───────────────────────────────────────
+
+  Stage 7 (dft_1024_scf)
+  ├─ 15 QE relaxations (1,024-atom parent + defects)
+  ├─ 180-360 node-hours
+  └─ ~24 h wall time
+  
+  Stage 8 (defect_migration)
+  ├─ Auto-runs after stage 7
+  ├─ 3 NEB chains (activation barriers)
+  └─ 10-20 node-hours
+  
+  Stage 10 (active_learning)
+  ├─ Parallel with stage 7 (can start now)
+  ├─ 4 rounds (MD + QE label + fine-tune each round)
+  └─ 200+ node-hours, 5-7 days total
+  
+  Stage 11 (finetune)
+  ├─ Auto-runs after AL round 3
+  ├─ HydraGNN fine-tuning on 64 labeled frames
+  └─ <1 node-hour
+  
+  mlip_qualification
+  ├─ Auto-runs after finetune
+  ├─ Gate check (phonons, Cij, moments)
+  └─ Blocks downstream if fails
+
+═════════════════════════════════════════════════════════════════════════════
+
+CUSTOMIZATION (If You Want to Change Physics):
+───────────────────────────────────────────────
+
+  Edit config/al.yaml to change:
+  
+  - Temperature:      md.temperature_K: 300 → 500
+  - Trajectory:       md.n_steps: 100 → 500
+  - Stress weight:    finetune.ft_stress_weight: 0.01 → 0.1
+  - Magnetic model:   finetune.ft_variant: magnetic → control
+
+  Then re-dispatch (resume is safe):
+    $ resume stage active_learning --dispatch
+
+═════════════════════════════════════════════════════════════════════════════
+
+NEXT STEPS:
+───────────
+
+1. Verify GPU allocation:
+   $ sacctmgr show association user=$USER format=Account,GrpTRESMins
+
+2. When ready to activate, choose one method above (A, B, or C)
+
+3. Dispatch stages:
+   $ resume stage dft_1024_scf --dispatch
+   $ resume stage active_learning --dispatch
+
+4. Monitor progress:
+   $ squeue -u $USER
+   $ tail -f <logdir>/stage.log
+
+═════════════════════════════════════════════════════════════════════════════
+
+🎯 SUMMARY
+
+  ✅ All stages configured
+  ✅ All physics frozen
+  ✅ Nothing running (plan mode)
+  ✅ Ready to activate with 1 value change
+  ✅ Will run all 4 stages in ~1 week
+
+Ready to go! 🚀
+
+═════════════════════════════════════════════════════════════════════════════
