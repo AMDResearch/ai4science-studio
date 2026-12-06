@@ -14,6 +14,11 @@ usage:
                                                            compare freshly generated inputs with the previous run's inputs:
                                                            OLD/kconv-lux/k{4,6,8}/pw.in and OLD/campaign-inputs/<calc>/pw.in
                                                            (NEB entries have no pw.in and are skipped).
+  ... --expected-delta-file F --pin SHA                    EXPECTED DELTA (stricter than --ignore): F has `pin=<40-char sha>` and lines
+                                                           `KEY=OLD:NEW`. When --pin equals that pin, EVERY compared pair must differ
+                                                           in exactly those keys with exactly those old/new values (nothing more, nothing
+                                                           less; a missing delta fails). For any other pin the file is inert, so the delta
+                                                           expires when the pin moves and any difference fails again.
 """
 from __future__ import annotations
 
@@ -98,7 +103,35 @@ def compare_files(a: Path, b: Path, ignore=frozenset()) -> list[str]:
     return differences(a.read_text(), b.read_text(), ignore)
 
 
-def against_previous(old: Path, kconv: Path, full: Path, ignore) -> int:
+def _canon_num(v: str) -> str:
+    return _canon_value(v.strip())
+
+
+def load_expected_delta(path: Path, pin: str | None) -> dict[str, str]:
+    """Return {key: 'old -> new' in the form differences() prints} if the file's pin equals ``pin``, else {} (inert)."""
+    file_pin = None
+    delta: dict[str, str] = {}
+    for raw in path.read_text().splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        k, _, v = line.partition("=")
+        k = k.strip()
+        if k == "pin":
+            file_pin = v.strip()
+            continue
+        old, sep, new = v.partition(":")
+        if not sep:
+            raise ValueError(f"bad expected-delta line (want KEY=OLD:NEW): {raw!r}")
+        delta[k] = f"{k}: {_canon_num(old)} -> {_canon_num(new)}"
+    if file_pin is None:
+        raise ValueError(f"{path}: no pin=<sha> line")
+    return delta if (pin is not None and pin == file_pin) else {}
+
+
+def against_previous(old: Path, kconv: Path, full: Path, ignore, expected: dict[str, str] | None = None) -> int:
+    expected = expected or {}
+    want = sorted(expected.values())
     pairs = [(old / "kconv-lux" / f"k{k}" / "pw.in", kconv / f"k{k}" / "pw.in") for k in (4, 6, 8)]
     for d in sorted(full.glob("*/pw.in")):
         pairs.append((old / "campaign-inputs" / d.parent.name / "pw.in", d))
@@ -108,11 +141,19 @@ def against_previous(old: Path, kconv: Path, full: Path, ignore) -> int:
             print(f"SKIP (previous input missing) {a}")
             continue
         diffs = compare_files(a, b, ignore)
+        if expected:
+            ok = sorted(diffs) == want
+            bad += not ok
+            print(("OK   " if ok else "DIFF ") + str(b.relative_to(b.parents[1])) + ("  (exactly the expected delta)" if ok else f"  (expected exactly: {want})"))
+            if not ok:
+                for d in diffs or ["<no difference: the expected delta is absent>"]:
+                    print("      " + d)
+            continue
         bad += bool(diffs)
         print(("OK   " if not diffs else "DIFF ") + str(b.relative_to(b.parents[1])))
         for d in diffs:
             print("      " + d)
-    print(f"pairs {len(pairs)} differing {bad} (ignored keys: {sorted(ALWAYS_IGNORED | set(ignore))})")
+    print(f"pairs {len(pairs)} differing {bad} (ignored keys: {sorted(ALWAYS_IGNORED | set(ignore))}; expected delta: {want or 'none'})")
     return 1 if bad else 0
 
 
@@ -120,6 +161,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("paths", nargs="*")
     p.add_argument("--ignore", action="append", default=[], metavar="KEY", help="namelist key to ignore (repeatable)")
+    p.add_argument("--expected-delta-file", metavar="F")
+    p.add_argument("--pin", metavar="SHA")
     p.add_argument("--header", action="store_true")
     p.add_argument("--against-previous", action="store_true")
     a = p.parse_args(argv)
@@ -129,7 +172,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.against_previous:
         old, kc, full = (Path(x) for x in a.paths)
-        return against_previous(old, kc, full, ign)
+        exp = load_expected_delta(Path(a.expected_delta_file), a.pin) if a.expected_delta_file else {}
+        return against_previous(old, kc, full, ign, exp)
     if len(a.paths) != 2:
         p.error("need two files")
     diffs = compare_files(Path(a.paths[0]), Path(a.paths[1]), ign)

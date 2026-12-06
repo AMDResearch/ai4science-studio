@@ -7,6 +7,12 @@ S5: golden of the W-alloy QE inputs the pinned matsim-agents generates (login CP
       /lustre/orion/csc709/scratch/ashwinaji/walloy-run-2026-12-04/{kconv-lux,campaign-inputs}. Not a golden file: a
       pass/fail. conv_thr is ignored there because the committed config moved 1e-7 -> 1e-9 (Max, commit 66d1f75) after those runs.
 
+  EXPECTED DELTA (2026-12-06, pin 446a375b): the validated runs used electron_maxstep 150; matsim-agents 446a375b's profile inherits its
+  default 200. tools/regress/expected_delta_s5b.txt declares `electron_maxstep=150:200` KEYED TO THAT PIN. While the checkout is at that pin,
+  (b) passes only if every compared input differs from the validated one in exactly that key with exactly those values (a missing delta, a
+  different value or any extra difference fails). At any other pin the file is inert, so the delta expires when the pin moves. This is
+  deliberately not an --ignore (that would hide a later change of the value).
+
 IMPORTANT (recorded 2026-12-06, so nobody "fixes" it): byte equality of today's generated inputs to the VALIDATED k4/k6 inputs
 (kconv-lux/k4,k6 of 2026-12-04, run at matsim-agents 501f117) is impossible by construction: matsim-agents writes
 `mixing_beta = 1.00000000d-01` and aligned `mixing_ndim      = 12` where the old sed-edited file had `mixing_beta = 0.1` and

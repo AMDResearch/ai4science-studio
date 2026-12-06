@@ -1,0 +1,4 @@
+# S5b expected delta vs the validated 2026-12-04 inputs. Inert unless the matsim-agents checkout is exactly this pin.
+# Reason: validated runs used electron_maxstep 150 (never reached; 42 iterations); the engine profile now inherits the matsim-agents default 200.
+pin=446a375b9817355ad337fdbd35be4ca603659076
+electron_maxstep=150:200
