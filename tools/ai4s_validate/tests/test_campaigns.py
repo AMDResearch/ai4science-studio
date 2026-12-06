@@ -110,10 +110,22 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(pools["mlip"]["share_with"], ["training"])
         self.assertNotIn("dft", pools)
 
+    def test_dft_on_renders_dft_pool_and_needs_mlip_overlay(self) -> None:
+        from ai4s_validate.campaign_render import summarize
+
+        self.codes(lambda d: None)  # shipped campaign: resources.dft.enabled is true (2026-12-04 decision)
+        info = summarize(self.path, {"HOME": "/h"}, self.tmp)
+        self.assertIn("dft", info["resources_plan"]["resources"]["pools"])
+        # active_learning uses mlip once DFT is on, but declares mlip_backend: hydragnn, so the mace overlay is skipped
+        self.assertFalse(info["container"]["overlays"]["mace"]["needed"])
+        self.codes(lambda d: [st.pop("mlip_backend", None) for st in d["stages"]])
+        info = summarize(self.path, {"HOME": "/h"}, self.tmp)
+        self.assertTrue(info["container"]["overlays"]["mace"]["needed"])  # a stage without mlip_backend needs it
+
     def test_overlay_not_needed_without_mlip_stage(self) -> None:
         from ai4s_validate.campaign_render import summarize
 
-        self.codes(lambda d: None)
+        self.codes(lambda d: d["resources"]["dft"].update(enabled=False))
         info = summarize(self.path, {"HOME": "/h"}, self.tmp)["container"]
         self.assertFalse(info["overlays"]["mace"]["needed"])
         self.assertTrue(info["sif"].endswith("pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif"))
@@ -180,6 +192,46 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(pools["training"]["share_with"], ["dft", "mlip"])
         self.assertEqual(pools["dft"]["share_with"], ["mlip", "training"])
 
+    # --- engine SCF profile: selected by name only, never a value ---------------------------------
+    # w-alloy-lux is pinned to ORNL main 34df99cb, which has no named SCF profiles, so it selects none
+    # and applies deployments-lux/campaigns/qe-1024/apply_scf_overrides.py. The schema rules for the
+    # key are tested by setting it on a copy.
+
+    def test_w_alloy_selects_no_scf_profile_at_its_pin(self) -> None:
+        self.assertNotIn("scf_profile", self.data["engine"])
+
+    def test_scf_profile_is_a_name_not_a_physics_override(self) -> None:
+        self.assertEqual(self.codes(lambda d: d["engine"].update(scf_profile="default")), set())
+        self.assertEqual(self.codes(lambda d: d["engine"].pop("scf_profile", None)), set())
+
+    def test_scf_profile_rejects_values_and_bad_names(self) -> None:
+        self.assertIn(
+            "campaign-schema", self.codes(lambda d: d["engine"].update(scf_profile={"mixing_beta": 0.1}))
+        )
+        self.assertIn("campaign-schema", self.codes(lambda d: d["engine"].update(scf_profile="Hard Metal")))
+
+    def test_solver_values_still_rejected_next_to_the_profile(self) -> None:
+        # selecting by name does not relax the physics-key rule
+        self.assertIn("campaign-physics-value", self.codes(lambda d: d["engine"].update(mixing_beta=0.1)))
+        self.assertIn(
+            "campaign-physics-value",
+            self.codes(lambda d: d["resources"]["dft"].update(mixing_beta=0.1)),
+        )
+
+    def test_scf_profile_name_is_exported_to_stages(self) -> None:
+        from ai4s_validate.campaign_render import summarize
+
+        self.assertNotIn("AI4S_SCF_PROFILE", summarize(self.path, {}, self.tmp)["env"])
+        self.codes(lambda d: d["engine"].update(scf_profile="hard-metal-conservative"))
+        env = summarize(self.path, {}, self.tmp)["env"]
+        self.assertEqual(env["AI4S_SCF_PROFILE"]["value"], "hard-metal-conservative")
+        self.assertEqual(env["AI4S_SCF_PROFILE"]["source"], "campaign.engine.scf_profile")
+
+    def test_w_alloy_overrides_run_after_the_pseudo_path_rewrite(self) -> None:
+        # The override record holds the patched sha256, so it must see the final pw.in text.
+        sh = (REAL / "campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh").read_text()
+        self.assertLess(sh.index('sed -i "s|${WORK}/pseudo|'), sh.index('"${PY}" "${OVR}" "${f}"'))
+        self.assertIn("AI4S_SCF_PROFILE", sh)  # a profile name is refused at this pin, not ignored
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,9 @@
 #              4.1 TB per pool. Four nodes per pool (8 x 288 GB x 4 = 9.2 TB) is about 44% of HBM by that estimate;
 #              two nodes per pool would be about 88%, too tight. The 3x3x3 mesh has at most 14 irreducible
 #              k-points with time reversal only. Wall time at 180/2160 is not measured.
+#              Measured at 100/1200 Ry on 8 nodes (probe of 2026-12-04, QE's own estimate): npool 4 x 16 ranks
+#              209.5 GB/rank, npool 8 x 8 ranks 338 GB/rank, npool = ranks about 2.6 TB/rank. The OMP=1 probe did
+#              not reach SCF iteration 1 in 34 min. Allow about 3.5 TB of wavefunction .save on Lustre.
 #       PW_BIN   pw.x (default from setup/lux-qe-env.sh); OMP_NUM_THREADS as exported
 #SBATCH -J walloy-qe1024
 #SBATCH -p batch

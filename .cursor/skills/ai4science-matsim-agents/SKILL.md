@@ -22,7 +22,7 @@ description: Applies to matsim-agents recipes (LLM-guided crystal discovery, E3-
 - No real AL run or SLURM submission without explicit user approval; dry-run (`check`, `make check`) first.
 - Never print secrets (LLM key, relay token). Accounts go on the command line, not in committed files.
 - QE success comes from `pw.out` (`convergence has been achieved` + `JOB DONE`), not exit code (Lux exits 134).
-- Single-rank `pw.x` only (multi-rank is extremely slow since ~2026-11-20/23); check `qe-gpu-bind` size first.
+- Multi-rank `pw.x`: `OMP_NUM_THREADS=1`, unset `OMP_PLACES`/`OMP_PROC_BIND`, `OMPI_MCA_coll_ucc_enable=0`, `srun --mpi=pmix`, one GPU per rank (`qe-gpu-bind` is a no-op). See reference/e3-qe-lux.md.
 - Lustre is degraded: no recursive `find`, use timeouts.
 
 Commands: `/run-campaign <name>` (generic: reads `campaigns/<name>/campaign.yaml` + `sites/<site>.yaml`, verifies the engine pin with `tools/hpc/campaign_launch.sh`, preflight, dry run, approval gate; see `docs/campaign-layering.md`) and `/run-matsim-e3-qe-lux` (E3-QE shortcut). Shared ROCm/Apptainer patterns: [ai4science-studio/reference/rocm.md](../ai4science-studio/reference/rocm.md).

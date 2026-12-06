@@ -12,8 +12,8 @@ For E3-QE also read `material_science/models/matsim-agents/recipes/e3-qe-lux/TAK
 
 ## Step 1 - Ask only for what is missing
 
-Check the environment first; ask only about unset items: `ACCOUNT` (`ven136` or `csc709`, per-job, from the site allowlist),
-`MATSIM_AGENTS_REPO` (checkout), the LLM binding (`MATSIM_LLM_BINDING`, with its endpoint env for `custom`), the campaign `inputs` (e.g. `MATSIM_PSEUDO_DIR`), `MATSIM_SIF` (or `MATSIM_SITE_ROOT`), and
+Check the environment first; ask only about unset items: `ACCOUNT` (default `csc709`; `ven136` also allowed; per-job, from the site allowlist),
+`MATSIM_AGENTS_REPO` (checkout), the LLM binding (`MATSIM_LLM_BINDING`, with its endpoint env for `custom`), the campaign `inputs` (e.g. `MATSIM_PSEUDO_DIR`, default the csc709 proj-shared pslibrary copy), `MATSIM_SIF` (or `MATSIM_SITE_ROOT`), and
 the LLM key (`MATSIM_VLLM_API_KEY` or `MATSIM_VLLM_KEY_FILE`). Never ask for or print a key value.
 
 ## Step 2 - Pin and preflight (no compute)
@@ -50,6 +50,10 @@ Warn: ~20 GB and many minutes; if `$HOME` quota is small, set `AI4S_IMAGE_CACHE`
 fallback `rocm7.2.2_..._release_2.10.0` image (sites file `containers.fallback_image`) ONLY if the preferred pull fails,
 and tell the user. Then `export MATSIM_SIF=<path>` and re-run the dry run. A missing MACE overlay matters only when an
 active stage uses `mlip`/`cpu-mlip` (W-alloy with DFT off does not need it).
+
+For torch-needing stages (`properties run`, active learning) use the opt-in container mode: after the pull, build the
+matsim-agents overlay with `material_science/models/matsim-agents/recipes/w-alloy-lux/build-torch-overlay.sh`, then export
+`MATSIM_CONTAINER=1`, `MATSIM_SIF`, `MATSIM_CONTAINER_OVERLAY` (see `torch-container.md`; paths are env vars, never hardcoded).
 
 ## Step 3 - Dry run stages in order
 

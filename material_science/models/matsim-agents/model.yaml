@@ -51,8 +51,8 @@ recipes:
       site-configurable LLM, 64/5000 structures per round. Agent takeover
       entry point: recipes/e3-qe-lux/TAKEOVER.md and KNOWLEDGE-BASE.md (what
       works, pending issues). Launch with /run-matsim-e3-qe-lux. Phosphorene
-      pilot not completed (capacity-rejected proposal); multi-rank QE on Lux is
-      currently very slow.
+      pilot not completed (capacity-rejected proposal); multi-rank QE on Lux needs
+      the validated launch settings (recipes/e3-qe-lux/QE-LAUNCH-FIX.md).
     recipe_path: recipes/e3-qe-lux/
   - task: w-alloy-lux
     description: >
@@ -63,7 +63,7 @@ recipes:
       sites/lux.yaml overlay, DFT enabled, submissions need approval). Offline
       checks, input generation and the 1,024-atom DFT SCF at 180/2160 Ry (owner
       decision 2026-12-05); showcase for a future 100K-agent
-      demonstration. Slurm account (ven136 or csc709) is a per-job parameter.
+      demonstration. Slurm account (default csc709; ven136 or lrn130 by ACCOUNT=) is a per-job parameter.
       Depends on the Lux QE lessons in recipes/e3-qe-lux/ (multi-rank pw.x is
       currently very slow on Lux).
     recipe_path: recipes/w-alloy-lux/

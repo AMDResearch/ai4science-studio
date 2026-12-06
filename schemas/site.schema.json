@@ -42,6 +42,7 @@
           "required": ["param", "allowed"],
           "properties": {
             "param": {"$ref": "#/$defs/envName"},
+            "default": {"description": "Account used when the env var `param` is unset; must be one of `allowed`. Still passed as sbatch -A, never an #SBATCH literal.", "type": "string", "pattern": "^[a-z0-9]+$"},
             "allowed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9]+$"}}
           }
         }

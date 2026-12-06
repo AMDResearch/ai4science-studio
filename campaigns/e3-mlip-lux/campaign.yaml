@@ -13,7 +13,8 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: d4bcb6eef585acf8190cd94edb198783c402cc7c   # upstream main, 2026-12-04 (#117: serial-HDF5 Lux OpenMC builder)
+  commit: b09096cf98ca353cd41fad91d5df46834c86f76e   # upstream main, 2026-12-04 (pin bumped with W-alloy; the E3 stages were NOT re-run at this commit: E3 science
+                                                                  # lives on the maintainer fork branch and E3 is on the back burner)
 
 site: lux
 

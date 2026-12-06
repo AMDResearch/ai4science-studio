@@ -86,6 +86,9 @@ def check_site(root: Path, path: Path, result: Result) -> dict | None:
     if data.get("name") != path.stem:
         result.add(Finding("error", "site-name", f"name {data.get('name')!r} must equal file stem {path.stem!r}", file=rel))
     _check_forbidden(data, rel, result, allow_account_block=True)
+    acct = (data.get("scheduler") or {}).get("account") or {}
+    if acct.get("default") is not None and acct["default"] not in (acct.get("allowed") or []):
+        result.add(Finding("error", "site-account-default", f"scheduler.account.default {acct['default']!r} is not in allowed {acct.get('allowed')}", file=rel))
     return data
 
 

@@ -8,8 +8,8 @@ description: >
   W-alloy first test on OLCF Lux: BCC W640Ta128Cr64V96Hf32Mo64, 1,024 sites,
   from ORNL/matsim-agents examples/fusion_bcc_1024 (upstream PR #83, on main).
   Engine cutoffs 180/2160 Ry and k 3x3x3 on the 1,024-site cell: owner decision 2026-12-05 for every
-  campaign calculation, not conditional on a test run (engine #143-#145). 3x3x3 (n*L = 76 A) is denser
-  than the k floor of 6x6x6 on the 54-site cell (n*L >= 57 A), so it stays. DFT
+  campaign calculation, not conditional on a test run (engine #143-#145). k-points are fixed by cell
+  size: 54-atom (9.48 A) 6x6x6, n*L 56.9 A; 1,024-atom (25.28 A) 3x3x3, n*L 75.8 A. DFT
   stages are ENABLED (resources.dft.enabled: true, user decision 2026-12-04; re-enabled after
   a pause earlier that day for the QE GPU build work). Submissions need approval. The 100K-agent orchestration is a north
   star, not a current requirement.

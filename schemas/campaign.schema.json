@@ -23,7 +23,8 @@
         "repo": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
         "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "Full 40-char sha. The launcher refuses to run when the checkout at $MATSIM_AGENTS_REPO is not at this commit."},
         "application": {"type": "string", "description": "Engine-relative path of the application file this campaign runs (selects, never overrides)."},
-        "workflow_config": {"type": "string", "description": "Engine-relative path of the engine campaign/workflow file."}
+        "workflow_config": {"type": "string", "description": "Engine-relative path of the engine campaign/workflow file."},
+        "scf_profile": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Name of an engine-owned SCF-solver profile (matsim_agents.backends.dft.qe_scf_profiles), selected by name only. The engine owns the values (mixing_beta, mixing_ndim, electron_maxstep) and records them; AI4Science Studio never carries or applies them. Exported to stages as AI4S_SCF_PROFILE. Omit for the engine default. The name must exist at engine.commit (an unknown name fails loudly in the engine)."}
       }
     },
     "site": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Name of sites/<name>.yaml."},

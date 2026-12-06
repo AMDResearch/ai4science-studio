@@ -3,7 +3,7 @@
 # pinned engine commit, export the deployment env, and PRINT the sbatch command.
 # Dry-run is the default: nothing is submitted unless --submit is given.
 #
-#   ACCOUNT=ven136 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
+#   ACCOUNT=csc709 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
 #     tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage offline_checks
 #
 # Precedence: site overlay < campaign.yaml < CLI environment (a variable already
@@ -17,7 +17,7 @@ usage() {
   cat <<'USAGE'
 usage: campaign_launch.sh <campaign.yaml> [--stage ID] [--nodes N] [--time HH:MM:SS]
                           [--output-dir DIR] [--submit]
-Env: ACCOUNT (site account param), MATSIM_AGENTS_REPO (engine checkout),
+Env: ACCOUNT (site account param; default csc709, or ven136), MATSIM_AGENTS_REPO (engine checkout),
      AI4S_PYTHON (python with jsonschema+PyYAML; default .venv/bin/python or python3),
      AI4S_ALLOW_DIRTY_ENGINE=1 (accept tracked local changes in the engine checkout).
 USAGE
@@ -102,6 +102,11 @@ eval "$(render env)"
 account_param="$(render get scheduler.account.param)"
 allowed="$(render get scheduler.account.allowed | tr -d '[]"' | tr ',' ' ')"
 account="${!account_param:-}"
+account_src="env \$${account_param}"
+if [ -z "${account}" ]; then  # fall back to the site default (still passed as sbatch -A, never an #SBATCH literal)
+  account="$(render get scheduler.account.default 2>/dev/null || true)"
+  account_src="site default (override with ${account_param}=<allowed>)"
+fi
 account_note=""
 if [ -z "${account}" ]; then
   account_note="warning: \$${account_param} is not set; set it to one of: ${allowed}"
@@ -195,7 +200,7 @@ fi
 
 # 6. Report.
 echo "${summary_text}"
-echo "account: ${account:-<unset>} (sbatch -A \"\$${account_param}\"); allowed: ${allowed}"
+echo "account: ${account:-<unset>} [${account_src}] (sbatch -A \"\$${account_param}\"); allowed: ${allowed}"
 [ -z "${account_note}" ] || echo "${account_note}"
 echo "llm key: ${key_src}; length ${key_len}"
 tmp_plan="$(mktemp)"
@@ -226,12 +231,14 @@ if [ -z "${script}" ]; then
   mode="sbatch"
   script="<stage-script>"
 fi
+acct_prefix=""
+[ -z "${account}" ] || [ -n "${!account_param:-}" ] || acct_prefix="${account_param}=${account} "  # account came from the site default
 echo "stage mode: ${mode}"
 case "${mode}" in
-  sbatch) build_sbatch "\$${account_param}"; echo "sbatch command (dry run):"; echo "  ${cmd[*]} ${script}" ;;
+  sbatch) build_sbatch "\$${account_param}"; echo "sbatch command (dry run):"; echo "  ${acct_prefix}${cmd[*]} ${script}" ;;
   login)  echo "login-node command (dry run):"; echo "  ${script}" ;;
   wrapper) echo "wrapper command (dry run; the wrapper itself prints or submits):"
-           echo "  ACCOUNT=\"\$${account_param}\" NODES=${nodes}${walltime:+ WALLTIME=${walltime}} ${script}   # SUBMIT=1 is added only with --submit" ;;
+           echo "  ACCOUNT=\"$([ -n "${acct_prefix}" ] && echo "${account}" || echo "\$${account_param}")\" NODES=${nodes}${walltime:+ WALLTIME=${walltime}} ${script}   # SUBMIT=1 is added only with --submit" ;;
 esac
 
 if [ "${submit}" -eq 1 ]; then

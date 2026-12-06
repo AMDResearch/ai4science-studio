@@ -14,7 +14,7 @@ owner releases it.
 > written for the old campaign; the cost table is a lower bound for the new cutoffs (see the note under it).
 > Offline results: `OFFLINE-CHECKS.md` next to this file's staging copy.
 
-Conventions: run from the repository root. Accounts `ven136` or `csc709`, always on the command line.
+Conventions: run from the repository root. Accounts `csc709` (default since 2026-12-04) or `ven136`, always on the command line.
 Submit wrappers print the command unless `SUBMIT=1`.
 
 ```bash
@@ -105,10 +105,11 @@ The 128-atom k-point test (4a) and cutoff test (4b) were removed on 2026-12-05, 
 Before submitting: an approved node-hour budget and QoS. The 5a probe sizes nodes and walltime only.
 
 ```bash
-# 5a probe: a copy of the input stopped after 3 SCF steps, 8 nodes, 2 h
-$MATSIM_PY campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/apply_scf_overrides.py --set electron_maxstep=3 \
-  --copy-to runs/campaigns/probe runs/campaigns/wtacrvhfmo-1024-lux/pristine_nonmagnetic
-ACCOUNT=ven136 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
+# 5a probe (NOT a result): a throw-away copy of the input stopped after 3 SCF steps, 8 nodes, 2 h.
+# AI4Science Studio has no tool for this since apply_scf_overrides.py was removed; hand-edit the copy only:
+mkdir -p runs/campaigns/probe && cp -r runs/campaigns/wtacrvhfmo-1024-lux/pristine_nonmagnetic runs/campaigns/probe/
+sed -i 's/^\( *electron_maxstep *= *\)[0-9]*/\13/' runs/campaigns/probe/pristine_nonmagnetic/pw.in
+ACCOUNT=csc709 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
   bash campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
 ```
 
@@ -130,7 +131,7 @@ The NEB driver path on Lux needs a QE step launcher: use the Lux step wrapper fr
 
 ## Stage 7: radiation inputs
 
-- SPECTRA-PKA: `bash campaigns/w-alloy-lux/deployments-lux/setup/build-spectra-pka-lux.sh` (login node), obtain `pkas.zip` (adaptation item 21), then
+- SPECTRA-PKA: `MATSIM_AGENTS_REPO=<engine at pin> bash campaigns/w-alloy-lux/deployments-lux/setup/build-spectra-pka-lux.sh` (login node; delegates to the engine's builder; gfortran 14.4.0 is at `/sw/lux/gcc/14.4.0/bin`, not on PATH; built in ~14 s on 2026-12-04, ZR.indexes identical), obtain `pkas.zip` (adaptation item 21), then
   `matsim-agents external spectra-pka check|prepare|run -c examples/external/spectra-pka/campaign.yaml` (dry run unless `--execute`).
   Compare the smoke output with the Frontier record.
 - OpenMC: `MATSIM_AGENTS_REPO=... OPENMC_BASE_PYTHON=... bash campaigns/w-alloy-lux/deployments-lux/setup/build-openmc-lux.sh`

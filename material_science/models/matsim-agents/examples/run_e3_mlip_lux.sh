@@ -10,7 +10,7 @@
 #
 # MUST be run on the login node, inside an already-acquired SLURM allocation
 # (salloc, not sbatch), e.g.:
-#   salloc -A ven136 -p batch -N 1 --gpus-per-node=8 -t 02:00:00 \
+#   salloc -A csc709 -p batch -N 1 --gpus-per-node=8 -t 02:00:00 \
 #     bash run_e3_mlip_lux.sh
 # `salloc <command>` runs <command> on the submitting node (the login node)
 # with SLURM_JOB_ID exported, and only dispatches to the allocated compute

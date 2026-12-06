@@ -1,13 +1,14 @@
 #!/bin/bash
 # Submit (or, by default, only PRINT) one full 1,024-atom SCF job on Lux.
-# usage: ACCOUNT=<ven136|csc709> CALC_DIR=<dir with pw.in> [NODES=8] [WALLTIME=12:00:00] \
+# usage: [ACCOUNT=<csc709|ven136|lrn130>, default csc709] CALC_DIR=<dir with pw.in> [NODES=8] [WALLTIME=12:00:00] \
 #        [QOS=<name>] [SUBMIT=1] submit-qe-1024-lux.sh
 # Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md.
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns/w-alloy-lux/deployments-lux
 PROJECT_ROOT="${PROJECT_ROOT:-${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO (engine checkout at the campaign pin)}}"
-ACCOUNT="${ACCOUNT:?set ACCOUNT (ven136 or csc709)}"
+ACCOUNT="${ACCOUNT:-csc709}"   # default csc709 (ven136 Lustre degraded 2026-12); ven136 also allowed
+case "${ACCOUNT}" in ven136|csc709|lrn130) ;; *) echo "ACCOUNT must be csc709, ven136 or lrn130, got: ${ACCOUNT}" >&2; exit 2 ;; esac
 CALC_DIR="${CALC_DIR:?set CALC_DIR}"
 NODES="${NODES:-8}"
 WALLTIME="${WALLTIME:-12:00:00}"
@@ -19,5 +20,5 @@ CMD=(sbatch --parsable -A "${ACCOUNT}" "${QOS_ARGS[@]}" -N "${NODES}" -t "${WALL
 if [[ "${SUBMIT:-0}" == "1" ]]; then
   "${CMD[@]}"
 else
-  printf 'DRY RUN (set SUBMIT=1 to submit):\n  %q ' "${CMD[@]}"; echo
+  echo "DRY RUN (set SUBMIT=1 to submit):"; printf '  %q' "${CMD[@]}"; echo
 fi

@@ -16,6 +16,8 @@ Studio never overrides physics values: `make check` rejects physics-value keys
 (`ecutwfc`, `kpts`, `conv_thr`, `composition`, ...) in campaigns and sites.
 Science changes are matsim-agents branches that bump the pin.
 
+See also: [`docs/architecture/studio-engine-boundary.md`](architecture/studio-engine-boundary.md) (ownership table, blurry spots, the contract for the infrastructure agent).
+
 ## File layout
 
 ```
@@ -38,14 +40,38 @@ engine pin, physics values and the account allowlist are not overridable.
 runs `git -C "$MATSIM_AGENTS_REPO" rev-parse HEAD` and exits 3 on any mismatch;
 it also exits 3 if tracked files are modified (`AI4S_ALLOW_DIRTY_ENGINE=1`
 accepts that). Dry-run mode checks the pin too. Bump = edit `engine.commit`.
-First pin: `501f117236ad8c7e962e88a7b5c62e947a52fa41` (upstream main, 2026-12-03).
-Current pin for `w-alloy-lux`, `nb2o5-discovery` and `e3-mlip-lux`: `d4bcb6eef585acf8190cd94edb198783c402cc7c` (upstream main, 2026-12-04, includes #116 to #121).
+Current pins (first pin was `501f117`, 2026-12-03):
+
+- `e3-mlip-lux`, `nb2o5-discovery`: `b09096cf98ca353cd41fad91d5df46834c86f76e` (upstream main, 2026-12-04; not re-run at it).
+- `w-alloy-lux`: `34df99cb3b7826e6b8b892f393c9a8f119d9a4bd` (ORNL main after #145, 2026-12-05: 180/2160 Ry, k-points
+  fixed per cell size, QE checkpoint/restart). This engine has no named SCF profiles, so `w-alloy-lux` selects none; its
+  Lux solver settings are applied by `deployments-lux/campaigns/qe-1024/apply_scf_overrides.py`.
+
+## SCF-solver profile (selected by name)
+
+Solver-stability settings (`mixing_beta`, `mixing_ndim`, `electron_maxstep`) are neither AI4Science Studio config nor a
+per-run physics override: the engine owns them as a NAMED profile (`matsim_agents.backends.dft.qe_scf_profiles`) and
+writes the values into `pw.in` and the manifest. A campaign selects one with `engine.scf_profile: <name>`
+(for example `hard-metal-conservative` on the engine fork branch `feature/w-alloy-lux-engine-fixes`). The launcher exports the name as `AI4S_SCF_PROFILE`; the Lux stages pass it
+to the engine (`scripts/qe_kpoint_convergence.py prepare --scf-profile`, `FullSupercellCampaign.with_scf_profile`).
+Omitting the key keeps the engine default (byte-identical inputs). An unknown name fails in the engine, so the name must
+exist at `engine.commit`. AI4Science Studio never edits a generated input; the validator still rejects any
+`mixing_beta`/`mixing` key, because a profile is selected by name, not carried as a value.
 
 ## Accounts and keys
 
 The Slurm account is a per-job parameter, never config: the site names the env
-var (`scheduler.account.param: ACCOUNT`) and an allowlist (`ven136`, `csc709`);
-the launcher prints `sbatch -A "$ACCOUNT"`. The LLM key comes from
+var (`scheduler.account.param: ACCOUNT`), an allowlist (`ven136`, `csc709`) and a
+default (`csc709`); the launcher prints `sbatch -A "$ACCOUNT"` (with an `ACCOUNT=csc709`
+prefix when the site default applies). The account is still never an `#SBATCH`
+literal, and `make check` rejects a default outside the allowlist.
+Why `csc709` is the default (user decision 2026-12-04): ven136 Lustre was degraded in
+2026-12 (minutes per metadata operation) and csc709 is healthy; the default Lustre
+paths follow (`/lustre/orion/csc709/scratch/$USER/...` for run directories,
+`/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/...` for stable
+data, including the pslibrary pseudopotentials that `MATSIM_PSEUDO_DIR` defaults to).
+To switch back for one job: `ACCOUNT=ven136 tools/hpc/campaign_launch.sh ...`; the
+shell value always wins over the default. The LLM key comes from
 `MATSIM_VLLM_API_KEY` or a file named by `MATSIM_VLLM_KEY_FILE`; only its length
 is printed. Stage scripts `source tools/hpc/load_llm_key.sh`.
 
@@ -62,7 +88,7 @@ Run-time selection: `llm.default` in the campaign is the declared default (muse-
 overrides it; the value must be a binding declared in the site overlay (otherwise the launcher exits 2 with the declared names), and
 the launcher prints `ACTIVE LLM binding: <name> (source) host=<host:port> model=<id> cap=<n>` (never the key).
 
-At commit 501f117 (unchanged at 04e7e7a for these variables) the engine supports:
+At commit b09096cf (unchanged from 501f117 for these items) the engine supports:
 
 - One endpoint per process from env: `MATSIM_LLM_PROVIDER`, `MATSIM_LLM_MODEL`,
   `MATSIM_VLLM_BASE_URL`, `MATSIM_VLLM_API_KEY`, `MATSIM_VLLM_MAX_TOKENS`
@@ -184,7 +210,7 @@ preflight, dry-run non-DFT stages in order, then a hard approval gate before any
 ```bash
 make fix && make check          # includes schemas/campaign|site checks
 make test                       # tools/ai4s_validate/tests/test_campaigns.py
-ACCOUNT=ven136 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
+ACCOUNT=csc709 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
   tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage offline_checks
 PYTHONPATH=tools python -m ai4s_validate.campaign_render campaigns/w-alloy-lux/campaign.yaml resources
 ```
