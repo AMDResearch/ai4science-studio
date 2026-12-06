@@ -34,7 +34,7 @@ rc=0
 from matsim_agents.workflows.radiation.build_sources import SourceBuildConfig
 SourceBuildConfig.model_validate(json.load(open(sys.argv[1]))); print("build-sources config: valid")' "${K}/build-sources.json"
 matsim_agents kinetics write-yields --help >/dev/null 2>&1 \
-  || { echo "BLOCKED (exit 6): 'matsim-agents kinetics write-yields' is not in this engine checkout (engine #150; the pin 2995ab16 has it); build-sources would refuse yields without the spectrum identity"; exit 6; }
+  || { echo "BLOCKED (exit 6): 'matsim-agents kinetics write-yields' is not in this engine checkout (engine #150; the pin 55aa12ef has it); build-sources would refuse yields without the spectrum identity"; exit 6; }
 REPORT="${CASCADE_REPORT:-}"
 if [[ -z "${REPORT}" ]]; then
   mapfile -t found < <(find "${OUTPUT_DIR}/cascades" -name report.json 2>/dev/null | sort)

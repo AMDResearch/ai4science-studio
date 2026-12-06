@@ -1,4 +1,4 @@
-# Cascade yields -> cluster source terms (engine #139/#140/#150 at the pin 2995ab16). EXPLORATORY: the cascades use an
+# Cascade yields -> cluster source terms (engine #139/#140/#150 at the pin 55aa12ef). EXPLORATORY: the cascades use an
 # MLIP that must first pass the campaign gate (mlip_qualification). Every value below is a campaign decision. The
 # engine has no default for any of them, and none is set here: stages/kinetics_sources.sh (BLOCKED, exit 5) and
 # stages/cascades.sh refuse while a value is null. The engine examples' numbers are synthetic and are not copied.
