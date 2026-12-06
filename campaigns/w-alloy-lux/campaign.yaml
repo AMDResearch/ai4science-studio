@@ -34,7 +34,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 34df99cb3b7826e6b8b892f393c9a8f119d9a4bd   # ORNL main after #145 (2026-12-05): #142-#145: Hf lattice fix, QE checkpoint/restart, magnetic fine-tuning, 180/2160 Ry and the k floor; replaces 366bc64e on the retired hydragnn-stress-phonons branch
+  commit: caf14eed30ce37eba9fe087f80e5ba6e138d0e12   # ORNL main after #146 (2026-12-05): #142-#146: Hf lattice fix, QE checkpoint/restart, magnetic fine-tuning, 180/2160 Ry, k fixed per cell size and the round-0 check record; replaces 34df99cb (#145) and 366bc64e on the retired hydragnn-stress-phonons branch
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 

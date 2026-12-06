@@ -1,4 +1,4 @@
-# OLCF Lux port of campaign.yaml (same physics and cutoffs as the engine pin 34df99cb, ORNL main after #145); only site and SCF-stability
+# OLCF Lux port of campaign.yaml (same physics and cutoffs as the engine pin caf14eed, ORNL main after #146); only site and SCF-stability
 # fields differ: campaign_id, mixing_beta, slurm block, pseudo-dir comment).
 # Production 1,024-atom W-Ta-Cr-V-Hf-Mo QE campaign. Validated by
 # matsim_agents.workflows.full_supercell_campaign before any input is written.
@@ -74,7 +74,7 @@ qe:
   conv_thr_ry: 1.0e-7
   # 0.1 (not 0.2): GPU pw.x on large metallic cells on Lux needed beta 0.1 (+ mixing_ndim 12, applied by
   # deployments/lux/campaigns/qe-1024/apply_scf_overrides.py because QEControls has no mixing_ndim).
-  # The engine pin 34df99cb has no named SCF profiles (those are on the fork branch feature/w-alloy-lux-engine-fixes).
+  # The engine pin caf14eed has no named SCF profiles (those are on the fork branch feature/w-alloy-lux-engine-fixes).
   mixing_beta: 0.1
   neb_images: 5
 slurm:
