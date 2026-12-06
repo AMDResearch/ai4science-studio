@@ -122,7 +122,7 @@ EXECUTION SEQUENCE (When You Activate):
   └─ Blocks downstream if fails
 
   Stage 16 (material_classification)
-  ├─ CPU only, no approval; engine #161 plus its follow-up (explicit input paths)
+  ├─ CPU only, no approval; engine #161 and #162 (explicit input paths)
   ├─ Runs last: after cascades and cluster_dynamics (alloy_elastic adds c44 for creep)
   └─ Exits 3 (blocked) while the cascade report or cluster-dynamics result is missing
 

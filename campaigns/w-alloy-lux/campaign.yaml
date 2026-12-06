@@ -31,7 +31,7 @@ description: >
   magnetic model is qualified with the engine gate-magnetic.yaml; kinetics_sources (`kinetics build-sources`, #140) and
   cluster_dynamics (`kinetics cluster-dynamics`, #139) after cascades and kmc are FULLY CONFIGURED (config files set).
   material_classification (stage 16, final): per-mechanism risk scores (swelling, embrittlement, transmutation, phase stability,
-  creep) from the cascade, cluster-dynamics and alloy-elastic results (engine #161 and its follow-up with explicit input paths).
+  creep) from the cascade, cluster-dynamics and alloy-elastic results (engine #161 and #162, in engine.commit).
   Active. A mechanism whose evidence no stage computes is reported "not assessable", never scored from a default: the
   unit-defect cluster model gives no swelling or hardening, and no alloy hull or alloy thermal expansion exists, so with the
   stages as configured only creep (c44 from alloy_elastic) and the transmutation heuristic are scored. alloy_elastic is the
@@ -46,7 +46,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: d80c733d1e3e373411c40f4902b1a7e71e4785e8
+  commit: e954b95938ef0feff5dc7c12f6834af7e51b5dda
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 

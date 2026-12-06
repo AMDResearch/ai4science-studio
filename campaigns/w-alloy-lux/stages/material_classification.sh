@@ -20,7 +20,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 RUNNER="${MATSIM_AGENTS_REPO}/examples/materials_classification_runner.py"
 [[ -f "${RUNNER}" ]] && grep -q -- "--cascade-report" "${RUNNER}" \
-  || { echo "BLOCKED (exit 6): ${RUNNER} is missing or lacks --cascade-report (engine #161 and its follow-up)"; exit 6; }
+  || { echo "BLOCKED (exit 6): ${RUNNER} is missing or lacks --cascade-report (engine #161 and #162)"; exit 6; }
 
 CONTROL="${STAGE_DIR}/../config/STAGE_EXECUTION_CONTROL.yaml"
 mode="${RUN_MODE:-}"
