@@ -25,6 +25,11 @@
 #   FT_MAGNETIC_ELEMENTS (default Cr),
 #   FT_VALIDATION_SETS (optional validation set names for build --validation-sets),
 #   FT_INIT (default MATSIM_HYDRAGNN_LOGDIR: branch-7), FT_DRY_RUN (printed as 1 for the first submission).
+#   FT_CONTROL_INIT the initializer of the control (magnetic 0). A fine-tune without magnetic flags
+#                 inherits its initializer's moment inputs, so the control never starts from the
+#                 magnetic model. Default: FT_INIT when it is not magnetic (round 1: branch-7); when
+#                 FT_INIT is a fine-tuned .../model-<name> with moment inputs, the sibling model-ctl
+#                 (the previous round's control). Anything else stops and asks for FT_CONTROL_INIT.
 # Outputs (OUTPUT_DIR/finetune): data/ (training set), models/ (the job's FT_OUT), handoff.env.
 set -euo pipefail
 # shellcheck disable=SC1091
@@ -69,13 +74,43 @@ if [[ -f "${DATA}/summary.json" ]] && ! "${MATSIM_PY}" -I -c 'import json,sys;sy
   echo "FAIL: ${DATA} was built without --moment-head; move it aside and rebuild (BUILD=1)" >&2; exit 5
 fi
 [[ -n "${INIT}" ]] || { echo "FAIL: set FT_INIT or MATSIM_HYDRAGNN_LOGDIR (branch-7 logdir)" >&2; exit 2; }
+# magnetic_features a fine-tune from $1 inherits: exit 0 none (the GFM, or "null"), 3 magnetic,
+# 1 unreadable or malformed newhead.json (never treated as non-magnetic).
+init_is_magnetic() {
+  "${MATSIM_PY}" -I -c 'import json,pathlib,sys
+p=pathlib.Path(sys.argv[1])/"newhead.json"
+if not p.exists(): sys.exit(0)
+d=json.loads(p.read_text())
+if not isinstance(d,dict) or "magnetic_features" not in d: sys.exit("newhead.json records no magnetic_features: %s"%p)
+sys.exit(3 if d["magnetic_features"] is not None else 0)' "$1"
+}
+CONTROL_INIT=""
+if [[ " ${VARIANTS} " == *:0\ * ]]; then
+  if [[ -n "${FT_CONTROL_INIT:-}" ]]; then
+    CONTROL_INIT="${FT_CONTROL_INIT}"
+  else
+    rc=0; init_is_magnetic "${INIT}" || rc=$?
+    case "${rc}" in
+      0) CONTROL_INIT="${INIT}" ;;
+      3) [[ "$(basename "${INIT}")" == model-* ]] && CONTROL_INIT="$(dirname "${INIT}")/model-ctl"
+         [[ -n "${CONTROL_INIT}" && -d "${CONTROL_INIT}" ]] || {
+           echo "FAIL: FT_INIT=${INIT} has moment inputs and has no sibling model-ctl; set FT_CONTROL_INIT to the previous control (or branch-7)" >&2; exit 2; } ;;
+      *) echo "FAIL: cannot read the magnetic metadata of FT_INIT=${INIT}" >&2; exit 2 ;;
+    esac
+  fi
+  rc=0; init_is_magnetic "${CONTROL_INIT}" || rc=$?
+  [[ "${rc}" == 0 ]] || { echo "FAIL: control initializer ${CONTROL_INIT} has moment inputs (or unreadable metadata); set FT_CONTROL_INIT to a non-magnetic model or branch-7" >&2; exit 2; }
+  if [[ "${CONTROL_INIT}" != "${INIT}" ]] && ! grep -q FT_CONTROL_INIT "${JOB}"; then
+    echo "BLOCKED: the pinned engine's ${JOB} has no FT_CONTROL_INIT (ORNL/matsim-agents#155); the control would inherit ${INIT}" >&2; exit 6
+  fi
+fi
 if [[ -f "${DATA}/summary.json" ]]; then
   "${MATSIM_PY}" -I -c 'import json,sys;s=json.load(open(sys.argv[1]));print("training set:", json.dumps({k:s[k] for k in s if k in ("counts","train","validation","moment_head")})[:400])' "${DATA}/summary.json" || true
 fi
 cat <<MSG
 Fine-tune submission (not submitted; needs approval; 1 Lux node, ${VARIANTS// /, } on one GPU each).
 Dry run first (one forward and loss per variant), then the real run:
-  cd ${MATSIM_AGENTS_REPO} && FT_DATA=${DATA} FT_INIT=${INIT} FT_OUT=${MODELS} \\
+  cd ${MATSIM_AGENTS_REPO} && FT_DATA=${DATA} FT_INIT=${INIT}${CONTROL_INIT:+ FT_CONTROL_INIT=${CONTROL_INIT}} FT_OUT=${MODELS} \\
     FT_VARIANTS="${VARIANTS}" FT_MAGNETIC_ELEMENTS="${MAG_EL}" FT_READOUT=node_sum FT_EVAL_INIT=1 FT_DRY_RUN=1 \\
     sbatch -A <account> -o ${DEST}/%x-%j.out -e ${DEST}/%x-%j.err ${JOB}
   (repeat without FT_DRY_RUN=1; the trainer saves only at the end: size FT_EPOCHS to the 4 h wall time)
