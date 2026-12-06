@@ -16,7 +16,7 @@ mkdir -p "${OUTPUT_DIR}/logs"
 export MATSIM_HYDRAGNN_LOGDIR="${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}"
 CFG="${OUTPUT_DIR}/neb-mlip-config.yaml"
 "${MATSIM_PY}" -I "${STAGE_DIR}/render_defect_configs.py" neb "${CAT}" "${STAGE_DIR}/../config/defect-neb-mlip-lux.yaml" "${CFG}"
-use_campaign_model "${CFG}" mlip W Ta Cr V Hf Mo Re Os
+use_campaign_model --pattern random_signs "${CFG}" mlip W Ta Cr V Hf Mo Re Os   # Cr: seeded DLM (owner, 2026-12-06)
 if [[ "${DISPATCH:-0}" == 1 ]]; then
   : "${MATSIM_HYDRAGNN_CHECKPOINT:?set MATSIM_HYDRAGNN_CHECKPOINT}"
   matsim_agents neb mlip "${CFG}" --dispatch --out "${OUTPUT_DIR}/neb-mlip" 2>&1 | tee "${OUTPUT_DIR}/logs/neb-mlip-run.log"

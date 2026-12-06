@@ -15,7 +15,7 @@ rc=0
 for el in ${ELEMENTS:-W Ta Cr V Hf Mo}; do
   cfg="${OUTPUT_DIR}/host/${el}.yaml"
   OUTPUT_DIR="${OUTPUT_DIR}/host/${el}" "${MATSIM_PY}" "${RENDER}" host "${el}" "${cfg}"
-  use_campaign_model "${cfg}" mlip "${el}"
+  use_campaign_model --pattern afm_sublattice "${cfg}" mlip "${el}"   # Cr: AFM sublattices (owner, 2026-12-06)
   if [[ "${RUN:-0}" == 1 ]]; then
     : "${MATSIM_HYDRAGNN_CHECKPOINT:?set MATSIM_HYDRAGNN_CHECKPOINT}"
     [[ -d "${MATSIM_HYDRAGNN_LOGDIR}" ]] || { echo "MATSIM_HYDRAGNN_LOGDIR missing" >&2; exit 2; }

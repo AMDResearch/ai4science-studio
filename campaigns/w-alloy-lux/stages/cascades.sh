@@ -32,7 +32,7 @@ for k, v in {"LATTICE_A": os.environ["A"], "SPECTRUM_FILE": json.dumps(os.enviro
     t = t.replace(f"@@{k}@@", v)
 pathlib.Path(os.environ["OUT"]).write_text(t)'
 # The campaign model (newhead, spin, magnetic moments) as qualified, then its identity from that exact block.
-use_campaign_model "${CFG}" potential.mlip W Ta Cr V Hf Mo
+use_campaign_model --pattern random_signs "${CFG}" potential.mlip W Ta Cr V Hf Mo   # Cr: seeded DLM (owner, 2026-12-06)
 SPEC="${SPEC}" "${MATSIM_PY}" -c '
 import os, pathlib, yaml
 from matsim_agents.backends.mlip.config import HydraGNNConfig

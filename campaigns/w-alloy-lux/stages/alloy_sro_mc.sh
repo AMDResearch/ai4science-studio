@@ -15,7 +15,7 @@ if [[ -z "${LATTICE_A:-}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
 fi
 CFG="${OUTPUT_DIR}/alloy/alloy-sro.yaml"
 OUTPUT_DIR="${OUTPUT_DIR}/alloy/out" "${MATSIM_PY}" "${STAGE_DIR}/render_properties_config.py" alloy "${CFG}"
-use_campaign_model "${CFG}" mlip W Ta Cr V Hf Mo
+use_campaign_model --pattern random_signs "${CFG}" mlip W Ta Cr V Hf Mo   # Cr: seeded DLM (owner, 2026-12-06)
 if [[ "${RUN:-0}" == 1 ]]; then
   : "${MATSIM_HYDRAGNN_CHECKPOINT:?set MATSIM_HYDRAGNN_CHECKPOINT}"
   matsim_agents properties run "${CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/alloy-sro.log"

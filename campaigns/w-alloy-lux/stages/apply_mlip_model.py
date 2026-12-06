@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Put the campaign's one MLIP model into a rendered engine config, in place.
 
-    apply_mlip_model.py FILE KEY.PATH [--elements W Ta Cr ...] [--describe]
+    apply_mlip_model.py FILE KEY.PATH [--elements W Ta Cr ...] [--moment-pattern P] [--describe]
 
 KEY.PATH is the dotted location of the ``mlip`` block in FILE (``mlip``, ``relax.mlip``,
 ``potential.mlip``). Every MLIP stage calls this on its rendered config, so all of them run the same
@@ -17,6 +17,16 @@ The model comes from the environment (stages/_common.sh documents the variables)
   MATSIM_FT_DATA            a finetune_training_set.py output (stages/finetune.sh). When the variable
                             above is unset, the moments are read from its eval-crystals.txt: the
                             fm=/afm= moment of each element's DFT reference state.
+  MATSIM_MLIP_DLM_SEED      seed of --moment-pattern random_signs (default 7, the campaign seed).
+
+--moment-pattern (the stage's magnetic state, owner decision 2026-12-06): the per-site signs the engine
+puts on the per-element moments (HydraGNNConfig.moment_pattern). Without it every site of an element
+gets the same sign, i.e. ferromagnetic Cr, where Cr's moment collapses.
+  afm_sublattice  alternating nearest-neighbour sublattices (host_properties); the engine refuses a
+                  Cr structure without two sublattices (one-site cell, interstitial, boundary).
+  random_signs    seeded disordered local moments, fixed per atom index (alloy_sro_mc, cascades,
+                  defect_neb_mlip).
+It applies only to a model with moment inputs, and needs an engine with moment_pattern: exit 6 otherwise.
 
 Rules, all from the engine at the pin (backends/mlip/config.py HydraGNNConfig):
 - Pretrained branch-7 (no newhead.json): the block keeps the campaign's spin conditioning (1.0).
@@ -95,6 +105,7 @@ def main(argv=None) -> int:
     ap.add_argument("file", type=Path, nargs="?")
     ap.add_argument("key", nargs="?")
     ap.add_argument("--elements", nargs="*", default=[])
+    ap.add_argument("--moment-pattern", choices=("afm_sublattice", "random_signs"))
     ap.add_argument("--describe", action="store_true")
     a = ap.parse_args(argv)
     facts = model_facts()
@@ -130,12 +141,24 @@ def main(argv=None) -> int:
             return 9
         if moments:
             node["magnetic_moments"] = {e: v for e, v in moments.items() if e in facts["magnetizable_elements"]}
+        if moments and a.moment_pattern:
+            from matsim_agents.backends.mlip.config import HydraGNNConfig
+
+            if "moment_pattern" not in HydraGNNConfig.model_fields:
+                print(f"BLOCKED: {a.file.name} needs the {a.moment_pattern} moment pattern and this engine has no "
+                      "mlip moment_pattern (engine branch mlip-moment-pattern); every Cr site would be "
+                      "ferromagnetic", file=sys.stderr)
+                return 6
+            node["moment_pattern"] = a.moment_pattern
+            if a.moment_pattern == "random_signs":
+                node["moment_pattern_seed"] = int(os.environ.get("MATSIM_MLIP_DLM_SEED", "7"))
     elif moments:
         print(f"NOTE: MATSIM_MLIP_MAGNETIC_MOMENTS ignored for {a.file.name}: the model has no moment inputs",
               file=sys.stderr)
     a.file.write_text(yaml.safe_dump(doc, sort_keys=False))
     print(f"mlip model -> {a.file} [{a.key}]: newhead={'yes' if facts['newhead'] else 'no'} "
-          f"magnetic={'yes' if facts['magnetic'] else 'no'}")
+          f"magnetic={'yes' if facts['magnetic'] else 'no'}"
+          f"{' pattern=' + node['moment_pattern'] if 'moment_pattern' in node else ''}")
     return 0
 
 
