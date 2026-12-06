@@ -41,7 +41,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 844b89dca12bcc8161e7618106b3412702d78ed2   # ORNL main after #148 (2026-12-05): #142-#148: Hf lattice fix, QE checkpoint/restart with 1 h segments relaunched in the same job, magnetic fine-tuning, 180/2160 Ry, k fixed per cell size and the round-0 check record; replaces 47f3c5e0 (#147), caf14eed (#146), 34df99cb (#145) and 366bc64e on the retired hydragnn-stress-phonons branch
+  commit: 9ad83ee8d3797a91f8ec8542714f2414ba987e4f   # ORNL main after #152 (2026-12-06): #149 magnetic extensivity gate (--magnetic), #150 cascade yields tied to their spectrum (kinetics write-yields, zero-rate products absent), #151 round-0 record, #152 composition apportionment; on top of 844b89dc (#148): #142-#148: Hf lattice fix, QE checkpoint/restart with 1 h segments relaunched in the same job, magnetic fine-tuning, 180/2160 Ry, k fixed per cell size and the round-0 check record; replaces 47f3c5e0 (#147), caf14eed (#146), 34df99cb (#145) and 366bc64e on the retired hydragnn-stress-phonons branch
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
@@ -315,7 +315,7 @@ stages:
   - id: kinetics_sources
     kind: task
     ref: "matsim-agents:w-alloy-lux-kinetics-sources"
-    description: "Engine `kinetics build-sources` (#140): cluster source terms from the reaction-labelled PKA spectrum and the cascade report's per-bin yields. EXPLORATORY. Yields via engine `kinetics write-yields` (spectrum identity). Exits 5 while config/kinetics-sources-lux.yaml has unset decisions, 6 while the engine lacks write-yields (not yet on ORNL main), 3 until a cascade report with yields exists."
+    description: "Engine `kinetics build-sources` (#140): cluster source terms from the reaction-labelled PKA spectrum and the cascade report's per-bin yields. EXPLORATORY. Yields via engine `kinetics write-yields` (spectrum identity). Exits 5 while config/kinetics-sources-lux.yaml has unset decisions, 6 on an engine without write-yields (before #150; the pin has it), 3 until a cascade report with yields exists."
     required_for_next: [cluster_dynamics]
     uses: []
     compute: false

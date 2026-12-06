@@ -1,6 +1,6 @@
 """lux_srun_pw hands pw.x to the engine's Lux launcher (fake launcher: proves command construction only, not performance).
 
-w-alloy-lux is pinned to ORNL/matsim-agents 844b89dc, whose deployments/lux/launchers/run-pw-gpu-lux.sh loads the
+w-alloy-lux is pinned to ORNL/matsim-agents 9ad83ee8, whose deployments/lux/launchers/run-pw-gpu-lux.sh loads the
 toolchain, binds one rank per GPU and takes k-point pools as `-nk`. The Studio side only locates that launcher, checks
 the allocation, and chooses the pool count for the 1,024-atom SCF (qe_1024_job.sbatch: default nodes/4, lowered to a
 divisor of the rank count).

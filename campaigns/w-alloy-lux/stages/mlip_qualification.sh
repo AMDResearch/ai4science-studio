@@ -48,8 +48,6 @@ if [[ "$(campaign_model_is_magnetic)" == 1 ]]; then
   c2=""; for c in ${CRYSTALS}; do [[ "${c%%:*}" == Cr && "${c}" != *afm=* ]] && c="${c}:afm=${CR_AFM_MOMENT}"; c2+="${c2:+ }${c}"; done
   CRYSTALS="${c2}"
   echo "magnetic model: Cr evaluated AFM (${CR_AFM_MOMENT} muB), limits ${PHYS_THR}"
-  echo "NOTE: the engine extensivity gate at the pin builds the model without per-site moments, so with MATSIM_HYDRAGNN_GATE=1" >&2
-  echo "      the Cr report fails and no record is written (engine gap, not waived here)." >&2
 fi
 cargs=(); els=(); eargs=()
 for c in ${CRYSTALS}; do cargs+=(--crystal "${c}"); els+=(--element "${c%%:*}"); eargs+=(--element "${c%%:*}"); done
@@ -58,8 +56,11 @@ ext=()
 ext_cmds=()
 if [[ "${MATSIM_HYDRAGNN_GATE:-0}" == 1 ]]; then
   for c in ${CRYSTALS}; do
-    IFS=: read -r el lat a _ <<<"${c}"
-    ext_cmds+=("${MATSIM_PY} scripts/diagnostics/hydragnn_extensivity_gate.py --logdir ${LOGDIR} --element ${el} --lattice ${lat} --a ${a} ${MATSIM_HYDRAGNN_TEST_SPLIT:+--test-split ${MATSIM_HYDRAGNN_TEST_SPLIT} }--out ${DEST}/extensivity-${el}.json")
+    IFS=: read -r el lat a rest <<<"${c}"
+    # The crystal's magnetic state (last field nm|fm=M|afm=M, as in mlip_physics_eval --crystal) is the gate's
+    # --magnetic (engine #149), so the gate evaluates the same state as the physics eval; a c/a field is not one.
+    mag=""; [[ "${rest##*:}" =~ ^(nm|fm=.+|afm=.+)$ ]] && mag="${rest##*:}"
+    ext_cmds+=("${MATSIM_PY} scripts/diagnostics/hydragnn_extensivity_gate.py --logdir ${LOGDIR} --element ${el} --lattice ${lat} --a ${a} ${mag:+--magnetic ${mag} }${MATSIM_HYDRAGNN_TEST_SPLIT:+--test-split ${MATSIM_HYDRAGNN_TEST_SPLIT} }--out ${DEST}/extensivity-${el}.json")
   done
   ext=(--extensivity "${DEST}/extensivity-W.json")
 fi

@@ -30,7 +30,7 @@ def write_cascade_spectrum(rdoc: dict, path: Path) -> None:
     non-host transmutation daughters: one atom per event there, their recoil damage unused) set to zero, so they are
     never sampled and need no emission offset. Same rule as the engine build_sources._subset / is_yield_entry; the
     engine's yield_spectrum_identity is therefore the same for this file and for -reaction.json (engine
-    cascade-source-terms-checks; at older engines the zero-rate entries still demand an emission offset)."""
+    #150; at older engines the zero-rate entries still demand an emission offset)."""
     doc = json.loads(json.dumps(rdoc))
     host = set(doc["scenario"]["composition"])
     zeroed: dict[str, int] = {}

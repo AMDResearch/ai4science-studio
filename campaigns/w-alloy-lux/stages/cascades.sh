@@ -9,7 +9,7 @@ require_engine_pin
 require_qualified_model
 mkdir -p "${OUTPUT_DIR}/logs" "${OUTPUT_DIR}/cascades"
 # The cascade-ready file by name: a glob would pick pka-spectrum-full.json (a bare PKASpectrum, sorts first).
-# Engines with `kinetics write-yields` (fork cascade-source-terms-checks, not yet on ORNL main) accept zero-rate
+# Engines with `kinetics write-yields` (engine #150, in the pin) accept zero-rate
 # emitted entries: sample the labelled spectrum (reaction_products, pka-spectrum-cascade.json), whose yields
 # kinetics_sources turns into build-sources input. Older engines: the elastic pka-spectrum.json (no per-bin yields).
 if matsim_agents kinetics write-yields --help >/dev/null 2>&1; then
