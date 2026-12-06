@@ -76,6 +76,7 @@ dft:
     extra_system: {}
     extra_electrons:
       mixing_beta: 0.1                   # Lux tuning (from campaign-lux.yaml)
+      conv_thr: 1.0e-9                   # Same as parent (campaign-lux.yaml conv_thr_ry)
     timeout_sec: 7200
 
 trainer:

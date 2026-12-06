@@ -65,13 +65,13 @@ qe:
   #     until the smearing scan reports.
   # The former 100/1200 Ry (and the 80/960 Ry side of the old cutoff check) are retired. The former
   # 51/650 Ry sat below the Os wfc recommendation and is diagnostic-only; the former 60/720 Ry, 2x2x2,
-  # degauss 0.02, conv_thr 1e-6 pre-dated the scans.
+  # degauss 0.02, conv_thr 1e-6 pre-dated the scans. conv_thr 1e-7 is retired in favor of 1e-9.
   ecutwfc_ry: 180.0
   ecutrho_ry: 2160.0
   smearing: mv
   degauss_ry: 0.010
   kpts: [3, 3, 3]
-  conv_thr_ry: 1.0e-7
+  conv_thr_ry: 1.0e-9   # owner decision 2026-12-06: tighter than the former 1e-7
   # 0.1 (not 0.2): GPU pw.x on large metallic cells on Lux needed beta 0.1 (+ mixing_ndim 12, applied by
   # deployments/lux/campaigns/qe-1024/apply_scf_overrides.py because QEControls has no mixing_ndim).
   # The engine pin 55aa12ef has no named SCF profiles (those are on the fork branch feature/w-alloy-lux-engine-fixes).

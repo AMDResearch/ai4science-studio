@@ -38,7 +38,7 @@ configuration; no job was submitted and no `pw.x`, pytest or validate command wa
 - GPU `pw.x` has an SCF accuracy floor on large magnetic cells. E3 needed `mixing_beta 0.1` and `mixing_ndim 12` for 29 of 32
   BCC 128-atom frames (beta 0.3 diverged or stalled). FCC Cantor (magnetic) plateaued between 3e-4 and 1e-2 Ry.
   A loose `conv_thr` was accepted by the E3 owner for the pilot only; it is not a production label. This campaign keeps
-  `conv_thr 1e-7` (origin/main; non-magnetic first); do not loosen it silently, and record the final energy residual.
+  `conv_thr 1e-9` (owner decision 2026-12-06; non-magnetic first); do not loosen it silently, and record the final energy residual.
 - k-meshes follow a constant reciprocal-space density, not a fixed mesh. The owner's floor (2026-12-05) is 6x6x6 on the 54-site
   cell (|b_i|/n_i <= 0.1105 2pi/A, n*L >= 57 A); the 1,024-atom 3x3x3 mesh is n*L = 76 A and stays.
 - Cutoffs: 180/2160 Ry for every campaign calculation is the owner's decision of 2026-12-05, not conditional on a test run

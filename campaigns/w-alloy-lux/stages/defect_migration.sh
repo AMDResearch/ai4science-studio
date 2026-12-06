@@ -32,6 +32,7 @@ suffix() { case "$1" in V) echo pbe-spnl-kjpaw_psl.1.0.0.UPF ;; *) echo pbe-spn-
   echo "  ecutrho_ry: 1200.0"
   echo "  occupations: smearing"
   echo "  degauss_ry: 0.010"
+  echo "  conv_thr_ry: 1.0e-9"
   echo "  kpts: [3, 3, 3]"
   echo "  nspin: 1"
   # nspin is replaced per path by --magnetic-state (1 for nonmagnetic, 2 for FM and AFM).
