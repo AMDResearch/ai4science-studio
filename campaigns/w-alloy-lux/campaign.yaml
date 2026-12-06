@@ -41,7 +41,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 9ad83ee8d3797a91f8ec8542714f2414ba987e4f   # ORNL main after #152 (2026-12-06): #149 magnetic extensivity gate (--magnetic), #150 cascade yields tied to their spectrum (kinetics write-yields, zero-rate products absent), #151 round-0 record, #152 composition apportionment; on top of 844b89dc (#148): #142-#148: Hf lattice fix, QE checkpoint/restart with 1 h segments relaunched in the same job, magnetic fine-tuning, 180/2160 Ry, k fixed per cell size and the round-0 check record; replaces 47f3c5e0 (#147), caf14eed (#146), 34df99cb (#145) and 366bc64e on the retired hydragnn-stress-phonons branch
+  commit: 565fed5fe3797316a167a68f32ebbdc7a6a368d2   # ORNL main after #154 (2026-12-06): #153 extensivity gate builds hcp cells (--c-over-a; Hf could not be gated before), #154 moment-size-head fine-tune rule (examples/mlip/hydragnn-walloy-moment-head.yaml) and gate docstring; on 9ad83ee8 (#152): #149 magnetic extensivity gate (--magnetic), #150 cascade yields tied to their spectrum (kinetics write-yields, zero-rate products absent), #151 round-0 record, #152 composition apportionment; on top of 844b89dc (#148): #142-#148: Hf lattice fix, QE checkpoint/restart with 1 h segments relaunched in the same job, magnetic fine-tuning, 180/2160 Ry, k fixed per cell size and the round-0 check record; replaces 47f3c5e0 (#147), caf14eed (#146), 34df99cb (#145) and 366bc64e on the retired hydragnn-stress-phonons branch
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 

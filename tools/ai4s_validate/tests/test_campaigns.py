@@ -193,7 +193,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(pools["dft"]["share_with"], ["mlip", "training"])
 
     # --- engine SCF profile: selected by name only, never a value ---------------------------------
-    # w-alloy-lux is pinned to ORNL main 9ad83ee8, which has no named SCF profiles, so it selects none
+    # w-alloy-lux is pinned to ORNL main 565fed5f, which has no named SCF profiles, so it selects none
     # and applies deployments-lux/campaigns/qe-1024/apply_scf_overrides.py. The schema rules for the
     # key are tested by setting it on a copy.
 
