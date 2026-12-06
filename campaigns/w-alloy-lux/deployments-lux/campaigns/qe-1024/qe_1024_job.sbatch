@@ -15,12 +15,12 @@
 #       PW_BIN, OMP_NUM_THREADS, SRUN_CPU_BIND as in qe_kconv_job.sbatch. The OMP default (16) is NOT validated for the
 #              1,024-atom cell: the 2026-12-04 probe at OMP=1 did not reach SCF iteration 1 in 34 min on 8 nodes;
 #              a 16-thread re-probe is pending approval.
+# NODES, PARTITION AND WALLTIME COME ONLY FROM THE COMMAND LINE. This script has no #SBATCH -p/-N/-t lines (and never an -A line).
+# The wrappers (launchers/submit-*-lux.sh) always pass -N, -t and -p (from the launch plan / site). A hand-run sbatch MUST pass them
+# explicitly: `sbatch -A <acct> -p batch -N <n> -t <hh:mm:ss> ...`; without -N Slurm gives 1 node, without -t the partition default limit.
 #SBATCH -J walloy-qe1024
-#SBATCH -p batch
-#SBATCH -N 8
 #SBATCH --gpus-per-node=8
 #SBATCH --exclusive
-#SBATCH -t 12:00:00
 #SBATCH -o %x-%j.out
 #SBATCH -e %x-%j.err
 

@@ -161,30 +161,6 @@ entries:
   match: qe.smearing
   count: 1
 - rule: boundary-scheduler-literal
-  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch
-  match: '#SBATCH -N 8'
-  count: 1
-- rule: boundary-scheduler-literal
-  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch
-  match: '#SBATCH -p batch'
-  count: 1
-- rule: boundary-scheduler-literal
-  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch
-  match: '#SBATCH -t 12:00:00'
-  count: 1
-- rule: boundary-scheduler-literal
-  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_kconv_job.sbatch
-  match: '#SBATCH -N 1'
-  count: 1
-- rule: boundary-scheduler-literal
-  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_kconv_job.sbatch
-  match: '#SBATCH -p batch'
-  count: 1
-- rule: boundary-scheduler-literal
-  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_kconv_job.sbatch
-  match: '#SBATCH -t 04:00:00'
-  count: 1
-- rule: boundary-scheduler-literal
   file: material_science/models/HydraGNN/examples/microbench_node_health.sh
   match: '#SBATCH --account=YOUR_ACCOUNT'
   count: 1

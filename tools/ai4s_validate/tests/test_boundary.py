@@ -52,7 +52,7 @@ class Ratchet(unittest.TestCase):
 
     def test_removed_hit_requires_baseline_shrink(self) -> None:
         job = self.lux / "campaigns/qe-1024/qe_1024_job.sbatch"
-        job.write_text("\n".join(l for l in job.read_text().splitlines() if not l.startswith("#SBATCH -N")) + "\n")
+        job.write_text("\n".join(l for l in job.read_text().splitlines() if "csc709" not in l) + "\n")
         self.assertIn("boundary-baseline-stale", self.codes("error", strict=True))
 
     def test_dead_reference_fails(self) -> None:

@@ -18,11 +18,11 @@
 #       OMP_NUM_THREADS  default floor(128 / RANKS_PER_NODE) capped at 16 = 16 at 8 ranks/node (128-atom k4: 8 and 16 threads gave
 #                     identical results, 28m/27m vs 65 min at 1; see lux-qe-env.sh). Do NOT set OMP_PLACES/OMP_PROC_BIND.
 #       SRUN_CPU_BIND default `cores` when threads > 1, `none` when 1
+# NODES, PARTITION AND WALLTIME COME ONLY FROM THE COMMAND LINE. This script has no #SBATCH -p/-N/-t lines (and never an -A line).
+# The wrappers (launchers/submit-*-lux.sh) always pass -N, -t and -p (from the launch plan / site). A hand-run sbatch MUST pass them
+# explicitly: `sbatch -A <acct> -p batch -N <n> -t <hh:mm:ss> ...`; without -N Slurm gives 1 node, without -t the partition default limit.
 #SBATCH -J walloy-kconv
-#SBATCH -p batch
-#SBATCH -N 1
 #SBATCH --gpus-per-node=8
-#SBATCH -t 04:00:00
 #SBATCH -o %x-%j.out
 #SBATCH -e %x-%j.err
 
