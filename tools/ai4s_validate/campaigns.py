@@ -166,6 +166,7 @@ def check_campaign(root: Path, path: Path, sites: dict[str, dict | None], result
         if gated_flags:
             result.add(Finding("info", "campaign-gated", f"dft.enabled is false; gated stages skipped: {', '.join(gated_flags)}", file=rel))
     _check_uses(data, site, rel, result)
+    _check_agents(data, ids, rel, result)
     allocation_nodes(data)  # smoke: must not raise
 
 
@@ -188,6 +189,34 @@ def _check_dft_plan(dft: dict, site: dict | None, rel: str, result: Result) -> N
         ranks = nodes * devices * rpd
         if npool is not None and (int(npool) > ranks or ranks % int(npool)):
             result.add(Finding("error", "campaign-resources", f"{where}: npool {npool} must divide the rank count {ranks} ({nodes} node(s) x {devices} devices x {rpd} ranks/device)", file=rel))
+
+
+def _check_agents(data: dict, ids: list[str], rel: str, result: Result) -> None:
+    """Inert `agents:` hooks: ids/targets resolve, scope is consistent with where it is declared, no physics in settings."""
+    places: list[tuple[str, str, list[dict]]] = [("campaign", "campaign", data.get("agents") or [])]
+    places += [(f"stages.{s['id']}", "stage", s.get("agents") or []) for s in data["stages"]]
+    for where, level, agents in places:
+        names = [a["name"] for a in agents]
+        for dup in sorted({n for n in names if names.count(n) > 1}):
+            result.add(Finding("error", "campaign-agent", f"{where}.agents: duplicate agent name {dup!r}", file=rel))
+        for a in agents:
+            at = f"{where}.agents[{a['name']}]"
+            scope = a.get("scope", "stage" if level == "stage" else "campaign")
+            targets = a.get("targets")
+            if level == "stage" and scope == "campaign":
+                result.add(Finding("error", "campaign-agent", f"{at}: scope campaign belongs in the campaign-level agents list", file=rel))
+            if level == "campaign" and scope == "stage":
+                result.add(Finding("error", "campaign-agent", f"{at}: scope stage belongs on a stage; use group with targets or campaign", file=rel))
+            if scope == "group" and not targets:
+                result.add(Finding("error", "campaign-agent", f"{at}: scope group requires targets", file=rel))
+            if scope != "group" and targets:
+                result.add(Finding("error", "campaign-agent", f"{at}: targets only apply to scope group", file=rel))
+            for t in targets or []:
+                if t not in ids:
+                    result.add(Finding("error", "campaign-agent", f"{at}: target {t!r} is not a stage id", file=rel))
+            for path, key, _value in _walk(a.get("settings") or {}, f"{at}.settings"):
+                if key.lower() in PHYSICS_KEYS:
+                    result.add(Finding("error", "campaign-agent-settings", f"{path}: physics values belong to the engine, not agent settings", file=rel))
 
 
 def _check_uses(data: dict, site: dict | None, rel: str, result: Result) -> None:

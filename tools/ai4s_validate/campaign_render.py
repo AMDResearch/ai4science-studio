@@ -328,6 +328,28 @@ def launch_plan(site: dict, campaign: dict) -> dict[str, Any]:
     }
 
 
+def agents_listing(campaign: dict) -> list[dict[str, Any]]:
+    """Flat, read-only list of declared (inert) agent hooks: where, name, kind, scope, resolved stage ids, settings keys."""
+    stage_ids = [s["id"] for s in campaign.get("stages", [])]
+    rows: list[dict[str, Any]] = []
+    places = [("campaign", "campaign", campaign.get("agents") or [])]
+    places += [(f"stage:{s['id']}", "stage", s.get("agents") or []) for s in campaign.get("stages", [])]
+    for where, level, agents in places:
+        for a in agents:
+            scope = a.get("scope", "stage" if level == "stage" else "campaign")
+            if scope == "campaign":
+                attached = list(stage_ids)
+            elif scope == "group":
+                attached = list(a.get("targets") or [])
+                if level == "stage" and where.split(":", 1)[1] not in attached:
+                    attached.insert(0, where.split(":", 1)[1])
+            else:
+                attached = [where.split(":", 1)[1]]
+            rows.append({"declared_at": where, "name": a["name"], "kind": a["kind"], "scope": scope,
+                         "stages": attached, "settings_keys": sorted(a.get("settings") or {})})
+    return rows
+
+
 def lookup_workload(plan: dict, n_atoms: int, n_kpoints: int | None = None) -> dict[str, Any]:
     """Best row for a workload: exact (n_atoms, n_kpoints), else n_atoms with no k-point key, else the default row."""
     rows = plan["workloads"]
@@ -466,10 +488,18 @@ def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="ai4s_validate.campaign_render")
     p.add_argument("campaign", type=Path)
-    p.add_argument("what", choices=("summary", "json", "env", "resources", "get", "launch-plan"))
+    p.add_argument("what", choices=("summary", "json", "env", "resources", "get", "launch-plan", "agents"))
     p.add_argument("key", nargs="?", help="for `get`: dotted path into the summary")
     p.add_argument("--out", type=Path, help="for `launch-plan`: write the JSON here instead of stdout")
     a = p.parse_args(argv)
+    if a.what == "agents":
+        _site, campaign = load_layers(a.campaign)
+        rows = agents_listing(campaign)
+        if not rows:
+            print("no agents declared (agents: hooks are inert; nothing consumes them)")
+        for r in rows:
+            print(f"{r['declared_at']}: {r['name']} kind={r['kind']} scope={r['scope']} stages={','.join(r['stages'])} settings={','.join(r['settings_keys']) or '-'}")
+        return 0
     if a.what == "launch-plan":
         site, campaign = load_layers(a.campaign)
         text = json.dumps(launch_plan(site, campaign), indent=2) + "\n"

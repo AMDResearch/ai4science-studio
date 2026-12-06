@@ -9,7 +9,20 @@
   "$defs": {
     "envName": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
     "bindingName": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
-    "stageId": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+    "stageId": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "agent": {
+      "description": "INERT declaration of an agent attached to a stage (or to the whole campaign). Nothing in the launcher or the renders consumes it; `campaign_render <campaign> agents` only lists it. kind: monitor = watches a run, infra = prepares/repairs the environment, optimize = tunes performance/resources. scope: stage = the stage that declares it; group = the stages in `targets` (collective); campaign = every stage. `settings` is free-form agent configuration and must not carry physics values or accounts (the validator rejects physics keys at any depth).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "kind": {"enum": ["monitor", "infra", "optimize"]},
+        "scope": {"enum": ["stage", "group", "campaign"], "description": "Default: stage for a stage-level hook, campaign for a campaign-level one."},
+        "targets": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/stageId"}, "description": "Stage ids a collective (scope group) agent attaches to; required for group, forbidden otherwise."},
+        "settings": {"type": "object"}
+      }
+    }
   },
   "properties": {
     "schema_version": {"const": "2"},
@@ -28,6 +41,7 @@
       }
     },
     "site": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Name of sites/<name>.yaml."},
+    "agents": {"type": "array", "items": {"$ref": "#/$defs/agent"}, "description": "Optional campaign-wide (scope campaign) or collective (scope group) agent attachments. Inert."},
     "llm": {
       "description": "Maps roles/stages to named site bindings. The engine at the pinned commit selects one endpoint per process via env (the `default` binding); roles/stages are rendered into the engine's `llm` resource pool as named external servers.",
       "type": "object",
@@ -130,6 +144,7 @@
           "ref": {"type": "string", "pattern": "^matsim-agents:[a-z0-9-]+$"},
           "description": {"type": "string"},
           "required_for_next": {"type": "array", "items": {"$ref": "#/$defs/stageId"}},
+          "agents": {"type": "array", "items": {"$ref": "#/$defs/agent"}, "description": "Optional agents attached to this stage (scope stage) or collectively to a group of stages (scope group, with targets). Inert."},
           "requires_flag": {"enum": ["resources.dft.enabled"], "description": "Stage is declared but skipped unless the flag is true."},
           "script": {"type": ["string", "null"], "description": "Studio-owned stage script (repo-relative). null = declared TODO, not yet integrated."},
           "uses": {"type": "array", "uniqueItems": true, "items": {"enum": ["mlip", "cpu-mlip", "dft", "llm", "train"]}, "description": "Compute the stage needs. mlip = GPU MLIP workers on the driver node (needs resources.mlip.gpus > 0); cpu-mlip = MLIP on CPU; dft = QE pool (stage must be gated by resources.dft.enabled); train = training pool (needs resources.train.enabled and gpus > 0); llm = hosted LLM binding. Empty = CPU/no-LLM work."},
