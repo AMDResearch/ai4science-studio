@@ -197,7 +197,8 @@ echo "account: ${account:-<unset>} [${account_src}] (sbatch -A \"\$${account_par
 [ -z "${account_note}" ] || echo "${account_note}"
 echo "llm key: ${key_src}; length ${key_len}"
 tmp_plan="$(mktemp)"
-trap 'rm -f "${tmp_plan}"' EXIT
+tmp_launch_plan="$(mktemp)"
+trap 'rm -f "${tmp_plan}" "${tmp_launch_plan}"' EXIT
 render resources > "${tmp_plan}"
 export RENDERED_PLAN="${tmp_plan}" ALLOC_NODES="${nodes}"
 if command -v matsim-agents >/dev/null 2>&1; then
@@ -245,8 +246,11 @@ if [ "${submit}" -eq 1 ]; then
     login) exec "${REPO_ROOT}/${script}" ;;
     wrapper)
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
+      # The wrapper reads node count / npool / walltime / partition from the rendered launch plan (an explicit NODES/WALLTIME/NPOOL wins).
+      render launch-plan --out "${tmp_launch_plan}" >/dev/null && export LAUNCH_PLAN="${tmp_launch_plan}"
       [ -z "${fwd_nodes}" ] || export NODES="${fwd_nodes}"
       [ -z "${fwd_walltime}" ] || export WALLTIME="${fwd_walltime}"
-      ACCOUNT="${account}" SUBMIT=1 exec "${REPO_ROOT}/${script}" ;;
+      rc=0; ACCOUNT="${account}" SUBMIT=1 "${REPO_ROOT}/${script}" || rc=$?   # no exec: the EXIT trap removes the temp plan files
+      exit "${rc}" ;;
   esac
 fi

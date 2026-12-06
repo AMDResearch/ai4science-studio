@@ -324,6 +324,7 @@ def launch_plan(site: dict, campaign: dict) -> dict[str, Any]:
         "engine_commit": campaign["engine"]["commit"],
         "dft_enabled": bool(dft.get("enabled")),
         "devices_per_node": devices,
+        "partition": (site.get("scheduler") or {}).get("partition"),
         "workloads": rows,
     }
 

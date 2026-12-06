@@ -336,14 +336,6 @@ entries:
   file: campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh
   match: config/campaign-lux.yaml
   count: 1
-- rule: campaign-node-source
-  file: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
-  match: NODES="${NODES:-8}"
-  count: 1
-- rule: campaign-node-source
-  file: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
-  match: NODES="${NODES:-1}"
-  count: 1
 - rule: reference-dead-path
   file: campaigns/w-alloy-lux/deployments-lux/README.md
   match: campaigns/w-alloy-lux/deployments-lux/launchers/_qe-step-lux.sh

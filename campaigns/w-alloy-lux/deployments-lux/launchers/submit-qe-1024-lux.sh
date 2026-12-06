@@ -1,7 +1,11 @@
 #!/bin/bash
 # Submit (or, by default, only PRINT) one full 1,024-atom SCF job on Lux.
 # usage: [ACCOUNT=<csc709|ven136|lrn130>, default csc709] CALC_DIR=<dir with pw.in> [NODES=8] [WALLTIME=12:00:00] \
-#        [QOS=<name>] [SUBMIT=1] submit-qe-1024-lux.sh
+#        [QOS=<name>] [PARTITION=<name>] [LOG_DIR=<dir>] [SUBMIT=1] submit-qe-1024-lux.sh
+# NODES, WALLTIME and NPOOL come from the launch plan (LAUNCH_PLAN=<launch-plan.json> or AI4S_PYTHON set; setup/lux-launch-plan.sh)
+# when a workloads row matches (n_atoms = CALC_N_ATOMS, default 1024); an explicit variable always wins; with no plan row the literals
+# below apply (8 nodes, 12:00:00; the job script defaults NPOOL to 4 at 8 nodes). The plan's site partition becomes `-p`
+# (PARTITION overrides). Slurm logs go to LOG_DIR (default OUTPUT_DIR/logs, else CALC_DIR/slurm-logs), never into the repo worktree.
 # Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md.
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -10,14 +14,26 @@ PROJECT_ROOT="${PROJECT_ROOT:-${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO (engi
 ACCOUNT="${ACCOUNT:-csc709}"   # default csc709 (ven136 Lustre degraded 2026-12); ven136 and lrn130 also allowed
 case "${ACCOUNT}" in ven136|csc709|lrn130) ;; *) echo "ACCOUNT must be csc709, ven136 or lrn130, got: ${ACCOUNT}" >&2; exit 2 ;; esac
 CALC_DIR="${CALC_DIR:?set CALC_DIR}"
-NODES="${NODES:-8}"
-WALLTIME="${WALLTIME:-12:00:00}"
+# shellcheck disable=SC1091
+source "${LUX_DIR}/setup/lux-launch-plan.sh"
+lux_plan_load "${CALC_N_ATOMS:-1024}"
+NODES="${NODES:-${PLAN_NODES:-8}}"
+WALLTIME="${WALLTIME:-${PLAN_WALLTIME:-12:00:00}}"
+PARTITION="${PARTITION:-${PLAN_PARTITION:-}}"
+NPOOL_EXPORT=""   # a plan npool is forwarded only when the node count is the plan's (the job script requires NPOOL off the 8-node shape)
+[[ -n "${NPOOL:-}" || -z "${PLAN_NPOOL}" || "${NODES}" != "${PLAN_NODES}" ]] || NPOOL_EXPORT=",NPOOL=${PLAN_NPOOL}"
+LOG_DIR="${LOG_DIR:-${OUTPUT_DIR:+${OUTPUT_DIR}/logs}}"
+LOG_DIR="${LOG_DIR:-${CALC_DIR}/slurm-logs}"
 QOS_ARGS=()
 [[ -n "${QOS:-}" ]] && QOS_ARGS=(-q "${QOS}")
-CMD=(sbatch --parsable -A "${ACCOUNT}" "${QOS_ARGS[@]}" -N "${NODES}" -t "${WALLTIME}"
-     --export="ALL,PROJECT_ROOT=${PROJECT_ROOT},LUX_DIR=${LUX_DIR},CALC_DIR=${CALC_DIR}"
+PART_ARGS=()
+[[ -n "${PARTITION}" ]] && PART_ARGS=(-p "${PARTITION}")
+CMD=(sbatch --parsable -A "${ACCOUNT}" "${QOS_ARGS[@]}" "${PART_ARGS[@]}" -N "${NODES}" -t "${WALLTIME}"
+     -o "${LOG_DIR}/%x-%j.out" -e "${LOG_DIR}/%x-%j.err"
+     --export="ALL,PROJECT_ROOT=${PROJECT_ROOT},LUX_DIR=${LUX_DIR},CALC_DIR=${CALC_DIR}${NPOOL_EXPORT}"
      "${LUX_DIR}/campaigns/qe-1024/qe_1024_job.sbatch")
 if [[ "${SUBMIT:-0}" == "1" ]]; then
+  mkdir -p "${LOG_DIR}"   # sbatch does not create the -o/-e directory
   "${CMD[@]}"
 else
   echo "DRY RUN (set SUBMIT=1 to submit):"; printf '  %q' "${CMD[@]}"; echo

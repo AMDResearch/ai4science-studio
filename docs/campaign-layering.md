@@ -209,15 +209,21 @@ all CPU. MLIP-only GPU stages exist in `e3-mlip-lux` (`uses: [mlip, llm]`).
 Unverified: whether defect generation or radiation chains will be configured
 with an MLIP potential in a later pin (those need a new stage and a pin bump).
 
-## Launch plan (declared, not yet consumed)
+## Launch plan (consumed by the Lux submit wrappers)
 
 `resources.dft` may carry optional `npool`, `walltime` and `mem` defaults, and an optional `workloads:` list (`n_atoms`, optional
 `n_kpoints`, optional `nodes`/`npool`/`walltime`/`mem`/`threads_per_rank`) for a size ladder. `python -m ai4s_validate.campaign_render
 <campaign.yaml> launch-plan [--out launch-plan.json]` renders one row per workload (plus a default row) with nodes, ranks, npool,
 walltime, mem and omp; undeclared settings are `null`. `n_atoms`/`n_kpoints` are lookup keys only, never passed to matsim-agents. The
-check `campaign-resources` rejects an `npool` that does not divide the rank count and duplicate workload keys. No launcher, wrapper or
-stage reads the plan yet (the stage and wrapper defaults are unchanged), and it is a separate subcommand, so the existing renders
-are byte-identical.
+check `campaign-resources` rejects an `npool` that does not divide the rank count and duplicate workload keys. `launch-plan` is a separate subcommand, so the existing renders
+are byte-identical; the plan also carries the site `partition`.
+
+`submit-qe-kconv-lux.sh` and `submit-qe-1024-lux.sh` read the plan (`LAUNCH_PLAN=<json>`, which `campaign_launch.sh --submit` exports for
+wrapper stages, or `AI4S_PYTHON` set so the wrapper renders it; see `setup/lux-launch-plan.sh`). Precedence: explicit `NODES`/`WALLTIME`/`NPOOL`/
+`PARTITION` > a matching WORKLOAD row (exact `n_atoms`+`n_kpoints`, else `n_atoms`; the default row never applies) > the wrapper literal (kconv
+1 node 04:00:00; 1,024 atoms 8 nodes 12:00:00). The site partition becomes `-p` on the command line when a plan is read; `#SBATCH -p/-N/-t` stay in the job
+scripts, and the command line overrides them. A `NODES` that `campaign_launch.sh` forwards from `allocation_nodes` is an explicit value, so it still wins
+over a plan row for `dft_128atom_test`. Slurm logs go to `LOG_DIR` (default `OUTPUT_DIR/logs`, else `<run dir>/slurm-logs`), not the repo worktree.
 
 ## Site launch facts (declared copy)
 

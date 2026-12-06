@@ -69,6 +69,8 @@ resources:
     job_groups: 8           # E3 pilot: 8 one-node groups (see e3-qe-lux KNOWLEDGE-BASE 1.6)
     nodes_per_job: 1
     max_concurrent: 8
+    workloads:              # launch-plan rows (lookup keys, not physics): the shape submit-qe-kconv-lux.sh uses for a single k4 mesh at 128 atoms
+      - {n_atoms: 128, n_kpoints: 4, nodes: 1, npool: 8}   # validated 2026-12-04: 1 node, 8 ranks, npool 8
   mlip:
     gpus: 7                 # MLIP workers on the driver node (8 GPUs minus 1 for training)
     shares_nodes_with: [dft, train]

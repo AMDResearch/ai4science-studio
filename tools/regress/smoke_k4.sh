@@ -45,7 +45,9 @@ case "${1:?prepare|submit|compare}" in
     diff "${SMOKE_DIR}/generated/k4/pw.in" "${SMOKE_DIR}/kconv-maxstep3/k4/pw.in" || true
     ;;
   submit)
-    ACCOUNT="${ACCOUNT:-csc709}" NODES=1 WALLTIME="${WALLTIME:-00:20:00}" MESHES=4 SUBMIT=1 \
+    # AI4S_PYTHON makes the wrapper read the launch plan (site partition -> -p; the 128-atom k4 row declares 1 node, npool 8). Slurm logs go to
+    # ${KCONV_DIR}/slurm-logs, i.e. inside SMOKE_DIR, not the repo worktree.
+    ACCOUNT="${ACCOUNT:-csc709}" NODES=1 WALLTIME="${WALLTIME:-00:20:00}" MESHES=4 SUBMIT=1 AI4S_PYTHON="${AI4S_PYTHON:-${MATSIM_PY}}" \
       KCONV_DIR="${SMOKE_DIR}/kconv-maxstep3" PROJECT_ROOT="${MATSIM_AGENTS_REPO}" "${LAUNCH}/submit-qe-kconv-lux.sh"
     ;;
   compare)

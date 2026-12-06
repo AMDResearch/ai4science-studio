@@ -48,9 +48,11 @@ class LaunchPlan(unittest.TestCase):
         site, camp = cr.load_layers(REAL / "campaigns/w-alloy-lux/campaign.yaml", REAL)
         plan = cr.launch_plan(site, camp)
         self.assertEqual(plan["schema"], cr.LAUNCH_PLAN_SCHEMA)
-        (row,) = plan["workloads"]
+        self.assertEqual(plan["partition"], "batch")
+        row, k4 = plan["workloads"]   # default row + the declared 128-atom k4 row (1 node, npool 8; A7)
         self.assertIsNone(row["n_atoms"])
         self.assertEqual((row["nodes"], row["ranks"], row["npool"], row["walltime"], row["mem"]), (1, 8, None, None, None))
+        self.assertEqual((k4["n_atoms"], k4["n_kpoints"], k4["nodes"], k4["npool"], k4["walltime"]), (128, 4, 1, 8, None))
 
     def test_new_fields_validate_and_ladder_is_keyed_by_workload(self) -> None:
         def m(d):
