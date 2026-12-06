@@ -1,0 +1,1247 @@
+[
+ {
+  "calc_id": "pristine_nonmagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 640
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "wtacrvhfmo-1024-lux-parent-nonmagnetic-42e391baab",
+   "sha256_of_canonical_json": "5d26df0b583aec02085ebb021378b67052c78dc1935953f3dbe64818159c17f4"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1024,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "wtacrvhfmo-1024-lux-parent",
+  "structure_key": "pristine",
+  "structure_sha256": "817db176eb9a979e6f6962f3f2458f62c67e9fb098c7eaed0c9e4176008c6b08"
+ },
+ {
+  "calc_id": "pristine_ferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 640
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "wtacrvhfmo-1024-lux-parent-ferromagnetic-7b3d516e44",
+   "sha256_of_canonical_json": "52ae4adcd51aefd049e5276f6188eae1bcef8cfab5e7b20041df57b00a74a2c7"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1024,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "wtacrvhfmo-1024-lux-parent",
+  "structure_key": "pristine",
+  "structure_sha256": "817db176eb9a979e6f6962f3f2458f62c67e9fb098c7eaed0c9e4176008c6b08"
+ },
+ {
+  "calc_id": "pristine_antiferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 640
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "wtacrvhfmo-1024-lux-parent-antiferromagnetic-096a805fb8",
+   "sha256_of_canonical_json": "a3fd70a1651231137ca4b1eda2b51498edfa533fbb9feb9867e7b0f6fa10f7b2"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1024,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "wtacrvhfmo-1024-lux-parent",
+  "structure_key": "pristine",
+  "structure_sha256": "817db176eb9a979e6f6962f3f2458f62c67e9fb098c7eaed0c9e4176008c6b08"
+ },
+ {
+  "calc_id": "vacancy_nonmagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 639
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "vacancy-689763360f3c-nonmagnetic-a89c7c8da0",
+   "sha256_of_canonical_json": "bdfe422afb9ac0577ab4881a1eab156a088b10543e787a50d7155994a473a460"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1023,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "vacancy-689763360f3c",
+  "structure_key": "vacancy",
+  "structure_sha256": "65f7b78bd264e6ba3e4c28962ef53c8757e3d3670dca5f26509d929baff6469c"
+ },
+ {
+  "calc_id": "vacancy_ferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 639
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "vacancy-689763360f3c-ferromagnetic-e0fab23e70",
+   "sha256_of_canonical_json": "b4e4ff9a20d3277bf86b1aaa5ecf4d8ccd31bfa4c0ef73e70f208c448d96e430"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1023,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "vacancy-689763360f3c",
+  "structure_key": "vacancy",
+  "structure_sha256": "65f7b78bd264e6ba3e4c28962ef53c8757e3d3670dca5f26509d929baff6469c"
+ },
+ {
+  "calc_id": "vacancy_antiferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 639
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "vacancy-689763360f3c-antiferromagnetic-6d860ebfec",
+   "sha256_of_canonical_json": "fa663244a7cf14076f746203a1289bb83ffcb61460a6252bb786f707079a4d32"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1023,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "vacancy-689763360f3c",
+  "structure_key": "vacancy",
+  "structure_sha256": "65f7b78bd264e6ba3e4c28962ef53c8757e3d3670dca5f26509d929baff6469c"
+ },
+ {
+  "calc_id": "interstitial_nonmagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 641
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "interstitial-6bf6824841b4-nonmagnetic-f7f53a379c",
+   "sha256_of_canonical_json": "4727242e0ad0de6df1b3ed81fd6a18b1dac05d8c796c8a5c1751c8fc2ff202b5"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1025,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "interstitial-6bf6824841b4",
+  "structure_key": "interstitial",
+  "structure_sha256": "6d9233c6e05bbd4b3f427f800fd1a3b18667a37c4680bec9f619b06485d7d62c"
+ },
+ {
+  "calc_id": "interstitial_ferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 641
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "interstitial-6bf6824841b4-ferromagnetic-0405053339",
+   "sha256_of_canonical_json": "89b1bbe8d55a75ed158c9020d735dad648777aaaf5af5b4d36d0dec64674f671"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1025,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "interstitial-6bf6824841b4",
+  "structure_key": "interstitial",
+  "structure_sha256": "6d9233c6e05bbd4b3f427f800fd1a3b18667a37c4680bec9f619b06485d7d62c"
+ },
+ {
+  "calc_id": "interstitial_antiferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 641
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "interstitial-6bf6824841b4-antiferromagnetic-15a8c45757",
+   "sha256_of_canonical_json": "972b5c689577dcc5a40f044196d1f92863a6131d0d4e6f90639603547692b6d6"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1025,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "interstitial-6bf6824841b4",
+  "structure_key": "interstitial",
+  "structure_sha256": "6d9233c6e05bbd4b3f427f800fd1a3b18667a37c4680bec9f619b06485d7d62c"
+ },
+ {
+  "calc_id": "frenkel_pair_nonmagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 640
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "frenkel_pair-43c6423d6ffa-nonmagnetic-2554b1ecde",
+   "sha256_of_canonical_json": "f2fd53432019c9bf46c15e90cdde5df248bb8dae1f9c5657c847a9be73a71c35"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1024,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "frenkel_pair-43c6423d6ffa",
+  "structure_key": "frenkel_pair",
+  "structure_sha256": "f1cdb8bf463a5ebb27b9c5147bc13c22430c0556b6487e5b0a25f8ecf884a5e0"
+ },
+ {
+  "calc_id": "frenkel_pair_ferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 640
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "frenkel_pair-43c6423d6ffa-ferromagnetic-bbb354370f",
+   "sha256_of_canonical_json": "55fc95954a4db65d3cb3b7420f8c25894d13199a89d53c62f26ddef90d204ae3"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1024,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "frenkel_pair-43c6423d6ffa",
+  "structure_key": "frenkel_pair",
+  "structure_sha256": "f1cdb8bf463a5ebb27b9c5147bc13c22430c0556b6487e5b0a25f8ecf884a5e0"
+ },
+ {
+  "calc_id": "frenkel_pair_antiferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 640
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "frenkel_pair-43c6423d6ffa-antiferromagnetic-87994dc90a",
+   "sha256_of_canonical_json": "07e6f051df98e9b65bc0258fd880c893ca2b4d8e81f73aaae303a8613054b31d"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1024,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "frenkel_pair-43c6423d6ffa",
+  "structure_key": "frenkel_pair",
+  "structure_sha256": "f1cdb8bf463a5ebb27b9c5147bc13c22430c0556b6487e5b0a25f8ecf884a5e0"
+ },
+ {
+  "calc_id": "divacancy_nonmagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 638
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "divacancy-2164544aa500-nonmagnetic-ee279268cd",
+   "sha256_of_canonical_json": "7f4f1285b77140c86214a8b9d873270bc0746b02fee39db6719f833b1aecf96c"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1022,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "divacancy-2164544aa500",
+  "structure_key": "divacancy",
+  "structure_sha256": "51fd8529dd0c2745dae6c5fb9c1621617021b9b3b3b2e7475dea6315fcbdfc3e"
+ },
+ {
+  "calc_id": "divacancy_ferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 638
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "divacancy-2164544aa500-ferromagnetic-a4011c7b94",
+   "sha256_of_canonical_json": "be83582a9f866e489ebeb6e9b6080e43fb3e7ee1e4cd0cc7f6873555d2ea8b90"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1022,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "divacancy-2164544aa500",
+  "structure_key": "divacancy",
+  "structure_sha256": "51fd8529dd0c2745dae6c5fb9c1621617021b9b3b3b2e7475dea6315fcbdfc3e"
+ },
+ {
+  "calc_id": "divacancy_antiferromagnetic",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "competition_skipped": null,
+  "composition": {
+   "Cr": 64,
+   "Hf": 32,
+   "Mo": 64,
+   "Ta": 128,
+   "V": 96,
+   "W": 638
+  },
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "scf",
+  "magnetic_config": {
+   "config_id": "divacancy-2164544aa500-antiferromagnetic-5239e9c2aa",
+   "sha256_of_canonical_json": "d4dd018d7cd7d6064380d26c98e54ef0f97223bb093ffa9505095338f9451189"
+  },
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1022,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "status": "PREPARED",
+  "structure_id": "divacancy-2164544aa500",
+  "structure_key": "divacancy",
+  "structure_sha256": "51fd8529dd0c2745dae6c5fb9c1621617021b9b3b3b2e7475dea6315fcbdfc3e"
+ },
+ {
+  "calc_id": "neb_vacancy",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "neb",
+  "magnetic_config": null,
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "n_images": 5,
+  "note": "NEB requires relaxed endpoints from the defect SCF/relax first; use the lowest-energy converged magnetic state of the defect",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1023,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "source_defect": "vacancy",
+  "status": "PREPARED",
+  "structure_id": "vacancy-7316ab9eb675"
+ },
+ {
+  "calc_id": "neb_interstitial",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "neb",
+  "magnetic_config": null,
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "n_images": 5,
+  "note": "NEB requires relaxed endpoints from the defect SCF/relax first; use the lowest-energy converged magnetic state of the defect",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1025,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "source_defect": "interstitial",
+  "status": "PREPARED",
+  "structure_id": "interstitial-e35d043de2fb"
+ },
+ {
+  "calc_id": "neb_recombination",
+  "campaign_id": "wtacrvhfmo-1024-lux",
+  "git_revision": "<ENGINE_REV>",
+  "job_id": null,
+  "kind": "neb",
+  "magnetic_config": null,
+  "method_signature": "86da61961e97149e384facd8080ed8448650a23d5a318ce199ebf8a4d516b5a4",
+  "n_images": 5,
+  "note": "NEB requires relaxed endpoints from the defect SCF/relax first; use the lowest-energy converged magnetic state of the defect",
+  "numerical_convergence_report": null,
+  "numerical_qualification": "not_run",
+  "parent_atoms": 1024,
+  "parent_ordering_id": "e6a05b6517f61e25905e88705376f3464e115b3fe34bfa91329edda31c6b01b0",
+  "pseudo_dir": "<PSEUDO_DIR>",
+  "pseudopotential_sha256": {
+   "Cr": "b47d605445bf58a064315dfe9c30b40a526851bcefb675112f5dac8693ceccbb",
+   "Hf": "095c2e6c7997f8b78dedd2132f6cf12c60e93e1a30c77a85b2d552a0527b87bd",
+   "Mo": "a6ddbb09781c4bfec200e54e312d51a8e83e9503d4d37ba9ac889a3eb95404c7",
+   "Ta": "c59011388e8d5ce55d194bd1bc61115ba3e3ff7e8b1a3ebb06d4f20e106e9942",
+   "V": "0a0b4f7104d7e842b85453cedca0ffb22c392228d0beb098c190a1940db147f1",
+   "W": "10810897c4da7ba6a78be544cab4339026c68c5bce7e224b2cf4bdc365d25cb1"
+  },
+  "pseudopotentials": {
+   "Cr": "Cr.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Hf": "Hf.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Mo": "Mo.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "Ta": "Ta.pbe-spn-kjpaw_psl.1.0.0.UPF",
+   "V": "V.pbe-spnl-kjpaw_psl.1.0.0.UPF",
+   "W": "W.pbe-spn-kjpaw_psl.1.0.0.UPF"
+  },
+  "qe_atoms": 1024,
+  "settings": {
+   "calculation": "scf",
+   "conv_thr_ry": 1e-09,
+   "degauss_ry": 0.01,
+   "ecutrho_ry": 1200.0,
+   "ecutwfc_ry": 100.0,
+   "extra_electrons": {
+    "electron_maxstep": 150,
+    "mixing_ndim": 12
+   },
+   "functional": "PBE",
+   "hubbard_manifold": {},
+   "hubbard_projector": "ortho-atomic",
+   "hubbard_u_eV": {},
+   "kpts": [
+    3,
+    3,
+    3
+   ],
+   "mixing_beta": 0.1,
+   "occupations": "smearing",
+   "scf_profile": "hard-metal-conservative",
+   "smearing": "mv"
+  },
+  "source_defect": "frenkel_pair",
+  "status": "PREPARED",
+  "structure_id": "neb_recombination"
+ }
+]

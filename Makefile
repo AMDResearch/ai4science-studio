@@ -5,7 +5,7 @@ export PYTHONPATH := tools
 VENV ?= .venv
 REQ := tools/ai4s_validate/requirements.txt
 
-.PHONY: check check-fast fix test test-fast regress
+.PHONY: check check-fast fix test test-fast regress regress-engine
 
 ifeq ($(shell command -v uv 2>/dev/null),)
 PY := $(VENV)/bin/python
@@ -47,3 +47,8 @@ test-fast: ensure-py
 # `tools/regress/run.sh --update` and review the git diff: the diff of the golden files IS the review.
 regress: ensure-py
 	$(RUNSH) tools/regress/run.sh
+
+# Needs a matsim-agents checkout at the campaign pin and a python with its deps; skips with a message otherwise.
+#   MATSIM_AGENTS_REPO=... MATSIM_PY=... make regress-engine        (--update via tools/regress/run_engine.sh --update)
+regress-engine: ensure-py
+	$(RUNSH) tools/regress/run_engine.sh
