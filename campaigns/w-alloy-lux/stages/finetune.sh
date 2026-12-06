@@ -15,7 +15,9 @@
 #                 output of near_equilibrium_qe.py collect) and manifest.json. A round still being
 #                 labelled has no labelled.extxyz and is refused; this stage never writes into a round.
 #                 Only the 4x4x4 / 180-2160 rounds are training data (older label sets never are).
-#   FT_STRESS_WEIGHT (required for step 2) the stress loss weight of both variants; no default.
+#   FT_STRESS_WEIGHT (default 1.0) the stress loss weight of both variants: the unit weight of the
+#                 engine fine-tuner's normalised loss, which scales energy, force and stress residuals
+#                 to O(1) (stress by the RMS training stress) and weights energy and forces at 1.
 #   FT_VARIANTS   default "mag:${FT_STRESS_WEIGHT}:2 ctl:${FT_STRESS_WEIGHT}:0". Campaign rule (owner, 2026-12-06):
 #                 the campaign model is the moment-size-head variant (magnetic 2), trained with its
 #                 non-magnetic control (0); variant 1 is refused. Every training set is built --moment-head,
@@ -58,10 +60,7 @@ fi
 
 INIT="${FT_INIT:-${MATSIM_HYDRAGNN_LOGDIR:-}}"
 MAG_EL="${FT_MAGNETIC_ELEMENTS:-Cr}"
-if [[ -z "${FT_VARIANTS:-}" && -z "${FT_STRESS_WEIGHT:-}" ]]; then
-  echo "NOTE: set FT_STRESS_WEIGHT (or FT_VARIANTS) to print the fine-tune submission; no default is assumed"
-  exit 0
-fi
+FT_STRESS_WEIGHT="${FT_STRESS_WEIGHT:-1.0}"
 VARIANTS="${FT_VARIANTS:-mag:${FT_STRESS_WEIGHT}:2 ctl:${FT_STRESS_WEIGHT}:0}"
 for v in ${VARIANTS}; do
   [[ "${v##*:}" =~ ^[02]$ ]] || { echo "FAIL: variant ${v}: the campaign uses magnetic 2 (moment-size head) and its control 0 only" >&2; exit 5; }
