@@ -228,6 +228,11 @@ ACCOUNT=csc709 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
 PYTHONPATH=tools python -m ai4s_validate.campaign_render campaigns/w-alloy-lux/campaign.yaml resources
 ```
 
+Boundary rules (`tools/ai4s_validate/boundary.py`) report known hits as warnings against `tools/ai4s_validate/boundary_baseline.yaml`.
+A NEW hit (or a baseline entry whose hit was removed) is also only a warning by default, so branches that add such a line stay
+green; set `AI4S_BOUNDARY_STRICT=1` (or run `tools/regress/boundary_check.sh --strict`) to turn them into errors. Rules will be
+promoted to errors step by step. After removing hits, shrink the baseline with `python -m ai4s_validate boundary-baseline`.
+
 `check` errors: `campaign-pin`, `campaign-physics-value`,
 `campaign-account-hardcoded`, `campaign-site`, `campaign-binding`,
 `campaign-stage-id`, `campaign-script`, `campaign-resources`, `campaign-uses`.

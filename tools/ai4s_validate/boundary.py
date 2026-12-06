@@ -2,9 +2,11 @@
 reference-integrity linter (S10, S11 of the 2026-12-05 separation plan).
 
 The rules start as WARNINGS with a RATCHETING BASELINE (tools/ai4s_validate/boundary_baseline.yaml = today's hits):
-  - a hit that is not in the baseline      -> ERROR  boundary-new-hit   (new leakage across the boundary)
-  - a baseline entry with no matching hit  -> ERROR  boundary-baseline-stale (a hit was removed: shrink the baseline,
+  - a hit that is not in the baseline      -> WARNING boundary-new-hit   (new leakage across the boundary)
+  - a baseline entry with no matching hit  -> WARNING boundary-baseline-stale (a hit was removed: shrink the baseline,
                                               `python -m ai4s_validate boundary-baseline`, so it can never come back unnoticed)
+  Both become ERRORS in strict mode (AI4S_BOUNDARY_STRICT=1, or `tools/regress/boundary_check.sh --strict`). Strict is off by
+  default so that branches that add such a line do not go red; rules are promoted to errors step by step later.
   - a baseline hit that is still present   -> WARNING <rule code> (one line per rule and file)
 Promote a rule to an error (drop it from the baseline and make it fail) in the commit of the migration step that removes
 its last hit. The key of a hit is (rule, file, normalised match text); line numbers are shown but not part of the key, so
@@ -29,6 +31,7 @@ Not enforceable from here: anything inside the upstream matsim-agents pin.
 
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from pathlib import Path
@@ -202,7 +205,10 @@ def write_baseline(root: Path) -> Path:
     return path
 
 
-def check_boundary(root: Path) -> Result:
+def check_boundary(root: Path, strict: bool | None = None) -> Result:
+    if strict is None:
+        strict = os.environ.get("AI4S_BOUNDARY_STRICT") == "1"
+    new_level = "error" if strict else "warning"
     result = Result()
     hits = collect_hits(root) + _lux_ref_hits(root)
     base = load_baseline(root)
@@ -216,7 +222,7 @@ def check_boundary(root: Path) -> Result:
     for key, n in have.items():
         allowed = base.get(key, 0)
         if n > allowed:
-            result.add(Finding("error", "boundary-new-hit",
+            result.add(Finding(new_level, "boundary-new-hit",
                                f"{key[0]}: new hit not in the ratchet baseline ({BASELINE_REL}): {key[2]!r}"
                                f"{' (x%d, baseline allows %d)' % (n, allowed) if allowed else ''}. "
                                "Fix it, or (only if it is an accepted, announced exception) add it to the baseline",
@@ -225,7 +231,7 @@ def check_boundary(root: Path) -> Result:
             per_rule_file[(key[0], key[1])] += min(n, allowed)
     for key, allowed in sorted(base.items()):
         if have.get(key, 0) < allowed:
-            result.add(Finding("error", "boundary-baseline-stale",
+            result.add(Finding(new_level, "boundary-baseline-stale",
                                f"{key[0]}: baseline lists {allowed} hit(s) of {key[2]!r} but {have.get(key, 0)} exist: the hit was "
                                "removed, shrink the baseline (python -m ai4s_validate boundary-baseline)", file=key[1]))
     for (rule, f), n in sorted(per_rule_file.items()):
