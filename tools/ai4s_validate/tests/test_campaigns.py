@@ -187,10 +187,6 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(pools["training"]["share_with"], ["dft", "mlip"])
         self.assertEqual(pools["dft"]["share_with"], ["mlip", "training"])
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     # --- engine SCF profile: selected by name only, never a value ---------------------------------
 
     def test_shipped_campaign_selects_the_scf_profile_by_name(self) -> None:
@@ -229,3 +225,7 @@ if __name__ == "__main__":
         self.assertFalse(
             (REAL / "campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/apply_scf_overrides.py").exists()
         )
+
+
+if __name__ == "__main__":
+    unittest.main()
