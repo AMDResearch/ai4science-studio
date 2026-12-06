@@ -1,0 +1,17 @@
+# QE checkpoint/restart policy for every pw.x run of this campaign (engine #143/#148,
+# matsim_agents.backends.dft.qe_checkpoint.QECheckpointConfig at the pin 844b89dc).
+# Execution policy only: it sets max_seconds and the restart keys, never a physics key, and it is
+# not part of the QE settings fingerprint. Same values as the engine round-0 labelling jobs
+# (deployments/lux/jobs/job-finetune-round-lux.sh defaults at 844b89dc).
+#
+# segment_sec 3600: pw.x writes its restart state at least every hour; a segment stopped at the cap
+# is relaunched at once in the same job, so a crash loses at most one hour. pw.x writes SCF restart
+# data only when it stops (QE 7.x), never during the SCF loop, hence the cap.
+# Used by:
+#   deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch (through qe_segments.py)
+#   the dft.qe block of any labelling config (stages/dft_validation.sh prints how to add it)
+checkpoint:
+  enabled: true
+  margin_sec: 900       # reserved before the job end for pw.x to finish the k-point and write restart files
+  segment_sec: 3600
+  max_segments: 48

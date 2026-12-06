@@ -1,0 +1,23 @@
+# Cluster dynamics (engine #139, `matsim-agents kinetics cluster-dynamics`, ClusterRunConfig at the pin 844b89dc).
+# EXPLORATORY, never qualified. Inputs: the transition network of the kmc stage (kinetics build-network on the MLIP
+# NEB records) and the source terms of kinetics_sources (kinetics build-sources), which stages/cluster_dynamics.sh adds
+# under `sources:` from the file, never retyped. Every null is a campaign decision with no engine default, and none is
+# set here: stages/cluster_dynamics.sh is BLOCKED (exit 5) while one is null. The engine examples' numbers are
+# synthetic and are not copied. Each mobility, reaction and capture radius needs an evidence_ref (NEB record, paper).
+temperature_K: null
+population_unit: clusters
+volume_m3: null            # the volume of n_target_atoms atoms (config/kinetics-sources-lux.yaml mappings)
+states:                    # the build-sources mappings must use these states (matched by state key)
+  v: {n_vacancies: 1, n_helium: 0, n_hydrogen: 0, environment: bulk}
+  i: {n_vacancies: 0, n_helium: 0, n_hydrogen: 0, n_interstitials: 1, environment: bulk}
+transition_network:
+  network: kmc/network.json       # stages/cluster_dynamics.sh rewrites this to ${OUTPUT_DIR}/kmc/network.json
+  state_map: null                 # {<network state id or catalog label>: <state name above>}
+  require: exploratory
+mobilities: []             # {state, evidence_ref, qualification: exploratory, migration_barrier_eV, prefactor_m2_s}
+bimolecular_reactions: []  # e.g. frenkel_recombination of v + i, with its capture_radius_m and evidence_ref
+reactions: []
+sinks: null                # [] for none; else {state, rate_per_s, sink, basis} (dislocation, grain-boundary sinks)
+initial_populations: null  # {<state name>: clusters at t=0}; the engine requires them to evolve (SOLVE=1)
+times_s: null              # output times in s
+steady_state: false

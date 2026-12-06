@@ -18,6 +18,7 @@ if [[ -z "${LATTICE_A:-}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
 fi
 CFG="${OUTPUT_DIR}/catalog-config.yaml"
 sed "s/^  lattice_parameter_A: [0-9.]*/  lattice_parameter_A: ${LATTICE_A:-3.17}/" "${STAGE_DIR}/../config/defect-catalog-lux.yaml" > "${CFG}"
+use_campaign_model "${CFG}" relax.mlip W Ta Cr V Hf Mo Re Os
 matsim_agents defects catalog plan "${CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/defect-catalog-plan.log"
 RELAXFLAG=(); [[ "${RELAX:-0}" == 1 ]] && RELAXFLAG=(--relax)
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/walloy-catalog.XXXXXX")"

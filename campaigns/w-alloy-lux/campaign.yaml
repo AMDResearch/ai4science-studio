@@ -22,10 +22,17 @@ description: >
   examples/fusion_bcc_1024 is unchanged, offline_checks and generate_inputs re-run on it (see git log).
   radiation_inputs / pka_spectra: SPECTRA-PKA and OpenMC are built on Lux (engine #116/#117); the spectrum is computed by OpenMC, SPECTRA-PKA inputs are staged and SPECTRA-PKA is executed; no DFT has run.
   Extension 2026-12-04 (PR #50, stages 3-7 of the plan): host_properties, alloy_sro_mc, finite_temperature, cascades,
-  defect_catalog, defect_neb_mlip, kmc, all with the HydraGNN branch-7 MLIP path as configured today. Prerequisites handled in
-  another workstream and only declared here, not implemented: mlip_readiness (weights, capabilities and element-coverage checks)
-  and silu_model (OMat24 subset, unfrozen SiLU node_sum training, hydragnn_extensivity_gate). Stage scripts default to plan/preview;
-  nothing in these stages has been run on a GPU. defect_catalog, defect_neb_mlip and kmc use the engine kinetics/defect-catalog PR (#128),
+  defect_catalog, defect_neb_mlip, kmc, all with the HydraGNN branch-7 MLIP path as configured today. mlip_readiness
+  (weights, capabilities and element-coverage checks) is handled in another workstream and only declared here.
+  Engine features of #142-#148 integrated 2026-12-06: QE checkpoint/restart (config/qe-checkpoint-lux.yaml, 1 h segments
+  relaunched in the same job) for the 1,024-atom SCF and dft_validation; the finetune stage (engine protocol section 4:
+  finetune_training_set.py + job-hydragnn-formation-ft-lux.sh, node_sum readout, magnetic-moment inputs), replacing the
+  declared silu_model prerequisite; a fine-tuned model is applied to every MLIP stage by stages/apply_mlip_model.py and a
+  magnetic model is qualified with the engine gate-magnetic.yaml; kinetics_sources (`kinetics build-sources`, #140) and
+  cluster_dynamics (`kinetics cluster-dynamics`, #139) after cascades and kmc, both exploratory and BLOCKED (exit 5)
+  until their campaign decisions in config/kinetics-sources-lux.yaml and config/cluster-dynamics-lux.yaml are set.
+  Every HydraGNN stage now runs with spin 1.0 (the qualification and host/alloy properties previously ran at the engine
+  default). Stage scripts default to plan/preview; nothing in these stages has been run on a GPU. defect_catalog, defect_neb_mlip and kmc use the engine kinetics/defect-catalog PR (#128),
   included in engine.commit.
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12, electron_maxstep 150)
   are applied by deployments-lux/launchers/prepare-walloy-lux.sh from
@@ -172,10 +179,21 @@ stages:
     mlip_backend: hydragnn          # init-campaign --mlip-config examples/mlip/hydragnn-gfm.yaml (stages/active_learning.sh)
     compute: true
     needs_approval: true
+  - id: finetune
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-finetune"
+    description: "Engine protocol section 4: HydraGNN fine-tune on the collected 4x4x4 label rounds (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build (CPU). The 1-node, 4 h training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, magnetic and control variants) is printed, never submitted: it needs approval. Needs FT_STRESS_WEIGHT (no documented value). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate."
+    required_for_next: [mlip_qualification]
+    uses: [train]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/finetune.sh
+    mode: login
   - id: mlip_qualification
     kind: task
     ref: "matsim-agents:w-alloy-lux-mlip-qualification"
-    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
+    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
     required_for_next: [cascade_tde, host_properties, alloy_sro_mc, cascades, defect_neb_mlip]
     uses: [mlip]
     mlip_backend: hydragnn
@@ -226,7 +244,7 @@ stages:
   - id: host_properties
     kind: task
     ref: "matsim-agents:w-alloy-lux-host-properties"
-    description: "Stage 3: per element (W, Ta, Cr, V, Hf, Mo) E(V), phonons/QHA, surfaces, GSF, GB and dumbbell diffusion with HydraGNN branch-7. W is checked against the literature values (check_w_literature.py). Default = properties plan; RUN=1 needs a GPU allocation. Prerequisites mlip_readiness and silu_model are handled elsewhere."
+    description: "Stage 3: per element (W, Ta, Cr, V, Hf, Mo) E(V), phonons/QHA, surfaces, GSF, GB and dumbbell diffusion with HydraGNN branch-7. W is checked against the literature values (check_w_literature.py). Default = properties plan; RUN=1 needs a GPU allocation. Prerequisite mlip_readiness is handled elsewhere."
     required_for_next: [alloy_sro_mc, finite_temperature]
     uses: [mlip]
     mlip_backend: hydragnn
@@ -257,8 +275,8 @@ stages:
   - id: cascades
     kind: task
     ref: "matsim-agents:w-alloy-lux-cascades"
-    description: "Stage 6: PKA spectrum (pka_spectra) into an MLIP cascade ensemble. EXPLORATORY (unqualified MLIP, NVE energy drift). Preview only; launching is resume --dispatch after approval."
-    required_for_next: []
+    description: "Stage 6: PKA spectrum (pka_spectra) into an MLIP cascade ensemble. EXPLORATORY (unqualified MLIP, NVE energy drift). Preview only; launching is resume --dispatch after approval. Adds the cascade_sources block (per-bin yields for kinetics_sources) once config/kinetics-sources-lux.yaml sets it."
+    required_for_next: [kinetics_sources]
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true
@@ -289,8 +307,26 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-kmc"
     description: "Stage 7c: `kinetics build-network` + `kmc` (initial_state resolved to a catalog entry_id); exploratory; exits 3 until NEB results exist."
-    required_for_next: []
+    required_for_next: [cluster_dynamics]
     uses: []
     compute: false
     script: campaigns/w-alloy-lux/stages/kmc.sh
+    mode: login
+  - id: kinetics_sources
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-kinetics-sources"
+    description: "Engine `kinetics build-sources` (#140): cluster source terms from the reaction-labelled PKA spectrum and the cascade report's per-bin yields. EXPLORATORY. Exits 5 while config/kinetics-sources-lux.yaml has unset decisions, 3 until a cascade report with yields exists."
+    required_for_next: [cluster_dynamics]
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/kinetics_sources.sh
+    mode: login
+  - id: cluster_dynamics
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-cluster-dynamics"
+    description: "Engine `kinetics cluster-dynamics` (#139): cluster master equation on the kmc transition network plus the kinetics_sources terms. EXPLORATORY, never qualified. Default = --validate; SOLVE=1 solves (CPU). Exits 5 while config/cluster-dynamics-lux.yaml has unset decisions, 3 until kmc/network.json exists."
+    required_for_next: []
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/cluster_dynamics.sh
     mode: login

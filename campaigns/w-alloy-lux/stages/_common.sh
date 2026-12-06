@@ -67,6 +67,23 @@ require_engine_pin() {
   case "${loc}" in "$(realpath "${MATSIM_AGENTS_REPO}")"/*) ;; *) echo "FAIL: MATSIM_PY imports matsim_agents from ${loc}, not ${MATSIM_AGENTS_REPO}" >&2; exit 7 ;; esac
 }
 
+# use_campaign_model FILE KEY.PATH [ELEMENT ...]: put the campaign's one MLIP model into the mlip block at KEY.PATH
+# of a rendered config (stages/apply_mlip_model.py). Every MLIP stage and the qualification call it, so the model
+# that was qualified is the model that runs, with the same conditioning.
+#   MATSIM_HYDRAGNN_LOGDIR / MATSIM_HYDRAGNN_CHECKPOINT  model files
+#   MATSIM_HYDRAGNN_NEWHEAD        newhead.json of a fine-tuned head, when not <logdir>/newhead.json (#101/#102/#144)
+#   MATSIM_MLIP_MAGNETIC_MOMENTS   e.g. "Cr=<muB>" for a model with moment inputs (no default; DFT-sourced)
+# Pretrained branch-7 keeps spin 1.0; a fine-tuned head uses the spin recorded in its newhead.json.
+# Exit 9: the model takes moment inputs, the config holds a magnetizable element and no moment was given.
+use_campaign_model() {
+  local f="$1" k="$2"; shift 2
+  "${MATSIM_PY}" "${STAGE_DIR}/apply_mlip_model.py" "${f}" "${k}" --elements "$@" || exit $?
+}
+# campaign_model_is_magnetic: prints 1 when the model's newhead.json records moment inputs, else 0.
+campaign_model_is_magnetic() {
+  "${MATSIM_PY}" "${STAGE_DIR}/apply_mlip_model.py" --describe | "${MATSIM_PY}" -I -c 'import json,sys;print(int(json.load(sys.stdin).get("magnetic",False)))'
+}
+
 # require_qualified_model: in run/dispatch mode (RUN=1 or DISPATCH=1) refuse to use the model unless the
 # record written by mlip_qualification.sh (engine mlip_qualify.py) passed for exactly these model files.
 # No skip switch: requalify after any change to the checkpoint. Plan mode (default) does not call the model.

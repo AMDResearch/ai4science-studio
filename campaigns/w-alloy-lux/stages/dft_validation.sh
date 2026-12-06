@@ -24,7 +24,9 @@ A_W="${LATTICE_A:-3.184}"
   2>&1 | tee "${OUTPUT_DIR}/logs/validation-sets-build.log"
 cat <<MSG
 Prepared in ${DEST}. Next, by hand and after approval (QE on Lux, a few node-hours in total):
-  label sets/ with scripts/datasets/near_equilibrium_qe.py label at 180/2160 Ry (see the engine docs/mlip-qualification-gate.md)
+  label sets/ with scripts/datasets/near_equilibrium_qe.py label at 180/2160 Ry (see the engine docs/mlip-qualification-gate.md);
+    give its --qe-config the campaign checkpoint block (QE checkpoint/restart, engine #143/#148, 1 h segments):
+$(sed -n '/^checkpoint:/,$p' "${STAGE_DIR}/../config/qe-checkpoint-lux.yaml" | sed 's/^/      /')
   qe_protocol_check.py magnetism-run + magnetism-report   -> the Cr treatment
   validation_sets.py compare --mlip-config ${OUTPUT_DIR}/mlip-qualification/mlip-eval.yaml   -> MLIP error on mixing/defects/collisions
 MSG

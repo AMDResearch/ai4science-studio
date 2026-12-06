@@ -8,7 +8,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 require_qualified_model
 mkdir -p "${OUTPUT_DIR}/logs" "${OUTPUT_DIR}/cascades"
-SPEC="${CASCADE_SPECTRUM_FILE:-$(ls "${OUTPUT_DIR}"/radiation/*pka*spectrum*.json 2>/dev/null | head -1 || true)}"
+# The cascade-ready file by name: a glob would pick pka-spectrum-full.json (a bare PKASpectrum, sorts first).
+SPEC="${CASCADE_SPECTRUM_FILE:-${OUTPUT_DIR}/radiation/pka-spectrum.json}"
 if [[ -z "${SPEC}" || ! -f "${SPEC}" ]]; then echo "FAIL: no PKA spectrum file (set CASCADE_SPECTRUM_FILE or run pka_spectra)"; exit 3; fi
 : "${MATSIM_HYDRAGNN_LOGDIR:?}" "${MATSIM_HYDRAGNN_CHECKPOINT:?}" || exit 4
 [[ -d "${MATSIM_HYDRAGNN_LOGDIR}" ]] || { echo "FAIL: MATSIM_HYDRAGNN_LOGDIR missing"; exit 4; }
@@ -16,14 +17,39 @@ CFG="${OUTPUT_DIR}/cascades/cascade.yaml"
 export STAGE_DIR OUT="${CFG}"
 A="${LATTICE_A:-3.17}" SPEC="${SPEC}" "${MATSIM_PY}" -c '
 import json, os, pathlib
-from matsim_agents.backends.mlip.config import HydraGNNConfig
 lg, ck = os.environ["MATSIM_HYDRAGNN_LOGDIR"], os.environ["MATSIM_HYDRAGNN_CHECKPOINT"]
-ident = HydraGNNConfig(logdir=lg, checkpoint=ck, inference_head="OMat24", max_neighbours=80, spin=1.0).model_identifier()
 t = pathlib.Path(os.environ["STAGE_DIR"], "..", "config", "cascade-mlip-lux.yaml").read_text()
-for k, v in {"LATTICE_A": os.environ["A"], "SPECTRUM_FILE": json.dumps(os.environ["SPEC"]), "MODEL_IDENTITY": json.dumps(ident),
+for k, v in {"LATTICE_A": os.environ["A"], "SPECTRUM_FILE": json.dumps(os.environ["SPEC"]), "MODEL_IDENTITY": json.dumps("pending"),
              "LOGDIR": json.dumps(lg), "CHECKPOINT": json.dumps(ck)}.items():
     t = t.replace(f"@@{k}@@", v)
-pathlib.Path(os.environ["OUT"]).write_text(t)' 
+pathlib.Path(os.environ["OUT"]).write_text(t)'
+# The campaign model (newhead, spin, magnetic moments) as qualified, then its identity from that exact block.
+use_campaign_model "${CFG}" potential.mlip W Ta Cr V Hf Mo
+SPEC="${SPEC}" "${MATSIM_PY}" -c '
+import os, pathlib, yaml
+from matsim_agents.backends.mlip.config import HydraGNNConfig
+p = pathlib.Path(os.environ["OUT"]); c = yaml.safe_load(p.read_text())
+c["potential"]["checkpoint"] = HydraGNNConfig(**c["potential"]["mlip"]).model_identifier()
+# Per-bin defect yields in report.json (cascade_sources) for kinetics_sources, once the campaign has set the block.
+src = yaml.safe_load(pathlib.Path(os.environ["STAGE_DIR"], "..", "config", "kinetics-sources-lux.yaml").read_text())["cascade_sources"]
+unset = [k for k, v in src.items() if v is None]
+if unset:
+    print(f"NOTE: config/kinetics-sources-lux.yaml [cascade_sources] unset {unset}: the cascades will report no yields")
+else:
+    # The engine (source_terms.py build_cascade_sources) refuses an unlabelled spectrum with several isotope entries
+    # for one element, and only when the report is assembled, after the whole ensemble ran: refuse here instead.
+    import collections, json, sys
+    spec = json.loads(pathlib.Path(os.environ["SPEC"]).read_text())["spectrum"]["spectra"]
+    if all(e.get("product_kind") is None for e in spec):
+        rep = {el: n for el, n in collections.Counter(e["species"]["element"] for e in spec).items() if n > 1}
+        if rep:
+            print("BLOCKED (exit 5): cascade_sources is set but " + os.environ["SPEC"] + " is unlabelled with several "
+                  f"isotope entries per element {dict(sorted(rep.items()))}; the engine cannot build per-bin yields from "
+                  "it (it would fail after the ensemble). Needs the labelled spectrum on the reaction_products channel "
+                  "(open question with the engine); unset [cascade_sources] to run cascades without yields.")
+            sys.exit(5)
+    c["cascade_sources"] = src
+p.write_text(yaml.safe_dump(c, sort_keys=False))' || exit $?
 matsim_agents run "${CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/cascade-preview.log"
 echo "cascades (preview only, exploratory): ${CFG}; no ensemble dispatched"
 # Provenance next to the cascade config: what was used, and what is NOT validated.

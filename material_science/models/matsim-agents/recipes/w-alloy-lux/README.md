@@ -4,10 +4,13 @@
 
 Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine `ORNL/matsim-agents` pinned to upstream main
 `844b89dca12bcc8161e7618106b3412702d78ed2` (bumped on 2026-12-05 to main after #148, which carries #142-#148: Hf lattice fix, QE
-checkpoint/restart (since #148 with an optional segment cap, `segment_sec`, that `w-alloy-lux` does not set), magnetic fine-tuning, 180/2160 Ry, k fixed per cell size and the round-0 check record; before that
+checkpoint/restart (since #148 with an optional segment cap; `w-alloy-lux` sets `segment_sec` 3600 in `config/qe-checkpoint-lux.yaml` since 2026-12-06), magnetic fine-tuning, 180/2160 Ry, k fixed per cell size and the round-0 check record; before that
 `47f3c5e0` (#147), `caf14eed` (#146) and `34df99cb` (#145), same code (#146 and #147 changed docs and config comments only) and `366bc64e` on the retired engine branch `hydragnn-stress-phonons`,
 and earlier main `d4bcb6e`, `04e7e7a`, `501f117`; PR #83 is already merged), site overlay
 `sites/lux.yaml`, DFT stages enabled by `resources.dft.enabled: true` (2026-12-04). See `docs/campaign-layering.md`.
+Integrated 2026-12-06 (scripts only, nothing run on compute): QE checkpoint segments for the 1,024-atom SCF, the `finetune` stage
+(node_sum, magnetic-moment inputs, `gate-magnetic.yaml` in mlip_qualification), and the exploratory `kinetics_sources` and
+`cluster_dynamics` stages, which stay BLOCKED (exit 5) until their campaign decisions are set; see `runbook.md`.
 Dry run: `/run-campaign w-alloy-lux` or `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage <id>`.
 Lux launchers live in Studio: `campaigns/w-alloy-lux/{stages,deployments-lux,config}`; `runbook.md` (stage plan, node-hour
 lower bounds) and `adaptation.md` (24 Frontier-specific items and their Lux replacements) sit next to this file.

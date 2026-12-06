@@ -105,10 +105,17 @@ class Npool1024(_Fake):
         return subprocess.run(["bash", str(JOB_1024)], env=e, capture_output=True, text=True, cwd=self.tmp)
 
     def test_default_on_8_nodes_is_two_pools_of_four_nodes(self) -> None:
-        r = self.run_job(SLURM_JOB_NUM_NODES="8")
+        r = self.run_job(SLURM_JOB_NUM_NODES="8", QE_CHECKPOINT="0")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("npool=2 ", r.stdout)
         self.assertIn("LAUNCHER ARGS: pw.in -nk 2", (self.tmp / "calc" / "pw.out").read_text())
+
+    def test_checkpoint_mode_without_engine_python_is_refused(self) -> None:
+        # Checkpoint segments are the default; they need the engine python (qe_segments.py), never a silent plain run.
+        r = self.run_job(SLURM_JOB_NUM_NODES="8", MATSIM_PY=str(self.tmp / "absent" / "python"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("checkpoint mode needs the engine python", r.stderr)
+        self.assertFalse((self.tmp / "calc" / "pw.out").exists())
 
     def test_default_is_lowered_to_a_divisor_of_the_ranks(self) -> None:
         for nodes, npool in (("1", "1"), ("4", "1"), ("14", "2"), ("16", "4")):

@@ -26,10 +26,31 @@ CRYSTALS="${CRYSTALS:-W:bcc:3.184 Ta:bcc:3.319 Mo:bcc:3.163 V:bcc:2.997 Cr:bcc:2
 DEST="${OUTPUT_DIR}/mlip-qualification"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 LOGDIR="${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}"
-printf 'mlip:\n  backend: hydragnn\n  logdir: %s\n  device: cpu\n  precision: fp64\n  max_neighbours: %s\n' \
+# spin 1.0 is the campaign's conditioning of pretrained branch-7 (as in every stage config and the engine's
+# --baseline-spin 1); use_campaign_model drops it for a fine-tuned head, which carries its own in newhead.json.
+printf 'mlip:\n  backend: hydragnn\n  logdir: %s\n  device: cpu\n  precision: fp64\n  max_neighbours: %s\n  spin: 1.0\n' \
   "${LOGDIR}" "${MATSIM_HYDRAGNN_MAX_NEIGHBOURS:-80}" > "${DEST}/mlip-eval.yaml"
 # The record can only name a pinned model: the checkpoint must be a fixed file (the same one the stages use).
 [[ -n "${MATSIM_HYDRAGNN_CHECKPOINT:-}" ]] && printf '  checkpoint: %s\n' "${MATSIM_HYDRAGNN_CHECKPOINT}" >> "${DEST}/mlip-eval.yaml"
+# Same model block as the stages (newhead, spin). The crystals carry per-site moments, so no element list.
+use_campaign_model "${DEST}/mlip-eval.yaml" mlip
+# A model with magnetic-moment inputs (engine #102/#144) is qualified with Cr antiferromagnetic, the state of the
+# PBE B and Cij references, against benchmarks/refractory_physics/gate-magnetic.yaml (same limits; Cr a_A skipped
+# because pbe.yaml's a is NM). CR_AFM_MOMENT (muB) is required then: it is physics. Unset, it is the Cr moment of the
+# training set's DFT reference state (MATSIM_FT_DATA/eval-crystals.txt, written by stages/finetune.sh handoff.env).
+PHYS_THR=benchmarks/refractory_physics/gate.yaml
+if [[ "$(campaign_model_is_magnetic)" == 1 ]]; then
+  [[ -n "${CR_AFM_MOMENT:-}" ]] || CR_AFM_MOMENT="$("${MATSIM_PY}" "${STAGE_DIR}/apply_mlip_model.py" --describe \
+    | "${MATSIM_PY}" -I -c 'import json,sys;m=json.load(sys.stdin).get("moments") or {};print(m.get("Cr",""))')"
+  : "${CR_AFM_MOMENT:?the model takes magnetic-moment inputs: set CR_AFM_MOMENT (muB, the DFT AFM moment of bcc Cr)}"
+  PHYS_THR=benchmarks/refractory_physics/gate-magnetic.yaml
+  [[ -f "${PHYS_THR}" ]] || { echo "engine checkout has no ${PHYS_THR}" >&2; exit 3; }
+  c2=""; for c in ${CRYSTALS}; do [[ "${c%%:*}" == Cr && "${c}" != *afm=* ]] && c="${c}:afm=${CR_AFM_MOMENT}"; c2+="${c2:+ }${c}"; done
+  CRYSTALS="${c2}"
+  echo "magnetic model: Cr evaluated AFM (${CR_AFM_MOMENT} muB), limits ${PHYS_THR}"
+  echo "NOTE: the engine extensivity gate at the pin builds the model without per-site moments, so with MATSIM_HYDRAGNN_GATE=1" >&2
+  echo "      the Cr report fails and no record is written (engine gap, not waived here)." >&2
+fi
 cargs=(); els=(); eargs=()
 for c in ${CRYSTALS}; do cargs+=(--crystal "${c}"); els+=(--element "${c%%:*}"); eargs+=(--element "${c%%:*}"); done
 eval_cmd=("${MATSIM_PY}" "${EVAL_PY}" --mlip-config "${DEST}/mlip-eval.yaml" "${cargs[@]}" --reference "${REF}" --out "${DEST}/physics-eval.json")
@@ -42,7 +63,7 @@ if [[ "${MATSIM_HYDRAGNN_GATE:-0}" == 1 ]]; then
   done
   ext=(--extensivity "${DEST}/extensivity-W.json")
 fi
-gate_cmd=("${MATSIM_PY}" "${GATE_PY}" --physics-eval "${DEST}/physics-eval.json" "${ext[@]}" "${els[@]}" --out "${DEST}/qualification.json")
+gate_cmd=("${MATSIM_PY}" "${GATE_PY}" --physics-eval "${DEST}/physics-eval.json" --thresholds "${PHYS_THR}" "${ext[@]}" "${els[@]}" --out "${DEST}/qualification.json")
 # The record ties the verdict to the SHA-256 of the model files; every MLIP stage verifies it
 # (require_qualified_model in _common.sh). Needs the engine's mlip_qualify.py and the extensivity
 # report of every crystal, so MATSIM_HYDRAGNN_GATE=1 is required for a record.
@@ -50,7 +71,7 @@ QUALIFY_PY=scripts/diagnostics/mlip_qualify.py
 record_cmd=()
 if [[ "${MATSIM_HYDRAGNN_GATE:-0}" == 1 && -f "${QUALIFY_PY}" ]]; then
   espec=(); for c in ${CRYSTALS}; do espec+=("${DEST}/extensivity-${c%%:*}.json:${c%%:*}"); done
-  record_cmd=("${MATSIM_PY}" "${QUALIFY_PY}" run --mlip-config "${DEST}/mlip-eval.yaml" --physics "${DEST}/physics-eval.json" --extensivity "${espec[@]}" "${eargs[@]}" --out "${DEST}/model-qualification.json")
+  record_cmd=("${MATSIM_PY}" "${QUALIFY_PY}" run --mlip-config "${DEST}/mlip-eval.yaml" --physics-thresholds "${PHYS_THR}" --physics "${DEST}/physics-eval.json" --extensivity "${espec[@]}" "${eargs[@]}" --out "${DEST}/model-qualification.json")
 fi
 if [[ "${RUN:-0}" != 1 ]]; then
   echo "plan (RUN=1 to execute):"
