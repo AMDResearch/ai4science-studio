@@ -5,7 +5,7 @@ export PYTHONPATH := tools
 VENV ?= .venv
 REQ := tools/ai4s_validate/requirements.txt
 
-.PHONY: check check-fast fix test test-fast regress regress-engine
+.PHONY: check check-fast fix test test-fast regress regress-engine no-inflight
 
 ifeq ($(shell command -v uv 2>/dev/null),)
 PY := $(VENV)/bin/python
@@ -52,3 +52,7 @@ regress: ensure-py
 #   MATSIM_AGENTS_REPO=... MATSIM_PY=... make regress-engine        (--update via tools/regress/run_engine.sh --update)
 regress-engine: ensure-py
 	$(RUNSH) tools/regress/run_engine.sh
+
+# Run-state guard: fails while walloy-*/qe-* jobs are queued/running (job scripts are sourced at run time).
+no-inflight:
+	tools/regress/no_inflight.sh
