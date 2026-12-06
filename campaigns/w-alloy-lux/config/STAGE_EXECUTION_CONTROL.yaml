@@ -69,7 +69,8 @@ stage_11_finetune:
 stage_16_material_classification:
   run_mode: null                         # null = inherit RUN_MODE above (CPU only; no approval needed)
   
-  # Reads cascades/, cluster_dynamics/ and finite_temperature/ reports; exits 3 until they exist.
+  # Reads the cascade report and cluster-dynamics result (required) and alloy_elastic's c44 (optional);
+  # exits 3 until the required ones exist. Swelling and embrittlement stay "not assessable" with the campaign's models.
   # To override globally, change to:
   # run_mode: plan        # or dispatch
 
@@ -141,9 +142,9 @@ configuration_status:
     approval_decisions: FROZEN (all decisions baked into al.yaml)
 
   stage_16_material_classification:
-    status: ✅ ACTIVE (engine #161 at the pin d80c733d; plan by default)
+    status: ✅ ACTIVE (plan by default)
     config_file: none (thresholds live in the engine's materials_classification.py)
-    prerequisites: cascades, cluster_dynamics and finite_temperature reports under the output directory
+    prerequisites: cascade report and cluster-dynamics result (required); alloy_elastic c44 (optional)
     scheduling:
       resource_pool: none (CPU, login node)
       expected_node_hours: 0
@@ -162,7 +163,7 @@ next_steps:
   - "  $ resume stage active_learning --dispatch  (parallel with stage 7)"
   - "  $ resume stage defect_migration --dispatch  (after stage 7 completes)"
   - "  $ resume stage finetune --dispatch  (auto after AL round 3)"
-  - "  $ resume stage material_classification --dispatch  (CPU; after cascades, cluster_dynamics, finite_temperature)"
+  - "  $ resume stage material_classification --dispatch  (CPU; after cascades, cluster_dynamics and, for creep, alloy_elastic)"
   - ""
   - "All stages will execute in dispatch mode and consume resources."
 

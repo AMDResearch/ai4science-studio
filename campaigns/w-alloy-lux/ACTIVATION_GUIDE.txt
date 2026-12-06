@@ -122,9 +122,9 @@ EXECUTION SEQUENCE (When You Activate):
   └─ Blocks downstream if fails
 
   Stage 16 (material_classification)
-  ├─ CPU only, no approval; engine #161 at the pin d80c733d
-  ├─ Runs last: after cascades, cluster_dynamics and finite_temperature
-  └─ Exits 3 (blocked) while their reports are missing
+  ├─ CPU only, no approval; engine #161 plus its follow-up (explicit input paths)
+  ├─ Runs last: after cascades and cluster_dynamics (alloy_elastic adds c44 for creep)
+  └─ Exits 3 (blocked) while the cascade report or cluster-dynamics result is missing
 
 ═════════════════════════════════════════════════════════════════════════════
 
