@@ -16,9 +16,11 @@
 #                 labelled has no labelled.extxyz and is refused; this stage never writes into a round.
 #                 Only the 4x4x4 / 180-2160 rounds are training data (older label sets never are).
 #   FT_STRESS_WEIGHT (required for step 2) the stress loss weight of both variants; no default.
-#   FT_VARIANTS   default "mag:${FT_STRESS_WEIGHT}:1 ctl:${FT_STRESS_WEIGHT}:0" (protocol: a magnetic
-#                 variant and its non-magnetic control); magnetic 2 = moment-size head (needs FT_MOMENT_HEAD=1).
-#   FT_MAGNETIC_ELEMENTS (default Cr), FT_MOMENT_HEAD (0; 1 = build --moment-head),
+#   FT_VARIANTS   default "mag:${FT_STRESS_WEIGHT}:2 ctl:${FT_STRESS_WEIGHT}:0". Campaign rule (owner, 2026-12-06):
+#                 the campaign model is the moment-size-head variant (magnetic 2), trained with its
+#                 non-magnetic control (0); variant 1 is refused. Every training set is built --moment-head,
+#                 and later rounds sample with, and fine-tune from (FT_INIT), the variant-2 model.
+#   FT_MAGNETIC_ELEMENTS (default Cr),
 #   FT_VALIDATION_SETS (optional validation set names for build --validation-sets),
 #   FT_INIT (default MATSIM_HYDRAGNN_LOGDIR: branch-7), FT_DRY_RUN (printed as 1 for the first submission).
 # Outputs (OUTPUT_DIR/finetune): data/ (training set), models/ (the job's FT_OUT), handoff.env.
@@ -45,7 +47,7 @@ for r in ${FT_ROUNDS}; do
 done
 BUILD_ARGS=("${ROUND_ARGS[@]}")
 [[ -n "${FT_VALIDATION_SETS:-}" ]] && { read -r -a vs <<< "${FT_VALIDATION_SETS}"; BUILD_ARGS+=(--validation-sets "${vs[@]}"); }
-[[ "${FT_MOMENT_HEAD:-0}" == 1 ]] && BUILD_ARGS+=(--moment-head)
+BUILD_ARGS+=(--moment-head)   # campaign rule: every training set carries the moment-size head targets
 BUILD_CMD=("${MATSIM_PY}" "${BUILDER}" build "${BUILD_ARGS[@]}" --out "${DATA}")
 if [[ "${BUILD:-0}" == 1 ]]; then
   [[ ! -e "${DATA}" ]] || { echo "FAIL: ${DATA} exists; the builder never overwrites (move it aside to rebuild)" >&2; exit 4; }
@@ -60,7 +62,13 @@ if [[ -z "${FT_VARIANTS:-}" && -z "${FT_STRESS_WEIGHT:-}" ]]; then
   echo "NOTE: set FT_STRESS_WEIGHT (or FT_VARIANTS) to print the fine-tune submission; no default is assumed"
   exit 0
 fi
-VARIANTS="${FT_VARIANTS:-mag:${FT_STRESS_WEIGHT}:1 ctl:${FT_STRESS_WEIGHT}:0}"
+VARIANTS="${FT_VARIANTS:-mag:${FT_STRESS_WEIGHT}:2 ctl:${FT_STRESS_WEIGHT}:0}"
+for v in ${VARIANTS}; do
+  [[ "${v##*:}" =~ ^[02]$ ]] || { echo "FAIL: variant ${v}: the campaign uses magnetic 2 (moment-size head) and its control 0 only" >&2; exit 5; }
+done
+if [[ -f "${DATA}/summary.json" ]] && ! "${MATSIM_PY}" -I -c 'import json,sys;sys.exit(0 if json.load(open(sys.argv[1])).get("moment_head") else 1)' "${DATA}/summary.json"; then
+  echo "FAIL: ${DATA} was built without --moment-head; move it aside and rebuild (BUILD=1)" >&2; exit 5
+fi
 [[ -n "${INIT}" ]] || { echo "FAIL: set FT_INIT or MATSIM_HYDRAGNN_LOGDIR (branch-7 logdir)" >&2; exit 2; }
 if [[ -f "${DATA}/summary.json" ]]; then
   "${MATSIM_PY}" -I -c 'import json,sys;s=json.load(open(sys.argv[1]));print("training set:", json.dumps({k:s[k] for k in s if k in ("counts","train","validation","moment_head")})[:400])' "${DATA}/summary.json" || true
