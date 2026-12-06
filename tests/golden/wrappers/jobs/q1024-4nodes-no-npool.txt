@@ -1,0 +1,8 @@
+MODULE: load rocm/7.2.4
+MODULE: load amd-llvm/7.2.4
+MODULE: load openmpi/5.0.10
+MODULE: load ucx/1.22.0
+MODULE: load ucc/1.8.0
+MODULE: load qe/develop_omp5_76omp-lux-tuned
+NPOOL must be set explicitly for NODES=4: only 8 nodes with NPOOL=4 (16 ranks/pool, est. 209 GB/rank) is a measured memory-feasible shape; see runbook 5b
+[exit 2]

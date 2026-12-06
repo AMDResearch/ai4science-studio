@@ -1,0 +1,9 @@
+campaign nb2o5-discovery on site lux; engine pin b09096cf98ca353cd41fad91d5df46834c86f76e
+allocation nodes: 1; dft enabled: False
+ACTIVE LLM binding: muse-spark (campaign llm.default) host=login1:18181 model=muse-spark cap=32768 verified=True
+binding muse-spark (default): model=muse-spark url=http://login1:18181/v1 cap=32768 verified=True unresolved=[]
+env MATSIM_SIF=<HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif  [site-default]
+env MATSIM_LLM_PROVIDER=vllm  [binding:muse-spark]
+env MATSIM_LLM_MODEL=muse-spark  [binding:muse-spark]
+env MATSIM_VLLM_BASE_URL=http://login1:18181/v1  [binding:muse-spark]
+env MATSIM_VLLM_MAX_TOKENS=32768  [binding:muse-spark]

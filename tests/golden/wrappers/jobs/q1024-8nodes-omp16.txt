@@ -1,0 +1,24 @@
+MODULE: load rocm/7.2.4
+MODULE: load amd-llvm/7.2.4
+MODULE: load openmpi/5.0.10
+MODULE: load ucx/1.22.0
+MODULE: load ucc/1.8.0
+MODULE: load qe/develop_omp5_76omp-lux-tuned
+[qe1024] job=1 nodes=8 npool=4 calc=<SCRATCH>/calc <DATE>
+[qe1024] OK (srun exit 134; 134 is expected on Lux) <DATE>
+!    total energy              =   -1.0 Ry
+[exit 0]
+--- pw.out (written by fake srun)
+SRUN ARGV: -N 8 --ntasks-per-node=8 -c 16 --mem=0 --cpu-bind=cores --mpi=pmix <REPO>/campaigns/w-alloy-lux/deployments-lux/setup/lux-gpu-bind.sh <SCRATCH>/bin/pw.x -npool 4 -i pw.in
+SRUN ENV:
+  HSA_XNACK=0
+  LIBOMPTARGET_AMDGPU_MAX_ASYNC_COPY_BYTES=0
+  OMPI_MCA_coll_ucc_enable=0
+  OMP_NUM_THREADS=16
+  OMP_TARGET_OFFLOAD=MANDATORY
+  PW_BIN=<SCRATCH>/bin/pw.x
+  UCX_IB_GPU_DIRECT_RDMA=no
+  (unset: OMP_PLACES OMP_PROC_BIND)
+ convergence has been achieved in  41 iterations
+!    total energy              =   -1.0 Ry
+     JOB DONE.

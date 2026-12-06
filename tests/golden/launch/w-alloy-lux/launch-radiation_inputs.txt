@@ -1,0 +1,3 @@
+engine pin ok: b87b4ff5502cee36d579b3a663070ad049ac1109
+stage radiation_inputs is declared BLOCKED: 2026-12-04: SPECTRA-PKA is buildable (gfortran 14.4.0 at /sw/lux/gcc/14.4.0/bin; engine builder works, set SPECTRA_PKA_EXECUTABLE_PATH) but OpenMC is not (Lux HDF5 is parallel-only; 3.4 GB cross sections not fetched) and LAMMPS/EAM is absent
+[exit 5]

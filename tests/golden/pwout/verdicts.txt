@@ -1,0 +1,19 @@
+FAIL fail/failed-459460.pw.out rc=1 | FAIL  fail/failed-459460.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL fail/failed-459464.pw.out rc=1 | FAIL  fail/failed-459464.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL fail/failed-459468.pw.out rc=1 | FAIL  fail/failed-459468.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL fail/failed-459512.pw.out rc=1 | FAIL  fail/failed-459512.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL fail/failed-459521.pw.out rc=1 | FAIL  fail/failed-459521.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+PASS ok/cutoff-k4-e080_960.pw.out rc=0 | OK    ok/cutoff-k4-e080_960.pw.out  !    total energy              =  -82705.52904707 Ry
+PASS ok/cutoff-k4-e120_1440.pw.out rc=0 | OK    ok/cutoff-k4-e120_1440.pw.out  !    total energy              =  -82705.57551240 Ry
+PASS ok/cutoff-k4-e140_1680.pw.out rc=0 | OK    ok/cutoff-k4-e140_1680.pw.out  !    total energy              =  -82705.58360993 Ry
+PASS ok/cutoff-k4-e160_1920.pw.out rc=0 | OK    ok/cutoff-k4-e160_1920.pw.out  !    total energy              =  -82705.58617806 Ry
+PASS ok/kconv-k4.pw.out rc=0 | OK    ok/kconv-k4.pw.out  !    total energy              =  -82705.56319989 Ry
+PASS ok/kconv-k6.pw.out rc=0 | OK    ok/kconv-k6.pw.out  !    total energy              =  -82705.56971634 Ry
+PASS ok/kconv-k8.pw.out rc=0 | OK    ok/kconv-k8.pw.out  !    total energy              =  -82705.57043369 Ry
+PASS ok/omp16-k4.pw.out rc=0 | OK    ok/omp16-k4.pw.out  !    total energy              =  -82705.56319989 Ry
+PASS ok/omp8-k4.pw.out rc=0 | OK    ok/omp8-k4.pw.out  !    total energy              =  -82705.56319989 Ry
+FAIL synthetic/conv-no-jobdone.pw.out rc=1 | FAIL  synthetic/conv-no-jobdone.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL synthetic/conv-with-error-routine.pw.out rc=1 | FAIL  synthetic/conv-with-error-routine.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL synthetic/conv-with-not-achieved.pw.out rc=1 | FAIL  synthetic/conv-with-not-achieved.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL synthetic/empty.pw.out rc=1 | FAIL  synthetic/empty.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL synthetic/jobdone-no-conv.pw.out rc=1 | FAIL  synthetic/jobdone-no-conv.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)

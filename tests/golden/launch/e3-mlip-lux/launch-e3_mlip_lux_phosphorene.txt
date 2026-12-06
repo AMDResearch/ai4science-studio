@@ -1,0 +1,25 @@
+engine pin ok: b09096cf98ca353cd41fad91d5df46834c86f76e
+SIF MISSING: <HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif
+  pull on a LOGIN node (~20 GB; takes a while; keep caches off NFS home if quota is tight):
+  mkdir -p "<HOME>/.cache/ai4s/images" "<HOME>/.cache/ai4s/images/.apptainer-cache" "<HOME>/.cache/ai4s/images/.tmp" && \
+  APPTAINER_CACHEDIR="<HOME>/.cache/ai4s/images/.apptainer-cache" APPTAINER_TMPDIR="<HOME>/.cache/ai4s/images/.tmp" apptainer pull "<HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif" docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0
+  fallback only if that pull fails:
+  APPTAINER_CACHEDIR="<HOME>/.cache/ai4s/images/.apptainer-cache" APPTAINER_TMPDIR="<HOME>/.cache/ai4s/images/.tmp" apptainer pull "<HOME>/.cache/ai4s/images/pytorch_rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0.sif" docker://rocm/pytorch:rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0  # then export MATSIM_SIF=<HOME>/.cache/ai4s/images/pytorch_rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0.sif
+overlay 'mace' needed by an active stage but missing (None); set its env var (see sites file) or build it
+campaign e3-mlip-lux on site lux; engine pin b09096cf98ca353cd41fad91d5df46834c86f76e
+allocation nodes: 1; dft enabled: False
+ACTIVE LLM binding: muse-spark (campaign llm.default) host=login1:18181 model=muse-spark cap=32768 verified=True
+binding muse-spark (default): model=muse-spark url=http://login1:18181/v1 cap=32768 verified=True unresolved=[]
+env MATSIM_SIF=<HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif  [site-default]
+env MATSIM_LLM_PROVIDER=vllm  [binding:muse-spark]
+env MATSIM_LLM_MODEL=muse-spark  [binding:muse-spark]
+env MATSIM_VLLM_BASE_URL=http://login1:18181/v1  [binding:muse-spark]
+env MATSIM_VLLM_MAX_TOKENS=32768  [binding:muse-spark]
+env MATSIM_E3_LUX_GPUS=8  [campaign.resources.mlip.gpus]
+account: csc709 [env $ACCOUNT] (sbatch -A "$ACCOUNT"); allowed: ven136  csc709  lrn130
+llm key: unset (set MATSIM_VLLM_API_KEY or MATSIM_VLLM_KEY_FILE before a real run); length 0
+engine resources validation skipped: matsim-agents CLI not on PATH (run: matsim-agents resources validate <plan>)
+stage mode: sbatch
+sbatch command (dry run):
+  sbatch --parsable -A $ACCOUNT -p batch -N 1 --gpus-per-node=8 --exclusive material_science/models/matsim-agents/examples/run_e3_mlip_lux.sh
+[exit 0]

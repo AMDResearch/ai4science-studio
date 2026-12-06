@@ -36,7 +36,10 @@ class _Fake(unittest.TestCase):
 
     def env(self, **extra: str) -> dict[str, str]:
         e = {k: v for k, v in os.environ.items()
-             if not k.startswith(("OMP_", "SRUN_", "SLURM_", "RANKS_PER", "NPOOL", "UCX_", "OMPI_MCA"))}
+             # Drop BASH_ENV and exported BASH_FUNC_* shell functions. On a Lux login node BASH_ENV sources Lmod into every
+             # non-interactive bash, which defines a real `module` function that shadows the fake `module` on PATH, so each
+             # job-script test ran real `module load` x6 (about 2 min of the ~2.5 min suite; now ~25 s).
+             if not k.startswith(("OMP_", "SRUN_", "SLURM_", "RANKS_PER", "NPOOL", "UCX_", "OMPI_MCA", "BASH_FUNC_", "BASH_ENV"))}
         e["PATH"] = f"{self.bindir}:{e['PATH']}"
         e["PW_BIN"] = str(self.bindir / "pw.x")
         e.update(extra)

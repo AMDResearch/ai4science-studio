@@ -1,0 +1,21 @@
+preview:
+  nodes: 1
+resources:
+  launcher: srun
+  geometry:
+    vendor: rocm
+    devices_per_node: 8
+    cores_per_node: 128
+    device_memory_gb: 288
+    device_unit: gpu
+  pools:
+    llm:
+      servers:
+      - name: muse-spark
+        kind: external
+        base_url: http://login1:18181/v1
+        served_name: muse-spark
+        api_key_env: MATSIM_VLLM_API_KEY
+    mlip:
+      nodes: 1
+      devices: 8

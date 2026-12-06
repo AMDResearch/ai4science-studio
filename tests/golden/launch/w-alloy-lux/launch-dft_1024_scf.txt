@@ -1,0 +1,3 @@
+engine pin ok: b87b4ff5502cee36d579b3a663070ad049ac1109
+stage dft_1024_scf is declared BLOCKED: 128-atom k4 and k6 converged (see description); needs an explicit approved node-hour budget and a decision on the provisional cutoffs/k-mesh
+[exit 5]

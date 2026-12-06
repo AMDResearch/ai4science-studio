@@ -1,0 +1,130 @@
+[
+    {
+        "id": "stage_pseudopotentials",
+        "kind": "task",
+        "ref": "matsim-agents:w-alloy-lux-stage-pseudopotentials",
+        "description": "Optional pre-step: download the 10 pslibrary UPFs on a login node and verify sha256 against the engine manifest. Not needed while MATSIM_PSEUDO_DIR already points at the verified copy.",
+        "required_for_next": [],
+        "optional": true,
+        "script": "campaigns/w-alloy-lux/deployments-lux/setup/stage-pseudopotentials-lux.sh",
+        "mode": "login",
+        "uses": [],
+        "compute": false
+    },
+    {
+        "id": "offline_checks",
+        "kind": "task",
+        "ref": "matsim-agents:w-alloy-lux-offline",
+        "description": "Guide step 2: matsim-agents validate|plan on the application, plus the offline pytest subset.",
+        "required_for_next": [
+            "generate_inputs"
+        ],
+        "uses": [],
+        "compute": false,
+        "script": "campaigns/w-alloy-lux/stages/offline_checks.sh",
+        "mode": "login"
+    },
+    {
+        "id": "generate_inputs",
+        "kind": "task",
+        "ref": "matsim-agents:w-alloy-lux-generate-inputs",
+        "description": "Guide step 3: prepare_campaign writes the 1,024-atom QE inputs; nothing is submitted.",
+        "required_for_next": [
+            "radiation_inputs",
+            "higher_level_dry_runs"
+        ],
+        "uses": [],
+        "compute": false,
+        "script": "campaigns/w-alloy-lux/stages/generate_inputs.sh",
+        "mode": "login"
+    },
+    {
+        "id": "radiation_inputs",
+        "kind": "task",
+        "ref": "matsim-agents:w-alloy-lux-radiation-inputs",
+        "description": "Guide step 7: SPECTRA-PKA and OpenMC inputs/smoke runs (no DFT).",
+        "required_for_next": [],
+        "uses": [],
+        "compute": false,
+        "script": "campaigns/w-alloy-lux/stages/radiation_inputs.sh",
+        "mode": "login",
+        "blocked": "2026-12-04: SPECTRA-PKA is buildable (gfortran 14.4.0 at /sw/lux/gcc/14.4.0/bin; engine builder works, set SPECTRA_PKA_EXECUTABLE_PATH) but OpenMC is not (Lux HDF5 is parallel-only; 3.4 GB cross sections not fetched) and LAMMPS/EAM is absent"
+    },
+    {
+        "id": "higher_level_dry_runs",
+        "kind": "task",
+        "ref": "matsim-agents:w-alloy-lux-higher-level-dry-runs",
+        "description": "Guide step 8: hierarchical-transfer and radiation-damage chain, dry run only (no dispatch, no active learning).",
+        "required_for_next": [],
+        "uses": [],
+        "compute": false,
+        "script": "campaigns/w-alloy-lux/stages/higher_level_dry_runs.sh",
+        "mode": "login"
+    },
+    {
+        "id": "dft_128atom_test",
+        "kind": "task",
+        "ref": "matsim-agents:w-alloy-lux-dft-128",
+        "description": "Guide step 4: 128-atom k-point test (k4/k6/k8). Gated by resources.dft.enabled (now true). The Lux launch recipe is validated on phosphorene only; the 128-atom W-alloy result is pending.",
+        "required_for_next": [
+            "dft_1024_scf"
+        ],
+        "requires_flag": "resources.dft.enabled",
+        "uses": [
+            "dft"
+        ],
+        "compute": true,
+        "walltime": "02:00:00",
+        "script": "campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh",
+        "mode": "wrapper"
+    },
+    {
+        "id": "dft_1024_scf",
+        "kind": "task",
+        "ref": "matsim-agents:w-alloy-lux-dft-1024",
+        "description": "Guide step 5: full 1,024-atom SCF. Needs explicit node-hour approval.",
+        "required_for_next": [
+            "defect_migration"
+        ],
+        "requires_flag": "resources.dft.enabled",
+        "uses": [
+            "dft"
+        ],
+        "compute": true,
+        "needs_approval": true,
+        "script": "campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh",
+        "mode": "wrapper",
+        "blocked": "128-atom k4 and k6 converged (see description); needs an explicit approved node-hour budget and a decision on the provisional cutoffs/k-mesh"
+    },
+    {
+        "id": "defect_migration",
+        "kind": "task",
+        "ref": "matsim-agents:w-alloy-lux-defect-migration",
+        "description": "Guide step 6: relaxed endpoints, NEB, defect formation energies from supplied energies.",
+        "required_for_next": [],
+        "requires_flag": "resources.dft.enabled",
+        "script": null,
+        "uses": [
+            "dft"
+        ],
+        "compute": true,
+        "needs_approval": true
+    },
+    {
+        "id": "active_learning",
+        "kind": "task",
+        "ref": "matsim-agents:w-alloy-lux-active-learning",
+        "description": "Guide step 8: active learning (live execution, no dry-run gate in the engine). MLIP MD on the driver node plus DFT labels. Generate al.yaml with `active-learning init-campaign`.",
+        "required_for_next": [],
+        "requires_flag": "resources.dft.enabled",
+        "script": null,
+        "uses": [
+            "mlip",
+            "dft",
+            "llm",
+            "train"
+        ],
+        "compute": true,
+        "needs_approval": true
+    }
+]
