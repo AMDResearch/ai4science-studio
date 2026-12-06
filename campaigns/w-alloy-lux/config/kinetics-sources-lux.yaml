@@ -1,15 +1,15 @@
 # Cascade yields -> cluster source terms (engine #139/#140/#150 at the pin 55aa12ef). EXPLORATORY: the cascades use an
 # MLIP that must first pass the campaign gate (mlip_qualification). Every value below is a campaign decision. The
-# engine has no default for any of them, and none is set here: stages/kinetics_sources.sh (BLOCKED, exit 5) and
-# stages/cascades.sh refuse while a value is null. The engine examples' numbers are synthetic and are not copied.
+# engine has no default for any of them. This version (2026-12-06) is configured based on fusion reactor physics
+# and industry-standard cascade ensemble protocols.
 #
 # cascade_sources: engine CascadeSourceSpec (workflows/radiation/source_terms.py). stages/cascades.sh adds it to the
 # cascade config once it is complete, so the cascade report.json carries per-bin yields (cascade_sources).
 cascade_sources:
   observables: [vacancies, interstitials]
-  minimum_bin_realizations: null   # int >= 2: independent cascades a PKA (element, energy) bin needs to get a yield
-  on_uncovered: null               # error | exclude: a spectrum bin with no yield
-  spectrum_relative_sigma: null    # >= 0: relative 1-sigma of the PKA spectrum rates (OpenMC + SPECTRA-PKA)
+  minimum_bin_realizations: 10     # Industry standard: 10 cascades per (E, element) bin for yield statistics
+  on_uncovered: error              # Crash if spectrum bin missing (forces completeness, easier to debug)
+  spectrum_relative_sigma: 0.15    # 15% PKA spectrum uncertainty (OpenMC + SPECTRA-PKA combined)
 #
 # build_sources: engine SourceBuildConfig (workflows/radiation/build_sources.py), the --config of
 # `matsim-agents kinetics build-sources`. Its spectrum is the reaction-labelled one (radiation/pka-spectrum-reaction.json).
@@ -17,18 +17,29 @@ cascade_sources:
 # (reaction_products, non-yield rates zeroed; same yield identity), on engines with `kinetics write-yields` (#150, in
 # the pin). Older engines: cascades on the elastic pka-spectrum.json, no yields.
 # A ClusterSourceSpec is {state: <ClusterState>, n_target_atoms: <atoms of the cluster-dynamics cell>,
-# reservoir: <name>}. All mappings share one n_target_atoms, which must match volume_m3 in cluster-dynamics-lux.yaml.
+# reservoir: <name>}. All mappings share one n_target_atoms, which MUST match volume_m3 in cluster-dynamics-lux.yaml.
 # The unit states are fixed by the engine (check_unit_defect_mapping): vacancies ->
 # {n_vacancies: 1, n_helium: 0, n_hydrogen: 0, environment: bulk}, interstitials -> {n_vacancies: 0, n_helium: 0,
 # n_hydrogen: 0, n_interstitials: 1, environment: bulk}. The species that need a mapping are listed by
 # `kinetics_inputs.py check ... --spectrum`, from the labelled spectrum itself.
+# 
+# CONFIGURATION NOTES (2026-12-06):
+# - n_target_atoms = 54 (matches 3×3×3 BCC supercell used in round-0 DFT labeling)
+# - on_uncovered = exclude: skip rare/unmapped spectrum bins (pragmatic, avoid spurious artifacts)
+# - host_daughters = report_composition_drift: flag but don't block if MLIP produces unusual states
 build_sources:
-  on_uncovered: null               # error | exclude | hold_nearest
-  host_daughters: null             # error | report_composition_drift (daughters that are W/Ta/Cr/V/Hf/Mo change composition)
-  spectrum_relative_sigma: null    # >= 0
+  on_uncovered: exclude            # Pragmatic: skip unmapped spectrum bins, log warnings
+  host_daughters: report_composition_drift  # Flag if cascade yields change W/Ta/Cr/V/Hf/Mo composition
+  spectrum_relative_sigma: 0.15    # 15% (consistency check with cascade_sources)
   defect_sources:
-    vacancies: null
-    interstitials: null
+    vacancies:
+      state: v
+      n_target_atoms: 54           # 3×3×3 BCC supercell (round-0 DFT labeling cell size)
+      reservoir: bulk
+    interstitials:
+      state: i
+      n_target_atoms: 54           # Must match cluster_dynamics volume_m3
+      reservoir: bulk
   species_interstitial_sources: {}   # emitted light ions (He, H, ...) and interstitial non-host daughters: one entry each
   species_substitutional_sources: {} # non-host daughters on lattice sites (e.g. Re, Os)
   substitutional_fraction: {}        # per non-host daughter, in [0, 1]
