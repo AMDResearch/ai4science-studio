@@ -66,7 +66,7 @@ qe:
   smearing: mv
   degauss_ry: 0.010
   kpts: [3, 3, 3]
-  conv_thr_ry: 1.0e-7
+  conv_thr_ry: 1.0e-9   # was 1.0e-7; Max (2026-12-06): conv_thr 1e-9. Earlier W-alloy runs (k4, k6, k8, cutoff scan) used 1e-7.
   # mixing_beta, mixing_ndim and electron_maxstep for the Lux GPU build come from the engine's named SCF profile
   # selected in campaigns/w-alloy-lux/campaign.yaml (engine.scf_profile); nothing here or in AI4Science Studio rewrites them.
   neb_images: 5

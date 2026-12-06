@@ -5,7 +5,7 @@ Companion to [w-alloy-first-test.md](w-alloy-first-test.md) (Frontier) and
 owner releases it.
 
 > **Pinned to matsim-agents `origin/main` b09096cf (2026-12-04; offline results identical to 501f117, 2026-12-03).** The campaign moved after the first version of
-> this runbook: cutoffs 100/1200 Ry (not 51/650), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-7 (not 1e-6),
+> this runbook: cutoffs 100/1200 Ry (not 51/650), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-9 (not 1e-6; the 2026-12-04 runs used 1e-7),
 > k-mesh 3x3x3 (not 2x2x2), Hf and Mo added to the alloy and the pslibrary manifest (ten UPFs, hashes in
 > `deployments/common/pseudopotentials/pslibrary-1.0.0-pbe-paw.yaml`), a `magnetism` block that prepares
 > nonmagnetic, ferromagnetic and antiferromagnetic inputs for every structure (15 SCF inputs plus 3 NEB records,

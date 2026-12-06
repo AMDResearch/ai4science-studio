@@ -15,7 +15,7 @@ is a north star, not a current requirement; the focus is correctness of the camp
 
 ## Engine protocol at the pin (provisional, not converged)
 
-Cutoffs 100/1200 Ry, degauss 0.010 (mv), conv_thr 1e-7, mixing_beta 0.2, k 3x3x3 (derived from k-spacing 0.10 2pi/A). A magnetism
+Cutoffs 100/1200 Ry, degauss 0.010 (mv), conv_thr 1e-9 (was 1e-7 in the 2026-12-04 runs; Max, 2026-12-06), mixing_beta 0.2, k 3x3x3 (derived from k-spacing 0.10 2pi/A). A magnetism
 block (Cr, starting 0.1) prepares every structure nonmagnetic, ferromagnetic and antiferromagnetic: **18 prepared entries
 (15 SCF + 3 NEB), none `INPUT_BLOCKED`**. Directories are state-qualified (`vacancy_nonmagnetic`, ...). Minimum pseudopotential
 cutoffs (53.793/645.077 Ry) are enforced in code. No converged 1,024-atom QE result exists. The former 51/650 Ry, 2x2x2 and nine-entry

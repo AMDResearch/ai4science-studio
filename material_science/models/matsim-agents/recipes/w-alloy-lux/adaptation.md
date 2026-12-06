@@ -38,7 +38,7 @@ configuration; no job was submitted and no `pw.x`, pytest or validate command wa
 - GPU `pw.x` has an SCF accuracy floor on large magnetic cells. E3 needed `mixing_beta 0.1` and `mixing_ndim 12` for 29 of 32
   BCC 128-atom frames (beta 0.3 diverged or stalled). FCC Cantor (magnetic) plateaued between 3e-4 and 1e-2 Ry.
   A loose `conv_thr` was accepted by the E3 owner for the pilot only; it is not a production label. This campaign keeps
-  `conv_thr 1e-7` (origin/main; non-magnetic first); do not loosen it silently, and record the final energy residual.
+  `conv_thr 1e-9` (Max, 2026-12-06; was 1e-7 on origin/main; non-magnetic first); do not loosen it silently, and record the final energy residual.
 - k-meshes should follow a constant reciprocal-space density, not a fixed mesh. `qe_kpoint_convergence.py` already
   does this (128-atom meshes 4, 6, 8 have the k-spacing of 2, 3, 4 on the full cell). The configured 3x3x3 mesh of the 1,024-atom
   cell is the 6x6x6 mesh of the 128-atom cell.
