@@ -32,6 +32,18 @@ class Smoke(unittest.TestCase):
     def test_ucx(self) -> None:
         self.assertFalse(self.ok(GOOD, "UCX ERROR ibv_reg_mr"))
 
+    def test_probe_state_expected_failed(self) -> None:
+        probe = GOOD + "     convergence NOT achieved after  3 iterations: stopping\n"
+        res = sc.judge(probe, GOOD, "", 1e-4, "FAILED", "1:0")
+        self.assertTrue(all(o for _, o, _ in res), res)
+
+    def test_probe_completed_is_a_fail(self) -> None:
+        probe = GOOD + "     convergence NOT achieved after  3 iterations: stopping\n"
+        self.assertFalse(all(o for _, o, _ in sc.judge(probe, GOOD, "", 1e-4, "COMPLETED", "0:0")))
+
+    def test_probe_without_nonconvergence_is_a_fail(self) -> None:
+        self.assertFalse(all(o for _, o, _ in sc.judge(GOOD, GOOD, "", 1e-4, "FAILED", "1:0")))
+
 
 if __name__ == "__main__":
     unittest.main()

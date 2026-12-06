@@ -12,6 +12,8 @@
 #             is 1 node, while `campaign_launch.sh --stage dft_128atom_test` forwards NODES=8 (the campaign allocation_nodes; see the S3 golden).
 #             Defaults of lux-qe-env.sh apply (OMP 16 with cores binding at 128 atoms, npool 8, 8 ranks).
 #   compare : smoke_compare.py of the job's pw.out against the validated 2026-12-04 k4 pw.out (tolerance 1e-4 Ry on iteration 1).
+#             With a JOBID it also reads State/ExitCode from sacct. The 3-iteration probe is EXPECTED to end FAILED, exit 1:0, after `JOB DONE`
+#             and "convergence NOT achieved" (corrected S13 criterion, 2026-12-06; job 465058 was bit-identical to the validated run).
 # The pass criteria, abort rules (any error, 5 minutes of idle GPUs, 20 minutes wall: scancel your own job) and the rerun rule (do not rerun
 # on failure: report) are in the plan (SEPARATION-PLAN section 2, S13).
 set -euo pipefail
@@ -47,7 +49,12 @@ case "${1:?prepare|submit|compare}" in
       KCONV_DIR="${SMOKE_DIR}/kconv-maxstep3" PROJECT_ROOT="${MATSIM_AGENTS_REPO}" "${LAUNCH}/submit-qe-kconv-lux.sh"
     ;;
   compare)
-    "${AI4S_PYTHON:-python3}" "${HERE}/smoke_compare.py" "${SMOKE_DIR}/kconv-maxstep3/k4/pw.out" "${REF}" --err "${SMOKE_DIR}/kconv-maxstep3/k4/pw.err"
+    STATE_ARGS=()
+    if [ -n "${2:-}" ]; then
+      ROW="$(sacct -j "$2" -X -n -P -o State,ExitCode | head -n1)"
+      STATE_ARGS=(--state "${ROW%%|*}" --exit "${ROW##*|}")
+    fi
+    "${AI4S_PYTHON:-python3}" "${HERE}/smoke_compare.py" "${SMOKE_DIR}/kconv-maxstep3/k4/pw.out" "${REF}" --err "${SMOKE_DIR}/kconv-maxstep3/k4/pw.err" "${STATE_ARGS[@]}"
     ;;
-  *) echo "usage: smoke_k4.sh prepare|submit|compare" >&2; exit 2 ;;
+  *) echo "usage: smoke_k4.sh prepare|submit|compare [JOBID]" >&2; exit 2 ;;
 esac
