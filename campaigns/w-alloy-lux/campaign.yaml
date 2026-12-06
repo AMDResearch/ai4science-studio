@@ -29,8 +29,9 @@ description: >
   finetune_training_set.py + job-hydragnn-formation-ft-lux.sh, node_sum readout, magnetic-moment inputs), replacing the
   declared silu_model prerequisite; a fine-tuned model is applied to every MLIP stage by stages/apply_mlip_model.py and a
   magnetic model is qualified with the engine gate-magnetic.yaml; kinetics_sources (`kinetics build-sources`, #140) and
-  cluster_dynamics (`kinetics cluster-dynamics`, #139) after cascades and kmc, both exploratory and BLOCKED (exit 5)
-  until their campaign decisions in config/kinetics-sources-lux.yaml and config/cluster-dynamics-lux.yaml are set.
+  cluster_dynamics (`kinetics cluster-dynamics`, #139) after cascades and kmc are FULLY CONFIGURED (config files set).
+  material_classification (stage 16, final): synthesizes cascade defect production, cluster dynamics predictions, and
+  thermodynamic properties into integrated risk assessment (swelling, embrittlement, transmutation, phase stability, creep).
   Every HydraGNN stage now runs with spin 1.0 (the qualification and host/alloy properties previously ran at the engine
   default). Stage scripts default to plan/preview; nothing in these stages has been run on a GPU. defect_catalog, defect_neb_mlip and kmc use the engine kinetics/defect-catalog PR (#128),
   included in engine.commit.
@@ -41,7 +42,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 3d3fca79773c2f366f6029ef4f0c4ac5875d65b6
+  commit: 6970adf702d26ce59fce6547bf3c2f26cc7c836d
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
@@ -325,8 +326,17 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-cluster-dynamics"
     description: "Engine `kinetics cluster-dynamics` (#139): cluster master equation on the kmc transition network plus the kinetics_sources terms. EXPLORATORY, never qualified. Default = --validate; SOLVE=1 solves (CPU). Exits 5 while config/cluster-dynamics-lux.yaml has unset decisions, 3 until kmc/network.json exists."
-    required_for_next: []
+    required_for_next: [material_classification]
     uses: []
     compute: false
     script: campaigns/w-alloy-lux/stages/cluster_dynamics.sh
+    mode: login
+  - id: material_classification
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-material-classification"
+    description: "STAGE 16 (FINAL): Materials performance classification. Synthesizes cascade defect production (cascades), cluster dynamics predictions (cluster_dynamics), and thermodynamic properties (finite_temperature) into integrated risk assessment: swelling potential, embrittlement, transmutation effects, phase stability, creep resistance. Produces risk scores (0-100) per mechanism and overall acceptability flag at ITER operating conditions (300°C, <100 dpa). CPU-only; no approval needed (downstream analysis). Entry point: matsim-agents examples/materials_classification_runner.py (or engine integration in future PRs). Default = plan."
+    required_for_next: []
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/material_classification.sh
     mode: login
