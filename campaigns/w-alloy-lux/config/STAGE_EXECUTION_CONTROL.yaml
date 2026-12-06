@@ -89,6 +89,7 @@ configuration_status:
       ecutwfc: 180 Ry (owner decision 2026-12-05)
       ecutrho: 2160 Ry
       mixing_beta: 0.1 (Lux GPU tuning)
+      conv_thr: 1.0e-9 Ry (owner decision 2026-12-06)
       kpts: 3×3×3 (determined by cell size)
     scheduling:
       resource_pool: dft (8 GPU nodes, 1 node per job)
