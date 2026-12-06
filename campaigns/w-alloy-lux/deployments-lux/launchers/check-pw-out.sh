@@ -13,6 +13,11 @@ for f in "$@"; do
     echo "OK    ${f}  ${e}"
   else
     echo "FAIL  ${f}  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)" >&2
+    # second line (added with the lux_job_ok / lux_converged split): which half failed
+    j=no; c=no
+    lux_job_ok "${f}" && j=yes
+    lux_converged "${f}" && c=yes
+    echo "      job_ok=${j} converged=${c}" >&2
     rc=1
   fi
 done

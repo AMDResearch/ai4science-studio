@@ -6,7 +6,7 @@
 # feature/lux-qe-preset). Every module name is overridable; confirm with `module avail`
 # before the first submission (see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md, "Checklist").
 #
-# Provides: lux_load_qe_modules, lux_resolve_pw_bin, lux_pw_ok, lux_srun_pw
+# Provides: lux_load_qe_modules, lux_resolve_pw_bin, lux_job_ok, lux_converged, lux_pw_ok, lux_srun_pw
 
 lux_load_qe_modules() {
   if ! command -v module >/dev/null 2>&1 && [[ -f /usr/share/lmod/lmod/init/bash ]]; then
@@ -43,16 +43,34 @@ lux_resolve_pw_bin() {
 # Success is decided from the OUTPUT, never from the exit code: Lux's Open MPI 5.0.10 is a debug
 # build that exits 134 from MPI_Finalize after printing "JOB DONE.". grep reads the whole file
 # (a QE output keeps its status lines far from the tail, so never `tail` it).
-# usage: lux_pw_ok pw.out   -> 0 only if SCF converged AND JOB DONE and no failure marker
-lux_pw_ok() {
+# The verdict is split in two so callers (and later the engine's outcome record) can tell WHY a run failed:
+#   lux_job_ok     process health: output exists, `JOB DONE` was printed, no QE error marker.
+#   lux_converged  convergence: `convergence has been achieved` and no `convergence NOT achieved`.
+#   lux_pw_ok      both (the original verdict; callers keep using it).
+# usage: lux_job_ok pw.out / lux_converged pw.out / lux_pw_ok pw.out   -> 0 only if the property holds
+lux_job_ok() {
   local f="$1"
   [[ -s "${f}" ]] || return 1
-  grep -q 'convergence has been achieved' "${f}" || return 1
   grep -q 'JOB DONE' "${f}" || return 1
-  if grep -qE 'convergence NOT achieved|Error in routine|%%%%%%%%%%' "${f}"; then
+  if grep -qE 'Error in routine|%%%%%%%%%%' "${f}"; then
     return 1
   fi
   return 0
+}
+
+lux_converged() {
+  local f="$1"
+  [[ -s "${f}" ]] || return 1
+  grep -q 'convergence has been achieved' "${f}" || return 1
+  if grep -q 'convergence NOT achieved' "${f}"; then
+    return 1
+  fi
+  return 0
+}
+
+# 0 only if SCF converged AND JOB DONE and no failure marker
+lux_pw_ok() {
+  lux_job_ok "$1" && lux_converged "$1"
 }
 
 # usage: lux_srun_pw <nnodes> <npool> <input> <output> [extra pw.x args]
