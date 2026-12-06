@@ -329,6 +329,43 @@ def launch_plan(site: dict, campaign: dict) -> dict[str, Any]:
     }
 
 
+_SITE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SITE_VALUE = re.compile(r"^[A-Za-z0-9_./:=+,@%-]*$")
+
+
+def site_launch_records(site: dict) -> list[str]:
+    """Tab-separated records of the site launch facts (modules, launch env, unset, srun flags, memory) for lux-qe-env.sh.
+
+    Plain text so the job script needs no Python on the compute node. Names must be identifiers and values simple
+    characters; anything else is dropped (the script then keeps its literal for that item). Empty list = nothing declared.
+    """
+    out: list[str] = []
+    ok = lambda name, val: bool(_SITE_NAME.match(name)) and bool(_SITE_VALUE.match(val))  # noqa: E731
+    for m in site.get("modules") or []:
+        if ok(m["env"], m["default"]) and m["default"]:
+            out.append(f"module\t{m['env']}\t{m['default']}")
+    launch = site.get("launch") or {}
+    for k in ("ranks_per_node", "max_omp_threads"):
+        if launch.get(k) is not None:
+            out.append(f"scalar\t{k}\t{int(launch[k])}")
+    for k, v in (launch.get("cpu_bind") or {}).items():
+        if ok(k, str(v)):
+            out.append(f"scalar\tcpu_bind_{k}\t{v}")
+    for f in launch.get("srun_flags") or []:
+        if ok("x", f):
+            out.append(f"srun_flag\t{f}")
+    for k, v in (launch.get("env") or {}).items():
+        if ok(k, str(v)):
+            out.append(f"env\t{k}\t{v}")
+    for k in launch.get("unset") or []:
+        if ok(k, ""):
+            out.append(f"unset\t{k}")
+    mem = (site.get("memory") or {}).get("srun_mem")
+    if mem is not None and ok("x", str(mem)):
+        out.append(f"scalar\tsrun_mem\t{mem}")
+    return out
+
+
 def agents_listing(campaign: dict) -> list[dict[str, Any]]:
     """Flat, read-only list of declared (inert) agent hooks: where, name, kind, scope, resolved stage ids, settings keys."""
     stage_ids = [s["id"] for s in campaign.get("stages", [])]
@@ -489,9 +526,9 @@ def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="ai4s_validate.campaign_render")
     p.add_argument("campaign", type=Path)
-    p.add_argument("what", choices=("summary", "json", "env", "resources", "get", "launch-plan", "agents"))
+    p.add_argument("what", choices=("summary", "json", "env", "resources", "get", "launch-plan", "site-launch", "agents"))
     p.add_argument("key", nargs="?", help="for `get`: dotted path into the summary")
-    p.add_argument("--out", type=Path, help="for `launch-plan`: write the JSON here instead of stdout")
+    p.add_argument("--out", type=Path, help="for `launch-plan`/`site-launch`: write the output here instead of stdout")
     a = p.parse_args(argv)
     if a.what == "agents":
         _site, campaign = load_layers(a.campaign)
@@ -500,6 +537,14 @@ def main(argv: list[str] | None = None) -> int:
             print("no agents declared (agents: hooks are inert; nothing consumes them)")
         for r in rows:
             print(f"{r['declared_at']}: {r['name']} kind={r['kind']} scope={r['scope']} stages={','.join(r['stages'])} settings={','.join(r['settings_keys']) or '-'}")
+        return 0
+    if a.what == "site-launch":
+        site, _campaign = load_layers(a.campaign)
+        text = "".join(r + "\n" for r in site_launch_records(site))
+        if a.out:
+            a.out.write_text(text, encoding="utf-8")
+        else:
+            sys.stdout.write(text)
         return 0
     if a.what == "launch-plan":
         site, campaign = load_layers(a.campaign)

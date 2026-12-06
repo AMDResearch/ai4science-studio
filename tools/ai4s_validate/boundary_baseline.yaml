@@ -98,27 +98,7 @@ entries:
   count: 1
 - rule: boundary-module-literal
   file: campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh
-  match: module load "${AMD_LLVM_MODULE:-amd-llvm/7.2.4}"
-  count: 1
-- rule: boundary-module-literal
-  file: campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh
-  match: module load "${OPENMPI_MODULE:-openmpi/5.0.10}"
-  count: 1
-- rule: boundary-module-literal
-  file: campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh
-  match: module load "${QE_MODULE:-qe/develop_omp5_76omp-lux-tuned}"
-  count: 1
-- rule: boundary-module-literal
-  file: campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh
-  match: module load "${ROCM_MODULE:-rocm/7.2.4}"
-  count: 1
-- rule: boundary-module-literal
-  file: campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh
-  match: module load "${UCC_MODULE:-ucc/1.8.0}"
-  count: 1
-- rule: boundary-module-literal
-  file: campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh
-  match: module load "${UCX_MODULE:-ucx/1.22.0}"
+  match: 'module load "${!name:-${dflt}}" # the environment variable named in sites/lux.yaml still overrides the default'
   count: 1
 - rule: boundary-physics-file
   file: campaigns/w-alloy-lux/config/application-lux.yaml

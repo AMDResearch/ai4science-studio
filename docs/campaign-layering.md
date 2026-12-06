@@ -229,8 +229,11 @@ over a plan row for `dft_128atom_test`. Slurm logs go to `LOG_DIR` (default `OUT
 
 A site overlay may declare `modules` (ordered, each `{env, default}`), `launch` (`ranks_per_node`, `max_omp_threads`, `cpu_bind`, `srun_flags`,
 `env`, `unset`) and `memory.srun_mem`. `sites/lux.yaml` carries a COPY of what `campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh`
-loads and exports (the script is unchanged and still what jobs run). Nothing reads the keys yet;
-`tools/ai4s_validate/tests/test_site_launch_matches_script.py` sources the script with a fake `module` and `srun` and fails if the two differ.
+loads and exports. `lux-qe-env.sh` reads them when `LUX_SITE_VALUES` points at a rendered file (`campaign_render <campaign.yaml> site-launch --out <file>`:
+tab-separated records, so the compute node needs no Python); the submit wrappers render it next to the Slurm logs when `AI4S_PYTHON` is set
+(`campaign_launch.sh --submit` sets it) and pass it with `--export`. Without it every value falls back to the literal in the script, which equals
+the YAML: `tools/ai4s_validate/tests/test_site_launch_matches_script.py` (script literals vs YAML) and `test_site_values.py` (file vs literals) keep them honest.
+Explicit variables (`ROCM_MODULE`..`QE_MODULE`, `RANKS_PER_NODE`, `OMP_*`, `SRUN_CPU_BIND`, `QE_UCX_GPU_DIRECT_RDMA`) still win over both.
 
 ## Running a campaign
 

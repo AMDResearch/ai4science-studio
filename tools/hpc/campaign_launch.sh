@@ -247,7 +247,9 @@ if [ "${submit}" -eq 1 ]; then
     wrapper)
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
       # The wrapper reads node count / npool / walltime / partition from the rendered launch plan (an explicit NODES/WALLTIME/NPOOL wins).
+      # AI4S_PYTHON lets the wrapper render the site launch values (LUX_SITE_VALUES, read by lux-qe-env.sh in the job) next to the Slurm logs.
       render launch-plan --out "${tmp_launch_plan}" >/dev/null && export LAUNCH_PLAN="${tmp_launch_plan}"
+      export AI4S_PYTHON="${PY}"
       [ -z "${fwd_nodes}" ] || export NODES="${fwd_nodes}"
       [ -z "${fwd_walltime}" ] || export WALLTIME="${fwd_walltime}"
       rc=0; ACCOUNT="${account}" SUBMIT=1 "${REPO_ROOT}/${script}" || rc=$?   # no exec: the EXIT trap removes the temp plan files

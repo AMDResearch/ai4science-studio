@@ -43,3 +43,14 @@ print(tok(row.get("nodes"), r"[0-9]+"), tok(row.get("npool"), r"[0-9]+"), tok(ro
   [[ -z "${tmp}" ]] || rm -f "${tmp}"
   return 0
 }
+
+# lux_site_values_render <file>: render the site launch facts (sites/lux.yaml via the campaign) as the tab-separated records that
+# lux-qe-env.sh reads (LUX_SITE_VALUES). Needs AI4S_PYTHON; returns non-zero (file removed) when it cannot, and the job then keeps its
+# built-in defaults. The file goes on a shared filesystem path because the job runs on a compute node.
+lux_site_values_render() {
+  local out="${1:?file}" root
+  [[ -n "${AI4S_PYTHON:-}" ]] || return 1
+  root="$(CDPATH= cd -P -- "${LUX_DIR}/../../.." 2>/dev/null && pwd -P)" || return 1
+  PYTHONPATH="${root}/tools${PYTHONPATH:+:${PYTHONPATH}}" "${AI4S_PYTHON}" -W ignore -m ai4s_validate.campaign_render \
+    "${LUX_DIR}/../campaign.yaml" site-launch --out "${out}" >/dev/null 2>&1 && [[ -s "${out}" ]] || { rm -f "${out}"; return 1; }
+}

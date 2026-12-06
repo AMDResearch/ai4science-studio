@@ -56,6 +56,11 @@ case "${1:?prepare|submit|compare}" in
       ROW="$(sacct -j "$2" -X -n -P -o State,ExitCode | head -n1)"
       STATE_ARGS=(--state "${ROW%%|*}" --exit "${ROW##*|}")
     fi
+    if [ -n "${2:-}" ]; then   # S4 golden: the srun argv recorded by Slurm for step 0 (sacct SubmitLine), paths masked
+      GOT="$(sacct -j "$2.0" -P -n -o SubmitLine%2000 | sed -E 's# [^ ]*/lux-gpu-bind\.sh # <BIND> #; s# [^ ]*/pw\.x # <PW> #' | head -n1)"
+      WANT="srun -N 1 --ntasks-per-node=8 -c 16 --mem=0 --cpu-bind=cores --mpi=pmix <BIND> <PW> -npool 8 -i pw.in"
+      if [ "${GOT}" = "${WANT}" ]; then echo "PASS  srun argv equals the S4 golden (kconv-k4-1node-omp16)"; else echo "FAIL  srun argv: ${GOT}"; fi
+    fi
     "${AI4S_PYTHON:-python3}" "${HERE}/smoke_compare.py" "${SMOKE_DIR}/kconv-maxstep3/k4/pw.out" "${REF}" --err "${SMOKE_DIR}/kconv-maxstep3/k4/pw.err" "${STATE_ARGS[@]}"
     ;;
   *) echo "usage: smoke_k4.sh prepare|submit|compare [JOBID]" >&2; exit 2 ;;

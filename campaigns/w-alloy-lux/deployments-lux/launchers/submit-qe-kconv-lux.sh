@@ -28,13 +28,26 @@ NPOOL_EXPORT=""   # the job defaults NPOOL to the rank count; forward a plan npo
 [[ -n "${NPOOL:-}" || -z "${PLAN_NPOOL}" || "${NODES}" != "${PLAN_NODES}" || "${PLAN_NPOOL}" == "${PLAN_RANKS}" ]] || NPOOL_EXPORT=",NPOOL=${PLAN_NPOOL}"
 LOG_DIR="${LOG_DIR:-${OUTPUT_DIR:+${OUTPUT_DIR}/logs}}"
 LOG_DIR="${LOG_DIR:-${KCONV_DIR}/slurm-logs}"
+# Site launch facts for lux-qe-env.sh (A8): LUX_SITE_VALUES if given, else rendered into LOG_DIR when AI4S_PYTHON is set (only on SUBMIT=1).
+SITE_EXPORT=""
+if [[ -n "${LUX_SITE_VALUES:-}" ]]; then
+  SITE_EXPORT=",LUX_SITE_VALUES=${LUX_SITE_VALUES}"
+elif [[ -n "${AI4S_PYTHON:-}" ]]; then
+  if [[ "${SUBMIT:-0}" != "1" ]]; then
+    SITE_EXPORT=",LUX_SITE_VALUES=${LOG_DIR}/site-launch.tsv"
+  else
+    mkdir -p "${LOG_DIR}"
+    if lux_site_values_render "${LOG_DIR}/site-launch.tsv"; then SITE_EXPORT=",LUX_SITE_VALUES=${LOG_DIR}/site-launch.tsv"
+    else echo "warning: could not render the site launch values; the job keeps the built-in defaults" >&2; fi
+  fi
+fi
 QOS_ARGS=()
 [[ -n "${QOS:-}" ]] && QOS_ARGS=(-q "${QOS}")
 PART_ARGS=()
 [[ -n "${PARTITION}" ]] && PART_ARGS=(-p "${PARTITION}")
 CMD=(sbatch --parsable -A "${ACCOUNT}" "${QOS_ARGS[@]}" "${PART_ARGS[@]}" -N "${NODES}" -t "${WALLTIME}"
      -o "${LOG_DIR}/%x-%j.out" -e "${LOG_DIR}/%x-%j.err"
-     --export="ALL,PROJECT_ROOT=${PROJECT_ROOT},LUX_DIR=${LUX_DIR},KCONV_DIR=${KCONV_DIR},MESHES=${MESHES}${NPOOL_EXPORT}"
+     --export="ALL,PROJECT_ROOT=${PROJECT_ROOT},LUX_DIR=${LUX_DIR},KCONV_DIR=${KCONV_DIR},MESHES=${MESHES}${NPOOL_EXPORT}${SITE_EXPORT}"
      "${LUX_DIR}/campaigns/qe-1024/qe_kconv_job.sbatch")
 if [[ "${SUBMIT:-0}" == "1" ]]; then
   mkdir -p "${LOG_DIR}"   # sbatch does not create the -o/-e directory
