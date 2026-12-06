@@ -57,8 +57,9 @@ qe:
   #     examples/fusion_bcc_1024/campaign.yaml at the pin):
   #       cutoff 180/2160 Ry. On 2-atom cells at 12x12x12, 140/1680 - 100/1200 was -1.1 to -5.4
   #         meV/atom and up to 0.18 GPa, above the 1 meV/atom and 0.1 GPa criteria.
-  #       k-points no coarser than 6x6x6 on the 54-site cell (|b_i|/n_i <= 0.1105 2pi/A, n*L >= 57 A).
-  #         3x3x3 on this 25.28 A cell is n*L = 76 A (spacing 0.083), denser than the floor, so it stays.
+  #       k-points fixed by cell size (owner decision 2026-12-05): 54-atom (3x3x3 bcc, 9.48 A) 6x6x6,
+  #         n*L 56.9 A; 1,024-atom (8x8x8 bcc, 25.28 A) 3x3x3, n*L 75.8 A. kpts below applies to every
+  #         structure of this campaign (parent and defect cells).
   #     Evidence: engine docs/hydragnn-finetune-dataset-protocol.md ("Round-0 k-point and cutoff checks")
   #     and examples/fusion_bcc_1024/dft-parameterization.md. conv_thr is qualified; mv 0.010 Ry stays
   #     until the smearing scan reports.

@@ -7,8 +7,8 @@
 # The cutoff is not checked here: 180/2160 Ry is the owner's decision of 2026-12-05 for every campaign
 # calculation (config/campaign-lux.yaml). The former 80/960 vs 100/1200 Ry cutoff check
 # (qe_protocol_check.py cutoff-*) compared two retired settings and was removed.
-# Label with a QE config at 180/2160 Ry. The sets' k-spacing (0.22 1/A, 2pi included) is denser than
-# the campaign floor (0.1105 2pi/A = 0.694 1/A).
+# Label with a QE config at 180/2160 Ry and the sets' k-spacing (0.22 1/A, 2pi included). The
+# campaign's fixed meshes (54-atom 6x6x6, 1,024-atom 3x3x3) apply to cells of those sizes.
 # These are validation data, never training data. Needs resources.dft.enabled (campaign.yaml).
 set -euo pipefail
 # shellcheck disable=SC1091
