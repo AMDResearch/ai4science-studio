@@ -219,6 +219,13 @@ check `campaign-resources` rejects an `npool` that does not divide the rank coun
 stage reads the plan yet (the stage and wrapper defaults are unchanged), and it is a separate subcommand, so the existing renders
 are byte-identical.
 
+## Site launch facts (declared copy)
+
+A site overlay may declare `modules` (ordered, each `{env, default}`), `launch` (`ranks_per_node`, `max_omp_threads`, `cpu_bind`, `srun_flags`,
+`env`, `unset`) and `memory.srun_mem`. `sites/lux.yaml` carries a COPY of what `campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh`
+loads and exports (the script is unchanged and still what jobs run). Nothing reads the keys yet;
+`tools/ai4s_validate/tests/test_site_launch_matches_script.py` sources the script with a fake `module` and `srun` and fails if the two differ.
+
 ## Running a campaign
 
 `/run-campaign <name>` (Claude Code; Cursor skill `ai4science-matsim-agents`)

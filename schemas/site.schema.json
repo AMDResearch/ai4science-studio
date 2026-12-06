@@ -127,6 +127,37 @@
         }
       }
     },
-    "env": {"type": "object", "additionalProperties": {"type": "string"}}
+    "env": {"type": "object", "additionalProperties": {"type": "string"}},
+    "modules": {
+      "description": "Ordered Lmod modules a compute job loads. `env` names the variable that overrides the module, `default` is the module loaded when it is unset. Declaration only: the Lux job scripts still carry the same literals (lux-qe-env.sh) and a test asserts the two agree.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/envDefault"}
+    },
+    "launch": {
+      "description": "How a compute job launches a multi-rank GPU step with srun on this site. Declaration only (nothing reads it yet); a test compares it with what the site's launch script exports.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ranks_per_node": {"type": "integer", "minimum": 1, "description": "MPI ranks per node (one per GPU)."},
+        "max_omp_threads": {"type": "integer", "minimum": 1, "description": "Cap on the default OMP_NUM_THREADS = cores_per_node / ranks_per_node."},
+        "cpu_bind": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"multi_thread": {"type": "string"}, "single_thread": {"type": "string"}},
+          "description": "srun --cpu-bind used when OMP_NUM_THREADS is > 1 (multi_thread) or 1 (single_thread)."
+        },
+        "srun_flags": {"type": "array", "items": {"type": "string"}, "description": "Fixed extra srun flags (besides -N, --ntasks-per-node, -c, --cpu-bind and --mem, which come from the other keys)."},
+        "env": {"type": "object", "propertyNames": {"$ref": "#/$defs/envName"}, "additionalProperties": {"type": "string"}, "description": "Variables exported before the srun step, with their default values (the script may let a caller override some)."},
+        "unset": {"type": "array", "items": {"$ref": "#/$defs/envName"}, "description": "Variables unset before the srun step."}
+      }
+    },
+    "memory": {
+      "description": "Memory policy of the compute job.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "srun_mem": {"type": "string", "pattern": "^(0|[0-9]+[KMGT]?)$", "description": "Value of `srun --mem=` on the step (0 = all node memory; needed where ConstrainRAMSpace caps a step at a per-CPU default)."}
+      }
+    }
   }
 }

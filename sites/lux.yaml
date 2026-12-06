@@ -113,3 +113,30 @@ llm:
         default: "8192"
       key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
       verified: false
+
+# Compute-job launch facts (A2, 2026-12-06). COPIED from campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh, which still
+# carries the same literals and is what jobs run; tools/ai4s_validate/tests/test_site_launch_matches_script.py asserts the two agree.
+# Nothing reads these keys yet. Names after `env:` are the override variables the script honours.
+modules:
+  - {env: ROCM_MODULE, default: rocm/7.2.4}
+  - {env: AMD_LLVM_MODULE, default: amd-llvm/7.2.4}
+  - {env: OPENMPI_MODULE, default: openmpi/5.0.10}
+  - {env: UCX_MODULE, default: ucx/1.22.0}
+  - {env: UCC_MODULE, default: ucc/1.8.0}
+  - {env: QE_MODULE, default: qe/develop_omp5_76omp-lux-tuned}
+
+launch:
+  ranks_per_node: 8          # one rank per GPU
+  max_omp_threads: 16        # default OMP_NUM_THREADS = min(cores_per_node / ranks_per_node, 16)
+  cpu_bind: {multi_thread: cores, single_thread: none}
+  srun_flags: ["--mpi=pmix"]
+  env:
+    OMP_TARGET_OFFLOAD: MANDATORY
+    OMPI_MCA_coll_ucc_enable: "0"
+    UCX_IB_GPU_DIRECT_RDMA: "no"
+    LIBOMPTARGET_AMDGPU_MAX_ASYNC_COPY_BYTES: "0"
+    HSA_XNACK: "0"
+  unset: [OMP_PLACES, OMP_PROC_BIND]
+
+memory:
+  srun_mem: "0"              # srun --mem=0 on the step (ConstrainRAMSpace=yes, 24062M per-CPU default)
