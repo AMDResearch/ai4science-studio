@@ -1,4 +1,4 @@
-# Cluster dynamics (engine #139, `matsim-agents kinetics cluster-dynamics`, ClusterRunConfig at the pin 565fed5f).
+# Cluster dynamics (engine #139, `matsim-agents kinetics cluster-dynamics`, ClusterRunConfig at the pin 9d4a9967).
 # EXPLORATORY, never qualified. Inputs: the transition network of the kmc stage (kinetics build-network on the MLIP
 # NEB records) and the source terms of kinetics_sources (kinetics build-sources), which stages/cluster_dynamics.sh adds
 # under `sources:` from the file, never retyped. Every null is a campaign decision with no engine default, and none is

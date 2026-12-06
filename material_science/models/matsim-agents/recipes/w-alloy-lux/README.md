@@ -39,7 +39,7 @@ nothing rewrites a generated `pw.in`.
 |---|---|---|
 | `stage_pseudopotentials` (optional) | ran | 10/10 UPFs sha256-match the engine manifest; copy at the `MATSIM_PSEUDO_DIR` default in `campaign.yaml` (move to a stable project path before compute) |
 | `offline_checks` | ran, pass | `validate` exit 0 (1,024 sites, repeats 8,8,8), `plan` exit 0, pytest subset 37 passed |
-| `generate_inputs` | ran, pass (2026-12-04, at 100/1200 Ry; regenerate at the pin (565fed5f; DFT code as at 844b89dc) for 180/2160) | 18 entries PREPARED, pw.in sanity (nat, cutoffs, K_POINTS 3 3 3, UPFs present) |
+| `generate_inputs` | ran, pass (2026-12-04, at 100/1200 Ry; regenerate at the pin (9d4a9967; DFT code as at 844b89dc) for 180/2160) | 18 entries PREPARED, pw.in sanity (nat, cutoffs, K_POINTS 3 3 3, UPFs present) |
 | `radiation_inputs` | SPECTRA-PKA and OpenMC built by the engine's Lux builders (#116/#117; gfortran 14.4.0 is at `/sw/lux/gcc/14.4.0/bin`, not on PATH); no LAMMPS/EAM demo files on Lux; unit tests pass (SPECTRA-PKA 115, OpenMC 24 + 4 skipped) |
 | `higher_level_dry_runs` | ran, pass | hierarchy coverage dry (cantor example), `resources plan/validate`, `properties plan`, AL `init-campaign`; AL `validate-config` needs a pw.x launcher, `active-learning run` not run (live) |
 | `dft_1024_scf`, `defect_migration`, `active_learning` | enabled (DFT), not run | `dft.enabled: true` by user decision 2026-12-04 (was off; multi-rank pw.x slowness of 2026-12-03 not re-tested on the new QE build); 1,024-atom SCF and later stages need approval |
