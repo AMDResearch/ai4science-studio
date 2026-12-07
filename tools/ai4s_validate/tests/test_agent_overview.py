@@ -16,7 +16,9 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
-from ai4s_agents import cli, overview, slurm, textview
+from html.parser import HTMLParser
+
+from ai4s_agents import cli, htmlview, overview, slurm, textview
 from ai4s_agents import runs
 from ai4s_validate.discover import repo_root_from
 
@@ -333,6 +335,123 @@ class Cli(unittest.TestCase):
         self.assertEqual(cm.exception.code, 2)
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             cli.main([str(CAMPAIGN), "--where", "ignite", "--no-slurm"])  # Ignite is not a placement
+
+
+class VoidAwareParser(HTMLParser):
+    VOID = {"meta", "br", "hr", "img", "input", "link", "path", "rect", "circle", "line", "use", "col"}  # svg shapes are self-closed in our output
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stack: list[str] = []
+        self.errors: list[str] = []
+        self.urls: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        for k, v in attrs:
+            if v and ("http://" in v or "https://" in v) and k != "xmlns":
+                self.urls.append(v)
+        if tag not in self.VOID:
+            self.stack.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        for k, v in attrs:
+            if v and ("http://" in v or "https://" in v):
+                self.urls.append(v)
+
+    def handle_endtag(self, tag):
+        if tag in self.VOID:
+            return
+        if not self.stack or self.stack[-1] != tag:
+            self.errors.append(f"unexpected </{tag}> (open: {self.stack[-3:]})")
+        else:
+            self.stack.pop()
+
+
+class Html(unittest.TestCase):
+    def setUp(self) -> None:
+        self.live = overview.build(CAMPAIGN, now=NOW)
+        self.sample = overview.build(CAMPAIGN, jobs=fixture_jobs(), run_dir=FIX / "run", now=NOW, node_cap=100.0)
+        self.page = htmlview.render(self.live, NOW, self.sample)
+
+    def test_well_formed_and_self_contained(self) -> None:
+        p = VoidAwareParser()
+        p.feed(self.page)
+        self.assertEqual(p.errors, [])
+        self.assertEqual(p.stack, [])
+        self.assertEqual(p.urls, [])  # no network references
+        for needle in ("<script src", "<link ", "@import", "url(http", "fetch(", "XMLHttpRequest"):
+            self.assertNotIn(needle, self.page)
+
+    def test_sample_section_is_labelled_and_live_section_is_not(self) -> None:
+        live, _, sample = self.page.partition('id="sample"')
+        self.assertIn("SAMPLE: built from test fixtures", sample)
+        self.assertNotIn("SAMPLE:", live.split('id="live"')[1])
+        self.assertIn("dry run: nothing running", live)
+
+    def test_every_state_type_and_filter_present_with_icon_and_label(self) -> None:
+        for s in ("running", "queued", "waiting for approval", "blocked", "done", "failed", "not started", "unknown / not tracked"):
+            self.assertIn(s, self.page)
+        for t in ("monitor", "infra", "optimizer", "science", "helper"):
+            self.assertIn(f'data-value="{t}"' if t in ("science", "monitor", "helper") else t, self.page)
+        for st, (_label, sym, _var) in htmlview.STATE_STYLE.items():
+            self.assertIn(f'<symbol id="{sym}"', self.page)
+        self.assertIn('data-group="type" data-value="science"', self.page)
+        self.assertIn('data-group="where" data-value="login"', self.page)
+        self.assertIn('data-group="state" data-value="running"', self.page)
+        self.assertIn("Stage table (same data as the graph)", self.page)  # table view of the graph
+        self.assertIn("Burn table view", self.page)
+        self.assertIn("dependency, not a placement", self.page)
+        self.assertNotIn("account", self.page.lower().replace("accountability", ""))
+
+    def test_text_is_escaped(self) -> None:
+        ov = copy.deepcopy(self.sample)
+        ov["rows"][0]["intent"] = "<script>alert(1)</script>"
+        page = htmlview.render(ov, NOW)
+        self.assertNotIn("<script>alert(1)</script>", page)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
+
+    def test_type_palette_is_the_fixed_validated_order(self) -> None:
+        from ai4s_agents import TYPES
+        self.assertEqual(tuple(htmlview.TYPE_COLORS), TYPES)
+        self.assertEqual([c[0] for c in htmlview.TYPE_COLORS.values()], ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"])
+        self.assertEqual([c[1] for c in htmlview.TYPE_COLORS.values()], ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181"])
+        from ai4s_agents import STATES
+        self.assertEqual(set(htmlview.STATE_STYLE), set(STATES))
+
+    def test_dag_layout_has_no_overlaps_and_fits_labels(self) -> None:
+        lay = htmlview.dag_layout(self.live["stages"], self.live["edges"])
+        pos = lay["pos"]
+        self.assertEqual(set(pos), {s["id"] for s in self.live["stages"]})
+        boxes = list(pos.values())
+        for i, (x1, y1) in enumerate(boxes):
+            self.assertLess(x1 + htmlview.NODE_W, lay["width"] + 1)
+            for x2, y2 in boxes[i + 1:]:
+                apart = abs(x1 - x2) >= htmlview.NODE_W or abs(y1 - y2) >= htmlview.NODE_H
+                self.assertTrue(apart, ((x1, y1), (x2, y2)))
+        for a, b in self.live["edges"]:
+            self.assertLess(lay["layer"][a], lay["layer"][b])  # edges always point right
+        for w, (y, h) in lay["lanes"].items():  # every node sits inside its own lane box
+            for s in self.live["stages"]:
+                if s["where"] == w:
+                    self.assertTrue(y <= pos[s["id"]][1] and pos[s["id"]][1] + htmlview.NODE_H <= y + h, s["id"])
+        # label fits: 11 px monospace ~6.6 px per char from x+28 inside the node box
+        self.assertLessEqual(25 * 6.6 + 28, htmlview.NODE_W)
+
+    def test_burn_bar_over_cap_and_no_cap(self) -> None:
+        self.assertIn("over cap", htmlview.burn_bar(self.sample))
+        self.assertIn("no cap set", htmlview.burn_bar(self.live))
+        b = copy.deepcopy(self.sample)
+        b["burn"]["cap_node_hours"] = 500.0
+        self.assertNotIn("over cap", htmlview.burn_bar(b))
+
+    def test_cli_writes_html(self) -> None:
+        out = Path(tempfile.mkdtemp()) / "o.html"
+        self.addCleanup(shutil.rmtree, out.parent, True)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli.main([str(CAMPAIGN), "--no-slurm", "--html", str(out), "--now", "2026-12-07T11:30:00Z"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(out.read_text().startswith("<!doctype html>"))
 
 
 if __name__ == "__main__":

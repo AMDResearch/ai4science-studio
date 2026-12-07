@@ -40,6 +40,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--node-hour-cap", type=float, default=None, help="campaign node-hour cap for the burn bar (env AI4S_NODE_HOUR_CAP)")
     p.add_argument("--now", help="fixed UTC time YYYY-MM-DDTHH:MM:SSZ (tests and samples)")
     p.add_argument("--wide", action="store_true", help="do not truncate the intent column")
+    p.add_argument("--html", type=Path, metavar="OUT", help="also write a self-contained HTML report (inline CSS/SVG/JS, no network) here")
     out = p.add_mutually_exclusive_group()
     out.add_argument("--json", action="store_true", help="print the whole overview as JSON")
     out.add_argument("--jsonl", action="store_true", help="print the (filtered) rows as agents.jsonl lines")
@@ -66,6 +67,9 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, KeyError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    if a.html:
+        from . import htmlview
+        a.html.write_text(htmlview.render(ov, now), encoding="utf-8")
     rows = overview.apply_filters(ov["rows"], a.types, a.wheres, a.states, a.stages)
     if a.json:
         json.dump({**ov, "rows": rows, "filters": {"type": sorted(a.types or []), "where": sorted(a.wheres or []), "state": sorted(a.states or [])},
