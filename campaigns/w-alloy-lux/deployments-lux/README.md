@@ -13,6 +13,7 @@ and `material_science/models/matsim-agents/recipes/w-alloy-lux/adaptation.md` (e
 | `setup/check-lux-readiness.sh` | Read-only login-node report: QE launcher, pw.x, pseudopotentials, sinfo/sacctmgr, script rules |
 | `setup/stage-pseudopotentials-lux.sh` | Login-node download of the pslibrary 1.0.0 PAW set into `MATSIM_PSEUDO_DIR` |
 | `setup/build-openmc-lux.sh`, `setup/build-spectra-pka-lux.sh` | Login-node builds for the radiation stage (toolchain given by env, not guessed) |
+| `setup/build-cad-dagmc-lux.sh` | Login-node conda build of the CAD-to-DAGMC environment for stage `demo_sector_transport` (needs internet; the DAGMC OpenMC is `OPENMC_USE_DAGMC=1` with `build-openmc-lux.sh`) |
 | `launchers/prepare-walloy-lux.sh` | Login-node input generation (`full`); the SCF solver comes from the engine profile in `campaign.yaml` (override script only without one) |
 | `launchers/submit-qe-1024-lux.sh` | Print (default) or submit (`SUBMIT=1`) the 1,024-atom SCF job; account from `ACCOUNT=` |
 | `launchers/check-pw-out.sh` | Pass/fail for any set of `pw.out` files, whole-file, ignoring the exit code |

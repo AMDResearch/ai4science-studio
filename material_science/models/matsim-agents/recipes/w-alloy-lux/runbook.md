@@ -146,6 +146,8 @@ The NEB driver path on Lux needs a QE step launcher: use the Lux step wrapper fr
 - OpenMC: `MATSIM_AGENTS_REPO=... OPENMC_BASE_PYTHON=... bash campaigns/w-alloy-lux/deployments-lux/setup/build-openmc-lux.sh`
   (runs the engine's `deployments/lux/setup/build-openmc-lux.sh`; a serial HDF5 is installed when `OPENMC_HDF5_ROOT` is unset,
   and `OPENMC_USE_DAGMC=1` adds the DAGMC build for CAD geometry), then `examples/external/openmc_activation.py`.
+- 3D sector spectrum (optional stage `demo_sector_transport`): `MATSIM_AGENTS_REPO=... bash campaigns/w-alloy-lux/deployments-lux/setup/build-cad-dagmc-lux.sh`
+  (login node, internet, conda; builds `.hpc-build/lux/cad-dagmc`) plus the DAGMC OpenMC (`OPENMC_USE_DAGMC=1` with `build-openmc-lux.sh`). Unvalidated generic EU-DEMO sector.
 
 ## Stage 8: higher-level stages
 

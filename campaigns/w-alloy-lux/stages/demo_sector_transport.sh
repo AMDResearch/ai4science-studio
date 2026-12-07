@@ -26,10 +26,10 @@ if [ -z "${SEEDS_DIR}" ]; then
   CAD_ENV="${CAD_DAGMC_ENV:-${PROJECT_ROOT}/.hpc-build/lux/cad-dagmc}"
   OMC_ENV="${OPENMC_DAGMC_ENV:-${PROJECT_ROOT}/.hpc-build/lux/openmc-dagmc}"
   if [ ! -x "${CAD_ENV}/bin/python" ]; then
-    echo "FAIL: CAD/DAGMC environment missing: ${CAD_ENV} (login node: bash deployments/lux/setup/build-cad-dagmc-lux.sh)"; exit 5
+    echo "FAIL: CAD/DAGMC environment missing: ${CAD_ENV} (login node: bash campaigns/w-alloy-lux/deployments-lux/setup/build-cad-dagmc-lux.sh)"; exit 5
   fi
   if [ ! -f "${OMC_ENV}/activate.sh" ]; then
-    echo "FAIL: DAGMC OpenMC environment missing: ${OMC_ENV} (OPENMC_USE_DAGMC=1 bash deployments/lux/setup/build-openmc-lux.sh)"; exit 5
+    echo "FAIL: DAGMC OpenMC environment missing: ${OMC_ENV} (OPENMC_USE_DAGMC=1 bash campaigns/w-alloy-lux/deployments-lux/setup/build-openmc-lux.sh)"; exit 5
   fi
   if [ ! -f "${DEMO}/geometry/dagmc.h5m" ]; then
     rm -rf "${DEMO}/geometry"
