@@ -383,6 +383,9 @@ def site_launch_records(site: dict) -> list[str]:
     return out
 
 
+AGENT_KIND_ALIASES = {"optimize": "optimizer"}  # pre-2026-12-07 spelling; schema still accepts it
+
+
 def agents_listing(campaign: dict) -> list[dict[str, Any]]:
     """Flat, read-only list of declared (inert) agent hooks: where, name, kind, scope, resolved stage ids, settings keys."""
     stage_ids = [s["id"] for s in campaign.get("stages", [])]
@@ -400,8 +403,9 @@ def agents_listing(campaign: dict) -> list[dict[str, Any]]:
                     attached.insert(0, where.split(":", 1)[1])
             else:
                 attached = [where.split(":", 1)[1]]
-            rows.append({"declared_at": where, "name": a["name"], "kind": a["kind"], "scope": scope,
-                         "stages": attached, "settings_keys": sorted(a.get("settings") or {})})
+            rows.append({"declared_at": where, "name": a["name"], "kind": AGENT_KIND_ALIASES.get(a["kind"], a["kind"]), "scope": scope,
+                         "stages": attached, "settings_keys": sorted(a.get("settings") or {}),
+                         "intent": a.get("intent"), "authority": a.get("authority"), "placement": a.get("placement") or "login"})
     return rows
 
 
@@ -588,7 +592,8 @@ def main(argv: list[str] | None = None) -> int:
         if not rows:
             print("no agents declared (agents: hooks are inert; nothing consumes them)")
         for r in rows:
-            print(f"{r['declared_at']}: {r['name']} kind={r['kind']} scope={r['scope']} stages={','.join(r['stages'])} settings={','.join(r['settings_keys']) or '-'}")
+            print(f"{r['declared_at']}: {r['name']} kind={r['kind']} scope={r['scope']} stages={','.join(r['stages'])} settings={','.join(r['settings_keys']) or '-'}"
+                  + (f" authority={r['authority']}" if r["authority"] else "") + (f" intent={r['intent']!r}" if r["intent"] else ""))
         return 0
     if a.what == "telemetry":
         site, campaign = load_layers(a.campaign)

@@ -48,7 +48,7 @@ class Agents(unittest.TestCase):
         def m(d):
             self.stage(d, "dft_128atom_test")["agents"] = [
                 {"name": "kconv-watch", "kind": "monitor", "settings": {"poll_seconds": 300, "expect": ["JOB DONE"]}},
-                {"name": "pair-opt", "kind": "optimize", "scope": "group", "targets": ["dft_1024_scf"]},
+                {"name": "pair-opt", "kind": "optimizer", "scope": "group", "targets": ["dft_1024_scf"]},
             ]
             d["agents"] = [
                 {"name": "env-guard", "kind": "infra"},
@@ -56,6 +56,22 @@ class Agents(unittest.TestCase):
             ]
 
         self.assertEqual(self.codes(m), set())
+
+    def test_five_types_alias_and_descriptive_fields(self) -> None:
+        def attach(agent):
+            return lambda d: self.stage(d, "offline_checks").update(agents=[agent])
+
+        for kind in ("monitor", "infra", "optimizer", "science", "helper"):
+            self.assertEqual(self.codes(attach({"name": "a", "kind": kind, "intent": "do a thing", "authority": "read-only", "placement": "login"})), set(), kind)
+        self.assertEqual(self.codes(attach({"name": "a", "kind": "optimize"})), set())  # deprecated alias still validates
+        self.assertIn("campaign-schema", self.codes(attach({"name": "a", "kind": "monitor", "authority": "root"})))
+        self.assertIn("campaign-schema", self.codes(attach({"name": "a", "kind": "monitor", "placement": "ignite"})))  # Ignite is a dependency, not a placement
+        self.assertIn("campaign-schema", self.codes(attach({"name": "a", "kind": "monitor", "intent": "two\nlines"})))
+        _site, camp = cr.load_layers(self.path, self.tmp)
+        self.codes(lambda d: self.stage(d, "offline_checks").update(agents=[{"name": "o", "kind": "optimize", "intent": "tune it", "authority": "may-submit"}]))
+        _site, camp = cr.load_layers(self.path, self.tmp)
+        row = cr.agents_listing(camp)[0]
+        self.assertEqual((row["kind"], row["intent"], row["authority"], row["placement"]), ("optimizer", "tune it", "may-submit", "login"))
 
     def test_unknown_kind_scope_and_extra_keys(self) -> None:
         def attach(agent):
@@ -91,7 +107,7 @@ class Agents(unittest.TestCase):
 
     def test_physics_keys_rejected_inside_settings(self) -> None:
         def m(d):
-            self.stage(d, "offline_checks")["agents"] = [{"name": "a", "kind": "optimize", "settings": {"tune": {"ecutwfc_ry": 120}}}]
+            self.stage(d, "offline_checks")["agents"] = [{"name": "a", "kind": "optimizer", "settings": {"tune": {"ecutwfc_ry": 120}}}]
 
         got = self.codes(m)
         self.assertIn("campaign-agent-settings", got)
@@ -100,7 +116,7 @@ class Agents(unittest.TestCase):
     def test_listing_resolves_scopes_and_nothing_else_consumes_it(self) -> None:
         def m(d):
             self.stage(d, "dft_128atom_test")["agents"] = [{"name": "w", "kind": "monitor", "settings": {"b": 1, "a": 2}}]
-            d["agents"] = [{"name": "all", "kind": "infra"}, {"name": "pair", "kind": "optimize", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]}]
+            d["agents"] = [{"name": "all", "kind": "infra"}, {"name": "pair", "kind": "optimizer", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]}]
 
         self.codes(m)
         _site, camp = cr.load_layers(self.path, self.tmp)

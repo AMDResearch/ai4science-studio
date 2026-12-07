@@ -272,12 +272,14 @@ promoted to errors step by step. After removing hits, shrink the baseline with `
 
 Campaigns are declared in AI4Science Studio; monitoring, infrastructure and optimization agents attach to stages first, and matsim-agents
 roles may attach later, individually or collectively. A stage may carry `agents:` and the campaign may carry a campaign-level
-`agents:`; each entry is `{name, kind: monitor|infra|optimize, scope: stage|group|campaign, targets?, settings?}`. `scope: group` needs
+`agents:`; each entry is `{name, kind: monitor|infra|optimizer|science|helper, scope: stage|group|campaign, targets?, settings?, intent?, authority?, placement?}`. `scope: group` needs
 `targets` (stage ids, a collective agent); a stage-level hook defaults to `stage`, a campaign-level one to `campaign`. The check
 `campaign-agent` verifies that targets resolve and that scope matches where the hook is declared; `campaign-agent-settings` rejects physics
 keys (the same list as everywhere else) inside `settings`. The hooks are inert: the launcher and the renders ignore them, and
 `python -m ai4s_validate.campaign_render <campaign.yaml> agents` only lists them. No agent is implemented and no shipped campaign
-declares one.
+declares one. `optimize` (the original spelling) is still accepted and listed as `optimizer`. `intent` (one line), `authority`
+(`read-only|may-submit|needs-approval`, descriptive) and `placement` (`login|lux_compute|lux_k8s`, default login) are optional; the read-only
+agent overview ([agent-overview.md](agent-overview.md)) shows them next to live Slurm state.
 
 ## Future (tabled, not implemented)
 

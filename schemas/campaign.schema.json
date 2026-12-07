@@ -24,13 +24,16 @@
       "then": {"required": ["reason"]}
     },
     "agent": {
-      "description": "INERT declaration of an agent attached to a stage (or to the whole campaign). Nothing in the launcher or the renders consumes it; `campaign_render <campaign> agents` only lists it. kind: monitor = watches a run, infra = prepares/repairs the environment, optimize = tunes performance/resources. scope: stage = the stage that declares it; group = the stages in `targets` (collective); campaign = every stage. `settings` is free-form agent configuration and must not carry physics values or accounts (the validator rejects physics keys at any depth).",
+      "description": "INERT declaration of an agent attached to a stage (or to the whole campaign). Nothing in the launcher or the renders consumes it; `campaign_render <campaign> agents` and the agent overview (tools/ai4s_agents) only list it. kind (five fixed types): monitor = watches a run, infra = prepares/repairs the environment, optimizer = tunes performance/resources, science = does or steers scientific work, helper = other support (reports, notes, lesson capture). `optimize` is the pre-2026-12-07 spelling of `optimizer`: still accepted, listed as optimizer. scope: stage = the stage that declares it; group = the stages in `targets` (collective); campaign = every stage. `intent` is one line saying what it does; `authority` is what it may do (read-only, may-submit, needs-approval; descriptive, nothing enforces it); `placement` is where it runs (default: login). `settings` is free-form agent configuration and must not carry physics values or accounts (the validator rejects physics keys at any depth).",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "kind"],
       "properties": {
         "name": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
-        "kind": {"enum": ["monitor", "infra", "optimize"]},
+        "kind": {"enum": ["monitor", "infra", "optimizer", "science", "helper", "optimize"]},
+        "intent": {"type": "string", "minLength": 3, "maxLength": 160, "pattern": "^[^\\n]*$", "description": "One line: what this agent does."},
+        "authority": {"enum": ["read-only", "may-submit", "needs-approval"], "description": "What the agent may do. Descriptive; nothing enforces it."},
+        "placement": {"enum": ["login", "lux_compute", "lux_k8s"], "description": "Where the agent runs. Default login. Ignite hosts LLM deployments: a dependency (llm endpoint), never a placement."},
         "scope": {"enum": ["stage", "group", "campaign"], "description": "Default: stage for a stage-level hook, campaign for a campaign-level one."},
         "targets": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/stageId"}, "description": "Stage ids a collective (scope group) agent attaches to; required for group, forbidden otherwise."},
         "settings": {"type": "object"}
