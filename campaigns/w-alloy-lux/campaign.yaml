@@ -213,7 +213,7 @@ stages:
   - id: mlip_qualification
     kind: task
     ref: "matsim-agents:w-alloy-lux-mlip-qualification"
-    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
+    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify; a model that passes is written to current-model.env and becomes the model of every later stage. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
     required_for_next: [cascade_tde, host_properties, alloy_sro_mc, cascades, defect_neb_mlip]
     uses: [mlip]
     mlip_backend: hydragnn

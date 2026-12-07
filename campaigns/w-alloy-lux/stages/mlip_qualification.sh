@@ -12,6 +12,8 @@
 # exits 1 if the model does not qualify. Needs MATSIM_HYDRAGNN_LOGDIR. CRYSTALS overrides the list.
 # Exit 3: the engine checkout predates the gate (the pin must include mlip_qualification_gate.py).
 set -euo pipefail
+# The environment names the candidate (source a finetune handoff.env); current-model.env must not override it.
+export MATSIM_QUALIFYING_CANDIDATE=1
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
@@ -26,14 +28,9 @@ CRYSTALS="${CRYSTALS:-W:bcc:3.184 Ta:bcc:3.319 Mo:bcc:3.163 V:bcc:2.997 Cr:bcc:2
 DEST="${OUTPUT_DIR}/mlip-qualification"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 LOGDIR="${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}"
-# spin 1.0 is the campaign's conditioning of pretrained branch-7 (as in every stage config and the engine's
-# --baseline-spin 1); use_campaign_model drops it for a fine-tuned head, which carries its own in newhead.json.
-printf 'mlip:\n  backend: hydragnn\n  logdir: %s\n  device: cpu\n  precision: fp64\n  max_neighbours: %s\n  spin: 1.0\n' \
-  "${LOGDIR}" "${MATSIM_HYDRAGNN_MAX_NEIGHBOURS:-80}" > "${DEST}/mlip-eval.yaml"
-# The record can only name a pinned model: the checkpoint must be a fixed file (the same one the stages use).
-[[ -n "${MATSIM_HYDRAGNN_CHECKPOINT:-}" ]] && printf '  checkpoint: %s\n' "${MATSIM_HYDRAGNN_CHECKPOINT}" >> "${DEST}/mlip-eval.yaml"
-# Same model block as the stages (newhead, spin). The crystals carry per-site moments, so no element list.
-use_campaign_model "${DEST}/mlip-eval.yaml" mlip
+# The same block the stages verify against (_common.sh eval_mlip_config): spin 1.0 for pretrained branch-7, the head's own
+# for a fine-tuned model; the checkpoint must be a fixed file. The crystals carry per-site moments, so no element list.
+eval_mlip_config "${DEST}/mlip-eval.yaml"
 # A model with magnetic-moment inputs (engine #102/#144) is qualified with Cr antiferromagnetic, the state of the
 # PBE B and Cij references, against benchmarks/refractory_physics/gate-magnetic.yaml (same limits; Cr a_A skipped
 # because pbe.yaml's a is NM). CR_AFM_MOMENT (muB) is required then: it is physics. Unset, it is the Cr moment of the
@@ -93,6 +90,15 @@ for e in "${ext_cmds[@]}"; do eval "${e}" 2>&1 | tee -a "${OUTPUT_DIR}/logs/exte
 # The physics gate and the model record both have to pass; only the record is what the stages check.
 if [[ ${#record_cmd[@]} -gt 0 ]]; then
   "${record_cmd[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/model-qualification.log"
+  # Passed (a failure exits above): this model becomes the one every later stage uses.
+  {
+    echo "# Written by stages/mlip_qualification.sh for the model that passed; sourced by _common.sh. Do not edit."
+    for v in MATSIM_HYDRAGNN_LOGDIR MATSIM_HYDRAGNN_CHECKPOINT MATSIM_HYDRAGNN_NEWHEAD MATSIM_HYDRAGNN_MAX_NEIGHBOURS MATSIM_FT_DATA MATSIM_MLIP_MAGNETIC_MOMENTS; do
+      if [[ -n "${!v:-}" ]]; then printf 'export %s=%q\n' "${v}" "${!v}"; fi
+    done
+  } > "${CURRENT_MODEL_ENV}.tmp"
+  mv "${CURRENT_MODEL_ENV}.tmp" "${CURRENT_MODEL_ENV}"
+  echo "current model -> ${CURRENT_MODEL_ENV}"
 else
   echo "WARNING: no model record written (needs MATSIM_HYDRAGNN_GATE=1 and the engine's mlip_qualify.py); MLIP stages will refuse to run" >&2
 fi

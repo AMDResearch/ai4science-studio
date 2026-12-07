@@ -55,7 +55,7 @@ Choose for the first cycle:
 These are gated by `needs_approval` and by `require_qualified_model`: `md_thermal_expansion`, `host_properties`, `alloy_sro_mc`, `alloy_elastic`, `cascades`, `competing_phases`, `defect_neb_mlip`. Their cost is GPU hours on the driver node, not DFT.
 
 - [ ] Approve after `mlip_qualification` passes, per stage (list which): ______
-- [ ] `cascades` and `defect_neb_mlip` stay exploratory (unqualified MLIP, NVE energy drift); confirm they may run on that basis.
+- [ ] `cascades` and `defect_neb_mlip` are gated like the other MLIP stages (no passing qualification record for the model: exit 8). `cascades` also stays exploratory (branch-7 shows NVE energy drift); confirm it may run on that basis.
 
 ## Summary
 

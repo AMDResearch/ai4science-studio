@@ -115,11 +115,12 @@ Dry run first (one forward and loss per variant), then the real run:
     FT_VARIANTS="${VARIANTS}" FT_MAGNETIC_ELEMENTS="${MAG_EL}" FT_READOUT=node_sum FT_EVAL_INIT=1 FT_DRY_RUN=1 \\
     sbatch -A <account> -o ${DEST}/%x-%j.out -e ${DEST}/%x-%j.err ${JOB}
   (repeat without FT_DRY_RUN=1; the trainer saves only at the end: size FT_EPOCHS to the 4 h wall time)
-Then qualify the chosen variant with the campaign gate (no waiver):
+Then qualify the chosen variant with the campaign gate (no waiver; on a pass it becomes the model of every later stage):
   FT_MODEL_NAME=mag source ${DEST}/handoff.env   # or ctl, the control variant
   RUN=1 MATSIM_HYDRAGNN_GATE=1 bash ${STAGE_DIR}/mlip_qualification.sh
 MSG
-# handoff.env: what mlip_qualification and every MLIP stage read for the fine-tuned model.
+# handoff.env names the candidate for mlip_qualification. Only a model that passes it becomes the campaign model
+# (OUTPUT_DIR/current-model.env, which every other stage reads), so a re-finetune changes nothing downstream until requalified.
 # The moments come from the training set's own DFT reference states (eval-crystals.txt), never typed in.
 cat > "${DEST}/handoff.env" <<ENV
 # Written by stages/finetune.sh. Pick the variant to qualify (mag or ctl), then source this file.
