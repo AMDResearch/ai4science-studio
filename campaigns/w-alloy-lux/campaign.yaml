@@ -237,6 +237,7 @@ stages:
     needs_approval: true
     script: campaigns/w-alloy-lux/stages/finetune.sh
     mode: login
+    blocked: "2026-12-07 (pin d48ea6a5, valstages dry run): no finished 4x4x4 / 180-2160 label round exists (FT_ROUNDS has no default; the script exits 1 without it, 3 for a round without labelled.extxyz), and the labelling is QE work that needs approval; the fine-tuned model comes from Max's own run meanwhile. Remove this field when label rounds exist"
   - id: mlip_qualification
     kind: task
     ref: "matsim-agents:w-alloy-lux-mlip-qualification"
@@ -278,6 +279,7 @@ stages:
     compute: true
     script: campaigns/w-alloy-lux/stages/ood_committee.sh
     mode: login
+    blocked: "2026-12-07 (pin d48ea6a5, valstages dry run): no inputs to run on: COMMITTEE_MEMBERS (two or more model variants; none exist before the fine-tune), COMMITTEE_FRAMES (a cascade, SRO or NEB trajectory; none exists) and both tolerances have no default and are campaign decisions (the script exits 1 without them). Remove this field when they are supplied"
   - id: dft_validation
     kind: task
     ref: "matsim-agents:w-alloy-lux-dft-validation"

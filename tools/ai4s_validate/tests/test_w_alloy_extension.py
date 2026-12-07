@@ -197,6 +197,16 @@ def test_defect_catalog_keeps_the_bubbles_block_of_the_pinned_engine():
     assert "bubbles:" in (CAMP / "config" / "defect-catalog-lux.yaml").read_text()
 
 
+def test_declared_blocked_stages_are_exactly_those_that_cannot_run_without_new_inputs():
+    import yaml
+
+    stages = yaml.safe_load((CAMP / "campaign.yaml").read_text())["stages"]
+    blocked = {s["id"]: s["blocked"] for s in stages if s.get("blocked")}
+    assert set(blocked) == {"dft_1024_scf", "transmutation_timeline", "material_classification", "finetune", "ood_committee"}
+    for stage in ("transmutation_timeline", "material_classification", "finetune", "ood_committee"):
+        assert blocked[stage].startswith("2026-12-07"), stage  # dated evidence, removed when the inputs exist
+
+
 def test_generate_inputs_defaults_the_scf_profile_from_campaign_yaml():
     import yaml
 
