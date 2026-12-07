@@ -40,8 +40,12 @@ echo "SPECTRA-PKA: executable usable"
 
 # --- neutron spectrum ---
 SPECTRUM="${NEUTRON_SPECTRUM_FILE:-}"
+SECTOR_SPECTRUM="${RAD}/demo-sector/neutron-spectrum.json"
 if [ -n "${SPECTRUM}" ]; then
   echo "Neutron spectrum: supplied (${SPECTRUM}); OpenMC transport skipped"
+elif [ -f "${SECTOR_SPECTRUM}" ]; then
+  SPECTRUM="${SECTOR_SPECTRUM}"
+  echo "Neutron spectrum: 3D DEMO sector from stage demo_sector_transport (UNVALIDATED); 1D slab skipped"
 elif [ -f "${OPENMC_ROOT}/activate.sh" ] && [ -x "${OPENMC_ROOT}/src/build/bin/openmc" ]; then
   SPECTRUM="${RAD}/openmc-spectrum/neutron-spectrum.json"
   if [ -f "${SPECTRUM}" ]; then
@@ -86,7 +90,7 @@ c.update(scenario_id="w-ta-cr-v-hf-mo-illustrative", parent_alloy_id="W640Ta128C
          nuclear_data_identity="TENDL-2023 neutron PKA matrices (TENDL2023n), 294 K")
 c["isotope_overrides"] = {"Ta": {181: 1.0}}   # same isotopics as the OpenMC model (only Ta-181 has a TENDL matrix)
 c["flux"].pop("file", None)
-c["flux"].update(spectrum_file=spec, identity= "OpenMC D-T first-wall layered-slab spectrum (unvalidated; see docs/radiation-transport-model.md)" if "openmc-spectrum" in spec else "supplied spectrum")
+c["flux"].update(spectrum_file=spec, identity= "OpenMC D-T first-wall layered-slab spectrum (unvalidated; see docs/radiation-transport-model.md)" if "openmc-spectrum" in spec else ("OpenMC 3D generic EU-DEMO HCPB sector spectrum (unvalidated; engine docs/external/fusion-neutronics-model.md)" if "demo-sector" in spec else "supplied spectrum"))
 yaml.safe_dump(d, open(out, "w"), sort_keys=False)
 PY
 matsim_agents external spectra-pka check -c "${CFG}" > "${LOGS}/spectra-pka-check-final.json" 2> "${LOGS}/spectra-pka-check-final.err"

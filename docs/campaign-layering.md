@@ -189,6 +189,7 @@ W-alloy audit at the pinned commit (guide `docs/workflows/w-alloy-first-test.md`
 |---|---|---|
 | `offline_checks` | none | validate/plan and synthetic mock tests, CPU |
 | `generate_inputs` | none | structure build and QE input writing, CPU |
+| `demo_sector_transport` | none | DAGMC OpenMC transport, CPU |
 | `radiation_inputs` | none | SPECTRA-PKA is a 1-node no-GPU job; OpenMC has no GPU path |
 | `higher_level_dry_runs` | none | dry runs submit nothing; an MLIP appears only if a cascade `PotentialSpec` selects backend `mlip` (not configured by the guide) |
 | `dft_1024_scf`, `defect_migration` | dft | QE pw.x/neb.x on GPUs; no MLIP in the guide path |

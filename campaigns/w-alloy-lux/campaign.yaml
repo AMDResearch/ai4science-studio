@@ -131,6 +131,15 @@ stages:
     compute: false
     script: campaigns/w-alloy-lux/stages/generate_inputs.sh
     mode: login
+  - id: demo_sector_transport
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-demo-sector-transport"
+    description: "Optional, before radiation_inputs: 3D neutron spectrum from the engine's generic EU-DEMO HCPB sector (CAD to DAGMC to OpenMC, scripts/neutronics). UNVALIDATED: layer thicknesses, breeder fractions and the source profile are partly assumed (engine docs/external/fusion-neutronics-model.md). Needs the engine's cad-dagmc and openmc-dagmc environments; DEMO_SEEDS_DIR merges the seeds of an engine array job. radiation_inputs uses the result instead of the 1D slab."
+    required_for_next: []
+    uses: []   # CPU: DAGMC OpenMC transport has no GPU path
+    compute: false
+    script: campaigns/w-alloy-lux/stages/demo_sector_transport.sh
+    mode: login
   - id: radiation_inputs
     kind: task
     ref: "matsim-agents:w-alloy-lux-radiation-inputs"

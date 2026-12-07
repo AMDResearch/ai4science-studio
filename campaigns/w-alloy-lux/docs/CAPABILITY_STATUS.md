@@ -55,6 +55,7 @@
 #### 5. **Radiation Damage Pipeline** ✅
 - **Status**: FULLY INTEGRATED
 - **Components**:
+  - `demo_sector_transport.sh` (optional): 3D generic EU-DEMO sector neutron spectrum (unvalidated)
   - `radiation_inputs.sh`: OpenMC neutron spectrum + SPECTRA-PKA inputs
   - `pka_spectra.sh`: PKA energy distribution
   - `cascade_tde.sh`: TDE with MLIP

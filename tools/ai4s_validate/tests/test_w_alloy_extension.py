@@ -129,7 +129,7 @@ def test_pin_check_with_fake_repo(tmp_path):
     assert r.returncode == 7 and "PIN_OK" not in r.stdout
 
 
-PINNED_STAGES = ("active_learning", "defect_migration", "generate_inputs", "higher_level_dry_runs", "offline_checks", "pka_spectra", "radiation_inputs")
+PINNED_STAGES = ("active_learning", "defect_migration", "demo_sector_transport", "generate_inputs", "higher_level_dry_runs", "offline_checks", "pka_spectra", "radiation_inputs")
 
 
 def test_engine_pinned_stage_scripts_refuse_a_checkout_that_is_not_the_pin(tmp_path):
@@ -146,6 +146,22 @@ def test_engine_pinned_stage_scripts_refuse_a_checkout_that_is_not_the_pin(tmp_p
         assert re.search(r'source "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/_common\.sh"\nrequire_engine_pin\n', src), name
         r = subprocess.run(["bash", str(CAMP / "stages" / f"{name}.sh")], capture_output=True, text=True, env=env, cwd=tmp_path)
         assert r.returncode == 7, (name, r.returncode, r.stderr[-400:])
+
+
+def test_demo_sector_stage_fails_with_exit_5_when_the_environments_are_missing(tmp_path):
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "a")
+    env = {**os.environ, "MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable, "ENGINE_COMMIT": _git(repo, "rev-parse", "HEAD"), "OUTPUT_DIR": str(tmp_path / "out")}
+    r = subprocess.run(["bash", str(CAMP / "stages" / "demo_sector_transport.sh")], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert r.returncode == 5 and "CAD/DAGMC environment missing" in r.stdout, (r.returncode, r.stdout, r.stderr[-300:])
+
+
+def test_radiation_inputs_prefers_the_3d_sector_spectrum_over_the_1d_slab():
+    src = (CAMP / "stages" / "radiation_inputs.sh").read_text()
+    assert src.index('[ -n "${SPECTRUM}" ]') < src.index('[ -f "${SECTOR_SPECTRUM}" ]') < src.index('[ -f "${OPENMC_ROOT}/activate.sh" ]')
 
 
 def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
