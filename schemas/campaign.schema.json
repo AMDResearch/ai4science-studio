@@ -10,6 +10,19 @@
     "envName": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
     "bindingName": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
     "stageId": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "stageTelemetry": {
+      "description": "Per-stage telemetry override. `omnistat: false` is an opt-out and MUST carry a `reason` (Omnistat is on by default once the site/campaign default is omnistat). `omnistat: true` opts in when the default is none. `interval_s` overrides the sampling interval. Not a physics value; never an account.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["omnistat"],
+      "properties": {
+        "omnistat": {"type": "boolean"},
+        "reason": {"type": "string", "minLength": 3, "description": "Why this stage opts out. Required when omnistat is false."},
+        "interval_s": {"type": "integer", "minimum": 1}
+      },
+      "if": {"properties": {"omnistat": {"const": false}}},
+      "then": {"required": ["reason"]}
+    },
     "agent": {
       "description": "INERT declaration of an agent attached to a stage (or to the whole campaign). Nothing in the launcher or the renders consumes it; `campaign_render <campaign> agents` only lists it. kind: monitor = watches a run, infra = prepares/repairs the environment, optimize = tunes performance/resources. scope: stage = the stage that declares it; group = the stages in `targets` (collective); campaign = every stage. `settings` is free-form agent configuration and must not carry physics values or accounts (the validator rejects physics keys at any depth).",
       "type": "object",
@@ -50,6 +63,15 @@
         "default": {"$ref": "#/$defs/bindingName"},
         "roles": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"}, "additionalProperties": {"$ref": "#/$defs/bindingName"}},
         "stages": {"type": "object", "propertyNames": {"$ref": "#/$defs/stageId"}, "additionalProperties": {"$ref": "#/$defs/bindingName"}}
+      }
+    },
+    "telemetry": {
+      "description": "Optional campaign-level telemetry default, overriding sites/<site>.yaml telemetry.default for every stage of this campaign (a stage `telemetry` still wins). Resolution: stage > campaign > site > none. `campaign_render <campaign> telemetry` lists the result.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {"enum": ["none", "omnistat"]},
+        "interval_s": {"type": "integer", "minimum": 1}
       }
     },
     "resources": {
@@ -153,6 +175,7 @@
           "optional": {"type": "boolean", "description": "Pre-step outside the required_for_next chain."},
           "compute": {"type": "boolean", "description": "True when the stage needs compute nodes (sbatch); false for login-node work."},
           "walltime": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$"},
+          "telemetry": {"$ref": "#/$defs/stageTelemetry"},
           "needs_approval": {"type": "boolean"},
           "mlip_backend": {"enum": ["hydragnn", "mace", "uma"], "description": "MLIP backend the stage uses. Lets site overlays that belong to one backend (e.g. the MACE overlay) be skipped when no active mlip stage needs them. Omitted = unknown, assumed to need every overlay."},
           "llm": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}

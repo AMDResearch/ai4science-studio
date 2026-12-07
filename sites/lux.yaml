@@ -141,3 +141,26 @@ launch:
 
 memory:
   srun_mem: "0"              # srun --mem=0 on the step (ConstrainRAMSpace=yes, 24062M per-CPU default)
+
+# Per-job telemetry (tools/hpc/telemetry.sh, 2026-12-07 probes 466745-466747). default: none keeps every job byte-for-byte as before; a campaign
+# `telemetry.default: omnistat` or a stage `telemetry: {omnistat: true}` turns Omnistat usermode on; a stage opts out with `{omnistat: false, reason: ...}`.
+# The helper reads these from env (AI4S_TELEMETRY=none|omnistat, AI4S_TELEMETRY_INTERVAL); tools/ai4s_validate/tests/test_telemetry_helper.py checks its
+# defaults equal this block. omnistat alone is a silent no-op: python/3.14.5 must be loaded in the same `module load` (never pipe it). The usermode
+# VictoriaMetrics listens on :9090. NIC byte counters are cumulative (use rate() or start/end differences). Start ~6 s, stop ~1.5 s on 1 node,
+# DB ~1.6 MB/min at 1 s sampling (1 node). The exporter loads ROCm 7.14 SMI while jobs use rocm/7.2.4; overhead on the QE stack is measured by a 3-way
+# smoke (telemetry off / 10 s / 1 s); until that is recorded, keep default: none.
+telemetry:
+  default: none
+  omnistat:
+    modules:
+      - {env: OMNISTAT_PYTHON_MODULE, default: python/3.14.5}
+      - {env: OMNISTAT_MODULE, default: omnistat/1.16.0}
+    modulepath: {env: OMNISTAT_MODULEPATH, default: /ccs/sw/lux/amdsw/modulefiles}
+    interval_s: 10
+    query_port: 9090
+    heartbeat_every_s: 45
+    verified: true            # usermode start/stop, 8 GPUs, host and NIC metrics seen on 1 node (probe 466747); multi-node and QE overhead: see the smoke log
+  placements:
+    login: {supports: [], verified: true, reason: "login-node stage: Omnistat needs a compute allocation (its rms collector skips login nodes)"}
+    lux_compute: {supports: [omnistat], verified: true}
+    lux_k8s: {supports: [], verified: false, reason: "lux_k8s unverified: placeholder only (no pod/Slurm facts confirmed)"}

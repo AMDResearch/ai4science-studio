@@ -10,8 +10,9 @@ CLI (used by tools/hpc/campaign_launch.sh)::
     python -m ai4s_validate.campaign_render <campaign.yaml> summary|json|env|resources
     python -m ai4s_validate.campaign_render <campaign.yaml> launch-plan [--out launch-plan.json]
     python -m ai4s_validate.campaign_render <campaign.yaml> agents
+    python -m ai4s_validate.campaign_render <campaign.yaml> telemetry
 
-`launch-plan` and `agents` are separate subcommands on purpose: nothing in the launcher or the existing renders reads them.
+`launch-plan`, `agents` and `telemetry` are separate subcommands on purpose: nothing in the launcher or the existing renders reads them.
 """
 
 from __future__ import annotations
@@ -404,6 +405,43 @@ def agents_listing(campaign: dict) -> list[dict[str, Any]]:
     return rows
 
 
+def telemetry_listing(site: dict, campaign: dict) -> list[dict[str, Any]]:
+    """Per-stage telemetry resolution (inert listing): stage > campaign > site > built-in none, then the placement check.
+
+    placement: stage mode login -> `login`; sbatch/wrapper (or compute) -> `lux_compute` (lux_k8s is a placeholder no stage maps to yet).
+    A placement whose `supports` lacks the requested source downgrades the effective value to none and records the placement reason.
+    """
+    site_t = site.get("telemetry") or {}
+    om = site_t.get("omnistat") or {}
+    camp_t = campaign.get("telemetry") or {}
+    placements = site_t.get("placements") or {}
+    rows: list[dict[str, Any]] = []
+    for s in campaign.get("stages", []):
+        st = s.get("telemetry")
+        reason = None
+        if st is not None:
+            requested, source = ("omnistat" if st["omnistat"] else "none"), "stage"
+            reason = st.get("reason")
+        elif "default" in camp_t:
+            requested, source = camp_t["default"], "campaign"
+        elif "default" in site_t:
+            requested, source = site_t["default"], "site"
+        else:
+            requested, source = "none", "builtin"
+        interval = (st or {}).get("interval_s") or camp_t.get("interval_s") or om.get("interval_s") or 10
+        mode = s.get("mode") or ("sbatch" if s.get("compute") else "login")
+        placement = "login" if mode == "login" else "lux_compute"
+        place = placements.get(placement)
+        supported = ("omnistat" in place.get("supports", [])) if place is not None else (placement != "login" and bool(om))
+        effective = requested
+        if requested != "none" and not supported:
+            effective = "none"
+            reason = (place or {}).get("reason") or f"placement {placement} does not support {requested}"
+        rows.append({"stage": s["id"], "mode": mode, "placement": placement, "requested": requested, "effective": effective,
+                     "source": source, "interval_s": int(interval), "reason": reason})
+    return rows
+
+
 def lookup_workload(plan: dict, n_atoms: int, n_kpoints: int | None = None) -> dict[str, Any]:
     """Best row for a workload: exact (n_atoms, n_kpoints), else n_atoms with no k-point key, else the default row."""
     rows = plan["workloads"]
@@ -540,7 +578,7 @@ def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="ai4s_validate.campaign_render")
     p.add_argument("campaign", type=Path)
-    p.add_argument("what", choices=("summary", "json", "env", "resources", "get", "launch-plan", "site-launch", "agents"))
+    p.add_argument("what", choices=("summary", "json", "env", "resources", "get", "launch-plan", "site-launch", "agents", "telemetry"))
     p.add_argument("key", nargs="?", help="for `get`: dotted path into the summary")
     p.add_argument("--out", type=Path, help="for `launch-plan`/`site-launch`: write the output here instead of stdout")
     a = p.parse_args(argv)
@@ -551,6 +589,12 @@ def main(argv: list[str] | None = None) -> int:
             print("no agents declared (agents: hooks are inert; nothing consumes them)")
         for r in rows:
             print(f"{r['declared_at']}: {r['name']} kind={r['kind']} scope={r['scope']} stages={','.join(r['stages'])} settings={','.join(r['settings_keys']) or '-'}")
+        return 0
+    if a.what == "telemetry":
+        site, campaign = load_layers(a.campaign)
+        for r in telemetry_listing(site, campaign):
+            why = f" reason={r['reason']}" if r["reason"] else ""
+            print(f"{r['stage']}: placement={r['placement']} requested={r['requested']} effective={r['effective']} source={r['source']} interval_s={r['interval_s']}{why}")
         return 0
     if a.what == "site-launch":
         site, _campaign = load_layers(a.campaign)

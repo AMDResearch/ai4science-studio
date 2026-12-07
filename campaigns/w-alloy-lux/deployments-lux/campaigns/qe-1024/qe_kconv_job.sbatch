@@ -18,6 +18,9 @@
 #       OMP_NUM_THREADS  default floor(128 / RANKS_PER_NODE) capped at 16 = 16 at 8 ranks/node (128-atom k4: 8 and 16 threads gave
 #                     identical results, 28m/27m vs 65 min at 1; see lux-qe-env.sh). Do NOT set OMP_PLACES/OMP_PROC_BIND.
 #       SRUN_CPU_BIND default `cores` when threads > 1, `none` when 1
+#       AI4S_TELEMETRY  none (default) | omnistat: per-job telemetry via tools/hpc/telemetry.sh (Omnistat usermode in subshells, step markers,
+#                     heartbeat; data under KCONV_DIR/telemetry/<jobid>/). Never changes the srun line, the results or the exit status; a failure
+#                     is recorded as a reason. Optional AI4S_TELEMETRY_INTERVAL (seconds, default 10), AI4S_STAGE_ID (default kconv).
 # NODES, PARTITION AND WALLTIME COME ONLY FROM THE COMMAND LINE. This script has no #SBATCH -p/-N/-t lines (and never an -A line).
 # The wrappers (launchers/submit-*-lux.sh) always pass -N, -t and -p (from the launch plan / site). A hand-run sbatch MUST pass them
 # explicitly: `sbatch -A <acct> -p batch -N <n> -t <hh:mm:ss> ...`; without -N Slurm gives 1 node, without -t the partition default limit.
@@ -36,6 +39,13 @@ KCONV_DIR="$(CDPATH= cd -P -- "${KCONV_DIR}" && pwd -P)" || { echo "KCONV_DIR no
 source "${LUX_DIR}/setup/lux-qe-env.sh"
 lux_load_qe_modules || exit 2
 lux_resolve_pw_bin || exit 2
+
+# Optional telemetry (off unless AI4S_TELEMETRY=omnistat). The stubs keep the job identical when it is off or the helper is missing.
+ai4s_telemetry_mark() { :; }; ai4s_telemetry_stop() { :; }
+if [[ "${AI4S_TELEMETRY:-none}" == "omnistat" ]]; then
+  # shellcheck disable=SC1090
+  source "${AI4S_TELEMETRY_HELPER:-${LUX_DIR}/../../../tools/hpc/telemetry.sh}" 2>/dev/null && ai4s_telemetry_start "${AI4S_STAGE_ID:-kconv}" || true
+fi
 
 NODES="${SLURM_JOB_NUM_NODES:-1}"
 NPOOL="${NPOOL:-$(( NODES * ${RANKS_PER_NODE:-8} ))}"
@@ -56,8 +66,10 @@ for mesh in ${MESHES}; do
   cd "${d}" || exit 2
   sha256sum pw.in > pw.in.sha256
   echo "[kconv] mesh ${mesh} start $(date)"
+  ai4s_telemetry_mark "kconv_k${mesh}" start "nodes=${NODES}" "npool=${NPOOL}"
   lux_srun_pw "${NODES}" "${NPOOL}" pw.in pw.out
   rc=$?
+  ai4s_telemetry_mark "kconv_k${mesh}" end "rc=${rc}"
   if lux_pw_ok pw.out; then
     echo "[kconv] mesh ${mesh} OK (srun exit ${rc}; 134 is expected on Lux) $(date)"
     grep '^!' pw.out | tail -n 1
@@ -66,4 +78,5 @@ for mesh in ${MESHES}; do
     failed=1
   fi
 done
+ai4s_telemetry_stop
 exit "${failed}"
