@@ -29,7 +29,10 @@ See [APPROVAL_DECISIONS_REQUIRED.md](./APPROVAL_DECISIONS_REQUIRED.md) for the t
 | 9 | `defect_migration` | `stages/defect_migration.sh` (prepare only: 16-atom proxy NEB inputs on the login node; the NEB energies are dispatched separately after approval) | preparation is CPU; NEB cost 10^3-10^5 node-hours, very low confidence (runbook) |
 | 10 | `active_learning` | `stages/active_learning.sh` (`AL_*` variables per run) | not estimated; one run per (tier, temperature) |
 | 11 | `finetune` | `stages/finetune.sh` (`FT_ROUNDS` required; `BUILD=1` builds the set; the training sbatch is printed, never submitted) | 1 node, about 4 h per job |
-| 14, 16, 17, 18, 20, 21, 22, 25 | MLIP stages | their scripts in `stages/` | per stage header; approve after qualification |
+| 16 | `dft_validation` | `stages/dft_validation.sh` (prepare only; labelling is manual) | small QE validation sets, never training data |
+| 14, 17, 18, 20, 21, 22, 25 | MLIP stages: `md_thermal_expansion`, `host_properties`, `alloy_sro_mc`, `alloy_elastic`, `cascades`, `competing_phases`, `defect_neb_mlip` | their scripts in `stages/` | per stage header; approve after qualification |
+
+Stage numbers are positions in `campaign.yaml`. `material_classification` is stage 29 there (CPU, no approval); its script and the `stage_16_material_classification` key in `STAGE_EXECUTION_CONTROL.yaml` use an older numbering.
 
 Stages 8 and 11 do not run automatically after their predecessors. Stage 9 needs stage 8's relaxed endpoints; stage 11 needs finished rounds with `labelled.extxyz`.
 
