@@ -93,6 +93,8 @@ State: CLEAN = one owner, one place. BLURRY = split, duplicated, or on the wrong
 
 Rows 35 to 40 are infrastructure-side. matsim-agents keeps the physics values and the science judgement they depend on. They are listed so the line is settled before any agent is built. The `agents:` campaign-schema proposal stays tabled and lands last (section 7).
 
+Since 2026-12-07 the inert `agents:` hook and a read-only overview exist (`tools/ai4s_agents`, [agent-overview.md](../agent-overview.md)). The overview lists declared agents (the five types monitor, infra, optimizer, science, helper) and the Slurm job of each running or queued stage, with placement, state, node-hours and heartbeat. It is the first consumer of rows 35 to 40's data and implements none of those agents: all six stay PLANNED, not added. The overview is Studio-side telemetry (rows 27, 28, 31) and reads no engine internals.
+
 ## 3. Blurry spots
 
 Effort: S = a day or less, M = a few days, L = a week or more including review. "Lands in" says which repo changes.
