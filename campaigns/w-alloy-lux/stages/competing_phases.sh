@@ -11,13 +11,12 @@
 # MLIP stages). Resumable: relaxations.jsonl is reused.
 # Inputs: CELLS (target cube edge in cells, default 4 = 128 sites), LATTICE_A (else the W a0 of host_properties).
 # Output: ${OUTPUT_DIR}/competing-phases/out/competing-phases-report.json (read by classification_inputs.py).
-# Exit 6: the engine checkout has no `thermodynamics competing-phases-*` (needs engine PR #164 merged and the
-# campaign pin bumped to a commit containing it).
+# Exit 6: the engine checkout has no `thermodynamics competing-phases-*` (needs engine PR #164, in the pin since dac60a5d).
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
-need() { matsim_agents "$@" --help >/dev/null 2>&1 || { echo "BLOCKED (exit 6): 'matsim-agents $*' is not in this engine checkout; use one containing engine PR #164 (not in the current pin)"; exit 6; }; }
+need() { matsim_agents "$@" --help >/dev/null 2>&1 || { echo "BLOCKED (exit 6): 'matsim-agents $*' is not in this engine checkout; use one containing engine PR #164"; exit 6; }; }
 need thermodynamics competing-phases-plan
 need thermodynamics competing-phases-run
 require_qualified_model

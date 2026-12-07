@@ -37,8 +37,8 @@ description: >
   stages as configured only creep (c44 from alloy_elastic) and the transmutation heuristic are scored. alloy_elastic is the
   new stage (engine scripts/diagnostics/alloy_elastic.py).
   competing_phases (alloy convex hull against Laves/A15/sigma/unary phases, plus Re/Os-doped variants) and
-  transmutation_timeline (Re/Os versus irradiation time from a stored OpenMC inventory) need engine PR #164, which is NOT in
-  engine.commit; both exit 6 until the engine is merged and the pin bumped. The defect catalog adds He/H bubbles (same PR).
+  transmutation_timeline (Re/Os versus irradiation time from a stored OpenMC inventory) need engine PR #164, which is in
+  engine.commit (dac60a5d); both exit 6 on an engine checkout without it. The defect catalog adds He/H bubbles (same PR).
   Every HydraGNN stage now runs with spin 1.0 (the qualification and host/alloy properties previously ran at the engine
   default). Stage scripts default to plan/preview; nothing in these stages has been run on a GPU. defect_catalog, defect_neb_mlip and kmc use the engine kinetics/defect-catalog PR (#128),
   included in engine.commit.
@@ -49,7 +49,7 @@ description: >
 
 engine:
   repo: ORNL/matsim-agents
-  commit: e954b95938ef0feff5dc7c12f6834af7e51b5dda
+  commit: dac60a5d8cf576281b83c57b25749a919d1b5e9d
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
 
@@ -305,7 +305,7 @@ stages:
   - id: competing_phases
     kind: task
     ref: "matsim-agents:w-alloy-lux-competing-phases"
-    description: "Alloy convex hull against competing phases (unary bcc/fcc/hcp; binary Laves C14/C15, A15, sigma) for the six-element BCC cell and Re/Os-doped variants, engine `thermodynamics competing-phases-plan|run` (engine PR #164, NOT yet in engine.commit: exit 6 until the pin is bumped). Feeds the phase-stability mechanism of material_classification. EXPLORATORY: MLIP only (branch-7), 0 K plus ideal configurational entropy, fixed prototype set, no DFT check. Default = plan (builds the target cell, relaxes nothing); RUN=1 relaxes on a GPU and needs approval."
+    description: "Alloy convex hull against competing phases (unary bcc/fcc/hcp; binary Laves C14/C15, A15, sigma) for the six-element BCC cell and Re/Os-doped variants, engine `thermodynamics competing-phases-plan|run` (engine PR #164, in engine.commit; exit 6 on an engine checkout without it). Feeds the phase-stability mechanism of material_classification. EXPLORATORY: MLIP only (branch-7), 0 K plus ideal configurational entropy, fixed prototype set, no DFT check. Default = plan (builds the target cell, relaxes nothing); RUN=1 relaxes on a GPU and needs approval."
     required_for_next: [material_classification]
     uses: [mlip]
     mlip_backend: hydragnn
@@ -316,7 +316,7 @@ stages:
   - id: transmutation_timeline
     kind: task
     ref: "matsim-agents:w-alloy-lux-transmutation-timeline"
-    description: "Re/Os (and Ta, Hf, H, He) atoms versus irradiation time from a STORED OpenMC depletion inventory with several irradiated steps, engine `inventory transmutation-timeline` (engine PR #164, NOT yet in engine.commit: exit 6 until the pin is bumped). Needs INVENTORY_JSON, a declared hard SPECTRUM_KIND and a TIMELINE_CITATION (exit 3 otherwise). WRITE_DEPLETION=1 also writes the DepletionInput for kinetics_sources (DEPLETION=). CPU, seconds; bulk average at constant flux, one-group cross sections; OpenMC is not run."
+    description: "Re/Os (and Ta, Hf, H, He) atoms versus irradiation time from a STORED OpenMC depletion inventory with several irradiated steps, engine `inventory transmutation-timeline` (engine PR #164, in engine.commit; exit 6 on an engine checkout without it). Needs INVENTORY_JSON, a declared hard SPECTRUM_KIND and a TIMELINE_CITATION (exit 3 otherwise). WRITE_DEPLETION=1 also writes the DepletionInput for kinetics_sources (DEPLETION=). CPU, seconds; bulk average at constant flux, one-group cross sections; OpenMC is not run."
     required_for_next: []
     uses: []
     compute: false

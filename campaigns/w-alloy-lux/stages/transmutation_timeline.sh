@@ -21,7 +21,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 matsim_agents inventory transmutation-timeline --help >/dev/null 2>&1 \
-  || { echo "BLOCKED (exit 6): 'matsim-agents inventory transmutation-timeline' is not in this engine checkout; use one containing engine PR #164 (not in the current pin)"; exit 6; }
+  || { echo "BLOCKED (exit 6): 'matsim-agents inventory transmutation-timeline' is not in this engine checkout; use one containing engine PR #164"; exit 6; }
 : "${INVENTORY_JSON:=}"
 [[ -f "${INVENTORY_JSON}" ]] || { echo "BLOCKED (exit 3): set INVENTORY_JSON to an OpenMC inventory.json with several irradiated steps"; exit 3; }
 [[ -n "${SPECTRUM_KIND:-}" && -n "${TIMELINE_CITATION:-}" ]] \
