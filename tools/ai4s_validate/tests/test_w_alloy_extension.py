@@ -232,3 +232,21 @@ def test_new_check_stages_declared_and_use_the_model_record():
         assert script.stat().st_mode & 0o111
         assert "\nrequire_qualified_model" in script.read_text()
     assert "provenance.json" in (CAMP / "stages" / "cascades.sh").read_text()
+
+
+def test_finite_temperature_exits_3_when_only_the_host_plan_exists(tmp_path):
+    # the host_properties PLAN creates host/ (and host/<el>.yaml) but no results: documented exit 3, not 1
+    (tmp_path / "host").mkdir()
+    (tmp_path / "host" / "W.yaml").write_text("plan: only\n")
+    env = {**os.environ, "OUTPUT_DIR": str(tmp_path), "ENGINE_PIN_CHECK": "skip", "MATSIM_AGENTS_REPO": str(tmp_path), "MATSIM_PY": sys.executable}
+    r = subprocess.run(["bash", str(CAMP / "stages" / "finite_temperature.sh")], env=env, capture_output=True, text=True)
+    assert r.returncode == 3, (r.returncode, r.stdout, r.stderr)
+    assert "no host_properties result" in r.stdout
+
+
+def test_finite_temperature_guard_passes_with_a_result_artifact(tmp_path):
+    (tmp_path / "host" / "W").mkdir(parents=True)
+    (tmp_path / "host" / "W" / "equilibrium.json").write_text("{}")
+    env = {**os.environ, "OUTPUT_DIR": str(tmp_path), "ENGINE_PIN_CHECK": "skip", "MATSIM_AGENTS_REPO": str(tmp_path), "MATSIM_PY": sys.executable}
+    r = subprocess.run(["bash", str(CAMP / "stages" / "finite_temperature.sh")], env=env, capture_output=True, text=True)
+    assert "no host_properties result" not in r.stdout  # passed the guard (later steps may fail on the empty fixture)
