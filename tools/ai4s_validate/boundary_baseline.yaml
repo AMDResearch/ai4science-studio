@@ -553,32 +553,8 @@ entries:
   match: config/kinetics-sources-lux.yaml
   count: 1
 - rule: reference-dead-path
-  file: campaigns/w-alloy-lux/ACTIVATION_GUIDE.txt
-  match: deployments-lux/.env.lux-dispatch
-  count: 2
-- rule: reference-dead-path
-  file: campaigns/w-alloy-lux/ACTIVATION_GUIDE.txt
-  match: deployments-lux/.env.lux-plan
-  count: 1
-- rule: reference-dead-path
   file: campaigns/w-alloy-lux/deployments-lux/README.md
   match: campaigns/w-alloy-lux/deployments-lux/launchers/_qe-step-lux.sh
-  count: 1
-- rule: reference-dead-path
-  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
-  match: campaigns/w-alloy-lux/deployments-lux/.env.lux-dispatch
-  count: 1
-- rule: reference-dead-path
-  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
-  match: campaigns/w-alloy-lux/deployments-lux/.env.lux-plan
-  count: 1
-- rule: reference-dead-path
-  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
-  match: deployments-lux/.env.lux-dispatch
-  count: 1
-- rule: reference-dead-path
-  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
-  match: deployments-lux/.env.lux-plan
   count: 1
 - rule: reference-dead-path
   file: tools/ai4s_validate/tests/test_campaigns.py

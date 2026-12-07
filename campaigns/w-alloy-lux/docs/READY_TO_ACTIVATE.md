@@ -41,19 +41,7 @@ resume stage dft_1024_scf --dispatch
 resume stage active_learning --dispatch
 ```
 
-### Option C: Source Pre-Made Environment Files
-
-**Dry-run mode** (validate, no execution):
-```bash
-source campaigns/w-alloy-lux/deployments-lux/.env.lux-plan
-resume stage dft_1024_scf --plan
-```
-
-**Full execution mode** (dispatch and consume resources):
-```bash
-source campaigns/w-alloy-lux/deployments-lux/.env.lux-dispatch
-resume stage dft_1024_scf --dispatch
-```
+(The former option C, pre-made plan and dispatch env files, was never committed (gitignored `.env.*`); removed 2026-12-07.)
 
 ---
 
@@ -102,14 +90,6 @@ FT_STRESS_WEIGHT=1.0
    - Per-stage overrides (optional)
    - Configuration status of all 4 stages
    - Quick reference for what each stage does
-
-3. **`deployments-lux/.env.lux-plan`** (2.6 KB)
-   - Environment variables for dry-run mode
-   - Sources before `--plan` to validate configs
-
-4. **`deployments-lux/.env.lux-dispatch`** (2.8 KB)
-   - Environment variables for full execution mode
-   - Sources before `--dispatch` to run stages
 
 ---
 

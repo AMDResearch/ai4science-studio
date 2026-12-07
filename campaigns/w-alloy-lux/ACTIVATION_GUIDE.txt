@@ -13,7 +13,7 @@ competing_phases, transmutation_timeline and the production AL template exist in
 ║                                                                             ║
 ╚═════════════════════════════════════════════════════════════════════════════╝
 
-QUICK START (Choose One Method):
+QUICK START (Choose One Method; the former method C, pre-made plan and dispatch env files, was never committed and was removed 2026-12-07):
 ─────────────────────────────────
 
 METHOD A: Edit YAML File (Persistent)
@@ -25,11 +25,6 @@ METHOD A: Edit YAML File (Persistent)
 
 METHOD B: Set Environment Variable (One-Time)
   $ export RUN_MODE=dispatch
-  $ resume stage dft_1024_scf --dispatch
-  $ resume stage active_learning --dispatch
-
-METHOD C: Use Pre-Made Environment Files
-  $ source deployments-lux/.env.lux-dispatch
   $ resume stage dft_1024_scf --dispatch
   $ resume stage active_learning --dispatch
 
@@ -90,8 +85,6 @@ DOCUMENTATION (If You Want Details):
   config/STAGE_EXECUTION_CONTROL.yaml ..... Master control (RUN_MODE switch)
   config/al.yaml .......................... Active learning config (engine template)
   config/campaign-lux.yaml ............... DFT config (stages 7-8)
-  deployments-lux/.env.lux-plan ......... Env vars for dry-run mode
-  deployments-lux/.env.lux-dispatch ..... Env vars for full execution
   docs/KINETICS_CONFIGURATION_2026-12-06.md  Kinetics rationale (reference)
 
 ═════════════════════════════════════════════════════════════════════════════
