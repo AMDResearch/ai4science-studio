@@ -2,7 +2,7 @@
 # Question answered: is the six-element BCC solid solution, and the Re/Os-doped variants that transmutation produces,
 # below or above the hull of the competing phases (unary bcc/fcc/hcp, binary Laves C14/C15, A15, sigma)?
 # EXPLORATORY: one MLIP (HydraGNN branch-7 OMat24 only), 0 K static energies plus ideal-solution configurational
-# entropy, a fixed PROTOTYPE set (a phase outside it is invisible), no DFT validation, no phonon entropy, no
+# entropy, a fixed PROTOTYPE set (a phase outside it is invisible), DFT validation deferred (DFT only for training data and the final validation), no phonon entropy, no
 # magnetic-state search. A "stable" verdict is "no lower-energy phase among those tried", not "no other phase exists".
 # Target cell: stages/competing_phases.sh builds target.extxyz next to this config (CELLS, default 4 = 128 sites,
 # composition from alloy-sro-six-element-lux.yaml, seeded random arrangement, no short-range order).
@@ -29,8 +29,10 @@ targets:
       - {source: W, replacement: Os, fraction: 0.025}
 unary_prototypes: [bcc, fcc, hcp]
 binary_prototypes: [laves_c14, laves_c15, a15, sigma]
-temperatures_K: [300, 573, 900, 1200, 1500]   # 573 K = cluster-dynamics-lux.yaml temperature_K
-operating_temperature_K: 573
+# 573 K = CuCrZr heat-sink/coolant side; 873 K = lower bound for K-doped W; 1173-1473 K = W armour in a high-flux
+# divertor (900-1200 degC), Terentyev et al., Nucl. Fusion 62, 026045 (2022), doi:10.1088/1741-4326/ac4062.
+temperatures_K: [300, 573, 873, 1173, 1473]
+operating_temperature_K: 1173   # 900 degC, same as cluster-dynamics-lux.yaml temperature_K
 relaxation: {fmax_eV_per_A: 0.02, max_steps: 400, maxstep_A: 0.1}
 stable_tolerance_eV_per_atom: 0.005
 metastable_tolerance_eV_per_atom: 0.050

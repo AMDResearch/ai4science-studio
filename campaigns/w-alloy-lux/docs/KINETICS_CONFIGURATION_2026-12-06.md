@@ -18,7 +18,7 @@ This document records the physics-based configuration decisions for unblocking `
 | **Alloy composition** | W640Ta128Cr64V96Hf32Mo64 | High-entropy BCC, designed for fusion |
 | **DFT cell** | 1,024 atoms, 25.28 Å | 180/2160 Ry, 3×3×3 k-mesh |
 | **Round-0 labeling cell** | 54 atoms, 9.48 Å | 3×3×3 BCC supercell, 6×6×6 k-mesh |
-| **Application** | Fusion neutron irradiation | ITER nominal: 300°C (573 K) |
+| **Application** | Fusion neutron irradiation | W armour of a high-flux divertor: 900 to 1,200 degC (1,173 to 1,473 K) |
 | **Cascade MLIP** | HydraGNN branch-7 (OMat24) | Qualified via mlip_qualification gate |
 
 ---
@@ -76,24 +76,22 @@ Sanity check: 54 atoms × (1.84e-29 m³/atom) ≈ 9.94e-28 m³ ✓
 
 ### temperature_K: Fusion Operating Point
 
-**Value**: **573 K** (300°C)
+**Value**: **1173 K** (900 degC)
 
-**Physics Justification**:
-- ITER nominal operational temperature: 300°C = 573 K
-- DEMO target: ≤ 350°C
-- **Critical sensitivity**: CME jump rates ~ exp(−E_b / k_B T)
-  - Temperature change of 50 K → ~20% change in defect mobility
-  - Alloying and defect state variations can dominate, but T is controllable parameter
-- **Literature validation**: Most W-alloy kinetics data at 300°C or higher
-- **Practical**: Easy to run sensitivity studies (± 50 K) later
+**Physics Justification** (corrected; the earlier 573 K / 300 degC value was an unsupported campaign choice):
+- Plasma-facing W armour in a high-flux divertor reaches about 1,200 degC at the surface; the ductile-operation
+  lower bound after irradiation is 900 to 1,100 degC for pure W and about 600 degC for K-doped rolled W.
+  Source: Terentyev et al., Nucl. Fusion 62, 026045 (2022), doi:10.1088/1741-4326/ac4062.
+- 573 K belongs to the CuCrZr heat sink / coolant side (upper limit 300 to 350 degC), not to W.
+- Sensitivity: rates scale as exp(-E_b / k_B T); run a sweep over 873, 1173 and 1473 K.
 
-**Expected defect dynamics at 573 K**:
-- Vacancy diffusion: relatively slow (barriers ~1.5 eV)
-- Interstitial diffusion: relatively fast (barriers ~0.35 eV)
+**Expected defect dynamics at 1173 K**:
+- Vacancy diffusion: thermally active (barrier ~1.5 eV)
+- Interstitial diffusion: very fast (barrier ~0.35 eV)
 - Frenkel recombination: competing process (depends on capture radius)
-- Clustering: slow (requires multiple defects to meet)
+- Clustering: requires multiple defects to meet
 
-**Next Steps**: After defect_neb_mlip.sh, can refine with MLIP-computed barriers. Temperature can be adjusted (e.g., 523 K for lower end, 623 K for upper).
+**Next Steps**: After defect_neb_mlip.sh, can refine with MLIP-computed barriers. Temperature can be adjusted (e.g., 873 K for lower end, 1473 K for upper).
 
 ### volume_m3: Cell Volume
 
@@ -312,7 +310,7 @@ times_s: [1, 10, 100, 1e3, 1e4, 1e5, 1e6]  # seconds
 ### Immediate (before unblocking):
 1. ✅ Cascade_sources values (10 cascades/bin, error on uncovered, 15% spectrum uncertainty)
 2. ✅ build_sources structure (n_target_atoms = 54, exclude uncovered, report composition drift)
-3. ✅ cluster_dynamics base config (T = 573 K, V = 8.59e-28 m³, mobilities provisional, Frenkel recombination)
+3. ✅ cluster_dynamics base config (T = 1173 K, V = 8.59e-28 m³, mobilities provisional, Frenkel recombination)
 4. ⏳ Are cascade yields physically sensible after cascades.sh?
 5. ⏳ Are MLIP defect barriers within literature range after defect_neb_mlip.sh?
 
@@ -331,9 +329,9 @@ times_s: [1, 10, 100, 1e3, 1e4, 1e5, 1e6]  # seconds
 ### Physics gaps (not addressed here):
 1. **W-alloy vs. W**: Alloying effects on defect barriers poorly characterized
 2. **Multi-defect states**: How do clusters form? No existing DFT/NEB for W-alloy clusters
-3. **Temperature effects**: MLIP trained at room temperature; extrapolation to 573 K uncertain
+3. **Temperature effects**: MLIP trained at room temperature; extrapolation to 1,173 K uncertain
 4. **Composition fluctuations**: W-alloy high-entropy; local composition variations not considered
-5. **Experimental validation**: No experimental kinetics data for W-alloy at 573 K in literature
+5. **Experimental validation**: No experimental kinetics data for this W-alloy at 1,173 K was found
 
 ---
 

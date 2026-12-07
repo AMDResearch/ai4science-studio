@@ -2,9 +2,11 @@
 # EXPLORATORY, never qualified. Inputs: the transition network of the kmc stage (kinetics build-network on the MLIP
 # NEB records) and the source terms of kinetics_sources (kinetics build-sources), which stages/cluster_dynamics.sh adds
 # under `sources:` from the file, never retyped. Every value below is a campaign decision with physics justification.
-# Configuration date: 2026-12-06. Physics context: W-alloy BCC, fusion reactor operating point (300°C nominal, ITER).
+# Configuration date: 2026-12-06. Physics context: W-alloy BCC, plasma-facing W armour of a fusion divertor
+# (900 to 1,200 degC at the surface, Terentyev et al., Nucl. Fusion 62, 026045 (2022), doi:10.1088/1741-4326/ac4062).
+# 573 K was the coolant/heat-sink side, not the W armour; replaced by 1,173 K (900 degC).
 # See docs/KINETICS_BLOCKERS.md for detailed explanation and unblocking roadmap.
-temperature_K: 573
+temperature_K: 1173
 population_unit: clusters
 volume_m3: 8.59e-28            # 54 atoms at BCC W density: 19.3 g/cm³, MA 183.84 g/mol (must match n_target_atoms in kinetics-sources-lux.yaml)
 states:                        # fixed by engine check_unit_defect_mapping

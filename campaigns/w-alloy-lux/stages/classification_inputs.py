@@ -94,7 +94,7 @@ def _phase_stability(root: Path, label: str = "base") -> tuple[str | None, str]:
     return verdict, (
         f"competing-phases-report.json target {label!r}: {verdict}, "
         f"{row.get('energy_above_hull_eV_per_atom')} eV/atom above the hull at {row.get('operating_temperature_K')} K; "
-        "MLIP only, fixed prototype set, 0 K energies plus ideal configurational entropy, no DFT check"
+        "MLIP only, fixed prototype set, 0 K energies plus ideal configurational entropy, DFT validation pending (final step)"
     )
 
 

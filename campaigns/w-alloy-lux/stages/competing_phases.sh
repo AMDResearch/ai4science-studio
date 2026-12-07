@@ -4,7 +4,7 @@
 # material_classification reported as "phase stability: not assessed: no alloy hull".
 # Targets: the six-element BCC cell and Re/Os-doped variants (config/competing-phases-lux.yaml); competitors: unary
 # bcc/fcc/hcp and binary Laves C14/C15, A15, sigma. EXPLORATORY: MLIP only (HydraGNN branch-7 OMat24), 0 K plus ideal
-# configurational entropy, fixed prototype set, no DFT check, no phonon entropy. The verdict is "no lower-energy
+# configurational entropy, fixed prototype set, DFT only as the final validation (not run), no phonon entropy. The verdict is "no lower-energy
 # phase among those tried".
 # Default = plan (CPU, no model: builds the target cell, counts structures, relaxes nothing). RUN=1 relaxes every
 # target and competitor with the MLIP (GPU, compute node, needs approval; requires a qualified model, as the other
