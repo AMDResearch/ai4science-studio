@@ -10,11 +10,16 @@
 # Exit 5: SPECTRA-PKA tool unusable.  Exit 1: the OpenMC transport run or `spectra-pka prepare` failed.
 # Env: SPECTRA_PKA_EXECUTABLE_PATH, PKA_DATA_DIRECTORY (TENDL matrices; fetch-data), OPENMC_ROOT
 #   (default: engine .hpc-build/lux/openmc), NEUTRON_SPECTRUM_FILE (optional override), RADIATION_TRANSPORT_CONFIG.
+# PKA_SPECTRUM_FILE (optional): you supply the PKA spectrum itself; this stage then does nothing (see pka_spectra.sh).
 set -uo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 mkdir -p "${OUTPUT_DIR}/logs"
 LOGS="${OUTPUT_DIR}/logs"; RAD="${OUTPUT_DIR}/radiation"; mkdir -p "${RAD}"
+if [ -n "${PKA_SPECTRUM_FILE:-}" ]; then
+  echo "RADIATION INPUTS: SKIPPED (PKA_SPECTRUM_FILE is set; stage pka_spectra imports it, no SPECTRA-PKA or OpenMC needed)"
+  exit 0
+fi
 export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${PROJECT_ROOT}/.hpc-build/lux/SPECTRA-PKA/spectra-pka}"
 export PKA_DATA_DIRECTORY="${PKA_DATA_DIRECTORY:-${PROJECT_ROOT}/../spectra-pka-data/TENDL2023n-pka}"
 OPENMC_ROOT="${OPENMC_ROOT:-${PROJECT_ROOT}/.hpc-build/lux/openmc}"

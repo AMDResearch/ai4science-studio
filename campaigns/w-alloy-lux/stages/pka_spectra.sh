@@ -4,12 +4,21 @@
 #   1. Requires ${OUTPUT_DIR}/radiation/spectra-pka-campaign.yaml (written by radiation_inputs).
 #   2. `external spectra-pka run --execute` (run + parse + validate), then `status` and `import`.
 # Exit 0: PKA spectra produced.  Exit 3: radiation_inputs not run.  Exit 5: executable missing.  Exit 1: run/parse failed.
+# Env PKA_SPECTRUM_FILE (optional): a reaction-labelled engine PKASpectrum JSON; skips SPECTRA-PKA (exit 2: file unusable).
 # NOTE: results are NOT_VALIDATED; the neutron spectrum is the unvalidated OpenMC D-T first-wall model.
 set -uo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 mkdir -p "${OUTPUT_DIR}/logs"
 LOGS="${OUTPUT_DIR}/logs"; CFG="${OUTPUT_DIR}/radiation/spectra-pka-campaign.yaml"
+
+# PKA_SPECTRUM_FILE: use your own reaction-labelled PKA spectrum; SPECTRA-PKA, OpenMC and radiation_inputs are not needed.
+if [ -n "${PKA_SPECTRUM_FILE:-}" ]; then
+  [ -f "${PKA_SPECTRUM_FILE}" ] || { echo "FAIL: PKA_SPECTRUM_FILE not found: ${PKA_SPECTRUM_FILE}"; exit 3; }
+  "${MATSIM_PY}" "${STAGE_DIR}/import_pka_spectrum.py" "${PKA_SPECTRUM_FILE}" "${OUTPUT_DIR}/radiation" || exit $?
+  echo "PKA SPECTRA: SUPPLIED (${PKA_SPECTRUM_FILE}); SPECTRA-PKA was not run"
+  exit 0
+fi
 export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${PROJECT_ROOT}/.hpc-build/lux/SPECTRA-PKA/spectra-pka}"
 
 if [ ! -f "${CFG}" ]; then

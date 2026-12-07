@@ -148,3 +148,10 @@ the file the `cascades` stage reads. It keeps only recoils of the alloy's own el
 Nb, Ti, ... transmutation daughters and H/He ions are dropped, and capture-product recoils of alloy elements count as displacements.
 `cascades.sh` runs the cascade (not only a preview) when `matsim-agents run` is called, so run it on a GPU node, never on a login node;
 dispatch needs a passing `mlip_qualification` record (job script pattern: sbatch --gpus=1, no -c, account per campaign).
+
+## Two ways to obtain the PKA spectrum
+
+1. Derive it (default): OpenMC (or `NEUTRON_SPECTRUM_FILE`) gives the neutron spectrum, `radiation_inputs` stages SPECTRA-PKA from the TENDL2023n matrices, `pka_spectra` runs it and writes the cascade-ready files.
+2. Supply it: set `PKA_SPECTRUM_FILE=<file>` (an engine `PKASpectrum` JSON, bare or in the `{"channel", "spectrum"}` wrapper). `radiation_inputs` then does nothing, and `pka_spectra` validates the file with the engine models (`stages/import_pka_spectrum.py`) and writes `radiation/pka-spectrum-reaction.json` and `pka-spectrum-cascade.json` with the same yield identity, plus `pka-spectrum-supplied.notes.json` (source SHA-256, entries, validation status). Neither SPECTRA-PKA nor OpenMC is needed.
+
+A supplied spectrum must carry a `product_kind` on every entry (the labels the engine's `select_products` writes), cover exactly the six campaign elements (the engine requires fractions that sum to 1), use MeV bins and non-negative rates. Its numbers are only as good as their source: record that source in the file's `provenance`. The elastic-only `radiation/pka-spectrum.json` is not written, so the cascade stage needs an engine that samples the labelled file (the pin does).

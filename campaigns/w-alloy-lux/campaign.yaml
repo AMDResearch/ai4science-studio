@@ -134,7 +134,7 @@ stages:
   - id: radiation_inputs
     kind: task
     ref: "matsim-agents:w-alloy-lux-radiation-inputs"
-    description: "Guide step 7: computes the neutron spectrum with OpenMC (config/radiation-transport-lux.yaml: illustrative, unvalidated 14.1 MeV slab; override with NEUTRON_SPECTRUM_FILE) and stages SPECTRA-PKA inputs from the TENDL2023n matrices (PKA_DATA_DIRECTORY). SPECTRA-PKA is executed by the pka_spectra stage."
+    description: "Guide step 7: computes the neutron spectrum with OpenMC (config/radiation-transport-lux.yaml: illustrative, unvalidated 14.1 MeV slab; override with NEUTRON_SPECTRUM_FILE) and stages SPECTRA-PKA inputs from the TENDL2023n matrices (PKA_DATA_DIRECTORY). SPECTRA-PKA is executed by the pka_spectra stage. With PKA_SPECTRUM_FILE set (your own PKA spectrum) this stage does nothing."
     required_for_next: [pka_spectra]
     uses: []   # CPU: SPECTRA-PKA is a 1-node no-GPU job; OpenMC activation has no GPU path in the guide
     compute: false
@@ -143,7 +143,7 @@ stages:
   - id: pka_spectra
     kind: task
     ref: "matsim-agents:w-alloy-lux-pka-spectra"
-    description: "Executes SPECTRA-PKA on the inputs staged by radiation_inputs, then parses and validates the PKA spectra (numerically NOT_VALIDATED; the neutron spectrum is the unvalidated OpenMC D-T model)."
+    description: "Executes SPECTRA-PKA on the inputs staged by radiation_inputs, then parses and validates the PKA spectra (with PKA_SPECTRUM_FILE it instead validates and stages your own labelled spectrum, no SPECTRA-PKA; numerically NOT_VALIDATED; the neutron spectrum is the unvalidated OpenMC D-T model)."
     required_for_next: []
     uses: []   # CPU: SPECTRA-PKA is a 1-node no-GPU job
     compute: false
