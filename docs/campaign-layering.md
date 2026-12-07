@@ -223,8 +223,9 @@ wrapper stages, or `AI4S_PYTHON` set so the wrapper renders it; see `setup/lux-l
 `PARTITION` > a matching WORKLOAD row (exact `n_atoms`+`n_kpoints`, else `n_atoms`; the default row never applies) > the wrapper literal (kconv
 1 node 04:00:00; 1,024 atoms 8 nodes 12:00:00). The site partition becomes `-p` on the command line when a plan is read; the job scripts carry no
 `#SBATCH -p/-N/-t` lines, so nodes, partition and walltime come only from the command line. `campaign_launch.sh` forwards `NODES`/`WALLTIME` to a wrapper
-stage only when the user set them (`--nodes`/`--time` or an exported `NODES`/`WALLTIME`); the campaign `allocation_nodes` is never forwarded, so the workloads row
-(128 atoms x 4 k-points = 1 node) takes effect for `dft_128atom_test`. Slurm logs go to `LOG_DIR` (default `OUTPUT_DIR/logs`, else `<run dir>/slurm-logs`), not the repo worktree.
+stage as follows: `NODES` only when the user set it (`--nodes` or an exported `NODES`; the campaign `allocation_nodes` is never forwarded, so the workloads row
+(128 atoms x 4 k-points = 1 node) takes effect for `dft_128atom_test`); `WALLTIME` is `--time`, else an exported `WALLTIME`, else the campaign-derived stage
+walltime (02:00:00 for `dft_128atom_test`). Slurm logs go to `LOG_DIR` (default `OUTPUT_DIR/logs`, else `<run dir>/slurm-logs`), not the repo worktree.
 
 ## Site launch facts (declared copy)
 

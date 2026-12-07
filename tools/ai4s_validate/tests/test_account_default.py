@@ -109,23 +109,22 @@ class LauncherAccount(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=6 WALLTIME=01:00:00 \S*submit-qe-kconv-lux\.sh")
 
-    def test_wrapper_stage_forwards_nothing_when_nothing_is_set(self) -> None:
-        # The campaign allocation_nodes (8) and the stage walltime are NOT the shape of a wrapper stage: the launch-plan workloads
-        # row (128 atoms x 4 k-points = 1 node) and the wrapper literals must apply.
+    def test_wrapper_stage_forwards_campaign_walltime_but_not_nodes(self) -> None:
+        # The campaign allocation_nodes (8) is NOT the shape of a wrapper stage: the launch-plan workloads row (128 atoms x 4 k-points
+        # = 1 node) must apply, so NODES is not forwarded. The campaign-derived stage WALLTIME (02:00:00) is forwarded as before.
         r = self.run_launcher(("--stage", "dft_128atom_test"))
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" \S*submit-qe-kconv-lux\.sh")
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" WALLTIME=02:00:00 \S*submit-qe-kconv-lux\.sh")
         self.assertNotIn("NODES=", r.stdout.split("wrapper command", 1)[1])
-        self.assertNotIn("WALLTIME=", r.stdout.split("wrapper command", 1)[1])
 
     def test_wrapper_stage_forwards_an_exported_nodes_value(self) -> None:
         r = self.run_launcher(("--stage", "dft_128atom_test"), NODES="3")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=3 \S*submit-qe-kconv-lux\.sh")
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=3 WALLTIME=02:00:00 \S*submit-qe-kconv-lux\.sh")
 
     def test_wrapper_stage_cli_nodes_wins_over_exported(self) -> None:
         r = self.run_launcher(("--stage", "dft_128atom_test", "--nodes", "2"), NODES="3")
-        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=2 \S*submit-qe-kconv-lux\.sh")
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=2 WALLTIME=02:00:00 \S*submit-qe-kconv-lux\.sh")
 
     def test_unlisted_account_rejected(self) -> None:
         r = self.run_launcher(ACCOUNT="lrn999")
