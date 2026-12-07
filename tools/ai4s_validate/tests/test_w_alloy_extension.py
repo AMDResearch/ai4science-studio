@@ -148,6 +148,21 @@ def test_every_mlip_stage_requires_the_qualified_model():
     assert "SKIP" not in helper.upper().replace("SKIPPED", "")
 
 
+def test_relaxed_defect_catalog_requires_the_qualified_model():
+    text = (CAMP / "stages" / "defect_catalog.sh").read_text()
+    relax = text.split('if [[ "${RELAX:-0}" == 1 ]]; then')[1].split("\nfi")[0]
+    assert "RUN=1 require_qualified_model" in relax
+
+
+def test_generate_inputs_defaults_the_scf_profile_from_campaign_yaml():
+    import yaml
+
+    text = (CAMP / "stages" / "generate_inputs.sh").read_text()
+    assert "AI4S_SCF_PROFILE" in text and "scf_profile" in text
+    assert text.index("export AI4S_SCF_PROFILE") < text.index('launchers/prepare-walloy-lux.sh" full')
+    assert yaml.safe_load((CAMP / "campaign.yaml").read_text())["engine"]["scf_profile"]
+
+
 def test_dft_validation_is_gated_on_the_dft_flag():
     import yaml
 

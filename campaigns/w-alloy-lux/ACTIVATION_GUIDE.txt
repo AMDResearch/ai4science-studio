@@ -56,7 +56,7 @@ CURRENT STATUS:
   RUN_MODE: plan           (dry-run mode, nothing running)
   
   All stages:              configured ✓
-  All physics:             frozen ✓
+  Physics values (7-8):    set in config ✓
   GPU resources:           not consumed ✓
   Jobs submitted:          none ✓
 
@@ -85,11 +85,11 @@ DOCUMENTATION (If You Want Details):
 
   READY_TO_ACTIVATE.md ..................... How to activate (this file)
   config/STAGE_EXECUTION_CONTROL.yaml ..... Master control (RUN_MODE switch)
-  config/al.yaml .......................... Active learning config (all frozen)
+  config/al.yaml .......................... Active learning config (engine template)
   config/campaign-lux.yaml ............... DFT config (stages 7-8)
   deployments-lux/.env.lux-plan ......... Env vars for dry-run mode
   deployments-lux/.env.lux-dispatch ..... Env vars for full execution
-  docs/APPROVAL_CHECKLIST_2026-12-06.md . Detailed rationale (reference)
+  docs/KINETICS_CONFIGURATION_2026-12-06.md  Kinetics rationale (reference)
 
 ═════════════════════════════════════════════════════════════════════════════
 
@@ -164,7 +164,7 @@ NEXT STEPS:
 🎯 SUMMARY
 
   ✅ All stages configured
-  ✅ All physics frozen
+  ✅ Physics values (7-8) set in config
   ✅ Nothing running (plan mode)
   ✅ Ready to activate with 1 value change
   ✅ Will run all 4 stages in ~1 week

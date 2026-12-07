@@ -103,7 +103,7 @@ configuration_status:
       resource_pool: dft (8 GPU nodes, 1 node per job)
       expected_duration: 24 h walltime (15 jobs concurrent)
       expected_node_hours: 180-360 h
-    approval_decisions: FROZEN (no further decisions needed)
+    approval_decisions: set in config files
   
   stage_8_defect_migration:
     status: ✅ READY (depends on stage 7)
@@ -117,7 +117,7 @@ configuration_status:
       resource_pool: dft (same as stage 7)
       expected_duration: 6 h walltime (3 NEB chains)
       expected_node_hours: 10-20 h
-    approval_decisions: FROZEN (no further decisions needed)
+    approval_decisions: set in config files
   
   stage_10_active_learning:
     status: TEMPLATE (engine production AL config, PR #165; set the AL_* variables per run)
@@ -146,7 +146,7 @@ configuration_status:
       resource_pool: train (1 GPU, shared with mlip/dft)
       expected_duration: 2-3 h walltime (after AL round 3)
       expected_node_hours: <1 h
-    approval_decisions: FROZEN
+    approval_decisions: defaults in stages/finetune.sh; FT_ROUNDS is set per run
 
   stage_16_material_classification:
     status: ✅ ACTIVE (plan by default)

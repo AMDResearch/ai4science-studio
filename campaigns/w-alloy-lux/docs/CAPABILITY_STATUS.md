@@ -43,14 +43,14 @@
 - **Enforcement**: Exit 1 if model fails; blocks all downstream MLIP stages
 
 #### 4. **Kinetics Framework** ✅
-- **Status**: INTEGRATED but BLOCKED (awaiting config decisions)
+- **Status**: INTEGRATED and configured (the two kinetics configs hold no `null` values; the stages need their upstream outputs)
 - **Components**:
   - `defect_catalog.sh`: 161 defect entries (engine #128)
   - `defect_neb_mlip.sh`: MLIP barriers
   - `kmc.sh`: kinetics network building
-  - `kinetics_sources.sh`: **BLOCKED** (exit 5) → needs `config/kinetics-sources-lux.yaml`
-  - `cluster_dynamics.sh`: **BLOCKED** (exit 5) → needs `config/cluster-dynamics-lux.yaml`
-- **Why blocked**: Policy decisions not yet set by user
+  - `kinetics_sources.sh`: config `config/kinetics-sources-lux.yaml` complete; needs the cascade report and PKA spectrum
+  - `cluster_dynamics.sh`: config `config/cluster-dynamics-lux.yaml` complete; needs the kmc network (and optionally `kinetics/sources.json`)
+- **Gate**: exit 5 only if a config value is set back to `null`
 
 #### 5. **Radiation Damage Pipeline** ✅
 - **Status**: FULLY INTEGRATED

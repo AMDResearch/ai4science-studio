@@ -1,10 +1,10 @@
-# Why kinetics_sources and cluster_dynamics Are Blocked
+# How kinetics_sources and cluster_dynamics Are Gated
 
 ## TL;DR
 
-Both stages exit with **status 5** because their config files contain `null` values requiring user decisions. They're **exploratory** (not on the MLIP qualification path), so the campaign doesn't halt—just those two stages.
+**Current status: configured, not blocked.** `config/kinetics-sources-lux.yaml` and `config/cluster-dynamics-lux.yaml` hold no `null` values, and the stages' own check (`stages/kinetics_inputs.py check`) returns 0 on both (see `docs/KINETICS_CONFIGURATION_2026-12-06.md`). The stages still stop on missing upstream outputs (cascade report, PKA spectrum, kmc network) until those stages have run.
 
-**Leave them blocked.** Run the campaign to `kmc` and get the qualified MLIP + kinetics network. Revisit these stages later when cascades complete and you have evidence for kinetics parameters.
+The rest of this file describes the gate itself: a stage exits with **status 5** if its config contains a `null` value. The two stages are **exploratory** (not on the MLIP qualification path), so a status 5 stops only them, not the campaign.
 
 ---
 

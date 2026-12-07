@@ -55,16 +55,16 @@ resume stage dft_1024_scf --dispatch
 
 ---
 
-## 📋 What's Pre-Configured (All Decisions Frozen)
+## 📋 What's Pre-Configured
 
 | Stage | Config File | Decisions Baked In | Status |
 |-------|-------------|-------------------|--------|
-| **7: dft_1024_scf** | `config/campaign-lux.yaml` | Cutoffs (180/2160 Ry), k-points (3×3×3), mixing_beta=0.1, engine `scf_profile: hard-metal-conservative` (campaign.yaml) | ✅ Locked |
-| **8: defect_migration** | (inherits from stage 7) | NEB settings, climbing-image method | ✅ Locked |
+| **7: dft_1024_scf** | `config/campaign-lux.yaml` | Cutoffs (180/2160 Ry), k-points (3×3×3), mixing_beta=0.1, engine `scf_profile: hard-metal-conservative` (campaign.yaml) | Set in config |
+| **8: defect_migration** | (inherits from stage 7) | NEB settings, climbing-image method | Set in config |
 | **10: active_learning** | `config/al.yaml` (engine production template, PR #165) | Four-seed ensemble, 5000-step MD, per-run `AL_*` variables, trainer off | Template; set `AL_*` per run |
 | **11: finetune** | `stages/finetune.sh` | FT_STRESS_WEIGHT (1.0), variants magnetic 2 + control 0 | Defaults in the script |
 
-**All physics decisions** are written into config files. No further choices needed.
+The physics values are written into config files. Stages 10 and 11 still need per-run variables (`AL_*`, `FT_ROUNDS`), and `ood_committee` and `transmutation_timeline` need `COMMITTEE_*` and `INVENTORY_JSON`.
 
 ---
 
@@ -115,7 +115,7 @@ FT_STRESS_WEIGHT=1.0
 
 ### Immediate (Now)
 - ✅ All stages pre-configured
-- ✅ All configs frozen
+- ✅ Stage 7 and 8 configs set (stage 10 and 11 take per-run variables)
 - ✅ Nothing running
 
 ### When You're Ready to Run
@@ -209,7 +209,7 @@ sacctmgr show association user=$USER format=Account,GrpTRESMins
 
 | File | Purpose |
 |------|---------|
-| [APPROVAL_CHECKLIST_2026-12-06.md](./docs/APPROVAL_CHECKLIST_2026-12-06.md) | Detailed rationale for every config choice |
+| [KINETICS_CONFIGURATION_2026-12-06.md](./docs/KINETICS_CONFIGURATION_2026-12-06.md) | Rationale for the kinetics configuration |
 | [STAGE_EXECUTION_CONTROL.yaml](./config/STAGE_EXECUTION_CONTROL.yaml) | Master control file (RUN_MODE) |
 | [al.yaml](./config/al.yaml) | Engine production AL template (`AL_*` variables per run) |
 | [campaign-lux.yaml](./config/campaign-lux.yaml) | DFT settings (stage 7, 8) |
@@ -261,8 +261,7 @@ resume stage active_learning --plan   # Validates only (override)
 ## 🎯 Bottom Line
 
 ✅ **Everything is ready.**  
-✅ **No more decisions needed.**  
-✅ **All physics is frozen.**  
+✅ **Physics values for stages 7-8 are set in config files; stages 10-11 take per-run variables.**  
 ✅ **Change one value to activate all 4 stages.**  
 ✅ **Stages will run in sequence (1-2 and 3 in parallel).**  
 ✅ **Results in ~1 week.**  

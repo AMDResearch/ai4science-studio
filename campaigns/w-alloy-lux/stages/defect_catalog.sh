@@ -12,7 +12,10 @@ need() { matsim_agents "$@" --help >/dev/null 2>&1 || { echo "BLOCKED: 'matsim-a
 need defects catalog
 mkdir -p "${OUTPUT_DIR}/logs"
 export MATSIM_HYDRAGNN_LOGDIR="${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}"
-if [[ "${RELAX:-0}" == 1 ]]; then : "${MATSIM_HYDRAGNN_CHECKPOINT:?set MATSIM_HYDRAGNN_CHECKPOINT}"; fi
+if [[ "${RELAX:-0}" == 1 ]]; then
+  : "${MATSIM_HYDRAGNN_CHECKPOINT:?set MATSIM_HYDRAGNN_CHECKPOINT}"
+  RUN=1 require_qualified_model   # RELAX=1 calls the MLIP: needs the mlip_qualification record (exit 8)
+fi
 if [[ -z "${LATTICE_A:-}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
   LATTICE_A="$("${MATSIM_PY}" -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["lattice_parameter_A"])' "${OUTPUT_DIR}/host/W/equilibrium.json")"
 fi
