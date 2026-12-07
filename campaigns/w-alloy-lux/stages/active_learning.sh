@@ -5,7 +5,9 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
-source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh"   # exports HYDRAGNN_DIR for the MLIP config (frozen pin)
+# Default checkout is <dir of the engine>/HydraGNN-e4b-frozen-<pin>; set HYDRAGNN_ROOT (or PROJ) if it lives elsewhere.
+source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh" \
+  || { echo "FAIL: no pinned HydraGNN checkout; set HYDRAGNN_ROOT to a clean checkout at the commit in the engine's benchmarks/e4_mlip/frozen-source.json" >&2; exit 7; }
 AL_DIR="${OUTPUT_DIR}/al-campaign"
 mkdir -p "${OUTPUT_DIR}/logs"
 [[ -e "${AL_DIR}" ]] && { echo "refusing to overwrite ${AL_DIR}" >&2; exit 2; }
