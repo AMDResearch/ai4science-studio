@@ -65,8 +65,10 @@ How to build the kinetics network from cascades:
 | `defect_sources.vacancies` | ClusterSourceSpec | ❌ | see below | Vacancy state → kinetics mapping |
 | `defect_sources.interstitials` | ClusterSourceSpec | ❌ | see below | Interstitial state → kinetics mapping |
 
-**ClusterSourceSpec** = `{state: "v"/"i", n_target_atoms: int, reservoir: str}`
-- `state`: "v" (1 vacancy) or "i" (1 interstitial) [fixed by engine]
+**ClusterSourceSpec** = `{state: <ClusterState mapping>, n_target_atoms: int, reservoir: str}`
+- `state`: an engine `ClusterState` mapping, not a string label. The unit states are fixed by the engine
+  (`check_unit_defect_mapping`): vacancy `{n_vacancies: 1, n_helium: 0, n_hydrogen: 0, environment: bulk}`,
+  interstitial `{n_vacancies: 0, n_helium: 0, n_hydrogen: 0, n_interstitials: 1, environment: bulk}`
 - `n_target_atoms`: atomic supercell size (must match cluster_dynamics volume_m3)
 - `reservoir`: name of the reservoir (e.g., "bulk")
 
@@ -74,11 +76,11 @@ Example:
 ```yaml
 defect_sources:
   vacancies:
-    state: v
+    state: {n_vacancies: 1, n_helium: 0, n_hydrogen: 0, environment: bulk}
     n_target_atoms: 54        # 3x3x3 BCC supercell
     reservoir: bulk
   interstitials:
-    state: i
+    state: {n_vacancies: 0, n_helium: 0, n_hydrogen: 0, n_interstitials: 1, environment: bulk}
     n_target_atoms: 54
     reservoir: bulk
 ```

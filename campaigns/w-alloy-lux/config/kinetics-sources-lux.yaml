@@ -33,11 +33,11 @@ build_sources:
   spectrum_relative_sigma: 0.15    # 15% (consistency check with cascade_sources)
   defect_sources:
     vacancies:
-      state: v
+      state: {n_vacancies: 1, n_helium: 0, n_hydrogen: 0, environment: bulk}
       n_target_atoms: 54           # 3×3×3 BCC supercell (round-0 DFT labeling cell size)
       reservoir: bulk
     interstitials:
-      state: i
+      state: {n_vacancies: 0, n_helium: 0, n_hydrogen: 0, n_interstitials: 1, environment: bulk}
       n_target_atoms: 54           # Must match cluster_dynamics volume_m3
       reservoir: bulk
   species_interstitial_sources: {}   # emitted light ions (He, H, ...) and interstitial non-host daughters: one entry each
