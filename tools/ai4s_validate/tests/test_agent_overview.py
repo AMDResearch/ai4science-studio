@@ -139,13 +139,17 @@ class Overview(unittest.TestCase):
     def test_dry_run_has_not_started_stage_agents_and_no_running(self) -> None:
         ov = self.build()
         rows = {r["agent_id"]: r for r in ov["rows"]}
-        self.assertEqual(set(rows), {"stage:dft_128atom_test", "stage:dft_1024_scf", "stage:defect_migration", "stage:active_learning", "stage:dft_validation"})
+        self.assertEqual({k for k, r in rows.items() if r["origin"] == "stage-job"},
+                         {"stage:dft_128atom_test", "stage:dft_1024_scf", "stage:defect_migration", "stage:active_learning", "stage:dft_validation"})
+        self.assertEqual({k for k, r in rows.items() if r["origin"] == "declared"}, {"dft-watch", "node-hour-watch"})  # campaigns/w-alloy-lux agents:
+        self.assertEqual({r["state"] for r in rows.values() if r["origin"] == "declared"}, {"not-started"})
         self.assertEqual(rows["stage:dft_128atom_test"]["state"], "not-started")
         self.assertEqual(rows["stage:dft_1024_scf"]["state"], "blocked")
         self.assertIn("approval", (rows["stage:defect_migration"]["waiting_on"] or ""))
         self.assertEqual(rows["stage:defect_migration"]["authority"], "needs-approval")
         self.assertNotIn("running", {r["state"] for r in ov["rows"]})
-        self.assertTrue(all(r["placement"]["where"] == "lux_compute" for r in ov["rows"]))
+        self.assertTrue(all(r["placement"]["where"] == "lux_compute" for r in ov["rows"] if r["origin"] == "stage-job"))
+        self.assertTrue(all(r["placement"]["where"] == "login" for r in ov["rows"] if r["origin"] == "declared"))
         st = {s["id"]: s for s in ov["stages"]}
         self.assertEqual(st["offline_checks"]["state"], "unknown")  # login stage: not visible to Slurm
         self.assertEqual(st["offline_checks"]["where"], "login")
@@ -260,7 +264,10 @@ class Views(unittest.TestCase):
         both = overview.apply_filters(rows, types={"science"}, states={"failed"})
         self.assertEqual({r["agent_id"] for r in both}, {"stage:dft_128atom_test/900004", "stage:dft_1024_scf/900005"})
         self.assertEqual(overview.apply_filters(rows, types={"infra"}), [])
-        self.assertEqual({r["stage_id"] for r in overview.apply_filters(rows, stages={"dft_1024_scf"})}, {"dft_1024_scf"})
+        on_1024 = overview.apply_filters(rows, stages={"dft_1024_scf"})
+        self.assertEqual({r["stage_id"] for r in on_1024 if r["origin"] == "stage-job"}, {"dft_1024_scf"})
+        self.assertIn("dft-watch", {r["agent_id"] for r in on_1024})  # group-scoped declared agents match on every stage they cover
+        self.assertNotIn("stage:dft_validation", {r["agent_id"] for r in on_1024})
         s = overview.summarize(rows)
         self.assertEqual(s["state"]["running"], 1)
         self.assertEqual(s["type"]["science"], 8)
@@ -269,7 +276,7 @@ class Views(unittest.TestCase):
         text = textview.render(self.ov, NOW)
         head = text.splitlines()[2].split()
         self.assertEqual(head, ["ID", "TYPE", "INTENT", "WHERE", "STATE", "AGE", "NODES/GPUS", "NODE-H", "HEARTBEAT"])
-        self.assertIn("by type : monitor 1, science 8, helper 1", text)
+        self.assertIn("by type : monitor 3, science 8, helper 1", text)
         self.assertIn("running 1", text)
         self.assertIn("5s ago", text)
         self.assertIn("1h30m", text)
@@ -277,7 +284,7 @@ class Views(unittest.TestCase):
         self.assertIn("dependency, not a placement", text)
         self.assertNotIn("account", text.lower())
         only = textview.render(self.ov, NOW, states={"running"})
-        self.assertIn("1 of 10 agents shown", only)
+        self.assertIn("1 of 12 agents shown", only)
         self.assertNotIn("stage:dft_1024_scf", only)
 
     def test_fmt_dur(self) -> None:
@@ -319,7 +326,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(rc, 0)
         v = Draft202012Validator(EVENT_SCHEMA)
         lines = [json.loads(x) for x in out.splitlines()]
-        self.assertEqual({x["agent_id"] for x in lines}, {"kconv-watch@dft_128atom_test", "notes-bot"})
+        self.assertEqual({x["agent_id"] for x in lines}, {"kconv-watch@dft_128atom_test", "notes-bot", "dft-watch", "node-hour-watch"})
         for x in lines:
             self.assertEqual(list(v.iter_errors(x)), [])
 

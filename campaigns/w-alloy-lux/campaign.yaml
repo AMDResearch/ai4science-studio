@@ -117,6 +117,24 @@ inputs:
     required: false
     description: Bearer key for the hosted LLM proxy (or set MATSIM_VLLM_KEY_FILE). Only its length is ever printed. No W-alloy stage uses an LLM today.
 
+# Declared agents (inert; see docs/agent-overview.md). Nothing launches or consumes them: the agent overview lists them next to the
+# Slurm jobs of the stages they watch. Read-only monitors only: no agent here may submit, cancel or edit anything.
+agents:
+  - name: dft-watch
+    kind: monitor
+    scope: group
+    targets: [dft_128atom_test, dft_1024_scf]
+    intent: watch pw.out convergence and GPU utilization
+    authority: read-only
+    placement: login
+  - name: node-hour-watch
+    kind: monitor
+    scope: group
+    targets: [dft_128atom_test, dft_1024_scf, defect_migration, active_learning]
+    intent: compare node-hours consumed and committed against the campaign cap
+    authority: read-only
+    placement: login
+
 stages:
   - id: stage_pseudopotentials
     kind: task

@@ -38,11 +38,16 @@ class Agents(unittest.TestCase):
         self.path.write_text(yaml.safe_dump(data, sort_keys=False))
         return {f.code for f in check_campaigns(self.tmp).errors}
 
-    def test_no_shipped_campaign_declares_agents(self) -> None:
+    def test_shipped_declarations_are_inert_read_only_monitors(self) -> None:
+        declared = {}
         for p in (REAL / "campaigns").glob("*/campaign.yaml"):
             d = yaml.safe_load(p.read_text())
-            self.assertNotIn("agents", d, p)
-            self.assertFalse([s for s in d["stages"] if "agents" in s], p)
+            self.assertFalse([s for s in d["stages"] if "agents" in s], p)  # stage-level hooks stay out of the stage objects (Max edits those)
+            declared[d["name"]] = d.get("agents") or []
+        self.assertEqual({n for n, a in declared.items() if a}, {"w-alloy-lux"})
+        for a in declared["w-alloy-lux"]:
+            self.assertEqual((a["kind"], a["authority"], a.get("placement")), ("monitor", "read-only", "login"), a["name"])
+            self.assertNotIn("settings", a)
 
     def test_valid_declarations(self) -> None:
         def m(d):
@@ -70,7 +75,7 @@ class Agents(unittest.TestCase):
         _site, camp = cr.load_layers(self.path, self.tmp)
         self.codes(lambda d: self.stage(d, "offline_checks").update(agents=[{"name": "o", "kind": "optimize", "intent": "tune it", "authority": "may-submit"}]))
         _site, camp = cr.load_layers(self.path, self.tmp)
-        row = cr.agents_listing(camp)[0]
+        row = next(r for r in cr.agents_listing(camp) if r["name"] == "o")
         self.assertEqual((row["kind"], row["intent"], row["authority"], row["placement"]), ("optimizer", "tune it", "may-submit", "login"))
 
     def test_unknown_kind_scope_and_extra_keys(self) -> None:
@@ -131,12 +136,13 @@ class Agents(unittest.TestCase):
         for key in ("env", "resources_plan", "allocation_nodes", "bindings"):
             self.assertEqual(base[key], new[key], key)
 
-    def test_cli_lists_none_for_shipped_campaign(self) -> None:
+    def test_cli_lists_declared_agents_for_shipped_campaign(self) -> None:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = cr.main([str(REAL / "campaigns/w-alloy-lux/campaign.yaml"), "agents"])
         self.assertEqual(rc, 0)
-        self.assertIn("no agents declared", buf.getvalue())
+        self.assertIn("dft-watch", buf.getvalue())
+        self.assertIn("kind=monitor", buf.getvalue())
 
 
 if __name__ == "__main__":

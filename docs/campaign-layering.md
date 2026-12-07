@@ -276,8 +276,8 @@ roles may attach later, individually or collectively. A stage may carry `agents:
 `targets` (stage ids, a collective agent); a stage-level hook defaults to `stage`, a campaign-level one to `campaign`. The check
 `campaign-agent` verifies that targets resolve and that scope matches where the hook is declared; `campaign-agent-settings` rejects physics
 keys (the same list as everywhere else) inside `settings`. The hooks are inert: the launcher and the renders ignore them, and
-`python -m ai4s_validate.campaign_render <campaign.yaml> agents` only lists them. No agent is implemented and no shipped campaign
-declares one. `optimize` (the original spelling) is still accepted and listed as `optimizer`. `intent` (one line), `authority`
+`python -m ai4s_validate.campaign_render <campaign.yaml> agents` only lists them. No agent is implemented; the only shipped declarations are two
+read-only monitors (w-alloy-lux: `dft-watch`, `node-hour-watch`). `optimize` (the original spelling) is still accepted and listed as `optimizer`. `intent` (one line), `authority`
 (`read-only|may-submit|needs-approval`, descriptive) and `placement` (`login|lux_compute|lux_k8s`, default login) are optional; the read-only
 agent overview ([agent-overview.md](agent-overview.md)) shows them next to live Slurm state.
 
