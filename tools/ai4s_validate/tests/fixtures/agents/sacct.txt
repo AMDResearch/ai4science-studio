@@ -1,0 +1,4 @@
+900001|walloy-kconv|COMPLETED|batch|1|billing=128,cpu=128,gres/gpu=8,node=1|01:05:00|02:00:00|2026-12-06T08:00:00|2026-12-06T09:05:00|lux050|0:0
+900004|walloy-kconv|TIMEOUT|batch|2|billing=256,cpu=256,gres/gpu=16,node=2|02:00:00|02:00:00|2026-12-06T12:00:00|2026-12-06T14:00:00|lux[060-061]|0:15
+900002|walloy-kconv|RUNNING|batch|3|billing=384,cpu=384,gres/gpu=24,node=3|01:30:00|02:00:00|2026-12-07T10:00:00|Unknown|lux[101-103]|0:0
+900005|walloy-qe1024|CANCELLED by 1234|batch|8|billing=1024,cpu=1024,gres/gpu=64,node=8|00:00:00|12:00:00|Unknown|2026-12-06T16:00:00|None assigned|0:0

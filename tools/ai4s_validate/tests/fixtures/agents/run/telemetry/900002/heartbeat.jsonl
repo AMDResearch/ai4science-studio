@@ -1,0 +1,3 @@
+{"event":"heartbeat","ts":"2026-12-07T11:29:10Z","slurm_jobid":"900002","stage_id":"dft_128atom_test","source":"omnistat","state":"running","omnistat":"up","gpu_util_mean":41.5,"load1":12.0}
+not json at all
+{"event":"heartbeat","ts":"2026-12-07T11:29:55Z","slurm_jobid":"900002","stage_id":"dft_128atom_test","source":"omnistat","state":"running","omnistat":"up","gpu_util_mean":43.25,"load1":12.5}

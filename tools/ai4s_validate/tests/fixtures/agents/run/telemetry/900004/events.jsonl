@@ -1,0 +1,2 @@
+{"event":"start","ts":"2026-12-06T12:00:05Z","slurm_jobid":"900004","stage_id":"dft_128atom_test","source":"none","hosts":["lux060","lux061"],"reason":"module missing"}
+{"event":"end","ts":"2026-12-06T14:00:02Z","slurm_jobid":"900004","stage_id":"dft_128atom_test","source":"none","stop_took_s":1}
