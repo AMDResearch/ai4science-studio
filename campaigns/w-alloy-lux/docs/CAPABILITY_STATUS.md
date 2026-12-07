@@ -46,7 +46,7 @@
 #### 4. **Kinetics Framework** ✅
 - **Status**: INTEGRATED and configured (the two kinetics configs hold no `null` values; the stages need their upstream outputs)
 - **Components**:
-  - `defect_catalog.sh`: 161 defect entries (engine #128)
+  - `defect_catalog.sh`: 180 defect entries at the pin, 12 of them He/H bubbles (engine #128, #164)
   - `defect_neb_mlip.sh`: MLIP barriers
   - `kmc.sh`: kinetics network building
   - `kinetics_sources.sh`: config `config/kinetics-sources-lux.yaml` complete; needs the cascade report and PKA spectrum

@@ -50,6 +50,7 @@ class WAlloyDefectConfigs(unittest.TestCase):
         self.assertEqual(cfg.catalog.solutes, ("Ta", "Cr", "V", "Hf", "Mo"))
         self.assertEqual(cfg.catalog.transmutation, ("Re", "Os"))
         self.assertIsNotNone(cfg.catalog.gas)
+        self.assertIsNotNone(cfg.catalog.bubbles)  # engine #164 (in the pin): the stage no longer drops the block
         cat = tmp / "catalog"
         dc.generate_catalog(cfg, cat)
         _render("neb", cat, CAMP / "config" / "defect-neb-mlip-lux.yaml", tmp / "neb.yaml")

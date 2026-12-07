@@ -191,6 +191,12 @@ def test_relaxed_defect_catalog_requires_the_qualified_model():
     assert "RUN=1 require_qualified_model" in relax
 
 
+def test_defect_catalog_keeps_the_bubbles_block_of_the_pinned_engine():
+    text = (CAMP / "stages" / "defect_catalog.sh").read_text()
+    assert "bubbles:/d" not in text  # the pre-#164 fallback was removed: the pin (d48ea6a5) contains engine #164
+    assert "bubbles:" in (CAMP / "config" / "defect-catalog-lux.yaml").read_text()
+
+
 def test_generate_inputs_defaults_the_scf_profile_from_campaign_yaml():
     import yaml
 

@@ -365,7 +365,7 @@ stages:
   - id: defect_catalog
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-catalog"
-    description: "Stage 7a: enumerate defect states (vacancy, SIA dumbbells, clusters, solute complexes). Engine `defects catalog plan|generate` (161 entries: vacancy clusters, voids, SIA, loops, solute complexes, Re/Os, He/H)."
+    description: "Stage 7a: enumerate defect states (vacancy, SIA dumbbells, clusters, solute complexes). Engine `defects catalog plan|generate` (180 entries from `catalog plan` at the pin d48ea6a5: vacancy clusters, voids, SIA, loops, solute complexes, Re/Os, He/H gas complexes and 12 He/H bubbles)."
     required_for_next: [defect_neb_mlip]
     uses: []
     compute: false

@@ -56,7 +56,7 @@ Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperat
 | `material_classification` | BLOCKED, exit 6: `examples/materials_classification_runner.py` absent (engine #161/#162) | engine runner present (`--cascade-report` found); `blocked:` in campaign.yaml: needs the cascade report and `cluster-dynamics/out/cluster-dynamics.json` (exit 3), which need a qualified model |
 | `alloy_elastic` | BLOCKED, exit 6: `scripts/diagnostics/alloy_elastic.py` absent (#162) | engine script present; plan mode needs no model; `RUN=1` needs a qualified model (exit 8 without) |
 | `competing_phases`, `transmutation_timeline` | BLOCKED, exit 6: `thermodynamics competing-phases-*` and `inventory transmutation-timeline` absent (#164) | engine subcommands present (`--help` probes pass). competing_phases: plan mode needs no model, `RUN=1` needs a qualified model. transmutation_timeline: `blocked:` in campaign.yaml, needs `INVENTORY_JSON`, `SPECTRUM_KIND`, `TIMELINE_CITATION` (exit 3) |
-| `defect_catalog` | runs; the `bubbles:` block (#164) is dropped by the stage (161 entries, not 173) | the engine accepts `bubbles:`; the stage keeps it (173 entries expected; not run) |
+| `defect_catalog` | runs; `catalog plan` 180 entries at d48ea6a5 including the 12 He/H bubble entries (#164); the stage no longer drops `bubbles:` | same |
 | `active_learning` | runs (prepare only); the production template `campaigns/wtacrvhfmo/al.yaml` (#165) is absent, so it is not copied | the template exists and is copied as `al-production.yaml` (a template, not validated here) |
 | all other new stages | work in plan mode (the kinetics verbs `write-yields`, `build-sources`, `cluster-dynamics` and the `finetune` scripts exist at the pin) | same |
 

@@ -22,12 +22,8 @@ fi
 CFG="${OUTPUT_DIR}/catalog-config.yaml"
 sed "s/^  lattice_parameter_A: [0-9.]*/  lattice_parameter_A: ${LATTICE_A:-3.17}/" "${STAGE_DIR}/../config/defect-catalog-lux.yaml" > "${CFG}"
 use_campaign_model "${CFG}" relax.mlip W Ta Cr V Hf Mo Re Os
-# He/H bubbles need engine PR #164 (in the d48ea6a5 pin; absent before): an engine without it rejects the `bubbles:` key (extra_forbidden). Drop the
-# block for such an engine (161 entries instead of 173) and say so; with #164 present the config is used as shipped.
-if ! grep -rqs "bubbles" src/matsim_agents/workflows/defect_catalog.py src/matsim_agents/science/defects/; then
-  sed -i '/^  bubbles:/d' "${CFG}"
-  echo "NOTE: this engine checkout has no gas-bubble defects (engine PR #164); the catalog is built without the 'bubbles:' block" >&2
-fi
+# He/H bubbles (the `bubbles:` key of the catalog config, engine PR #164) are in the engine pin d48ea6a5; require_engine_pin refuses an engine
+# older than the pin (which rejects the key), so the config is used as shipped. Plan: 180 entries (168 without the 12 bubble entries).
 matsim_agents defects catalog plan "${CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/defect-catalog-plan.log"
 RELAXFLAG=(); [[ "${RELAX:-0}" == 1 ]] && RELAXFLAG=(--relax)
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/walloy-catalog.XXXXXX")"
