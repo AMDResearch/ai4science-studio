@@ -105,6 +105,8 @@ class SlurmParsing(unittest.TestCase):
         self.assertEqual(m("anything", "dft_1024_scf"), "dft_1024_scf")  # telemetry stage_id wins
         self.assertEqual(m("dft-1024-scf"), "dft_1024_scf")
         self.assertEqual(m("run-dft_1024_scf-v2"), "dft_1024_scf")
+        self.assertEqual(slurm.match_stage({"name": "walloy-qe1024-retry"}, ids, {"walloy-qe1024": "dft_1024_scf"}), "dft_1024_scf")  # prefix + dash
+        self.assertIsNone(slurm.match_stage({"name": "walloy-qe1024x"}, ids, {"walloy-qe1024": "dft_1024_scf"}))
         self.assertIsNone(m("unrelated-job"))
         self.assertIsNone(m("kmc"[:2]))
 
@@ -190,6 +192,13 @@ class Overview(unittest.TestCase):
         b = ov["burn"]
         self.assertEqual((b["cap_node_hours"], b["consumed_done"], b["consumed_running"]), (100.0, 5.083, 4.5))
         self.assertEqual(b["committed_remaining"], 97.5)  # 1.5 left on the running job + 96 for the queued one
+
+    def test_sacct_gpus_inferred_from_exclusive_nodes(self) -> None:
+        job = {"jobid": "900100", "name": "walloy-qe1024-retry", "slurm_state": "COMPLETED", "state": "done", "partition": "batch", "nodes": 8, "gpus": None,
+               "elapsed_s": 3600.0, "limit_s": 7200.0, "start": "2026-12-06T10:00:00Z", "end": "2026-12-06T11:00:00Z", "submit": None, "nodelist": "lux[041-048]",
+               "reason": None, "exitcode": "0:0", "source": "sacct"}
+        row = next(r for r in self.build(jobs=[job])["rows"] if r["agent_id"] == "stage:dft_1024_scf/900100")
+        self.assertEqual((row["placement"]["gpus"], row["systems"]["node_hours_consumed"]), (64, 8.0))
 
     def test_events_override_and_add_rows(self) -> None:
         ov = self.build(jobs=fixture_jobs(), run_dir=FIX / "run")
@@ -459,6 +468,19 @@ class Html(unittest.TestCase):
             rc = cli.main([str(CAMPAIGN), "--no-slurm", "--html", str(out), "--now", "2026-12-07T11:30:00Z"])
         self.assertEqual(rc, 0)
         self.assertTrue(out.read_text().startswith("<!doctype html>"))
+        self.assertNotIn('id="sample"', out.read_text())
+
+    def test_cli_sample_section_uses_its_own_clock(self) -> None:
+        out = Path(tempfile.mkdtemp()) / "o.html"
+        self.addCleanup(shutil.rmtree, out.parent, True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = cli.main([str(CAMPAIGN), "--no-slurm", "--html", str(out), "--now", "2027-06-01T00:00:00Z", "--sample-from", str(FIX)])
+        self.assertEqual(rc, 0)
+        page = out.read_text()
+        live, _, sample = page.partition('id="sample"')
+        self.assertIn("SAMPLE: built from test fixtures", sample)
+        self.assertIn("5s ago", sample)  # heartbeat age relative to the fixture clock (11:30:00), not to --now
+        self.assertNotIn("5s ago", live)
 
 
 if __name__ == "__main__":

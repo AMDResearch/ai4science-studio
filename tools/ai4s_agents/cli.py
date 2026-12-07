@@ -35,12 +35,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--no-slurm", action="store_true", help="do not call squeue/sacct (declared agents and stage plan only)")
     p.add_argument("--squeue-file", type=Path, help="read squeue output (format: ai4s_agents.slurm.SQUEUE_FORMAT) from a file instead of running squeue")
     p.add_argument("--sacct-file", type=Path, help="read sacct output from a file instead of running sacct")
-    p.add_argument("--since-days", type=int, default=3, help="sacct window for finished jobs (default 3)")
+    p.add_argument("--since-days", type=int, default=1, help="sacct window for finished jobs (default 1)")
     p.add_argument("--job-map", action="append", default=[], metavar="NAME=STAGE", help="map a Slurm job name to a stage id (repeatable)")
     p.add_argument("--node-hour-cap", type=float, default=None, help="campaign node-hour cap for the burn bar (env AI4S_NODE_HOUR_CAP)")
     p.add_argument("--now", help="fixed UTC time YYYY-MM-DDTHH:MM:SSZ (tests and samples)")
     p.add_argument("--wide", action="store_true", help="do not truncate the intent column")
     p.add_argument("--html", type=Path, metavar="OUT", help="also write a self-contained HTML report (inline CSS/SVG/JS, no network) here")
+    p.add_argument("--sample-from", type=Path, metavar="DIR", help="with --html: add a clearly labelled SAMPLE section built from a fixture dir "
+                   "(squeue.txt, sacct.txt, now.txt, run/; UTC times), e.g. tools/ai4s_validate/tests/fixtures/agents")
     out = p.add_mutually_exclusive_group()
     out.add_argument("--json", action="store_true", help="print the whole overview as JSON")
     out.add_argument("--jsonl", action="store_true", help="print the (filtered) rows as agents.jsonl lines")
@@ -69,7 +71,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if a.html:
         from . import htmlview
-        a.html.write_text(htmlview.render(ov, now), encoding="utf-8")
+        sample, snow = None, None
+        if a.sample_from:
+            from datetime import timezone as _tz
+            fx = a.sample_from
+            snow = datetime.strptime((fx / "now.txt").read_text().strip(), overview.UTC_FMT).replace(tzinfo=_tz.utc)
+            sjobs = slurm.merge_jobs(slurm.parse_squeue((fx / "squeue.txt").read_text(), _tz.utc), slurm.parse_sacct((fx / "sacct.txt").read_text(), _tz.utc))
+            sample = overview.build(a.campaign, jobs=sjobs, run_dir=fx / "run", now=snow, node_cap=100.0, sample_label=f"SAMPLE fixtures: {fx.name}")
+        a.html.write_text(htmlview.render(ov, now, sample, "Sample section node-hour cap is invented (100)." if sample else None, snow), encoding="utf-8")
     rows = overview.apply_filters(ov["rows"], a.types, a.wheres, a.states, a.stages)
     if a.json:
         json.dump({**ov, "rows": rows, "filters": {"type": sorted(a.types or []), "where": sorted(a.wheres or []), "state": sorted(a.states or [])},

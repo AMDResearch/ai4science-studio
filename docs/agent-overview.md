@@ -32,13 +32,14 @@ start/end (UTC) and `source` (`omnistat|none`, with `reason`).
 | Source | Gives | Join |
 |---|---|---|
 | `campaign.yaml` | declared agents, stages, modes, walltime, edges (`required_for_next`), blockers | stage id |
-| `squeue -h -u $USER`, `sacct -n -P -X` (last 3 days) | state, nodes, GPUs, elapsed, limit, nodelist | job name map, else telemetry `stage_id`, else job name equals or contains a stage id |
+| `squeue -h -u $USER`, `sacct -n -P -X` (finished jobs of the last day; `--since-days N`) | state, nodes, GPUs, elapsed, limit, nodelist | job name map, else telemetry `stage_id`, else job name equals or contains a stage id |
 | `<run-dir>/telemetry/<jobid>/{events,heartbeat}.jsonl` | stage id, hosts, source, last heartbeat, mean GPU utilisation | `slurm_jobid` |
 | `<run-dir>/agents.jsonl` | agent state reported by the agent | `agent_id` |
 | `<run-dir>/**/outcome.json`, `workload.json` | converged, energy, artifact paths (shown when under a directory named like the stage) | stage id |
 
 Job names are mapped to stages in `ai4s_agents/slurm.py` (`DEFAULT_JOB_NAMES`; w-alloy-lux: `walloy-kconv`, `walloy-qe1024`) or with
-`--job-map NAME=STAGE`. Slurm times are the cluster's local time and are converted to UTC. Jobs that match no stage are only counted.
+`--job-map NAME=STAGE`. Slurm times are the cluster's local time and are converted to UTC. A job name that starts with `<mapped name>-` (for example `walloy-qe1024-retry`) belongs to the same stage. Jobs that match no stage are only counted.
+sacct on Lux records no GPU TRES; for finished jobs the GPU count is inferred as nodes x devices per node (the jobs are exclusive).
 
 Node-hours: consumed = nodes x elapsed; reserved = nodes x time limit. The burn bar adds what queued and running jobs would still book if they
 ran to their limit ("committed"). The campaign cap is not a campaign field in v1: pass `--node-hour-cap N` (or `AI4S_NODE_HOUR_CAP`).
@@ -56,7 +57,8 @@ tools/hpc/agent_overview.sh campaigns/w-alloy-lux/campaign.yaml --run-dir "$RUN"
 Use `AI4S_PYTHON` for a python with PyYAML and jsonschema (the same one `make check` uses). `--no-slurm` skips squeue/sacct (declared agents and
 stage plan only); `--squeue-file`/`--sacct-file` read saved output; `--json` and `--jsonl` are machine-readable; filters combine with AND.
 The HTML report has the same data with filter chips, a stage graph by lane (login, Lux compute), the burn bar, and table views.
-Put generated HTML outside the repository.
+`--sample-from tools/ai4s_validate/tests/fixtures/agents` adds a section labelled SAMPLE (invented job ids, running/done/failed/waiting states) so the
+states can be seen without a live job. Put generated HTML outside the repository.
 
 ## v1 limits
 

@@ -348,12 +348,12 @@ def section(ov: dict, now: datetime, sid: str, banner: str | None = None, title:
             + "<h3>Sources</h3><ul class='mono'>" + sources + "</ul></section>")
 
 
-def render(ov: dict, now: datetime, sample_ov: dict | None = None, sample_note: str | None = None) -> str:
+def render(ov: dict, now: datetime, sample_ov: dict | None = None, sample_note: str | None = None, sample_now: datetime | None = None) -> str:
     """One HTML document: the live/dry-run section and, optionally, a clearly labelled SAMPLE section built from fixtures."""
     main = section(ov, now, "live", None, f"Agents: {ov['campaign']}" + (" (dry run: nothing running)" if not any(r["state"] in ("running", "queued") for r in ov["rows"]) else ""))
     sample = ""
     if sample_ov is not None:
-        sample = section(sample_ov, now, "sample", "SAMPLE: built from test fixtures (invented job ids, not live data). It shows what the running, done, failed and waiting states look like.",
+        sample = section(sample_ov, sample_now or now, "sample", "SAMPLE: built from test fixtures (invented job ids, not live data). It shows what the running, done, failed and waiting states look like.",
                          "SAMPLE: running, done, failed and waiting states")
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>Agent overview: {E(ov["campaign"])}</title><style>{CSS}{type_vars()}</style></head><body>{SYMBOLS}<main>'

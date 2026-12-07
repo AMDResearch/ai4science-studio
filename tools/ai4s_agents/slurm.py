@@ -171,12 +171,15 @@ def fetch(user: str, since_days: int = 3, runner: Callable[..., Any] = subproces
 
 
 def match_stage(job: dict, stage_ids: list[str], name_map: dict[str, str], telemetry_stage: str | None = None) -> str | None:
-    """Stage id for a job: telemetry stage_id > name map > job name equals/contains a stage id (`-`/`_` folded). None = not ours."""
+    """Stage id for a job: telemetry stage_id > name map (exact, then `<key>-...`) > job name equals/contains a stage id (`-`/`_` folded). None = not ours."""
     if telemetry_stage in stage_ids:
         return telemetry_stage
     name = job.get("name") or ""
     if name in name_map and name_map[name] in stage_ids:
         return name_map[name]
+    for key in sorted(name_map, key=len, reverse=True):  # `walloy-qe1024-retry` belongs to `walloy-qe1024`
+        if name.startswith(key + "-") and name_map[key] in stage_ids:
+            return name_map[key]
     fold = lambda s: s.lower().replace("-", "_")  # noqa: E731
     exact = [s for s in stage_ids if fold(s) == fold(name)]
     if exact:

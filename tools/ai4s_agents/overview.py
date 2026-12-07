@@ -127,6 +127,11 @@ def build(campaign_path: Path, *, jobs: list[dict] | None = None, run_dir: Path 
             if t["bad_lines"]:
                 problems.append(f"telemetry/{jid}: {t['bad_lines']} unreadable line(s) skipped")
     jobs = list(jobs or [])
+    # sacct on Lux records no GPU TRES; Lux jobs are --exclusive, so a job's GPUs = its nodes x the site's devices per node (inferred)
+    per_node = ((site.get("node_geometry") or {}).get("devices_per_node"))
+    for j in jobs:
+        if j.get("gpus") is None and j.get("nodes") and per_node and j.get("source") == "sacct":
+            j["gpus"] = int(j["nodes"]) * int(per_node)
     # telemetry-only jobs (finished and outside the sacct window, or no Slurm access): synthesise a job from events.jsonl
     known = {j["jobid"] for j in jobs}
     for jid, t in telemetry.items():
