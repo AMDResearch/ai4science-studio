@@ -1,6 +1,6 @@
 # Approval decisions required (w-alloy-lux)
 
-Updated 2026-12-07. Pin: engine `dac60a5d`. Nothing in this campaign has been dispatched. Stage scripts prepare and validate; compute is launched by hand after the decision below. Per-stage prerequisites and commands: [APPROVAL_CHECKLIST_2026-12-06.md](APPROVAL_CHECKLIST_2026-12-06.md).
+Updated 2026-12-07. Pin: engine `d48ea6a5`. Nothing in this campaign has been dispatched. Stage scripts prepare and validate; compute is launched by hand after the decision below. Per-stage prerequisites and commands: [APPROVAL_CHECKLIST_2026-12-06.md](APPROVAL_CHECKLIST_2026-12-06.md).
 
 ## Already decided (no action, listed so nobody re-asks)
 
