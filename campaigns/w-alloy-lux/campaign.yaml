@@ -7,7 +7,7 @@ name: w-alloy-lux
 description: >
   W-alloy first test on OLCF Lux: BCC W640Ta128Cr64V96Hf32Mo64, 1,024 sites,
   from ORNL/matsim-agents examples/fusion_bcc_1024 (upstream PR #83, on main).
-  Engine cutoffs 100/1200 Ry and k 3x3x3 are provisional and unconverged. The
+  Cutoffs are 180/2160 Ry (owner decision; unvalidated on our side: our cutoff study stopped at 160/1920) and k 3x3x3 is provisional and unconverged. The
   100K-agent orchestration is a north star, not a current requirement.
   Status 2026-12-04 (details: recipes/w-alloy-lux/README.md and PINBUMP-2026-12-04):
   pinned to the fork branch feature/w-alloy-lux-engine-fixes (upstream main b09096cf plus two non-physics fixes); offline checks pass (18 prepared entries:
@@ -45,7 +45,9 @@ description: >
   rewrites generated inputs. Values and rationale: matsim-agents src/matsim_agents/backends/dft/qe_scf_profiles.py.
   electron_maxstep: the profile used 150 until pin b87b4ff5; at pin 446a375b it inherits the matsim-agents default of 200. The earlier W-alloy
   results (k4/k6/k8, cutoffs, vacancy) were run with maxstep 150 and conv_thr 1e-7 and never reached the 150 limit (42 iterations), so they stay
-  comparable; new inputs differ from the validated ones only in electron_maxstep (and conv_thr 1e-9).
+  comparable. New inputs differ from the validated ones in exactly: ecutwfc 100 -> 180, ecutrho 1200 -> 2160, conv_thr 1e-7 -> 1e-9, electron_maxstep
+  150 -> 200 (tools/regress/expected_delta_s5b.txt, keyed to the pin).
+  The k4/k6/k8 cutoff numbers above were measured at 100/1200 and below; at 180/2160 the energies shift (iteration-1 energy and every converged value).
 
   Extension (PR #50, Max, merged 2026-12-07; the plan covers the reactor and PKA stages at the start and the property stages at the end):
   demo_sector_transport (3D generic EU-DEMO sector spectrum, optional), radiation_inputs, pka_spectra (with PKA_SPECTRUM_FILE a supplied labelled PKA spectrum
@@ -54,8 +56,9 @@ description: >
   stage), cascade_tde, md_thermal_expansion, ood_committee, dft_validation, finetune. All with the HydraGNN branch-7 MLIP path as configured; mlip_readiness
   (weights, capabilities, element coverage) is handled in another workstream and only declared here. Stage scripts default to plan/preview; nothing in
   these stages has been run on a GPU. Cutoffs: Max's branch records an owner decision of 180/2160 Ry (engine #143-#145) for every campaign calculation and drops
-  the 128-atom k-point test (dft_128atom_test); that change is NOT applied in this branch yet (separate step): cutoffs stay 100/1200 Ry, and dft_128atom_test
-  and its gate on dft_1024_scf stay. Engine pin: this branch stays on 446a375b (ORNL main 2995ab16, after #158, plus the named SCF profile); Max's branch is
+  the 128-atom k-point test (dft_128atom_test). Applied here 2026-12-07: cutoffs 180/2160 Ry in config/campaign-lux.yaml, consistent with config/al.yaml and
+  STAGE_EXECUTION_CONTROL.yaml (smearing MV 0.010 and the k-point rules are unchanged); the dropping of dft_128atom_test and the k floor are NOT applied
+  (dft_128atom_test and its gate on dft_1024_scf stay). 1,024-atom QE checkpoint segments are opt-in (QE_CHECKPOINT=1; default 0, untested with our launch stack on Lux). Engine pin: this branch stays on 446a375b (ORNL main 2995ab16, after #158, plus the named SCF profile); Max's branch is
   pinned to dac60a5d (ORNL main after #165). The stages that need engine PRs #159-#165 (material_classification #161/#162, alloy_elastic #162,
   competing_phases and transmutation_timeline #164, the production AL template #165, QE collapse detection #160) cannot run at this pin; they exit 6 or fail
   at their engine call (see recipes/w-alloy-lux/README.md). conv_thr is 1e-9 (confirmed by Max). A mechanism whose evidence no stage computes is reported "not assessable" by

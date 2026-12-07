@@ -29,8 +29,8 @@ suffix() { case "$1" in V) echo pbe-spnl-kjpaw_psl.1.0.0.UPF ;; *) echo pbe-spn-
   echo "  pseudo_dir: ${MATSIM_PSEUDO_DIR}"
   printf '  pseudopotentials: {'
   sep=""; for e in W Ta Cr V Hf Mo; do printf '%s%s: %s.%s' "${sep}" "${e}" "${e}" "$(suffix "${e}")"; sep=", "; done; echo "}"
-  echo "  ecutwfc_ry: 100.0"
-  echo "  ecutrho_ry: 1200.0"
+  echo "  ecutwfc_ry: 180.0"
+  echo "  ecutrho_ry: 2160.0"
   echo "  occupations: smearing"
   echo "  degauss_ry: 0.010"
   echo "  conv_thr_ry: 1.0e-9"

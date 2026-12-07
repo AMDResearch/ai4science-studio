@@ -55,14 +55,17 @@ qe:
   #  2. The values below are the evidence-based provisional recommendation from the 54-site W
   #     convergence scans (deployments/common/qe-protocols.yaml, provisional_recommendation;
   #     detail in dft-parameterization.md). conv_thr is qualified; the k-mesh is the k-spacing
-  #     0.10 2pi/A equivalent (3x3x3 on this 25.28 A cell, derived, not run); 100/1200 Ry and
-  #     degauss 0.010 are provisional and NOT shown converged.
+  #     0.10 2pi/A equivalent (3x3x3 on this 25.28 A cell, derived, not run); degauss 0.010 is
+  #     provisional and NOT shown converged. The cutoffs are 180/2160 Ry by owner decision
+  #     (2026-12-05, Max's branch; applied here 2026-12-07 with AL labelling in config/al.yaml):
+  #     UNVALIDATED on our side, because our own k4 cutoff study stopped at 160/1920 (+0.27 meV/atom
+  #     at 140/1680 against 160/1920).
   #  3. Numerically qualified production values: none yet. Every protocol in
   #     deployments/common/qe-protocols.yaml is unqualified.
   # The former 51/650 Ry sat below the Os wfc recommendation and is diagnostic-only; the former
   # 60/720 Ry, 2x2x2, degauss 0.02, conv_thr 1e-6 pre-dated the scans.
-  ecutwfc_ry: 100.0
-  ecutrho_ry: 1200.0
+  ecutwfc_ry: 180.0    # was 100.0 (validated 2026-12-04 runs); owner decision 2026-12-05, unvalidated here
+  ecutrho_ry: 2160.0   # was 1200.0
   smearing: mv
   degauss_ry: 0.010
   kpts: [3, 3, 3]

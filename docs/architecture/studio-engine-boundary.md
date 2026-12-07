@@ -207,7 +207,7 @@ Smallest viable shape: the engine writes a sidecar next to every prepared input,
   "input": {"path": "pw.in", "sha256": "..."},
   "system": {"n_atoms": 1024, "species": {"W": 640}, "n_electrons": 0, "nspin": 1,
              "magnetic": false, "hubbard": false, "volume_A3": 0.0},
-  "numerics": {"ecutwfc_ry": 100.0, "ecutrho_ry": 1200.0, "kmesh": [3,3,3],
+  "numerics": {"ecutwfc_ry": 180.0, "ecutrho_ry": 2160.0, "kmesh": [3,3,3],
                "n_kpoints": 14, "smearing": "mv", "forces": true, "stress": true},
   "pseudopotentials": [{"element": "W", "file": "W.pbe-spn-kjpaw_psl.1.0.0.UPF", "sha256": "...", "z_valence": 14, "paw": true}],
   "probe_allowed_keys": ["electron_maxstep", "outdir", "disk_io"]

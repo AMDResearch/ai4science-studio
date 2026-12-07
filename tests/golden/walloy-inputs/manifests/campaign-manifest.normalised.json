@@ -45,8 +45,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -115,8 +115,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -185,8 +185,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -255,8 +255,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -325,8 +325,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -395,8 +395,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -465,8 +465,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -535,8 +535,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -605,8 +605,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -675,8 +675,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -745,8 +745,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -815,8 +815,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -885,8 +885,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -955,8 +955,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -1025,8 +1025,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -1085,8 +1085,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -1144,8 +1144,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },
@@ -1203,8 +1203,8 @@
    "calculation": "scf",
    "conv_thr_ry": 1e-09,
    "degauss_ry": 0.01,
-   "ecutrho_ry": 1200.0,
-   "ecutwfc_ry": 100.0,
+   "ecutrho_ry": 2160.0,
+   "ecutwfc_ry": 180.0,
    "extra_electrons": {
     "mixing_ndim": 12
    },

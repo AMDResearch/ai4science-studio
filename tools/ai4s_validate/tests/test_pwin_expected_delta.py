@@ -62,5 +62,30 @@ class ExpectedDelta(unittest.TestCase):
         self.assertEqual(self.go("150", OTHER), 0)   # and no difference passes
 
 
+class CommittedDelta(unittest.TestCase):
+    """The committed tools/regress/expected_delta_s5b.txt: exactly the four user-approved changes, nothing blanket-ignored."""
+
+    ROOT = repo_root_from()
+
+    def test_exact_keys_and_values(self) -> None:
+        got = pc.load_expected_delta(self.ROOT / "tools/regress/expected_delta_s5b.txt", PIN)
+        self.assertEqual(got, {
+            "ecutwfc": "ecutwfc: 100.0 -> 180.0",
+            "ecutrho": "ecutrho: 1200.0 -> 2160.0",
+            "conv_thr": "conv_thr: 1e-07 -> 1e-09",
+            "electron_maxstep": "electron_maxstep: 150.0 -> 200.0",
+        })
+
+    def test_inert_at_another_pin(self) -> None:
+        self.assertEqual(pc.load_expected_delta(self.ROOT / "tools/regress/expected_delta_s5b.txt", OTHER), {})
+
+    def test_only_pseudo_dir_is_ignored(self) -> None:
+        self.assertEqual(pc.ALWAYS_IGNORED, {"pseudo_dir"})
+        lines = [ln for ln in (self.ROOT / "tools/regress/walloy_inputs_golden.sh").read_text().splitlines()
+                 if "--against-previous" in ln or "--expected-delta-file" in ln]
+        self.assertTrue(lines)
+        self.assertFalse([ln for ln in lines if "--ignore" in ln], lines)
+
+
 if __name__ == "__main__":
     unittest.main()

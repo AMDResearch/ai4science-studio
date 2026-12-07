@@ -1,6 +1,6 @@
 # AI4Science Studio W-Alloy Campaign: Capability Checklist
 
-> Note (merge of Max's PR #50 branch, 2026-12-07): this document is Max's text. In this branch the engine pin is 446a375b (not dac60a5d: engine PRs #159-#165 are absent, so material_classification, alloy_elastic, competing_phases, transmutation_timeline and the production AL template cannot run), the QE cutoffs stay 100/1200 Ry (the 180/2160 Ry owner decision is not applied yet; dft_128atom_test is kept), and the launch stack is `lux_srun_pw` / `lux-gpu-bind.sh` with `-npool`. See recipes/w-alloy-lux/README.md.
+> Note (merge of Max's PR #50 branch, 2026-12-07): this document is Max's text. In this branch the engine pin is 446a375b (not dac60a5d: engine PRs #159-#165 are absent, so material_classification, alloy_elastic, competing_phases, transmutation_timeline and the production AL template cannot run), the QE cutoffs are 180/2160 Ry (the owner decision, applied 2026-12-07; unvalidated on our side; dft_128atom_test is kept), and the launch stack is `lux_srun_pw` / `lux-gpu-bind.sh` with `-npool`. See recipes/w-alloy-lux/README.md.
 
 ## Updated Status (2026-12-06 after pin bump)
 
@@ -8,10 +8,9 @@
 
 #### 1. **QE Checkpoint/Restart** ✅
 - **File**: `campaigns/w-alloy-lux/config/qe-checkpoint-lux.yaml`
-- **Status**: ENABLED by default in both DFT stages
+- **Status**: OPT-IN for the 1,024-atom SCF in this branch (`QE_CHECKPOINT=1`; default 0 since 2026-12-07, because segment restarts are untested with our launch stack on Lux). The policy file and `qe_segments.py` are kept.
 - **Used in**:
-  - `deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch` (line 73-93: QE_CHECKPOINT=1 default)
-  - `dft_1024_scf` stage uses full checkpoint pipeline
+  - `deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch` (QE_CHECKPOINT default 0; 1 selects the segment driver)
 - **Configuration**: 1h segments, auto-relaunch in same job, 48-segment max
 - **Benefits**: Fault tolerance for long SCF runs; crash loses at most 1 hour
 
@@ -133,7 +132,7 @@
 - Fine-tuning robustness improvements
 
 **Everything works:**
-- QE checkpoint/restart ✅
+- QE checkpoint/restart (opt-in, untested with our Lux launch stack)
 - HydraGNN branch-7 enforcement ✅
 - Physics gates ✅
 - Kinetics framework (waiting on config) ✅

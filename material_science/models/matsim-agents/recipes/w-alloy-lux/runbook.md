@@ -5,7 +5,7 @@ Companion to [w-alloy-first-test.md](w-alloy-first-test.md) (Frontier) and
 owner releases it.
 
 > **Pinned to matsim-agents `origin/main` b09096cf (2026-12-04; offline results identical to 501f117, 2026-12-03).** The campaign moved after the first version of
-> this runbook: cutoffs 100/1200 Ry (not 51/650), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-9 (not 1e-6; the 2026-12-04 runs used 1e-7),
+> this runbook: cutoffs 180/2160 Ry since 2026-12-07 (owner decision; unvalidated on our side; 100/1200 Ry before, 51/650 originally), degauss 0.010 Ry (not 0.02), `conv_thr` 1e-9 (not 1e-6; the 2026-12-04 runs used 1e-7),
 > k-mesh 3x3x3 (not 2x2x2), Hf and Mo added to the alloy and the pslibrary manifest (ten UPFs, hashes in
 > `deployments/common/pseudopotentials/pslibrary-1.0.0-pbe-paw.yaml`), a `magnetism` block that prepares
 > nonmagnetic, ferromagnetic and antiferromagnetic inputs for every structure (15 SCF inputs plus 3 NEB records,
@@ -34,8 +34,8 @@ BCC refractory 128 atoms, 1,568-1,632 electrons, 2x2x2 mesh (8 k-points), 50/360
   6x6x6 = 112, 8x8x8 = 260 points) and is split almost linearly across pools (one pool per node).
 - The W-alloy cell has about 1,756 valence electrons (128 atoms, PSlibrary W 14, Ta 13, Cr 14, V 13, Hf 12, Mo 14) and a
   denser FFT grid (ecutrho 650 against 360 Ry in the E3 BCC set); factor 1.5-2.5 on wall time for that.
-  **The campaign now uses 100/1200 Ry, which is about 2.8x the plane waves and 3.3x the density grid of the E3 50/360 Ry
-  basis: multiply every row below by roughly 3-6. The rows are lower bounds, not estimates for the current inputs.**
+  **The campaign now uses 180/2160 Ry (100/1200 Ry until 2026-12-07), which is about 6.8x the plane waves and 6x the density grid of the E3 50/360 Ry
+  basis (2.8x and 3.3x at 100/1200): multiply every row below by roughly 3-6 at 100/1200 and by more at 180/2160. The rows are lower bounds, not estimates for the current inputs.**
 - 1,024 atoms: 8x atoms, 14 irreducible k-points for the configured 3x3x3 mesh (27 points, time reversal only); per k-point cost grows as N^2.5 to N^3 (181x-512x), iterations 1.0-1.5x.
 - No GPU memory, parallel-efficiency or startup (`wfcinit`) measurement exists for 1,024 atoms.
 
@@ -46,7 +46,7 @@ BCC refractory 128 atoms, 1,568-1,632 electrons, 2x2x2 mesh (8 k-points), 50/360
 | 4a k6 (112 k-points) | 2 nodes, npool 2 (estimate) | 6 - 10 (estimate) | measured 2026-12-04: 3 nodes, npool 24, 73 min = 3.7 node-hours at `OMP_NUM_THREADS=1`, well under the estimate |
 | 4a k8 (260 k-points) | 4 nodes, npool 4 | 15 - 24 | wall 4-6 h |
 | 4a total | | about 23 - 38 | |
-| 4b cutoff test, k4 at a higher cutoff pair than the configured 100/1200 Ry | 1 node | not estimated | extra over 4a; cutoffs are the open scientific item (100/1200 Ry is provisional, not shown converged) |
+| 4b cutoff test, k4 at a cutoff pair other than the configured 180/2160 Ry | 1 node | not estimated | extra over 4a; cutoffs are the open scientific item (our own study stopped at 160/1920; 180/2160 is unvalidated here) |
 | 5a 3-iteration timing probe, 1,024 atoms | 8 nodes, 2 h cap | up to 16 | measures per-iteration time and memory |
 | 5b one full 1,024-atom SCF | 8 nodes, npool 4 x 16 ranks | unknown (order 10^3 node-hours at `OMP_NUM_THREADS=1`; the old 80 - 600 estimate was wrong) | npool 8 x 8 ranks needs 338 GB/rank (no margin) and npool = ranks 2.6 TB/rank; npool 4 x 16 ranks fits memory (QE estimate 209.5 GB/rank, node ceiling about 330). 5a (34 min on 8 nodes at OMP=1) did not reach SCF iteration 1, so the 24 h limit is likely exceeded at OMP=1; wall time is pending a 16-thread probe (needs approval). npool is capped at 14 by the irreducible k-points. Expect a ~3.5 TB wavefunction `.save` on Lustre. Do not submit as configured |
 | 5c 15 SCF inputs (5 structures x nonmagnetic, ferromagnetic, antiferromagnetic) | | 15 x the single-SCF cost | pristine nonmagnetic first; magnetic states only after the nonmagnetic one converges |
@@ -118,9 +118,9 @@ check the starting magnetization and the pseudopotential list first.
 
 ## Stage 4b: cutoff convergence (not in the upstream guide; recommended)
 
-Copy `campaign-lux.yaml` to a variant with `ecutwfc_ry` and `ecutrho_ry` changed (for example 120/1440 Ry, or 80/960 Ry for the
+Copy `campaign-lux.yaml` to a variant with `ecutwfc_ry` and `ecutrho_ry` changed (for example 160/1920 Ry, 120/1440 Ry or 100/1200 Ry for the
 cheaper side), run `CAMPAIGN=<variant> prepare-walloy-lux.sh kconv <other dir>` and run only `MESHES="4"`. Compare energy, forces
-and stress with the 100/1200 k4 result. Add a Re/Os/H/He check (the Os header suggests 53.8 Ry wfc; this is below 100 Ry). Keep the two cutoff sets in separate output
+and stress with the 180/2160 k4 result (the 2026-12-04 k4 results are at 100/1200 and below). Add a Re/Os/H/He check (the Os header suggests 53.8 Ry wfc; this is below 100 Ry). Keep the two cutoff sets in separate output
 directories; never mix labels.
 
 k-points at 04e7e7a (checked 2026-12-04 with spglib on the generated inputs; the cells are random alloys with no spatial symmetry, P1, so only time reversal reduces the mesh):
@@ -147,7 +147,7 @@ extrapolated wall exceeds 24 h, the job needs more than one submission: see the 
 Then, with the approved budget: `CALC_DIR=<...>/pristine_nonmagnetic NODES=<n> WALLTIME=<limit> submit-qe-1024-lux.sh`.
 The script refuses a `pw.in` that is not a full-size cell and passes only on both success strings in the whole output.
 
-Checkpoint/restart (engine #143/#148, on by default; `QE_CHECKPOINT=0` runs pw.x once as before): `qe_1024_job.sbatch` runs pw.x
+Checkpoint/restart (engine #143/#148, OPT-IN since 2026-12-07: `QE_CHECKPOINT=1`; the default `QE_CHECKPOINT=0` runs pw.x once, because segment restarts are untested with our launch stack on Lux): with `QE_CHECKPOINT=1`, `qe_1024_job.sbatch` runs pw.x
 through `qe_segments.py` with `campaigns/w-alloy-lux/config/qe-checkpoint-lux.yaml` (segment_sec 3600, margin_sec 900,
 max_segments 48; the engine round-0 values). Each segment stops at 1 h and is relaunched at once in the same job, so a crash
 loses at most an hour. At the job end the job exits 75 with the restart state saved: resubmit the same `CALC_DIR` (with approval)
@@ -193,7 +193,7 @@ reported (a pilot-only loose `conv_thr` is not a qualified label).
    directory documented in OFFLINE-CHECKS.md; stage it in a stable Lux project-space location before any compute stage.
 2. QoS and per-QoS limits on Lux (node cap, walltime, job count) must be read from `sacctmgr`; only `normal` was seen.
 3. Whether the lux-tuned QE build supports everything this input needs at 1,024 atoms (PAW at 650 Ry, memory per GPU, `wfcinit` time, npool > 1 across nodes); only 128-atom single-node runs are measured.
-4. Walltime beyond 24 h: covered by the checkpoint segments (resubmit on exit 75); every resubmission still needs approval.
+4. Walltime beyond 24 h: covered by the checkpoint segments only with `QE_CHECKPOINT=1` (opt-in, untested; resubmit on exit 75); every resubmission still needs approval.
 5. SCF stability of the 1,024-atom alloy (beta 0.1/ndim 12 is carried over from 128-atom BCC frames; magnetism of Cr-rich regions is untested; the campaign assumes non-magnetic).
 6. Python environment for stage 8 and for `MATSIM_PY`.
 7. SPECTRA-PKA data and OpenMC toolchain on Lux.
@@ -219,7 +219,7 @@ Prerequisite (other workstream, not implemented here): `mlip_readiness` (weights
 | cascade_tde | `stages/cascade_tde.sh` | plan; `RUN=1` evaluates | Threshold displacement energy of the qualified model with the cascades' ZBL repulsion (`short_range: zbl` is already in `config/cascade-mlip-lux.yaml`), per direction, against an 80-120 eV window for W. Required before cascades. |
 | md_thermal_expansion | `stages/md_thermal_expansion.sh` | plan; `RUN=1` evaluates | NPT lattice constant vs T for the qualified model; `alpha_L` against the QHA value (`QHA_ALPHA`, same T range). Classical MD: compare above the Debye temperature only. |
 | ood_committee | `stages/ood_committee.sh` | plan; `RUN=1` evaluates | Frames where several model variants disagree beyond `COMMITTEE_ENERGY_TOL`/`COMMITTEE_FORCE_TOL` (no defaults: choose them from the spread on held-out frames). Exit 1 when any frame is flagged. |
-| dft_validation | `stages/dft_validation.sh` | prepare-only; needs `resources.dft.enabled` | Cr AFM vs NM, and mixing/defect/collision validation sets, labelled at the campaign cutoff (100/1200 Ry in this branch; Max's branch uses 180/2160 Ry, not applied here). The former 80/960 vs 100/1200 Ry cutoff check was removed on Max's branch with his cutoff decision. Builds inputs; QE labelling is manual and a few node-hours. These are validation data, not training data. |
+| dft_validation | `stages/dft_validation.sh` | prepare-only; needs `resources.dft.enabled` | Cr AFM vs NM, and mixing/defect/collision validation sets, labelled at the campaign cutoff (180/2160 Ry, the same as Max's branch and the AL labelling). The former 80/960 vs 100/1200 Ry cutoff check was removed on Max's branch with his cutoff decision. Builds inputs; QE labelling is manual and a few node-hours. These are validation data, not training data. |
 | host_properties | `stages/host_properties.sh` | `properties plan` per element | W, Ta, Cr, V, Hf, Mo; E(V), phonons/QHA, surfaces, GSF, GB, dumbbell diffusion. `RUN=1` needs a GPU allocation. W checked by `check_w_literature.py` (reports "NOT FOUND" rather than passing). Hf bcc is dynamically unstable and Cr is magnetic: expect flagged results. |
 | alloy_sro_mc | `stages/alloy_sro_mc.sh` | plan | Six-species two-shell pair model + lattice MC (8x8x8, Warren-Cowley SRO). Pair cluster expansion only (no multi-body terms); see the guards list below. |
 | finite_temperature | `stages/finite_temperature.sh` | needs upstream outputs (exit 3) | `assemble_ft_bundle.py` builds the v1 bundle from equilibrium/phonons/alloy outputs. Alloy entries have no vibrational term. |

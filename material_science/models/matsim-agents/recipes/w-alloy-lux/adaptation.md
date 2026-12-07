@@ -42,7 +42,7 @@ configuration; no job was submitted and no `pw.x`, pytest or validate command wa
 - k-meshes should follow a constant reciprocal-space density, not a fixed mesh. `qe_kpoint_convergence.py` already
   does this (128-atom meshes 4, 6, 8 have the k-spacing of 2, 3, 4 on the full cell). The configured 3x3x3 mesh of the 1,024-atom
   cell is the 6x6x6 mesh of the 128-atom cell.
-- Cutoffs must be converged: the configured 100/1200 Ry is flagged provisional and unconverged upstream (the former 51/650 Ry
+- Cutoffs must be converged: the configured 180/2160 Ry is an owner decision, unvalidated on our side (our k4 study stopped at 160/1920; the earlier 100/1200 Ry was flagged provisional and unconverged upstream) (the former 51/650 Ry
   is diagnostic-only; Re, Os, H, He cells need a separate check). The upstream scripts converge only k-points; add a cutoff test (runbook stage 4b) before any scientific claim.
 - Never use a tail of `pw.out` and never trust the exit code. Slurm `COMPLETED` is not success, and on Lux a success exits 134.
 - (Superseded 2026-12-04: `qe-gpu-bind` is a no-op; `lux-gpu-bind.sh` sets `ROCR_VISIBLE_DEVICES` per rank. Old note: do not set `--gpu-bind` or an explicit device mask around `qe-gpu-bind`; it reads `QE76_GPUS_PER_NODE` and overwrites

@@ -7,7 +7,7 @@ Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine pinned to `4
 already merged). Earlier pins: `b87b4ff5`, `b09096cf`, `501f117`. Max's PR #50 branch is pinned to ORNL main `dac60a5d` (after #165); this branch
 keeps its own pin, so the stages that need ORNL #159-#165 (see "Engine pin" below) cannot run here. Site overlay
 `sites/lux.yaml`, DFT stages enabled by `resources.dft.enabled: true` (2026-12-04). See `docs/campaign-layering.md`.
-Integrated 2026-12-06 (scripts only, nothing run on compute): QE checkpoint segments for the 1,024-atom SCF, the `finetune` stage
+Integrated 2026-12-06 (scripts only, nothing run on compute): QE checkpoint segments for the 1,024-atom SCF (opt-in with `QE_CHECKPOINT=1` since 2026-12-07; untested with our Lux launch stack), the `finetune` stage
 (node_sum, magnetic-moment inputs, `gate-magnetic.yaml` in mlip_qualification), and the exploratory `kinetics_sources` and
 `cluster_dynamics` stages, which stay BLOCKED (exit 5) until their campaign decisions are set; see `runbook.md`.
 Dry run: `/run-campaign w-alloy-lux` or `tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage <id>`.
@@ -20,7 +20,7 @@ is a north star, not a current requirement; the focus is correctness of the camp
 
 ## Engine protocol at the pin
 
-Cutoffs 100/1200 Ry, degauss 0.010 (mv), conv_thr 1e-9 (was 1e-7 in the 2026-12-04 runs; Max, 2026-12-06), mixing_beta 0.2, k 3x3x3 (derived from k-spacing 0.10 2pi/A). A magnetism
+Cutoffs 180/2160 Ry (owner decision; applied 2026-12-07; UNVALIDATED here: our cutoff study stopped at 160/1920; the 2026-12-04 validated runs used 100/1200), degauss 0.010 (mv), conv_thr 1e-9 (was 1e-7 in the 2026-12-04 runs; Max, 2026-12-06), mixing_beta 0.2, k 3x3x3 (derived from k-spacing 0.10 2pi/A). A magnetism
 block (Cr, starting 0.1) prepares every structure nonmagnetic, ferromagnetic and antiferromagnetic: **18 prepared entries
 (15 SCF + 3 NEB), none `INPUT_BLOCKED`**. Directories are state-qualified (`vacancy_nonmagnetic`, ...). Minimum pseudopotential
 cutoffs (53.793/645.077 Ry) are enforced in code. No converged 1,024-atom QE result exists. The former 51/650 Ry, 2x2x2 and nine-entry
@@ -34,7 +34,7 @@ nothing rewrites a generated `pw.in`.
 |---|---|---|
 | `stage_pseudopotentials` (optional) | ran | 10/10 UPFs sha256-match the engine manifest; copy at the `MATSIM_PSEUDO_DIR` default in `campaign.yaml` (move to a stable project path before compute) |
 | `offline_checks` | ran, pass | `validate` exit 0 (1,024 sites, repeats 8,8,8), `plan` exit 0, pytest subset 37 passed |
-| `generate_inputs` | ran, pass (2026-12-04, at 100/1200 Ry; regenerate at the pin for conv_thr 1e-9 and the engine-owned SCF profile) | 18 entries PREPARED, pw.in sanity (nat, cutoffs, K_POINTS 3 3 3, UPFs present) |
+| `generate_inputs` | ran, pass (2026-12-04, at 100/1200 Ry; regenerate at the pin for 180/2160 Ry, conv_thr 1e-9 and the engine-owned SCF profile) | 18 entries PREPARED, pw.in sanity (nat, cutoffs, K_POINTS 3 3 3, UPFs present) |
 | `radiation_inputs` | SPECTRA-PKA and OpenMC built by the engine's Lux builders (#116/#117; gfortran 14.4.0 is at `/sw/lux/gcc/14.4.0/bin`, not on PATH); no LAMMPS/EAM demo files on Lux; unit tests pass (SPECTRA-PKA 115, OpenMC 24 + 4 skipped) |
 | `higher_level_dry_runs` | ran, pass | hierarchy coverage dry (cantor example), `resources plan/validate`, `properties plan`, AL `init-campaign`; AL `validate-config` needs a pw.x launcher, `active-learning run` not run (live) |
 | `dft_1024_scf`, `defect_migration`, `active_learning` | enabled (DFT), not run | `dft.enabled: true` by user decision 2026-12-04 (was off; multi-rank pw.x slowness of 2026-12-03 not re-tested on the new QE build); 1,024-atom SCF and later stages need approval |
@@ -94,8 +94,7 @@ Moving the pin to `dac60a5d` (or a descendant) enables the blocked rows; it is a
 - 2026-12-04: DFT turned ON (`dft.enabled: true`) after the Lux QE GPU build in matsim-agents (#107-#115) was validated.
 - 2026-12-04 (later): DFT paused (`dft.enabled: false`) while an optimized QE GPU build was developed, then turned ON again the same day.
 - 2026-12-05 (owner, recorded on Max's PR #50 branch): 180/2160 Ry and the k floor (6x6x6 on 54 sites) for every campaign calculation, the 1,024-site
-  production included, with the 128-atom k-point test dropped. NOT applied in this branch yet (separate step): cutoffs stay 100/1200 Ry, `dft_128atom_test`
-  and `submit-qe-kconv-lux.sh` stay. When applied, the 1,024-atom job default changes to pools of 4 nodes (Max's sizing: about 4.1 TB per pool).
+  production included, with the 128-atom k-point test dropped. Cutoffs 180/2160 Ry APPLIED 2026-12-07 (`config/campaign-lux.yaml`, consistent with `config/al.yaml` and `STAGE_EXECUTION_CONTROL.yaml`; unvalidated on our side). NOT applied yet: the k floor and the dropping of `dft_128atom_test` (it and `submit-qe-kconv-lux.sh` stay). When applied, the 1,024-atom job default changes to pools of 4 nodes (Max's sizing: about 4.1 TB per pool).
 - 2026-12-06 (Max): conv_thr 1e-9.
 - 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
   non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
@@ -111,7 +110,7 @@ Moving the pin to `dac60a5d` (or a descendant) enables the blocked rows; it is a
 1. Move the verified pslibrary copy to a stable Lux project-space path, set `MATSIM_PSEUDO_DIR`, regenerate inputs there (`pw.in` embeds the path).
 2. Validate the 8-rank 8-GPU run with the new launch settings and resolve the qe module load hang; confirm `PW_BIN`.
 3. Choose account (ven136 or csc709), QoS and partition from `sacctmgr`/`sinfo`; pass `-A "$ACCOUNT"` on the command line.
-4. Regenerate the inputs at the pin (`generate_inputs`): 100/1200 Ry, 3x3x3 for now (the owner decision of 180/2160 Ry is not applied in this branch yet).
+4. Regenerate the inputs at the pin (`generate_inputs`): 180/2160 Ry (owner decision, applied 2026-12-07), 3x3x3 for now.
 5. Radiation toolchain: a gfortran for SPECTRA-PKA, an OpenMC build with cross sections and chain file, LAMMPS, TENDL data (login node).
 6. Torch/HydraGNN/MACE environment (ROCm SIF, pulled by `/run-campaign` when missing; MACE overlay) for the MLIP-driven stages (`properties run`, active learning); the W-alloy stages that run with DFT off do not need it.
 7. Keep Lustre-heavy generation off `/lustre/orion`: generate on `/tmp`, copy a tarball.

@@ -62,7 +62,7 @@ recipes:
       Declared in campaigns/w-alloy-lux/campaign.yaml (pinned engine commit,
       sites/lux.yaml overlay, DFT enabled, submissions need approval). Offline
       checks, input generation, a 128-atom k-point test and the 1,024-atom DFT SCF
-      (cutoffs provisional at 100/1200 Ry; the owner decision of 180/2160 Ry on Max's PR #50 branch is not applied here yet),
+      (cutoffs 180/2160 Ry by owner decision, applied 2026-12-07 and unvalidated on our side; k-point rules provisional),
       plus the PR #50 reactor-geometry, PKA-spectrum, MLIP property, cascade, kinetics and classification stages; showcase for a future
       100K-agent demonstration. Slurm account (default csc709; ven136 or lrn130 by ACCOUNT=) is a per-job parameter.
       Depends on the Lux QE lessons in recipes/e3-qe-lux/ (multi-rank pw.x launch

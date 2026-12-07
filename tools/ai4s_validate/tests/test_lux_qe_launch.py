@@ -97,9 +97,14 @@ class Npool1024(_Fake):
         calc = self.tmp / "calc"
         calc.mkdir(exist_ok=True)
         (calc / "pw.in").write_text("&system\n nat = 1024\n/\nK_POINTS automatic\n3 3 3 0 0 0\n")
-        extra.setdefault("QE_CHECKPOINT", "0")  # one plain lux_srun_pw launch; checkpoint mode needs the engine python (tested below)
         e = self.env(PROJECT_ROOT=str(self.tmp), LUX_DIR=str(LUX), CALC_DIR=str(calc), **extra)
         return subprocess.run(["bash", str(JOB_1024)], env=e, capture_output=True, text=True, cwd=self.tmp)
+
+    def test_checkpoint_is_off_by_default(self) -> None:
+        # QE_CHECKPOINT unset: one plain lux_srun_pw launch, no engine python needed, no segment driver
+        r = self.run_job(SLURM_JOB_NUM_NODES="8", MATSIM_PY="/nonexistent/python")
+        self.assertNotIn("REFUSED", r.stderr)
+        self.assertTrue((self.tmp / "calc" / "pw.out").exists())
 
     def test_default_on_8_nodes_is_npool_4(self) -> None:
         r = self.run_job(SLURM_JOB_NUM_NODES="8")
@@ -120,7 +125,7 @@ class Npool1024(_Fake):
     def test_checkpoint_mode_needs_the_engine_python(self) -> None:
         r = self.run_job(SLURM_JOB_NUM_NODES="8", QE_CHECKPOINT="1", MATSIM_PY="/nonexistent/python")
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn("checkpoint mode needs the engine python", r.stderr)
+        self.assertIn("needs the engine python", r.stderr)
         self.assertFalse((self.tmp / "calc" / "pw.out").exists())
 
 

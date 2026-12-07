@@ -6,13 +6,15 @@
 #       config copy. Goldens: tests/golden/walloy-inputs/{sha256.txt,kconv/*,full/*,manifests/*}.
 #   (b) numeric, namelist-normalised comparison with the previous validated run's inputs (tools/regress/pwin_compare.py) under
 #       /lustre/orion/csc709/scratch/ashwinaji/walloy-run-2026-12-04/{kconv-lux,campaign-inputs}. Not a golden file: a
-#       pass/fail. conv_thr is ignored there because the committed config moved 1e-7 -> 1e-9 (Max, commit 66d1f75) after those runs.
+#       pass/fail. Only pseudo_dir (a path) is ignored; conv_thr is NOT ignored (see EXPECTED DELTA).
 #
-#   EXPECTED DELTA (2026-12-06, pin 446a375b): the validated runs used electron_maxstep 150; matsim-agents 446a375b's profile inherits its
-#   default 200. tools/regress/expected_delta_s5b.txt declares `electron_maxstep=150:200` KEYED TO THAT PIN. While the checkout is at that pin,
-#   (b) passes only if every compared input differs from the validated one in exactly that key with exactly those values (a missing delta, a
-#   different value or any extra difference fails). At any other pin the file is inert, so the delta expires when the pin moves. This is
-#   deliberately not an --ignore (that would hide a later change of the value).
+#   EXPECTED DELTA (2026-12-07, pin 446a375b): the validated 2026-12-04 inputs differ from today's generated ones in exactly four keys:
+#   ecutwfc 100 -> 180 and ecutrho 1200 -> 2160 (owner decision 2026-12-05, applied 2026-12-07; unvalidated on our side), conv_thr 1e-7 -> 1e-9
+#   (Max, 2026-12-06) and electron_maxstep 150 -> 200 (matsim-agents 446a375b's profile inherits its default 200).
+#   tools/regress/expected_delta_s5b.txt declares them KEYED TO THAT PIN. While the checkout is at that pin, (b) passes only if every compared
+#   input differs from the validated one in exactly those keys with exactly those values (a missing delta, a different value or any extra
+#   difference fails). At any other pin the file is inert, so the delta expires when the pin moves. This is deliberately not an --ignore
+#   (that would hide a later change of a value); the only ignored key is pseudo_dir.
 #
 # IMPORTANT (recorded 2026-12-06, so nobody "fixes" it): byte equality of today's generated inputs to the VALIDATED k4/k6 inputs
 # (kconv-lux/k4,k6 of 2026-12-04, run at matsim-agents 501f117) is impossible by construction: matsim-agents writes
@@ -91,7 +93,7 @@ regress_finish "S5a walloy_inputs_golden ($(wc -l < "${OUT}/sha256.txt") hashed 
 # (b) numeric comparison with the previous validated inputs
 OLD="${WALLOY_PREVIOUS_RUN:-/lustre/orion/csc709/scratch/ashwinaji/walloy-run-2026-12-04}"
 if [ -d "${OLD}/kconv-lux" ] && [ -d "${OLD}/campaign-inputs" ]; then
-  if "${AI4S_PYTHON}" "${REGRESS_HOME_TREE}/tools/regress/pwin_compare.py" --against-previous "${OLD}" "${GEN}/kconv_x" "${GEN}/full_x" --ignore conv_thr \
+  if "${AI4S_PYTHON}" "${REGRESS_HOME_TREE}/tools/regress/pwin_compare.py" --against-previous "${OLD}" "${GEN}/kconv_x" "${GEN}/full_x" \
        --expected-delta-file "${REGRESS_HOME_TREE}/tools/regress/expected_delta_s5b.txt" --pin "$(git -C "${MATSIM_AGENTS_REPO}" rev-parse HEAD)" > "${SCRATCH}/prev.txt" 2>&1; then
     echo "S5b numeric compare with previous validated inputs: OK ($(tail -n 1 "${SCRATCH}/prev.txt"))"
   else

@@ -1,5 +1,5 @@
 NOTE (merge of Max's PR #50 branch, 2026-12-07): Max's text. In this branch the engine pin is 446a375b (engine PRs #159-#165 absent: material_classification, alloy_elastic,
-competing_phases, transmutation_timeline and the production AL template cannot run), QE cutoffs stay 100/1200 Ry (180/2160 not applied yet), launch stack is lux_srun_pw with -npool.
+competing_phases, transmutation_timeline and the production AL template cannot run), QE cutoffs are 180/2160 Ry (applied 2026-12-07 in config/campaign-lux.yaml; unvalidated on our side), launch stack is lux_srun_pw with -npool.
 
 ╔═════════════════════════════════════════════════════════════════════════════╗
 ║                                                                             ║
