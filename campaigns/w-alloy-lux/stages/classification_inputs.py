@@ -22,8 +22,10 @@ Sources (engine records at the pin):
                   when every seed is converged and mechanically stable; it is a 0 K value.
                   unstable_gsf_j_m2 of the HOST element only (host/<host>/stacking_fault_gsf_110_111.json
                   unstable_J_m2): bcc has no stable stacking fault and the alloy's was not computed.
-                  phase_stability and thermal_expansion_percent are null: the finite-temperature bundle
-                  gives no alloy hull, and the QHA expansion is of the pure elements only.
+                  phase_stability: the verdict of <OUTPUT_DIR>/competing-phases/out/competing-phases-report.json
+                  (competing_phases stage) for the target labelled "base"; null when there is no report, no
+                  verdict, or a stable/metastable verdict made with non-converged competitors.
+                  thermal_expansion_percent is null: the QHA expansion is of the pure elements only.
 Exit 3: a required input (the cascade report or the cluster-dynamics result) is missing.
 """
 
@@ -70,6 +72,32 @@ def cascade_input(report_path: Path) -> dict:
     return {"statistics": out, "n_usable_task_records": len(usable)}
 
 
+def _phase_stability(root: Path, label: str = "base") -> tuple[str | None, str]:
+    """Verdict of the engine competing-phases report for the as-built alloy target, else (None, why not).
+
+    A verdict reached with competing phases dropped for non-convergence can only prove "unstable" (a missing
+    competitor can hide a lower hull, never create one), so an incomplete "stable"/"metastable" stays not assessed.
+    """
+    report = root / "competing-phases" / "out" / "competing-phases-report.json"
+    if not report.is_file():
+        return None, "not assessed: no competing-phases report (run the competing_phases stage with RUN=1)"
+    data = json.loads(report.read_text())
+    row = next((t for t in data.get("targets", []) if t.get("label") == label), None)
+    if row is None or row.get("phase_stability") is None:
+        return None, f"not assessed: competing-phases report has no verdict for target {label!r}"
+    verdict = row["phase_stability"]
+    if verdict != "unstable" and not row.get("verdict_complete", False):
+        return None, (
+            f"not assessed: {verdict} verdict is incomplete, competing phases did not converge: "
+            f"{row.get('dropped_competing_phases')}"
+        )
+    return verdict, (
+        f"competing-phases-report.json target {label!r}: {verdict}, "
+        f"{row.get('energy_above_hull_eV_per_atom')} eV/atom above the hull at {row.get('operating_temperature_K')} K; "
+        "MLIP only, fixed prototype set, 0 K energies plus ideal configurational entropy, DFT validation pending (final step)"
+    )
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("output_dir", type=Path)
@@ -96,10 +124,11 @@ def main(argv: list[str]) -> int:
     (dest / "cluster_dynamics.json").write_text(json.dumps({"temperature_K": temperature}, indent=2))
 
     notes = {
-        "phase_stability": "not assessed: no alloy hull in the finite-temperature bundle",
+        "phase_stability": "not assessed: no competing-phases report (run the competing_phases stage with RUN=1)",
         "thermal_expansion_percent": "not computed for the alloy (QHA is of the pure elements)",
     }
     ft: dict = {"temperature_K": temperature, "phase_stability": None, "thermal_expansion_percent": None}
+    ft["phase_stability"], notes["phase_stability"] = _phase_stability(root)
     elastic = root / "alloy-elastic" / "alloy-elastic.json"
     if elastic.is_file():
         e = json.loads(elastic.read_text())

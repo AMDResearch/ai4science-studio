@@ -19,6 +19,10 @@ catalog:
   solute_sia: {}
   solute_pairs: {}
   gas: {species: [He, H], max_vacancies: 2}
+  # Gas-filled bubbles: the `size` vacancies nearest the supercell centre hold round(ratio * size) He or H atoms.
+  # Starting geometries only (no equilibrium pressure implied). 9 and 15 vacancies fit the 128-site cell; the
+  # catalog count rises by sizes x ratios x species = 12 entries.
+  bubbles: {species: [He, H], sizes: [9, 15], gas_per_vacancy: [0.5, 1.0, 2.0]}
 relax:
   mlip:
     backend: hydragnn

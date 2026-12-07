@@ -87,7 +87,7 @@ defect_sources:
 
 | Field | Type | Required? | Example | Meaning |
 |-------|------|-----------|---------|---------|
-| `temperature_K` | int | ❌ | 573 | Solve CME at this T (K); fusion operating point ~300°C |
+| `temperature_K` | int | ❌ | 1173 | Solve CME at this T (K); W armour of a high-flux divertor, 900 to 1,200 degC (Terentyev et al., Nucl. Fusion 62, 026045, 2022) |
 | `volume_m3` | float | ❌ | 1.84e-29 | Volume of n_target_atoms atoms (must match kinetics_sources) |
 | `transition_network.state_map` | dict | ❌ | `{"v": "v", "i": "i"}` | kmc network state → CME state mapping |
 | `mobilities` | list | ❌ | see below | Vacancy/interstitial jump barriers + prefactors |
@@ -98,7 +98,7 @@ defect_sources:
 | `times_s` | list | ❌ | `[1, 1e3, 1e6]` | Output times (seconds, log scale over mission duration) |
 
 ### temperature_K
-Huge impact on defect migration. Fusion reactor: ~300°C (573 K).
+Huge impact on defect migration. Plasma-facing W armour: about 900 to 1,200 degC (1,173 to 1,473 K). 573 K is the heat-sink/coolant side, not W.
 
 ### volume_m3
 **Must match** `n_target_atoms` in kinetics_sources mappings.
@@ -216,7 +216,7 @@ kinetics_sources → cluster_dynamics
    - `host_daughters`: "report_composition_drift" (log if W/Ta/Cr ratio changes)
 
 ### For cluster_dynamics
-1. Set `temperature_K`: Operating point (e.g., 573 K for 300°C)
+1. Set `temperature_K`: Operating point (e.g., 1173 K for 900 degC)
 2. Set `volume_m3`: Must match n_target_atoms (e.g., 1.84e-29 m³ for 54 atoms)
 3. Collect evidence (NEB records from defect_neb_mlip or literature) and fill:
    - `mobilities`: Vacancy/interstitial barriers + prefactors

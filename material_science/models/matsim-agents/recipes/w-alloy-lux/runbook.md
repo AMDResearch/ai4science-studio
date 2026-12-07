@@ -229,6 +229,18 @@ calls; measure one element before the rest. Cascades at 1,024 atoms with an MLIP
 - `matsim-agents alloy-ce run` (#134) exists at the pin but has no Studio stage. `alloy_sro_mc` still uses the pair-only model. (`kinetics cluster-dynamics` and `build-sources` are staged since 2026-12-06.)
 
 
+### Phase stability, bubbles and transmutation timeline (engine PR #164; not in `engine.commit` yet)
+
+| Stage | Script | Default / switch | What it does |
+|---|---|---|---|
+| competing_phases | `stages/competing_phases.sh` | plan (builds the 128-site target, relaxes nothing); `RUN=1` relaxes on a GPU (approval) | Alloy hull against unary bcc/fcc/hcp and Laves C14/C15, A15, sigma; Re/Os-doped variants. Report read by `classification_inputs.py` (phase_stability) |
+| transmutation_timeline | `stages/transmutation_timeline.sh` | exit 3 until `INVENTORY_JSON`, `SPECTRUM_KIND`, `TIMELINE_CITATION` are set; `WRITE_DEPLETION=1` writes the depletion input | Re/Os/Ta/Hf/H/He atoms versus irradiation time from a stored OpenMC inventory (several steps); OpenMC is not run |
+| defect_catalog | `stages/defect_catalog.sh` | unchanged | Now also He/H bubbles (9 and 15 vacancies, 0.5/1/2 gas atoms per vacancy): +12 entries (168 to 180 on the engine branch) |
+
+Both new stages exit 6 until engine PR #164 is merged and `engine.commit` is bumped to a commit that contains it
+(the pin was deliberately not bumped to an unmerged commit). The defect catalog's `bubbles:` block is rejected by an engine
+without #164. Why BCC, and the risks these stages begin to screen: [bcc-justification.md](bcc-justification.md).
+
 ## Known limits of the MLIP results
 
 - Finite temperature in host_properties is quasi-harmonic (QHA) only; no anharmonic or electronic free energy. `md_thermal_expansion` compares the model's NPT expansion with its QHA value; it has not been run on the real model.
