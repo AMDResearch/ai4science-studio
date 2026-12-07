@@ -72,9 +72,9 @@ qe:
   degauss_ry: 0.010
   kpts: [3, 3, 3]
   conv_thr_ry: 1.0e-9   # owner decision 2026-12-06: tighter than the former 1e-7
-  # 0.1 (not 0.2): GPU pw.x on large metallic cells on Lux needed beta 0.1 (+ mixing_ndim 12, applied by
-  # deployments/lux/campaigns/qe-1024/apply_scf_overrides.py because QEControls has no mixing_ndim).
-  # The engine pin 55aa12ef has no named SCF profiles (those are on the fork branch feature/w-alloy-lux-engine-fixes).
+  # 0.1 (not 0.2): GPU pw.x on large metallic cells on Lux needed beta 0.1 (+ mixing_ndim 12). campaign.yaml selects the
+  # engine profile hard-metal-conservative (same beta, plus mixing_ndim 12), which is consistent with this value; without a
+  # profile prepare-walloy-lux.sh falls back to apply_scf_overrides.py.
   mixing_beta: 0.1
   neb_images: 5
 slurm:

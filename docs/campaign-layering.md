@@ -53,7 +53,7 @@ Current pins (first pin was `501f117`, 2026-12-03):
 Solver-stability settings (`mixing_beta`, `mixing_ndim`, `electron_maxstep`) are neither AI4Science Studio config nor a
 per-run physics override: the engine owns them as a NAMED profile (`matsim_agents.backends.dft.qe_scf_profiles`) and
 writes the values into `pw.in` and the manifest. A campaign selects one with `engine.scf_profile: <name>`
-(for example `hard-metal-conservative` on the engine fork branch `feature/w-alloy-lux-engine-fixes`). The launcher exports the name as `AI4S_SCF_PROFILE`; the Lux stages pass it
+(for example `hard-metal-conservative`, in engine main since PR #163; `w-alloy-lux` selects it). The launcher exports the name as `AI4S_SCF_PROFILE`; the Lux stages pass it
 to the engine (`scripts/qe_kpoint_convergence.py prepare --scf-profile`, `FullSupercellCampaign.with_scf_profile`).
 Omitting the key keeps the engine default (byte-identical inputs). An unknown name fails in the engine, so the name must
 exist at `engine.commit`. AI4Science Studio never edits a generated input; the validator still rejects any

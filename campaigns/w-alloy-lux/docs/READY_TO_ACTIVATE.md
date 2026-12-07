@@ -59,7 +59,7 @@ resume stage dft_1024_scf --dispatch
 
 | Stage | Config File | Decisions Baked In | Status |
 |-------|-------------|-------------------|--------|
-| **7: dft_1024_scf** | `config/campaign-lux.yaml` | Cutoffs (180/2160 Ry), k-points (3×3×3), mixing_beta=0.1 | ✅ Locked |
+| **7: dft_1024_scf** | `config/campaign-lux.yaml` | Cutoffs (180/2160 Ry), k-points (3×3×3), mixing_beta=0.1, engine `scf_profile: hard-metal-conservative` (campaign.yaml) | ✅ Locked |
 | **8: defect_migration** | (inherits from stage 7) | NEB settings, climbing-image method | ✅ Locked |
 | **10: active_learning** | `config/al.yaml` | MD temp (300 K), trajectory (100 steps), trainer enabled | ✅ Locked |
 | **11: finetune** | `config/al.yaml` (finetune section) | FT_STRESS_WEIGHT (0.01), variant (magnetic) | ✅ Locked |

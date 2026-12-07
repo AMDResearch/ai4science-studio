@@ -15,4 +15,13 @@ matsim_agents active-learning init-campaign "${AL_DIR}" --mlip-config examples/m
 AL_YAML="$(find "${AL_DIR}" -maxdepth 1 -name '*.yaml' | sort | head -1)"
 # A fresh al.yaml has unapproved placeholders by design, so a validation failure is reported, not fatal.
 matsim_agents active-learning validate-config "${AL_YAML}" 2>&1 | tee "${OUTPUT_DIR}/logs/al-validate.log" || echo "NOTE: al.yaml needs review/approvals before it validates (expected for a fresh campaign)"
+# Production strategy of the engine (PR #165, in engine.commit): size-tiered labels, four-seed ensemble. Copied as a TEMPLATE
+# (needs AL_* variables, see its header); it is not validated here and is not config/al.yaml (the 2026-12-06 owner decisions).
+PROD_AL="${MATSIM_AGENTS_REPO}/campaigns/wtacrvhfmo/al.yaml"
+if [[ -f "${PROD_AL}" ]]; then
+  cp "${PROD_AL}" "${AL_DIR}/al-production.yaml"
+  echo "copied the engine production AL template to ${AL_DIR}/al-production.yaml"
+else
+  echo "NOTE: ${PROD_AL} not found; the engine checkout predates PR #165" >&2
+fi
 echo "active_learning (prepare only) done: ${AL_DIR}; the AL loop was not started"

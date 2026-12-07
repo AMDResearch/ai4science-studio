@@ -3,8 +3,9 @@
 # usage: MATSIM_PY=<python with matsim_agents deps> MATSIM_PSEUDO_DIR=<pslibrary dir> \
 #        prepare-walloy-lux.sh full OUT_DIR
 #   full  : the 18 prepared calculations (15 SCF cells of 1,022-1,025 atoms, 3 NEB endpoint records) from
-##           prepare_campaign, then the lux-large-metal SCF overrides (beta 0.1, ndim 12, maxstep 150) on every
-#           SCF directory (not on NEB endpoint inputs).
+##           prepare_campaign. With AI4S_SCF_PROFILE (campaign engine.scf_profile) the engine writes the solver
+#           settings itself; without it the lux-large-metal overrides (beta 0.1, ndim 12, maxstep 150) are applied to
+#           every SCF directory (not to NEB endpoint inputs).
 # The former kconv mode (128-atom k-point test) was removed on 2026-12-05: the k floor is the owner's decision.
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -36,17 +37,20 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" OPENBLAS_NUM_THREADS="${OPENBLAS_
 CAMPAIGN="${CAMPAIGN:-${LUX_DIR}/../config/campaign-lux.yaml}"
 export PYTHONPATH="${PROJECT_ROOT}/src${PYTHONPATH:+:${PYTHONPATH}}"
 OVR="${LUX_DIR}/campaigns/qe-1024/apply_scf_overrides.py"
-# The engine at this campaign's pin has no named SCF profiles: a profile name from the launcher is refused, not ignored.
-[[ -z "${AI4S_SCF_PROFILE:-}" ]] || { echo "AI4S_SCF_PROFILE=${AI4S_SCF_PROFILE}: the engine pin has no named SCF profiles; this campaign applies ${OVR}" >&2; exit 2; }
+# AI4S_SCF_PROFILE (campaign engine.scf_profile) names an engine SCF-solver profile (engine PR #163, in engine.commit).
+# With a profile the engine writes the values into pw.in itself (with_scf_profile) and apply_scf_overrides.py is not run;
+# without one the legacy lux-large-metal overrides below apply. An unknown name fails in the engine.
+SCF_PROFILE="${AI4S_SCF_PROFILE:-}"
 
 case "${MODE}" in
   full)
     REV="$(git -C "${PROJECT_ROOT}" rev-parse HEAD)"
-    CAMPAIGN="${CAMPAIGN}" OUT="${OUT}" REV="${REV}" "${PY}" - <<'PYEOF'
+    CAMPAIGN="${CAMPAIGN}" OUT="${OUT}" REV="${REV}" SCF_PROFILE="${SCF_PROFILE}" "${PY}" - <<'PYEOF'
 import os
 from pathlib import Path
 from matsim_agents.workflows.full_supercell_campaign import FullSupercellCampaign, prepare_campaign
-cfg = FullSupercellCampaign.from_yaml(os.environ["CAMPAIGN"])
+cfg = FullSupercellCampaign.from_yaml(os.environ["CAMPAIGN"]).with_scf_profile(os.environ.get("SCF_PROFILE") or None)
+print("scf_profile:", cfg.qe.scf_profile)
 for e in prepare_campaign(cfg, Path(os.environ["OUT"]), git_revision=os.environ["REV"]):
     print(e["calc_id"], e["kind"], e["qe_atoms"], e["status"])
 PYEOF
@@ -58,14 +62,18 @@ if [[ "${PREP_LOCAL:-1}" == "1" ]]; then
   # campaign_manifest.json still records the node-local generation directory (a provenance string, not an input path).
   if grep -rqF "${WORK}/pseudo" "${OUT}"; then echo "warning: node-local pseudo path still present" >&2; fi
 fi
-# SCF overrides last, after the path rewrite, so the recorded patched sha256 is that of the file that runs.
-# Directories are state-qualified (pristine_nonmagnetic, vacancy_ferromagnetic, ...); NEB (neb_*) records
-# hold endpoint structures, not SCF inputs, and are never patched.
-for f in "${OUT}"/*/pw.in; do
-  d="$(basename "$(dirname "${f}")")"
-  [[ "${d}" == neb_* ]] && continue
-  "${PY}" "${OVR}" "${f}"
-done
+# Legacy SCF overrides (only without an engine profile) last, after the path rewrite, so the recorded patched sha256 is
+# that of the file that runs. Directories are state-qualified (pristine_nonmagnetic, vacancy_ferromagnetic, ...); NEB
+# (neb_*) records hold endpoint structures, not SCF inputs, and are never patched.
+if [[ -z "${SCF_PROFILE}" ]]; then
+  for f in "${OUT}"/*/pw.in; do
+    d="$(basename "$(dirname "${f}")")"
+    [[ "${d}" == neb_* ]] && continue
+    "${PY}" "${OVR}" "${f}"
+  done
+else
+  echo "scf_profile ${SCF_PROFILE}: written by the engine; apply_scf_overrides.py not run"
+fi
 if [[ "${PREP_LOCAL:-1}" == "1" ]]; then
   mkdir -p "$(dirname "${FINAL_OUT}")"
   tar -C "$(dirname "${OUT}")" -czf "${FINAL_OUT}.tgz" "$(basename "${OUT}")"
