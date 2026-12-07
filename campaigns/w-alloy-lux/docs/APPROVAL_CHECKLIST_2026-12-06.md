@@ -46,7 +46,6 @@ flowchart LR
 - Needs `FT_ROUNDS`: finished round directories each holding `labelled.extxyz` and `manifest.json` (from `near_equilibrium_qe.py collect`). Exits 3 while a round is incomplete.
 - Defaults: stress weight 1.0, variants `mag:1.0:2` and `ctl:1.0:0`, readout `node_sum`, initial model branch-7.
 - Plan by default; `BUILD=1` builds the training set on CPU; the 1-node, 4 h training job is submitted by hand.
-- Its description in `campaign.yaml` still says "4x4x4 label rounds"; round-0 data is on the 54-site cell.
 - Blocked until round-0 labelling finishes.
 
 ## Stage 12 `mlip_qualification` (not gated, but every MLIP stage depends on it)

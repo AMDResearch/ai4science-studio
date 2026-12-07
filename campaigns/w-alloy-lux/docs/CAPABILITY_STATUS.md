@@ -1,147 +1,29 @@
-# AI4Science Studio W-Alloy Campaign: Capability Checklist
+# w-alloy-lux: engine capability status (2026-12-07)
 
-## Updated Status (2026-12-06 after pin bump)
+Engine pin: `d48ea6a5` (`engine.commit` in [campaign.yaml](../campaign.yaml)), equal to `ORNL/matsim-agents` `main`. Nothing is dispatched; see [READY_TO_ACTIVATE.md](./READY_TO_ACTIVATE.md) for what is decided and how each gated stage is launched.
 
-### ✅ VERIFIED: All Latest matsim-agents Capabilities ACTIVE
+"Wired" means the stage script and its config exist and run in plan mode against this pin. It does not mean the stage has run.
 
-#### 1. **QE Checkpoint/Restart** ✅
-- **File**: `campaigns/w-alloy-lux/config/qe-checkpoint-lux.yaml`
-- **Status**: ENABLED by default in both DFT stages
-- **Used in**:
-  - `deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch` (line 73-93: QE_CHECKPOINT=1 default)
-  - `dft_1024_scf` stage uses full checkpoint pipeline
-- **Configuration**: 1h segments, auto-relaunch in same job, 48-segment max
-- **Benefits**: Fault tolerance for long SCF runs; crash loses at most 1 hour
+## Wired capabilities
 
-#### 2. **HydraGNN Fine-Tuning (Branch-7)** ✅
-- **File**: `campaigns/w-alloy-lux/stages/finetune.sh`
-- **Status**: FULLY INTEGRATED
-- **Features**:
-  - `finetune_training_set.py build --moment-head` (CPU step 1)
-  - `job-hydragnn-formation-ft-lux.sh` with `FT_READOUT=node_sum` (GPU step 2)
-  - Moment-size-head variant (magnetic=2) + non-magnetic control (0)
-  - Owner rule (2026-12-06): only magnetic=2 variant used for inference
-- **Enforcement**: Branch-7 ONLY (OMat24, head index 7)
-  - `src/matsim_agents/backends/mlip/config.py`: `inference_head: Literal["OMat24"]`
-  - `src/matsim_agents/backends/mlip/calculator.py`: enforces branch-7 at load time
-  - No multi-head routing, no MLP, no branch weighting
-- **Used in**: `finetune` stage (needs approval)
-- **Downstream**: `mlip_qualification` gate (physics validation)
+| Capability | Where | Notes |
+| --- | --- | --- |
+| QE checkpoint/restart | `config/qe-checkpoint-lux.yaml`, `deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch` | `QE_CHECKPOINT=1` is the default; exit 75 means resumable, and resubmitting the same `CALC_DIR` resumes. |
+| SCF solver profile | `engine.scf_profile: hard-metal-conservative` | Engine #163. Studio no longer patches `pw.in`. |
+| HydraGNN fine-tune | `stages/finetune.sh` | Branch-7 (OMat24) only. Variants: magnetic 2 (moment-size head) plus control 0, `node_sum` readout. Needs `FT_ROUNDS`; the training sbatch is printed, never submitted. |
+| MLIP qualification | `stages/mlip_qualification.sh` | Engine `mlip_qualification_gate.py`, with limits from the engine's `benchmarks/refractory_physics/{pbe,gate}.yaml`. Every MLIP stage requires a passing result (`require_qualified_model`). |
+| Active learning | `stages/active_learning.sh`, `config/al.yaml` | Engine #165 production template: size-tiered labels, four-seed ensemble. One run is one (tier, temperature). |
+| Radiation inputs and cascades | `radiation_inputs.sh`, `pka_spectra.sh`, `cascade_tde.sh`, `cascades.sh` | Gated on a qualified model. |
+| Competing phases and transmutation | `competing_phases.sh`, `transmutation_timeline.sh` | Engine #164; exit 6 on an older pin. |
+| Kinetics | `defect_catalog.sh`, `defect_neb_mlip.sh`, `kmc.sh`, `kinetics_sources.sh`, `cluster_dynamics.sh` | Engine #128. Both kinetics configs hold no `null` values; the stages wait for their upstream outputs. |
+| Material classification | `stages/material_classification.sh` | Engine #161 and #162; CPU, exits 3 until the cascade report and cluster-dynamics result exist. |
 
-#### 3. **Physics Qualification Gates** ✅
-- **File**: `campaigns/w-alloy-lux/stages/mlip_qualification.sh`
-- **Status**: ACTIVE on every model variant
-- **Gate tests** (against PBE):
-  - Elastic constants (a0, B, Cij)
-  - Phonons & QHA (thermal alpha)
-  - Magnetic moments (gate-magnetic.yaml for fine-tuned models)
-  - Cr AFM validation
-- **Config files**:
-  - `config/pbe.yaml` (DFT reference)
-  - `config/gate.yaml` (non-magnetic limits)
-  - `config/gate-magnetic.yaml` (magnetic limits)
-- **Enforcement**: Exit 1 if model fails; blocks all downstream MLIP stages
+## Not supported on purpose
 
-#### 4. **Kinetics Framework** ✅
-- **Status**: INTEGRATED and configured (the two kinetics configs hold no `null` values; the stages need their upstream outputs)
-- **Components**:
-  - `defect_catalog.sh`: 161 defect entries (engine #128)
-  - `defect_neb_mlip.sh`: MLIP barriers
-  - `kmc.sh`: kinetics network building
-  - `kinetics_sources.sh`: config `config/kinetics-sources-lux.yaml` complete; needs the cascade report and PKA spectrum
-  - `cluster_dynamics.sh`: config `config/cluster-dynamics-lux.yaml` complete; needs the kmc network (and optionally `kinetics/sources.json`)
-- **Gate**: exit 5 only if a config value is set back to `null`
+- Multi-head routing, branch weighting and fused heads are not used. Inference is branch-7 only, enforced in the engine by `inference_head: Literal["OMat24"]` in `backends/mlip/config.py`.
 
-#### 5. **Radiation Damage Pipeline** ✅
-- **Status**: FULLY INTEGRATED
-- **Components**:
-  - `demo_sector_transport.sh` (optional): 3D generic EU-DEMO sector neutron spectrum (unvalidated)
-  - `radiation_inputs.sh`: OpenMC neutron spectrum + SPECTRA-PKA inputs
-  - `pka_spectra.sh`: PKA energy distribution
-  - `cascade_tde.sh`: TDE with MLIP
-  - `cascades.sh`: Full cascade ensemble
-- **Physics gates**: Applied after MLIP qualification
+## Not verified by a run
 
-#### 6. **Multi-Element Alloy Sampling** ✅
-- **Status**: FULLY INTEGRATED
-- **Components**:
-  - `host_properties.sh`: W, Ta, Cr, V, Hf, Mo (per-element)
-  - `alloy_sro_mc.sh`: Short-range order + Monte Carlo
-  - `finite_temperature.sh`: Thermodynamic properties
-- **MLIP backend**: HydraGNN branch-7 (via `mlip_backend: hydragnn` in campaign.yaml)
-
-#### 7. **Active Learning Loop** ✅
-- **Status**: INTEGRATED (manual dispatch)
-- **Pipeline**: MLIP MD → QE labeling (with checkpoint/restart) → fine-tune → qualify → iterate
-- **Stage**: `active_learning.sh` (needs approval)
-- **Features**: DLM spin sampling (PR #157), magnetic labels, collection protocol
-
-#### 8. **Magnetic Moment Tracking** ✅
-- **Status**: FULLY INTEGRATED
-- **Features**:
-  - DLM-MD sampling (Steneteg et al. 2012, PR #157)
-  - Induced moment heads (every undirected site, any element, PR #158)
-  - Fine-tuning with moment inputs (magnetic=2 variant)
-  - Magnetic qualification gate (Cr AFM validation)
-- **In round-0**: Magnetic labels via second QE start + mixing fallback (PR #159)
-
----
-
-## What Changed in Latest Pin (3d3fca79)
-
-| Commit | Feature | Impact |
-|--------|---------|--------|
-| **3d3fca79** | KPTS k-mesh override in GPU frames (job-near-eq-qe-lux.sh) | MLIP screening refinement |
-| **bba9fa26** | QE FM collapse + mixing fallback labels | Round-0 magnetic handling |
-| **55aa12ef** | Magnetic labels + DLM-MD patterns (#157/#158 fixes) | Fine-tuning robustness |
-| **2995ab16** | HydraGNN moment head (induced moments, any element) | Alloy coverage |
-| **9d92cfa6** | MD sampler: DLM spin flips every 5 fs | Sampling diversity |
-| **565fed5f** | W-alloy campaign: moment-size-head fine-tune | Campaign protocol |
-
-**Previous pin (3d3d0332)** already had all major features (checkpoints, fine-tuning, physics gates, kinetics). Latest pin adds refinements.
-
----
-
-## Missing Pieces (Intentional)
-
-❌ **Multi-head routing (Branch weighting MLP)**: INTENTIONALLY REMOVED
-- Only branch-7 (OMat24) used for all inference
-- No BranchWeightMLP, no fused heads, no mixture-of-experts
-- Enforcement via `backends/mlip/config.py` and test suite
-
-❌ **kinetics_sources config**: INTENTIONALLY BLOCKED
-- File: `config/kinetics-sources-lux.yaml`
-- Status: Awaiting user policy (exploratory stage)
-- Action: User must set decisions in this file to unblock
-
-❌ **cluster_dynamics config**: INTENTIONALLY BLOCKED
-- File: `config/cluster-dynamics-lux.yaml`
-- Status: Awaiting user policy (exploratory stage)
-- Action: User must set decisions in this file to unblock
-
----
-
-## Conclusion
-
-✅ **YES: The studio is NOW fully up to speed with all matsim-agents capabilities.**
-
-**Pin update (3d3fca79) brings:**
-- KPTS refinements for GPU BEST6 screening
-- Latest magnetic labeling + DLM-MD sampling
-- Fine-tuning robustness improvements
-
-**Everything works:**
-- QE checkpoint/restart ✅
-- HydraGNN branch-7 enforcement ✅
-- Physics gates ✅
-- Kinetics framework (waiting on config) ✅
-- Radiation damage ✅
-- Alloy sampling ✅
-- Active learning ✅
-- Magnetic moment tracking ✅
-
-**Next steps:**
-1. Approve `dft_1024_scf` to start the full campaign
-2. Set decisions in `config/kinetics-sources-lux.yaml` and `config/cluster-dynamics-lux.yaml` to unblock exploratory stages
-3. Monitor round-0 fine-tuning (1,407 frames) for labels to feed into the studio finetune stage
-
+- No QE, fine-tune, qualification or MLIP stage has produced output for this campaign at this pin.
+- The 1,024-atom SCF has no measured GPU memory or startup time; the 5a probe exists to measure it.
+- Costs and the open decisions are in [APPROVAL_DECISIONS_REQUIRED.md](./APPROVAL_DECISIONS_REQUIRED.md).

@@ -14,7 +14,8 @@
 #   FT_ROUNDS     (required) space-separated finished round dirs, each holding labelled.extxyz (the
 #                 output of near_equilibrium_qe.py collect) and manifest.json. A round still being
 #                 labelled has no labelled.extxyz and is refused; this stage never writes into a round.
-#                 Only the 4x4x4 / 180-2160 rounds are training data (older label sets never are).
+#                 Only 180/2160 Ry rounds are training data (round 0 is the 54-site cell, k 6x6x6);
+#                 older label sets never are.
 #   FT_STRESS_WEIGHT (default 1.0) the stress loss weight of both variants: the unit weight of the
 #                 engine fine-tuner's normalised loss, which scales energy, force and stress residuals
 #                 to O(1) (stress by the RMS training stress) and weights energy and forces at 1.
