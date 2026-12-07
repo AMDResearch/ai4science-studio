@@ -41,12 +41,12 @@ WHAT'S BEEN PRE-CONFIGURED:
 ✅ Stage 8 (defect_migration):    (inherits from stage 7)
    └─ NEB settings: 5 replicas, climbing-image method
 
-✅ Stage 10 (active_learning):    config/al.yaml
-   └─ AL settings: 300 K, 100 steps, trainer enabled
-   └─ 4 rounds → 64 labeled frames
+✅ Stage 10 (active_learning):    config/al.yaml (engine production template, PR #165)
+   └─ One run = one cell-size tier at one temperature; set the AL_* variables in its header
+   └─ Four-seed ensemble, 5000-step MD at 300-2000 K, 12 frames x 2 labels per run, no retraining inside the run
 
-✅ Stage 11 (finetune):           config/al.yaml
-   └─ Fine-tuning: stress weight 0.01, magnetic=2 (Cr AFM)
+✅ Stage 11 (finetune):           stages/finetune.sh
+   └─ Fine-tuning: stress weight 1.0 (FT_STRESS_WEIGHT), magnetic=2 (Cr moment-size head) plus control
 
 ═════════════════════════════════════════════════════════════════════════════
 
@@ -131,12 +131,12 @@ EXECUTION SEQUENCE (When You Activate):
 CUSTOMIZATION (If You Want to Change Physics):
 ───────────────────────────────────────────────
 
-  Edit config/al.yaml to change:
+  Per AL run, export (defaults in config/al.yaml `vars:`):
   
-  - Temperature:      md.temperature_K: 300 → 500
-  - Trajectory:       md.n_steps: 100 → 500
-  - Stress weight:    finetune.ft_stress_weight: 0.01 → 0.1
-  - Magnetic model:   finetune.ft_variant: magnetic → control
+  - Temperature:      AL_T_K (300, 1000, 1500, 2000)
+  - Trajectory:       AL_MD_STEPS (5000), AL_SAMPLE_EVERY (250 fs)
+  - Cell tier:        AL_KPTS (6/5/4/3 for 54/128/250/432 sites)
+  Fine-tuning (stages/finetune.sh): FT_STRESS_WEIGHT (default 1.0), FT_VARIANTS (default mag ...:2 plus ctl ...:0)
 
   Then re-dispatch (resume is safe):
     $ resume stage active_learning --dispatch

@@ -61,8 +61,8 @@ resume stage dft_1024_scf --dispatch
 |-------|-------------|-------------------|--------|
 | **7: dft_1024_scf** | `config/campaign-lux.yaml` | Cutoffs (180/2160 Ry), k-points (3×3×3), mixing_beta=0.1, engine `scf_profile: hard-metal-conservative` (campaign.yaml) | ✅ Locked |
 | **8: defect_migration** | (inherits from stage 7) | NEB settings, climbing-image method | ✅ Locked |
-| **10: active_learning** | `config/al.yaml` | MD temp (300 K), trajectory (100 steps), trainer enabled | ✅ Locked |
-| **11: finetune** | `config/al.yaml` (finetune section) | FT_STRESS_WEIGHT (0.01), variant (magnetic) | ✅ Locked |
+| **10: active_learning** | `config/al.yaml` (engine production template, PR #165) | Four-seed ensemble, 5000-step MD, per-run `AL_*` variables, trainer off | Template; set `AL_*` per run |
+| **11: finetune** | `stages/finetune.sh` | FT_STRESS_WEIGHT (1.0), variants magnetic 2 + control 0 | Defaults in the script |
 
 **All physics decisions** are written into config files. No further choices needed.
 
@@ -70,36 +70,18 @@ resume stage dft_1024_scf --dispatch
 
 ## 🔧 If You Want to Change Physics Settings
 
-### Change AL Temperature (e.g., from 300 K to 500 K)
+### Change the AL temperature or trajectory length
 
-Edit `campaigns/w-alloy-lux/config/al.yaml`:
-```yaml
-md:
-  temperature_K: 500.0  # Change from 300 to 500
+Export the variable for that run (defaults are in the `vars:` block of `campaigns/w-alloy-lux/config/al.yaml`):
+```bash
+AL_T_K=1500 AL_MD_STEPS=5000 AL_SAMPLE_EVERY=250
 ```
 
-### Change AL Trajectory Length (e.g., from 100 steps to 500 steps)
+### Change the fine-tuning stress weight or variants
 
-Edit `campaigns/w-alloy-lux/config/al.yaml`:
-```yaml
-md:
-  n_steps: 500  # Change from 100 to 500
-```
-
-### Change Fine-Tuning Stress Weight (e.g., from 0.01 to 0.1)
-
-Edit `campaigns/w-alloy-lux/config/al.yaml`:
-```yaml
-finetune:
-  ft_stress_weight: 0.1  # Change from 0.01 to 0.1
-```
-
-### Change Magnetic Model (e.g., from magnetic to control)
-
-Edit `campaigns/w-alloy-lux/config/al.yaml`:
-```yaml
-finetune:
-  ft_variant: control  # Change from magnetic to control
+Set them for `stages/finetune.sh` (defaults: weight 1.0, variants `mag:<w>:2 ctl:<w>:0`):
+```bash
+FT_STRESS_WEIGHT=1.0
 ```
 
 **All changes are** `resume`-safe — you can re-run stages with different settings.
@@ -109,10 +91,9 @@ finetune:
 ## 📂 New Configuration Files Created
 
 1. **`config/al.yaml`** (6.4 KB)
-   - Active learning config (4 rounds, 100 fs trajectory, 300 K)
-   - Fine-tuning config (stress weight 0.01, magnetic variant)
-   - All physics decisions pre-set
-   - Ready to dispatch
+   - Copy of the engine production AL config (PR #165): four-seed ensemble, one tier and temperature per run
+   - Needs the `AL_*` variables named in its header before it validates
+   - Fine-tuning is not in this file: see `stages/finetune.sh`
 
 2. **`config/STAGE_EXECUTION_CONTROL.yaml`** (7 KB)
    - Master control file: `RUN_MODE: plan | dispatch`
@@ -230,7 +211,7 @@ sacctmgr show association user=$USER format=Account,GrpTRESMins
 |------|---------|
 | [APPROVAL_CHECKLIST_2026-12-06.md](./docs/APPROVAL_CHECKLIST_2026-12-06.md) | Detailed rationale for every config choice |
 | [STAGE_EXECUTION_CONTROL.yaml](./config/STAGE_EXECUTION_CONTROL.yaml) | Master control file (RUN_MODE) |
-| [al.yaml](./config/al.yaml) | Active learning configuration (all physics frozen) |
+| [al.yaml](./config/al.yaml) | Engine production AL template (`AL_*` variables per run) |
 | [campaign-lux.yaml](./config/campaign-lux.yaml) | DFT settings (stage 7, 8) |
 
 ---
@@ -239,7 +220,7 @@ sacctmgr show association user=$USER format=Account,GrpTRESMins
 
 ### Model fails mlip_qualification gate
 - Check: `mlip_qualification_logdir/qualification_report.json`
-- Fix: Adjust FT_STRESS_WEIGHT or FT_VARIANT in `al.yaml`
+- Fix: Adjust FT_STRESS_WEIGHT or FT_VARIANTS for `stages/finetune.sh`
 - Re-run: `resume stage finetune --dispatch` (uses latest AL data)
 
 ### Stage 7 (dft_1024_scf) times out or crashes
@@ -248,7 +229,7 @@ sacctmgr show association user=$USER format=Account,GrpTRESMins
 - Fix: Reduce mixing_beta in `campaign-lux.yaml` and re-run
 
 ### Stage 10 (active_learning) produces strange structures
-- Check: AL strategy in `al.yaml` (random | ensemble | mc_dropout)
+- Check: `acquisition` in `al.yaml` (ensemble, min_uncertainty_eV_per_A)
 - Likely: uncertainty threshold too low or MLIP model not trained
 - Fix: Increase min_uncertainty_eV_per_A or adjust strategy
 
