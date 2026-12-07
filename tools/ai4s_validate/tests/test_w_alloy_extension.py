@@ -1,9 +1,15 @@
-"""Static checks for the w-alloy-lux stage 3-7 extension (nothing here runs the engine)."""
+"""Static checks for the w-alloy-lux stage 3-7 extension (nothing here runs the engine).
+
+Plain pytest-style functions, also collected by `make test` (`unittest discover`) through the load_tests adapter at the bottom
+(it supplies `tmp_path`), so pytest need not be installed. Both runners work."""
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
+import inspect
+import unittest
 from pathlib import Path
 
 import yaml
@@ -250,3 +256,19 @@ def test_finite_temperature_guard_passes_with_a_result_artifact(tmp_path):
     env = {**os.environ, "OUTPUT_DIR": str(tmp_path), "ENGINE_PIN_CHECK": "skip", "MATSIM_AGENTS_REPO": str(tmp_path), "MATSIM_PY": sys.executable}
     r = subprocess.run(["bash", str(CAMP / "stages" / "finite_temperature.sh")], env=env, capture_output=True, text=True)
     assert "no host_properties result" not in r.stdout  # passed the guard (later steps may fail on the empty fixture)
+
+
+def load_tests(loader, tests, pattern):
+    """unittest discovery: wrap each module-level test_* function (pytest style) as a test case; `tmp_path` is a fresh temp dir."""
+    suite = unittest.TestSuite()
+    for name, fn in sorted(globals().items(), key=lambda kv: getattr(kv[1], "__code__", None) and kv[1].__code__.co_firstlineno or 0):
+        if not (name.startswith("test_") and inspect.isfunction(fn)):
+            continue
+        if "tmp_path" in inspect.signature(fn).parameters:
+            def run(fn=fn):
+                with tempfile.TemporaryDirectory() as d:
+                    fn(Path(d))
+        else:
+            run = fn
+        suite.addTest(unittest.FunctionTestCase(run, description=name))
+    return suite
