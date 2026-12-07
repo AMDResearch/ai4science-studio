@@ -59,7 +59,9 @@ else:
             sys.exit(5)
     c["cascade_sources"] = src
 p.write_text(yaml.safe_dump(c, sort_keys=False))' || exit $?
-matsim_agents run "${CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/cascade-preview.log"
+# The run record goes under this stage's output dir; the default (runs/, relative to the engine checkout this script cd's into)
+# would write into the engine repository. `resume --dispatch` takes the run dir from here.
+matsim_agents run "${CFG}" --runs-dir "${OUTPUT_DIR}/cascades/runs" 2>&1 | tee "${OUTPUT_DIR}/logs/cascade-preview.log"
 echo "cascades (preview only, exploratory): ${CFG}; no ensemble dispatched"
 # Provenance next to the cascade config: what was used, and what is NOT validated.
 SPEC="${SPEC}" CFG="${CFG}" OUT_DIR="${OUTPUT_DIR}" ENGINE="$(git -C "${MATSIM_AGENTS_REPO}" rev-parse HEAD)" "${MATSIM_PY}" -I -c '

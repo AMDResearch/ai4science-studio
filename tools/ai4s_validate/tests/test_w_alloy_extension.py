@@ -272,3 +272,9 @@ def load_tests(loader, tests, pattern):
             run = fn
         suite.addTest(unittest.FunctionTestCase(run, description=name))
     return suite
+
+
+def test_cascades_preview_writes_its_run_record_under_the_output_dir_not_the_engine_checkout():
+    text = (CAMP / "stages" / "cascades.sh").read_text()
+    runs = [ln for ln in text.splitlines() if ln.startswith("matsim_agents run ")]
+    assert runs and all('--runs-dir "${OUTPUT_DIR}/cascades/runs"' in ln for ln in runs)
