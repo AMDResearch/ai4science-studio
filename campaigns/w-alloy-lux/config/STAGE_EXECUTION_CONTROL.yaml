@@ -74,6 +74,13 @@ stage_16_material_classification:
   # To override globally, change to:
   # run_mode: plan        # or dispatch
 
+competing_phases:
+  # competing_phases.sh and transmutation_timeline.sh take RUN=1 (competing_phases, GPU, approval) and the environment
+  # variables documented in their headers; they do not read run_mode. Both need engine PR #164 (exit 6 before it).
+  note: "plan by default; RUN=1 relaxes with the MLIP"
+transmutation_timeline:
+  note: "needs INVENTORY_JSON, SPECTRUM_KIND=hard, TIMELINE_CITATION; WRITE_DEPLETION=1 writes the depletion input"
+
 # ═════════════════════════════════════════════════════════════════════════════
 # CURRENT CONFIGURATION STATUS (2026-12-06)
 # ═════════════════════════════════════════════════════════════════════════════
