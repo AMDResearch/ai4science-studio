@@ -56,8 +56,8 @@ case "${1:?prepare|submit|compare}" in
       ROW="$(sacct -j "$2" -X -n -P -o State,ExitCode | head -n1)"
       STATE_ARGS=(--state "${ROW%%|*}" --exit "${ROW##*|}")
     fi
-    if [ -n "${2:-}" ]; then   # S4 golden: the srun argv recorded by Slurm for step 0 (sacct SubmitLine), paths masked
-      GOT="$(sacct -j "$2.0" -P -n -o SubmitLine%2000 | sed -E 's# [^ ]*/lux-gpu-bind\.sh # <BIND> #; s# [^ ]*/pw\.x # <PW> #' | head -n1)"
+    if [ -n "${2:-}" ]; then   # S4 golden: the srun argv recorded by Slurm for step 0 (sacct SubmitLine of the step that runs lux-gpu-bind: step 0, or step 1 when telemetry's omnistat-rms-env srun is step 0), paths masked
+      GOT="$(sacct -j "$2" -P -n -o SubmitLine%2000 | grep -F 'lux-gpu-bind' | sed -E 's# [^ ]*/lux-gpu-bind\.sh # <BIND> #; s# [^ ]*/pw\.x # <PW> #' | head -n1)"
       WANT="srun -N 1 --ntasks-per-node=8 -c 16 --mem=0 --cpu-bind=cores --mpi=pmix <BIND> <PW> -npool 8 -i pw.in"
       if [ "${GOT}" = "${WANT}" ]; then echo "PASS  srun argv equals the S4 golden (kconv-k4-1node-omp16)"; else echo "FAIL  srun argv: ${GOT}"; fi
     fi
