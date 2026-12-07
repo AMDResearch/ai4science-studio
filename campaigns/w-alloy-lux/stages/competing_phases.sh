@@ -11,7 +11,7 @@
 # MLIP stages). Resumable: relaxations.jsonl is reused.
 # Inputs: CELLS (target cube edge in cells, default 4 = 128 sites), LATTICE_A (else the W a0 of host_properties).
 # Output: ${OUTPUT_DIR}/competing-phases/out/competing-phases-report.json (read by classification_inputs.py).
-# Exit 6: the engine checkout has no `thermodynamics competing-phases-*` (needs engine PR #164, which is NOT in the 446a375b pin).
+# Exit 6: the engine checkout has no `thermodynamics competing-phases-*` (needs engine PR #164; in the d48ea6a5 pin).
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"

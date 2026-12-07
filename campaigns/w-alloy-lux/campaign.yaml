@@ -43,10 +43,10 @@ description: >
   Lux SCF-solver settings: selected BY NAME (engine.scf_profile: hard-metal-conservative). The engine owns the values
   (mixing_beta 0.1, mixing_ndim 12; electron_maxstep is inherited from the matsim-agents default of 200) and writes them into pw.in; AI4Science Studio no longer
   rewrites generated inputs. Values and rationale: matsim-agents src/matsim_agents/backends/dft/qe_scf_profiles.py.
-  electron_maxstep: the profile used 150 until pin b87b4ff5; at pin 446a375b it inherits the matsim-agents default of 200. The earlier W-alloy
+  electron_maxstep: the profile used 150 until pin b87b4ff5; from pin 446a375b it inherits the matsim-agents default of 200. The earlier W-alloy
   results (k4/k6/k8, cutoffs, vacancy) were run with maxstep 150 and conv_thr 1e-7 and never reached the 150 limit (42 iterations), so they stay
   comparable. New inputs differ from the validated ones in exactly: ecutwfc 100 -> 180, ecutrho 1200 -> 2160, conv_thr 1e-7 -> 1e-9, electron_maxstep
-  150 -> 200 (tools/regress/expected_delta_s5b.txt, keyed to the pin).
+  150 -> 200 (tools/regress/expected_delta_s5b.txt, keyed to the pin; unchanged across the 446a375b -> d48ea6a5 bump).
   The k4/k6/k8 cutoff numbers above were measured at 100/1200 and below; at 180/2160 the energies shift (iteration-1 energy and every converged value).
 
   Extension (PR #50, Max, merged 2026-12-07; the plan covers the reactor and PKA stages at the start and the property stages at the end):
@@ -58,15 +58,13 @@ description: >
   these stages has been run on a GPU. Cutoffs: Max's branch records an owner decision of 180/2160 Ry (engine #143-#145) for every campaign calculation and drops
   the 128-atom k-point test (dft_128atom_test). Applied here 2026-12-07: cutoffs 180/2160 Ry in config/campaign-lux.yaml, consistent with config/al.yaml and
   STAGE_EXECUTION_CONTROL.yaml (smearing MV 0.010 and the k-point rules are unchanged); the dropping of dft_128atom_test and the k floor are NOT applied
-  (dft_128atom_test and its gate on dft_1024_scf stay). 1,024-atom QE checkpoint segments are opt-in (QE_CHECKPOINT=1; default 0, untested with our launch stack on Lux). Engine pin: this branch stays on 446a375b (ORNL main 2995ab16, after #158, plus the named SCF profile); Max's branch is
-  pinned to dac60a5d (ORNL main after #165). The stages that need engine PRs #159-#165 (material_classification #161/#162, alloy_elastic #162,
-  competing_phases and transmutation_timeline #164, the production AL template #165, QE collapse detection #160) cannot run at this pin; they exit 6 or fail
-  at their engine call (see recipes/w-alloy-lux/README.md). conv_thr is 1e-9 (confirmed by Max). A mechanism whose evidence no stage computes is reported "not assessable" by
+  (dft_128atom_test and its gate on dft_1024_scf stay). 1,024-atom QE checkpoint segments are opt-in (QE_CHECKPOINT=1; default 0, untested with our launch stack on Lux). Engine pin: ORNL main d48ea6a5 (after #166; bumped 2026-12-07 from 446a375b = ORNL main 2995ab16 plus our SCF-profile commits, whose content ORNL merged as #163; Max's branch pins dac60a5d, #165). The engine PRs #159-#165 (material_classification #161/#162, alloy_elastic #162,
+  competing_phases and transmutation_timeline #164, the production AL template #165, QE FM-collapse detection and SCF-mixing fallback #160) are in the pin; the four property stages no longer exit 6 on the engine, and are declared `blocked:` only for what is still missing (inputs, qualified model; see each stage and recipes/w-alloy-lux/README.md). conv_thr is 1e-9 (confirmed by Max). A mechanism whose evidence no stage computes is reported "not assessable" by
   material_classification, never scored from a default.
 
 engine:
-  repo: ashwinma/matsim-agents   # fork branch feature/scf-profile-on-ornl-main (rebased onto ORNL main; named SCF profiles, electron_maxstep inherited = 200); back to ORNL/matsim-agents once merged upstream
-  commit: 446a375b9817355ad337fdbd35be4ca603659076
+  repo: ORNL/matsim-agents   # ORNL main d48ea6a5 (named SCF profiles merged upstream as #163; electron_maxstep inherited = 200); was the fork ashwinma/matsim-agents branch feature/scf-profile-on-ornl-main at 446a375b
+  commit: d48ea6a537765a624daec58fe8c83a4e21172b00
   scf_profile: hard-metal-conservative   # engine-owned SCF-solver profile, by name (exported as AI4S_SCF_PROFILE); not a physics override
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
@@ -324,7 +322,7 @@ stages:
   - id: alloy_elastic
     kind: task
     ref: "matsim-agents:w-alloy-lux-alloy-elastic"
-    description: "NOT RUNNABLE at the 446a375b pin (needs engine #162; exits 6). Elastic constants (c11, c12, c44) of the six-element random alloy at 0 K: engine scripts/diagnostics/alloy_elastic.py on 1,024-site cells, one per seed (ALLOY_ELASTIC_SEEDS), relaxed ions. Feeds the creep mechanism of material_classification (c44). EXPLORATORY: random arrangements without short-range order, MLIP error. Default = plan (prints the command); RUN=1 evaluates the MLIP and needs approval."
+    description: "Capability present at the d48ea6a5 pin (engine #162; it exited 6 at 446a375b); plan mode needs no model, RUN=1 needs a qualified model (exit 8 without). Elastic constants (c11, c12, c44) of the six-element random alloy at 0 K: engine scripts/diagnostics/alloy_elastic.py on 1,024-site cells, one per seed (ALLOY_ELASTIC_SEEDS), relaxed ions. Feeds the creep mechanism of material_classification (c44). EXPLORATORY: random arrangements without short-range order, MLIP error. Default = plan (prints the command); RUN=1 evaluates the MLIP and needs approval."
     required_for_next: [material_classification]
     uses: [mlip]
     mlip_backend: hydragnn
@@ -346,7 +344,7 @@ stages:
   - id: competing_phases
     kind: task
     ref: "matsim-agents:w-alloy-lux-competing-phases"
-    description: "Alloy convex hull against competing phases (unary bcc/fcc/hcp; binary Laves C14/C15, A15, sigma) for the six-element BCC cell and Re/Os-doped variants, engine `thermodynamics competing-phases-plan|run` (engine PR #164, NOT in the 446a375b pin: exit 6 here until the pin moves). Feeds the phase-stability mechanism of material_classification. EXPLORATORY: MLIP only (branch-7), 0 K plus ideal configurational entropy, fixed prototype set, no DFT check. Default = plan (builds the target cell, relaxes nothing); RUN=1 relaxes on a GPU and needs approval."
+    description: "Alloy convex hull against competing phases (unary bcc/fcc/hcp; binary Laves C14/C15, A15, sigma) for the six-element BCC cell and Re/Os-doped variants, engine `thermodynamics competing-phases-plan|run` (engine PR #164; present at the d48ea6a5 pin, it exited 6 at 446a375b). Plan mode needs no model, RUN=1 needs a qualified model. Feeds the phase-stability mechanism of material_classification. EXPLORATORY: MLIP only (branch-7), 0 K plus ideal configurational entropy, fixed prototype set, no DFT check. Default = plan (builds the target cell, relaxes nothing); RUN=1 relaxes on a GPU and needs approval."
     required_for_next: [material_classification]
     uses: [mlip]
     mlip_backend: hydragnn
@@ -357,12 +355,13 @@ stages:
   - id: transmutation_timeline
     kind: task
     ref: "matsim-agents:w-alloy-lux-transmutation-timeline"
-    description: "Re/Os (and Ta, Hf, H, He) atoms versus irradiation time from a STORED OpenMC depletion inventory with several irradiated steps, engine `inventory transmutation-timeline` (engine PR #164, NOT in the 446a375b pin: exit 6 here until the pin moves). Needs INVENTORY_JSON, a declared hard SPECTRUM_KIND and a TIMELINE_CITATION (exit 3 otherwise). WRITE_DEPLETION=1 also writes the DepletionInput for kinetics_sources (DEPLETION=). CPU, seconds; bulk average at constant flux, one-group cross sections; OpenMC is not run."
+    description: "Re/Os (and Ta, Hf, H, He) atoms versus irradiation time from a STORED OpenMC depletion inventory with several irradiated steps, engine `inventory transmutation-timeline` (engine PR #164; present at the d48ea6a5 pin, it exited 6 at 446a375b; only the inputs are missing). Needs INVENTORY_JSON, a declared hard SPECTRUM_KIND and a TIMELINE_CITATION (exit 3 otherwise). WRITE_DEPLETION=1 also writes the DepletionInput for kinetics_sources (DEPLETION=). CPU, seconds; bulk average at constant flux, one-group cross sections; OpenMC is not run."
     required_for_next: []
     uses: []
     compute: false
     script: campaigns/w-alloy-lux/stages/transmutation_timeline.sh
     mode: login
+    blocked: "2026-12-07 (pin d48ea6a5): engine capability present; inputs not decided: INVENTORY_JSON (OpenMC inventory with several irradiated steps), SPECTRUM_KIND (hard) and TIMELINE_CITATION have no default (the script exits 3). Remove this field when they are supplied"
   - id: defect_catalog
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-catalog"
@@ -413,9 +412,10 @@ stages:
   - id: material_classification
     kind: task
     ref: "matsim-agents:w-alloy-lux-material-classification"
-    description: "NOT RUNNABLE at the 446a375b pin (needs engine #161/#162; exits 6). STAGE 16 (FINAL): Materials performance classification (engine #161). Risk scores (0-100) per mechanism (swelling, embrittlement, transmutation, phase stability, creep) and an acceptability flag from the cascade report (cascades), the cluster-dynamics temperature (cluster_dynamics) and the alloy c44 (alloy_elastic). A mechanism whose evidence no stage computes is reported 'not assessable', never scored from a default: the unit-defect cluster model gives no swelling or hardening and there is no alloy hull until competing_phases has run, so those stay unassessed. CPU-only; no approval needed (downstream analysis); EXPLORATORY. stages/classification_inputs.py transcribes the engine records, then the engine runner classifies. Default = plan (pin check and input transcription); RUN_MODE=dispatch, or RUN_MODE in config/STAGE_EXECUTION_CONTROL.yaml, classifies. Exits 3 until the cascade report and cluster-dynamics/out/cluster-dynamics.json exist."
+    description: "Capability present at the d48ea6a5 pin (engine #161/#162; it exited 6 at 446a375b); only the upstream results are missing. STAGE 16 (FINAL): Materials performance classification (engine #161). Risk scores (0-100) per mechanism (swelling, embrittlement, transmutation, phase stability, creep) and an acceptability flag from the cascade report (cascades), the cluster-dynamics temperature (cluster_dynamics) and the alloy c44 (alloy_elastic). A mechanism whose evidence no stage computes is reported 'not assessable', never scored from a default: the unit-defect cluster model gives no swelling or hardening and there is no alloy hull until competing_phases has run, so those stay unassessed. CPU-only; no approval needed (downstream analysis); EXPLORATORY. stages/classification_inputs.py transcribes the engine records, then the engine runner classifies. Default = plan (pin check and input transcription); RUN_MODE=dispatch, or RUN_MODE in config/STAGE_EXECUTION_CONTROL.yaml, classifies. Exits 3 until the cascade report and cluster-dynamics/out/cluster-dynamics.json exist."
     required_for_next: []
     uses: []
     compute: false
     script: campaigns/w-alloy-lux/stages/material_classification.sh
     mode: login
+    blocked: "2026-12-07 (pin d48ea6a5): engine runner present; needs the cascades report and cluster-dynamics/out/cluster-dynamics.json (the script exits 3 without them), which need a qualified MLIP model (and the fine-tuned model from Max). Remove this field when those results exist"

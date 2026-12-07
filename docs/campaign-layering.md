@@ -43,8 +43,8 @@ accepts that). Dry-run mode checks the pin too. Bump = edit `engine.commit`.
 Current pins (first pin was `501f117`, 2026-12-03):
 
 - `e3-mlip-lux`, `nb2o5-discovery`: `b09096cf98ca353cd41fad91d5df46834c86f76e` (upstream main, 2026-12-04; not re-run at it).
-- `w-alloy-lux`: `446a375b9817355ad337fdbd35be4ca603659076` (fork `ashwinma/matsim-agents`, branch `feature/scf-profile-on-ornl-main`: ORNL main `2995ab16`, after #158, plus the named QE SCF-solver profiles; `electron_maxstep` is inherited from the engine default 200).
-  `w-alloy-lux` selects `hard-metal-conservative`, so it needs no Studio-side `pw.in` rewrite. This pin lacks ORNL #159-#165 (second QE start, FM collapse detection, materials classification, alloy elastic constants, competing-phase hull, transmutation timeline, production AL template); the W-alloy stages that call those engine features cannot run until the pin moves.
+- `w-alloy-lux`: `d48ea6a537765a624daec58fe8c83a4e21172b00` (`ORNL/matsim-agents` main after #166, 2026-12-07; it contains ORNL #159-#165 including the named QE SCF-solver profiles as #163; `electron_maxstep` is inherited from the engine default 200). Before it the pin was `446a375b` (fork `ashwinma/matsim-agents`, branch `feature/scf-profile-on-ornl-main`: ORNL main `2995ab16` plus the same profile commits); `446a375b` is not an ancestor of `d48ea6a5` (ORNL squashed the profile commits into #163), and the files the profile touches are identical in the two trees.
+  `w-alloy-lux` selects `hard-metal-conservative`, so it needs no Studio-side `pw.in` rewrite. This pin contains ORNL #159-#165 (second QE start, FM collapse detection and SCF-mixing fallback, materials classification, alloy elastic constants, competing-phase hull, transmutation timeline, production AL template); the W-alloy stages that call those features exist at the engine and are declared `blocked:` only for their missing inputs or qualified model.
 
 ### Bumping the pin
 

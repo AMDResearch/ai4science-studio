@@ -22,7 +22,7 @@ fi
 CFG="${OUTPUT_DIR}/catalog-config.yaml"
 sed "s/^  lattice_parameter_A: [0-9.]*/  lattice_parameter_A: ${LATTICE_A:-3.17}/" "${STAGE_DIR}/../config/defect-catalog-lux.yaml" > "${CFG}"
 use_campaign_model "${CFG}" relax.mlip W Ta Cr V Hf Mo Re Os
-# He/H bubbles need engine PR #164 (not in the 446a375b pin): an engine without it rejects the `bubbles:` key (extra_forbidden). Drop the
+# He/H bubbles need engine PR #164 (in the d48ea6a5 pin; absent before): an engine without it rejects the `bubbles:` key (extra_forbidden). Drop the
 # block for such an engine (161 entries instead of 173) and say so; with #164 present the config is used as shipped.
 if ! grep -rqs "bubbles" src/matsim_agents/workflows/defect_catalog.py src/matsim_agents/science/defects/; then
   sed -i '/^  bubbles:/d' "${CFG}"

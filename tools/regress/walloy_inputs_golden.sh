@@ -8,9 +8,9 @@
 #       /lustre/orion/csc709/scratch/ashwinaji/walloy-run-2026-12-04/{kconv-lux,campaign-inputs}. Not a golden file: a
 #       pass/fail. Only pseudo_dir (a path) is ignored; conv_thr is NOT ignored (see EXPECTED DELTA).
 #
-#   EXPECTED DELTA (2026-12-07, pin 446a375b): the validated 2026-12-04 inputs differ from today's generated ones in exactly four keys:
+#   EXPECTED DELTA (2026-12-07, pin 446a375b, re-keyed to d48ea6a5 the same day): the validated 2026-12-04 inputs differ from today's generated ones in exactly four keys:
 #   ecutwfc 100 -> 180 and ecutrho 1200 -> 2160 (owner decision 2026-12-05, applied 2026-12-07; unvalidated on our side), conv_thr 1e-7 -> 1e-9
-#   (Max, 2026-12-06) and electron_maxstep 150 -> 200 (matsim-agents 446a375b's profile inherits its default 200).
+#   (Max, 2026-12-06) and electron_maxstep 150 -> 200 (the matsim-agents profile since 446a375b inherits its default 200).
 #   tools/regress/expected_delta_s5b.txt declares them KEYED TO THAT PIN. While the checkout is at that pin, (b) passes only if every compared
 #   input differs from the validated one in exactly those keys with exactly those values (a missing delta, a different value or any extra
 #   difference fails). At any other pin the file is inert, so the delta expires when the pin moves. This is deliberately not an --ignore

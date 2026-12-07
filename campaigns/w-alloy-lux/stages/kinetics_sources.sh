@@ -8,7 +8,7 @@
 #      (the cascade ensemble is blocked until a model passes mlip_qualification).
 #   3. engine `kinetics write-yields`: report.json -> yields.json carrying the identity of the spectrum the cascades
 #      sampled (it refuses any other spectrum, and reports not on reaction_products), then build-sources.
-#      Engines without write-yields (before #150, e.g. 844b89dc; the 446a375b pin has it): exit 6.
+#      Engines without write-yields (before #150, e.g. 844b89dc; the d48ea6a5 pin has it): exit 6.
 # Inputs: CASCADE_REPORT (default: the one ${OUTPUT_DIR}/cascades/**/report.json), REACTION_SPECTRUM (default
 # ${OUTPUT_DIR}/radiation/pka-spectrum-reaction.json, written by pka_spectra), CASCADE_SPECTRUM (the file the cascades
 # sampled; default ${OUTPUT_DIR}/radiation/pka-spectrum-cascade.json; same yield identity as REACTION_SPECTRUM),
@@ -34,7 +34,7 @@ rc=0
 from matsim_agents.workflows.radiation.build_sources import SourceBuildConfig
 SourceBuildConfig.model_validate(json.load(open(sys.argv[1]))); print("build-sources config: valid")' "${K}/build-sources.json"
 matsim_agents kinetics write-yields --help >/dev/null 2>&1 \
-  || { echo "BLOCKED (exit 6): 'matsim-agents kinetics write-yields' is not in this engine checkout (engine #150; the pin 446a375b has it); build-sources would refuse yields without the spectrum identity"; exit 6; }
+  || { echo "BLOCKED (exit 6): 'matsim-agents kinetics write-yields' is not in this engine checkout (engine #150; the pin d48ea6a5 has it); build-sources would refuse yields without the spectrum identity"; exit 6; }
 REPORT="${CASCADE_REPORT:-}"
 if [[ -z "${REPORT}" ]]; then
   mapfile -t found < <(find "${OUTPUT_DIR}/cascades" -name report.json 2>/dev/null | sort)

@@ -298,7 +298,7 @@
         "id": "alloy_elastic",
         "kind": "task",
         "ref": "matsim-agents:w-alloy-lux-alloy-elastic",
-        "description": "NOT RUNNABLE at the 446a375b pin (needs engine #162; exits 6). Elastic constants (c11, c12, c44) of the six-element random alloy at 0 K: engine scripts/diagnostics/alloy_elastic.py on 1,024-site cells, one per seed (ALLOY_ELASTIC_SEEDS), relaxed ions. Feeds the creep mechanism of material_classification (c44). EXPLORATORY: random arrangements without short-range order, MLIP error. Default = plan (prints the command); RUN=1 evaluates the MLIP and needs approval.",
+        "description": "Capability present at the d48ea6a5 pin (engine #162; it exited 6 at 446a375b); plan mode needs no model, RUN=1 needs a qualified model (exit 8 without). Elastic constants (c11, c12, c44) of the six-element random alloy at 0 K: engine scripts/diagnostics/alloy_elastic.py on 1,024-site cells, one per seed (ALLOY_ELASTIC_SEEDS), relaxed ions. Feeds the creep mechanism of material_classification (c44). EXPLORATORY: random arrangements without short-range order, MLIP error. Default = plan (prints the command); RUN=1 evaluates the MLIP and needs approval.",
         "required_for_next": [
             "material_classification"
         ],
@@ -333,7 +333,7 @@
         "id": "competing_phases",
         "kind": "task",
         "ref": "matsim-agents:w-alloy-lux-competing-phases",
-        "description": "Alloy convex hull against competing phases (unary bcc/fcc/hcp; binary Laves C14/C15, A15, sigma) for the six-element BCC cell and Re/Os-doped variants, engine `thermodynamics competing-phases-plan|run` (engine PR #164, NOT in the 446a375b pin: exit 6 here until the pin moves). Feeds the phase-stability mechanism of material_classification. EXPLORATORY: MLIP only (branch-7), 0 K plus ideal configurational entropy, fixed prototype set, no DFT check. Default = plan (builds the target cell, relaxes nothing); RUN=1 relaxes on a GPU and needs approval.",
+        "description": "Alloy convex hull against competing phases (unary bcc/fcc/hcp; binary Laves C14/C15, A15, sigma) for the six-element BCC cell and Re/Os-doped variants, engine `thermodynamics competing-phases-plan|run` (engine PR #164; present at the d48ea6a5 pin, it exited 6 at 446a375b). Plan mode needs no model, RUN=1 needs a qualified model. Feeds the phase-stability mechanism of material_classification. EXPLORATORY: MLIP only (branch-7), 0 K plus ideal configurational entropy, fixed prototype set, no DFT check. Default = plan (builds the target cell, relaxes nothing); RUN=1 relaxes on a GPU and needs approval.",
         "required_for_next": [
             "material_classification"
         ],
@@ -350,12 +350,13 @@
         "id": "transmutation_timeline",
         "kind": "task",
         "ref": "matsim-agents:w-alloy-lux-transmutation-timeline",
-        "description": "Re/Os (and Ta, Hf, H, He) atoms versus irradiation time from a STORED OpenMC depletion inventory with several irradiated steps, engine `inventory transmutation-timeline` (engine PR #164, NOT in the 446a375b pin: exit 6 here until the pin moves). Needs INVENTORY_JSON, a declared hard SPECTRUM_KIND and a TIMELINE_CITATION (exit 3 otherwise). WRITE_DEPLETION=1 also writes the DepletionInput for kinetics_sources (DEPLETION=). CPU, seconds; bulk average at constant flux, one-group cross sections; OpenMC is not run.",
+        "description": "Re/Os (and Ta, Hf, H, He) atoms versus irradiation time from a STORED OpenMC depletion inventory with several irradiated steps, engine `inventory transmutation-timeline` (engine PR #164; present at the d48ea6a5 pin, it exited 6 at 446a375b; only the inputs are missing). Needs INVENTORY_JSON, a declared hard SPECTRUM_KIND and a TIMELINE_CITATION (exit 3 otherwise). WRITE_DEPLETION=1 also writes the DepletionInput for kinetics_sources (DEPLETION=). CPU, seconds; bulk average at constant flux, one-group cross sections; OpenMC is not run.",
         "required_for_next": [],
         "uses": [],
         "compute": false,
         "script": "campaigns/w-alloy-lux/stages/transmutation_timeline.sh",
-        "mode": "login"
+        "mode": "login",
+        "blocked": "2026-12-07 (pin d48ea6a5): engine capability present; inputs not decided: INVENTORY_JSON (OpenMC inventory with several irradiated steps), SPECTRUM_KIND (hard) and TIMELINE_CITATION have no default (the script exits 3). Remove this field when they are supplied"
     },
     {
         "id": "defect_catalog",
@@ -430,11 +431,12 @@
         "id": "material_classification",
         "kind": "task",
         "ref": "matsim-agents:w-alloy-lux-material-classification",
-        "description": "NOT RUNNABLE at the 446a375b pin (needs engine #161/#162; exits 6). STAGE 16 (FINAL): Materials performance classification (engine #161). Risk scores (0-100) per mechanism (swelling, embrittlement, transmutation, phase stability, creep) and an acceptability flag from the cascade report (cascades), the cluster-dynamics temperature (cluster_dynamics) and the alloy c44 (alloy_elastic). A mechanism whose evidence no stage computes is reported 'not assessable', never scored from a default: the unit-defect cluster model gives no swelling or hardening and there is no alloy hull until competing_phases has run, so those stay unassessed. CPU-only; no approval needed (downstream analysis); EXPLORATORY. stages/classification_inputs.py transcribes the engine records, then the engine runner classifies. Default = plan (pin check and input transcription); RUN_MODE=dispatch, or RUN_MODE in config/STAGE_EXECUTION_CONTROL.yaml, classifies. Exits 3 until the cascade report and cluster-dynamics/out/cluster-dynamics.json exist.",
+        "description": "Capability present at the d48ea6a5 pin (engine #161/#162; it exited 6 at 446a375b); only the upstream results are missing. STAGE 16 (FINAL): Materials performance classification (engine #161). Risk scores (0-100) per mechanism (swelling, embrittlement, transmutation, phase stability, creep) and an acceptability flag from the cascade report (cascades), the cluster-dynamics temperature (cluster_dynamics) and the alloy c44 (alloy_elastic). A mechanism whose evidence no stage computes is reported 'not assessable', never scored from a default: the unit-defect cluster model gives no swelling or hardening and there is no alloy hull until competing_phases has run, so those stay unassessed. CPU-only; no approval needed (downstream analysis); EXPLORATORY. stages/classification_inputs.py transcribes the engine records, then the engine runner classifies. Default = plan (pin check and input transcription); RUN_MODE=dispatch, or RUN_MODE in config/STAGE_EXECUTION_CONTROL.yaml, classifies. Exits 3 until the cascade report and cluster-dynamics/out/cluster-dynamics.json exist.",
         "required_for_next": [],
         "uses": [],
         "compute": false,
         "script": "campaigns/w-alloy-lux/stages/material_classification.sh",
-        "mode": "login"
+        "mode": "login",
+        "blocked": "2026-12-07 (pin d48ea6a5): engine runner present; needs the cascades report and cluster-dynamics/out/cluster-dynamics.json (the script exits 3 without them), which need a qualified MLIP model (and the fine-tuned model from Max). Remove this field when those results exist"
     }
 ]

@@ -76,7 +76,7 @@ stage_16_material_classification:
 
 competing_phases:
   # competing_phases.sh and transmutation_timeline.sh take RUN=1 (competing_phases, GPU, approval) and the environment
-  # variables documented in their headers; they do not read run_mode. Both need engine PR #164 (NOT in the 446a375b pin; exit 6 on an engine without it).
+  # variables documented in their headers; they do not read run_mode. Both need engine PR #164 (in the d48ea6a5 pin since 2026-12-07; exit 6 on an engine without it).
   note: "plan by default; RUN=1 relaxes with the MLIP"
 transmutation_timeline:
   note: "needs INVENTORY_JSON, SPECTRUM_KIND=hard, TIMELINE_CITATION; WRITE_DEPLETION=1 writes the depletion input"

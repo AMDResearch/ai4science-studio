@@ -1,6 +1,6 @@
 # AI4Science Studio W-Alloy Campaign: Capability Checklist
 
-> Note (merge of Max's PR #50 branch, 2026-12-07): this document is Max's text. In this branch the engine pin is 446a375b (not dac60a5d: engine PRs #159-#165 are absent, so material_classification, alloy_elastic, competing_phases, transmutation_timeline and the production AL template cannot run), the QE cutoffs are 180/2160 Ry (the owner decision, applied 2026-12-07; unvalidated on our side; dft_128atom_test is kept), and the launch stack is `lux_srun_pw` / `lux-gpu-bind.sh` with `-npool`. See recipes/w-alloy-lux/README.md.
+> Note (merge of Max's PR #50 branch, 2026-12-07): this document is Max's text. In this branch the engine pin is d48ea6a5 (ORNL main after #166, which contains #159-#165; the 2026-12-07 pin bump from 446a375b: the engine now has material_classification, alloy_elastic, competing_phases, transmutation_timeline, QE FM-collapse detection and the production AL template; those stages are still not runnable here for missing inputs or a missing qualified model, see recipes/w-alloy-lux/README.md), the QE cutoffs are 180/2160 Ry (the owner decision, applied 2026-12-07; unvalidated on our side; dft_128atom_test is kept), and the launch stack is `lux_srun_pw` / `lux-gpu-bind.sh` with `-npool`. See recipes/w-alloy-lux/README.md.
 
 ## Updated Status (2026-12-06 after pin bump)
 

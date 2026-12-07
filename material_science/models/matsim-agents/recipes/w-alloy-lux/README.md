@@ -2,10 +2,8 @@
 
 **Status 2026-12-07: PR #50 extension stages merged (see "Extension stages"). Status 2026-12-04: offline stages re-run at engine b09096cf (CPU only, no Slurm, no pw.x), same results as at 501f117. DFT is switched ON in the campaign (user decision), still dry-run by default; the Lux QE launch recipe is validated on a small phosphorene case, the 128-atom W-alloy test is still pending, so no W-alloy DFT result exists yet.** Research and engineering use only.
 
-Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine pinned to `446a375b9817355ad337fdbd35be4ca603659076` (fork
-`ashwinma/matsim-agents`, branch `feature/scf-profile-on-ornl-main`: ORNL main `2995ab16`, after #158, plus the named QE SCF-solver profile; PR #83 is
-already merged). Earlier pins: `b87b4ff5`, `b09096cf`, `501f117`. Max's PR #50 branch is pinned to ORNL main `dac60a5d` (after #165); this branch
-keeps its own pin, so the stages that need ORNL #159-#165 (see "Engine pin" below) cannot run here. Site overlay
+Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine pinned to `d48ea6a537765a624daec58fe8c83a4e21172b00` (`ORNL/matsim-agents` main after #166, which contains the named QE SCF-solver profile as #163; PR #83 is
+already merged). Earlier pins: `446a375b` (fork `feature/scf-profile-on-ornl-main`, ORNL main `2995ab16` plus the profile commits), `b87b4ff5`, `b09096cf`, `501f117`. Max's PR #50 branch is pinned to ORNL main `dac60a5d` (after #165); this branch pins `d48ea6a5` (dac60a5d plus #166, a CI fix), so the engine side of the stages that need ORNL #159-#165 (see "Engine pin" below) is present; they still wait for inputs or a qualified model. Site overlay
 `sites/lux.yaml`, DFT stages enabled by `resources.dft.enabled: true` (2026-12-04). See `docs/campaign-layering.md`.
 Integrated 2026-12-06 (scripts only, nothing run on compute): QE checkpoint segments for the 1,024-atom SCF (opt-in with `QE_CHECKPOINT=1` since 2026-12-07; untested with our Lux launch stack), the `finetune` stage
 (node_sum, magnetic-moment inputs, `gate-magnetic.yaml` in mlip_qualification), and the exploratory `kinetics_sources` and
@@ -25,7 +23,7 @@ block (Cr, starting 0.1) prepares every structure nonmagnetic, ferromagnetic and
 (15 SCF + 3 NEB), none `INPUT_BLOCKED`**. Directories are state-qualified (`vacancy_nonmagnetic`, ...). Minimum pseudopotential
 cutoffs (53.793/645.077 Ry) are enforced in code. No converged 1,024-atom QE result exists. The former 51/650 Ry, 2x2x2 and nine-entry
 guide are obsolete. Physics lives in the engine; AI4Science Studio never overrides it. The Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12,
-electron_maxstep 200, inherited from the matsim-agents default since pin 446a375b; earlier k4/k6/k8, cutoff and vacancy runs used 150 with conv_thr 1e-7 and never reached the limit, 42 iterations) are an engine-owned named profile, `hard-metal-conservative`, selected by `engine.scf_profile` in `campaign.yaml`;
+electron_maxstep 200, inherited from the matsim-agents default since pin 446a375b (unchanged at d48ea6a5); earlier k4/k6/k8, cutoff and vacancy runs used 150 with conv_thr 1e-7 and never reached the limit, 42 iterations) are an engine-owned named profile, `hard-metal-conservative`, selected by `engine.scf_profile` in `campaign.yaml`;
 nothing rewrites a generated `pw.in`.
 
 ## Status and results of offline checks
@@ -50,19 +48,19 @@ Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperat
 
 ## Engine pin and the PR #50 stages
 
-`engine.commit` is `446a375b` (ORNL main `2995ab16`, after #158, plus the named SCF profile). Max's branch pins `dac60a5d` (after #165). Checked at 446a375b
-(2026-12-07, stage scripts in plan mode, nothing submitted):
+`engine.commit` is `d48ea6a5` (ORNL main after #166; bumped 2026-12-07 from `446a375b`, which was ORNL main `2995ab16` plus our SCF-profile commits; ORNL merged that profile as #163). Max's branch pins `dac60a5d` (after #165). Last checked at 446a375b
+(2026-12-07, stage scripts in plan mode, nothing submitted); the table now also gives the state at d48ea6a5 (engine capability checked by `--help` probes and file checks against a clean d48ea6a5 checkout; the stage scripts were not run):
 
-| Stage | At 446a375b |
-|---|---|
-| `material_classification` | BLOCKED, exit 6: `examples/materials_classification_runner.py` absent (engine #161/#162) |
-| `alloy_elastic` | BLOCKED, exit 6: `scripts/diagnostics/alloy_elastic.py` absent (#162) |
-| `competing_phases`, `transmutation_timeline` | BLOCKED, exit 6: `thermodynamics competing-phases-*` and `inventory transmutation-timeline` absent (#164) |
-| `defect_catalog` | runs; the `bubbles:` block (#164) is dropped by the stage (161 entries, not 173) |
-| `active_learning` | runs (prepare only); the production template `campaigns/wtacrvhfmo/al.yaml` (#165) is absent, so it is not copied |
-| all other new stages | work in plan mode (the kinetics verbs `write-yields`, `build-sources`, `cluster-dynamics` and the `finetune` scripts exist at the pin) |
+| Stage | At 446a375b | At d48ea6a5 |
+|---|---|---|
+| `material_classification` | BLOCKED, exit 6: `examples/materials_classification_runner.py` absent (engine #161/#162) | engine runner present (`--cascade-report` found); `blocked:` in campaign.yaml: needs the cascade report and `cluster-dynamics/out/cluster-dynamics.json` (exit 3), which need a qualified model |
+| `alloy_elastic` | BLOCKED, exit 6: `scripts/diagnostics/alloy_elastic.py` absent (#162) | engine script present; plan mode needs no model; `RUN=1` needs a qualified model (exit 8 without) |
+| `competing_phases`, `transmutation_timeline` | BLOCKED, exit 6: `thermodynamics competing-phases-*` and `inventory transmutation-timeline` absent (#164) | engine subcommands present (`--help` probes pass). competing_phases: plan mode needs no model, `RUN=1` needs a qualified model. transmutation_timeline: `blocked:` in campaign.yaml, needs `INVENTORY_JSON`, `SPECTRUM_KIND`, `TIMELINE_CITATION` (exit 3) |
+| `defect_catalog` | runs; the `bubbles:` block (#164) is dropped by the stage (161 entries, not 173) | the engine accepts `bubbles:`; the stage keeps it (173 entries expected; not run) |
+| `active_learning` | runs (prepare only); the production template `campaigns/wtacrvhfmo/al.yaml` (#165) is absent, so it is not copied | the template exists and is copied as `al-production.yaml` (a template, not validated here) |
+| all other new stages | work in plan mode (the kinetics verbs `write-yields`, `build-sources`, `cluster-dynamics` and the `finetune` scripts exist at the pin) | same |
 
-Moving the pin to `dac60a5d` (or a descendant) enables the blocked rows; it is a separate change (`tools/hpc/pin_bump_check.sh`). `require_engine_pin` in
+The pin was moved to `d48ea6a5` on 2026-12-07 in a separate change (`tools/hpc/pin_bump_check.sh`: only the pin lines and the HEADER line of the input golden changed; the generated W-alloy inputs are byte-identical). New at this pin and not exercised on our side: QE FM-collapse detection and a spin-polarized SCF-mixing fallback (#160), which act on spin-polarized runs; our nonmagnetic k4 runs are expected to be unaffected (see the pin-2 smoke log). `require_engine_pin` in
 `stages/_common.sh` reads `engine.commit` from `campaign.yaml`, so no second pin value exists.
 
 ## Blockers and Lux facts
@@ -103,7 +101,7 @@ Moving the pin to `dac60a5d` (or a descendant) enables the blocked rows; it is a
 
 1. Which account (ven136 or csc709) has allocation and QoS for each stage? Check `sacctmgr`/`sinfo` before submitting.
 2. Node budget for the full 1,024-atom SCF (needs explicit approval); the runbook cost table is a lower bound.
-3. (Resolved 2026-12-04: engine named profile.) `electron_maxstep` now inherits the matsim-agents default of 200 (pin 446a375b; earlier runs used 150 and never reached it); the engine PR for the profile is not yet upstream.
+3. (Resolved 2026-12-04: engine named profile.) `electron_maxstep` now inherits the matsim-agents default of 200 (pin 446a375b and d48ea6a5; earlier runs used 150 and never reached it); the engine PR for the profile is not yet upstream.
 
 ## Remaining to stage before the 1,024-atom DFT SCF
 
