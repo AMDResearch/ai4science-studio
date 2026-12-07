@@ -152,6 +152,42 @@
         "unset": {"type": "array", "items": {"$ref": "#/$defs/envName"}, "description": "Variables unset before the srun step."}
       }
     },
+    "telemetry": {
+      "description": "Per-job telemetry policy (tools/hpc/telemetry.sh). `default` is the site default for every stage (none = off, byte-for-byte the old behaviour); a campaign `telemetry.default` and a stage `telemetry` override it (stage > campaign > site > none). Declaration only: the helper reads AI4S_TELEMETRY / AI4S_TELEMETRY_INTERVAL from the environment and a test asserts its defaults equal this block. No physics values, no accounts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default"],
+      "properties": {
+        "default": {"enum": ["none", "omnistat"]},
+        "omnistat": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "modules": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/envDefault"}, "description": "Lmod modules loaded together, in order, in a subshell (Lux: python/3.14.5 BEFORE omnistat; omnistat alone is a silent no-op)."},
+            "modulepath": {"$ref": "#/$defs/envDefault"},
+            "interval_s": {"type": "integer", "minimum": 1, "description": "Default sampling interval in seconds."},
+            "query_port": {"type": "integer", "minimum": 1, "maximum": 65535, "description": "Port of the usermode VictoriaMetrics on the batch host (Lux omnistat config binds :9090)."},
+            "heartbeat_every_s": {"type": "integer", "minimum": 0, "description": "Heartbeat period in seconds (0 = none)."},
+            "verified": {"type": "boolean"}
+          }
+        },
+        "placements": {
+          "description": "Where a stage runs. `supports` lists the telemetry sources that work there; a stage placed where its requested source is not supported records `none` with the placement `reason`. Stage mode login maps to `login`, sbatch/wrapper to `lux_compute`; `lux_k8s` is an unverified placeholder.",
+          "type": "object",
+          "propertyNames": {"enum": ["login", "lux_compute", "lux_k8s"]},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["supports"],
+            "properties": {
+              "supports": {"type": "array", "uniqueItems": true, "items": {"enum": ["omnistat"]}},
+              "verified": {"type": "boolean"},
+              "reason": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
     "memory": {
       "description": "Memory policy of the compute job.",
       "type": "object",
