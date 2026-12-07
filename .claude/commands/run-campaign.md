@@ -27,7 +27,9 @@ the LLM key (`MATSIM_VLLM_API_KEY` or `MATSIM_VLLM_KEY_FILE`). Never ask for or 
    ```bash
    eval "$(PYTHONPATH=tools python -m ai4s_validate.campaign_render campaigns/<name>/campaign.yaml env)"
    # key: $MATSIM_VLLM_API_KEY, or read the file named by $MATSIM_VLLM_KEY_FILE; print only its length
-   curl -sS -m 60 "$MATSIM_VLLM_BASE_URL/chat/completions" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+   # The header goes in on stdin (-H @-), so the key never appears in curl's argv / process listings.
+   printf 'Authorization: Bearer %s\n' "$KEY" | \
+   curl -sS -m 60 "$MATSIM_VLLM_BASE_URL/chat/completions" -H @- -H 'Content-Type: application/json' \
      -d "{\"model\":\"$MATSIM_LLM_MODEL\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}" -o /dev/null -w '%{http_code}\n'
    ```
    Report status and key LENGTH only. A binding with `verified: false` has unconfirmed compute-node reachability; say so. If the user

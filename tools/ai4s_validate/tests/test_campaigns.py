@@ -115,7 +115,11 @@ class CampaignChecks(unittest.TestCase):
         self.codes(lambda d: None)  # shipped campaign: resources.dft.enabled is true (2026-12-04 decision)
         info = summarize(self.path, {"HOME": "/h"}, self.tmp)
         self.assertIn("dft", info["resources_plan"]["resources"]["pools"])
-        self.assertTrue(info["container"]["overlays"]["mace"]["needed"])  # active_learning uses mlip once DFT is on
+        # active_learning uses mlip once DFT is on, but declares mlip_backend: hydragnn, so the mace overlay is skipped
+        self.assertFalse(info["container"]["overlays"]["mace"]["needed"])
+        self.codes(lambda d: [st.pop("mlip_backend", None) for st in d["stages"]])
+        info = summarize(self.path, {"HOME": "/h"}, self.tmp)
+        self.assertTrue(info["container"]["overlays"]["mace"]["needed"])  # a stage without mlip_backend needs it
 
     def test_overlay_not_needed_without_mlip_stage(self) -> None:
         from ai4s_validate.campaign_render import summarize

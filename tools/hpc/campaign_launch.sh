@@ -163,16 +163,19 @@ else:
 fi
 
 # 5b. Container image: report a missing SIF and print the pull command (never pulls here).
-sif="$(render get container.sif)"
+# A site may declare no containers: container info is then {} and every field below is empty.
+container_json="$(render get container)"
+cfield() { printf '%s' "${container_json}" | "${PY}" -c 'import json,sys; v=json.load(sys.stdin).get(sys.argv[1]); print("" if v is None else v)' "$1"; }
+sif="$(cfield sif)"
 # login-node stages use MATSIM_PY, not the container
 if [ -n "${sif}" ] && [ "${mode}" != "login" ]; then
   if [ -f "${sif}" ]; then
     echo "sif ok: ${sif}"
   else
-    image="$(render get container.image)"
-    fb_image="$(render get container.fallback_image)"
-    fb_sif="$(render get container.fallback_sif)"
-    cache="$(render get container.cache_dir)"
+    image="$(cfield image)"
+    fb_image="$(cfield fallback_image)"
+    fb_sif="$(cfield fallback_sif)"
+    cache="$(cfield cache_dir)"
     echo "SIF MISSING: ${sif}"
     echo "  pull on a LOGIN node (~20 GB; takes a while; keep caches off NFS home if quota is tight):"
     echo "  mkdir -p \"$(dirname "${sif}")\" \"${cache}/.apptainer-cache\" \"${cache}/.tmp\" && \\"
@@ -183,12 +186,17 @@ if [ -n "${sif}" ] && [ "${mode}" != "login" ]; then
   fi
 fi
 if [ "${mode}" != "login" ]; then
-for ov_name in $(render get container.overlays | "${PY}" -c 'import json,sys; [print(k) for k,v in json.load(sys.stdin).items() if v["needed"]]'); do
-  ov_path="$(render get "container.overlays.${ov_name}.path")"
+overlays_needed="$(printf '%s' "${container_json}" | "${PY}" -c '
+import json, sys
+for name, ov in (json.load(sys.stdin).get("overlays") or {}).items():
+    if ov.get("needed"):
+        print(name, ov.get("path") or "")')"
+while read -r ov_name ov_path; do
+  [ -n "${ov_name}" ] || continue
   if [ -z "${ov_path}" ] || [ ! -f "${ov_path}" ]; then
     echo "overlay '${ov_name}' needed by an active stage but missing (${ov_path:-unset}); set its env var (see sites file) or build it"
   fi
-done
+done <<< "${overlays_needed}"
 fi
 
 # 6. Report.
@@ -201,9 +209,13 @@ tmp_launch_plan="$(mktemp)"
 trap 'rm -f "${tmp_plan}" "${tmp_launch_plan}"' EXIT
 render resources > "${tmp_plan}"
 export RENDERED_PLAN="${tmp_plan}" ALLOC_NODES="${nodes}"
+plan_rejected=0
 if command -v matsim-agents >/dev/null 2>&1; then
   echo "engine resources validation:"
-  matsim-agents resources validate "${tmp_plan}" --nodes "${nodes}" || echo "  (engine rejected the rendered plan; see above)"
+  if ! matsim-agents resources validate "${tmp_plan}" --nodes "${nodes}"; then
+    plan_rejected=1
+    echo "  (engine rejected the rendered plan; see above; --submit is refused)"
+  fi
 else
   echo "engine resources validation skipped: matsim-agents CLI not on PATH (run: matsim-agents resources validate <plan>)"
 fi
@@ -240,6 +252,10 @@ esac
 if [ "${submit}" -eq 1 ]; then
   [ "${script}" != "<stage-script>" ] || { echo "refusing --submit: no stage script" >&2; exit 4; }
   [ -f "${REPO_ROOT}/${script}" ] || { echo "refusing --submit: ${script} not found" >&2; exit 4; }
+  [ "${plan_rejected}" -eq 0 ] || { echo "refusing --submit: the engine rejected the rendered resource plan" >&2; exit 4; }
+  # A file-backed key (MATSIM_VLLM_KEY_FILE) becomes MATSIM_VLLM_API_KEY for the stage; never printed.
+  # shellcheck disable=SC1091
+  source "${REPO_ROOT}/tools/hpc/load_llm_key.sh"
   case "${mode}" in
     sbatch)
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }

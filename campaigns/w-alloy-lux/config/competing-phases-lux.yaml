@@ -1,0 +1,38 @@
+# Competing phases and alloy convex hull (engine: matsim-agents thermodynamics competing-phases-plan|-run).
+# Question answered: is the six-element BCC solid solution, and the Re/Os-doped variants that transmutation produces,
+# below or above the hull of the competing phases (unary bcc/fcc/hcp, binary Laves C14/C15, A15, sigma)?
+# EXPLORATORY: one MLIP (HydraGNN branch-7 OMat24 only), 0 K static energies plus ideal-solution configurational
+# entropy, a fixed PROTOTYPE set (a phase outside it is invisible), DFT validation deferred (DFT only for training data and the final validation), no phonon entropy, no
+# magnetic-state search. A "stable" verdict is "no lower-energy phase among those tried", not "no other phase exists".
+# Target cell: stages/competing_phases.sh builds target.extxyz next to this config (CELLS, default 4 = 128 sites,
+# composition from alloy-sro-six-element-lux.yaml, seeded random arrangement, no short-range order).
+# Doped variants substitute a fraction of the W atoms (fraction is of the W sites, count = round(fraction * n_W)):
+# 0.025 of 80 W = 2 atoms = 1.6 at.%, 0.075 = 6 atoms = 4.7 at.% (128-site cell).
+output_dir: out
+mlip:
+  backend: hydragnn
+  logdir: ${MATSIM_HYDRAGNN_LOGDIR}
+  checkpoint: ${MATSIM_HYDRAGNN_CHECKPOINT:-}
+  inference_head: OMat24           # branch-7 only
+  max_neighbours: 80
+  spin: 1.0
+  device: cuda
+targets:
+  - {label: base, structure: target.extxyz}
+  - {label: re_1p6, structure: target.extxyz, substitutions: [{source: W, replacement: Re, fraction: 0.025}]}
+  - {label: re_4p7, structure: target.extxyz, substitutions: [{source: W, replacement: Re, fraction: 0.075}]}
+  - {label: os_1p6, structure: target.extxyz, substitutions: [{source: W, replacement: Os, fraction: 0.025}]}
+  - label: reos_1p6_each
+    structure: target.extxyz
+    substitutions:
+      - {source: W, replacement: Re, fraction: 0.025}
+      - {source: W, replacement: Os, fraction: 0.025}
+unary_prototypes: [bcc, fcc, hcp]
+binary_prototypes: [laves_c14, laves_c15, a15, sigma]
+# 573 K = CuCrZr heat-sink/coolant side; 873 K = lower bound for K-doped W; 1173-1473 K = W armour in a high-flux
+# divertor (900-1200 degC), Terentyev et al., Nucl. Fusion 62, 026045 (2022), doi:10.1088/1741-4326/ac4062.
+temperatures_K: [300, 573, 873, 1173, 1473]
+operating_temperature_K: 1173   # 900 degC, same as cluster-dynamics-lux.yaml temperature_K
+relaxation: {fmax_eV_per_A: 0.02, max_steps: 400, maxstep_A: 0.1}
+stable_tolerance_eV_per_atom: 0.005
+metastable_tolerance_eV_per_atom: 0.050

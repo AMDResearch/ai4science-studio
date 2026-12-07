@@ -45,7 +45,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${MATSIM_MACE_OVERLAY:?set MATSIM_MACE_OVERLAY to the MACE/e3nn Apptainer overlay (.img)}"
 : "${MATSIM_MACE_CHECKPOINT:?set MATSIM_MACE_CHECKPOINT to the verified MACE-OMAT-0-medium checkpoint path}"
 : "${MATSIM_VLLM_BASE_URL:?set MATSIM_VLLM_BASE_URL, e.g. http://127.0.0.1:18181/v1 (login-node-local -- see header comment)}"
-: "${MATSIM_LLM_MODEL:?set MATSIM_LLM_MODEL to muse-spark (or le-chonk)}"
+: "${MATSIM_LLM_MODEL:?set MATSIM_LLM_MODEL to the model id of the active LLM binding}"
 : "${MATSIM_VLLM_API_KEY:?set MATSIM_VLLM_API_KEY to the Ignite proxy bearer key (e.g. \$(cat \$HOME/.ignite_key), not keys/<user>.sha which is only a hash)}"
 : "${SLURM_JOB_ID:?this script must run inside an active salloc allocation on the login node -- see header comment. Do not submit via sbatch.}"
 
@@ -70,14 +70,15 @@ MIOPEN_CACHE_DIR="/tmp/miopen-cache-e3-mlip-lux-${SLURM_JOB_ID}"
 
 # --- CPU-only stage, runs here on the login node (no --rocm, no srun). ---
 run_login_stage() {
-  apptainer exec \
+  # The key reaches the container through APPTAINERENV_* (environment), never through argv,
+  # where it would show up in process listings on the shared login node.
+  APPTAINERENV_MATSIM_VLLM_API_KEY="${MATSIM_VLLM_API_KEY}" apptainer exec \
     --overlay "${MATSIM_MACE_OVERLAY}:ro" \
     --bind "${MATSIM_AGENTS_REPO}:${MATSIM_AGENTS_REPO}" \
     --bind "${SCRIPT_DIR}:/e3lux-scripts" \
     --bind "${OUTPUT_PARENT}:${OUTPUT_PARENT}" \
     --env "PYTHONPATH=/opt/mace-pkgs:${MATSIM_AGENTS_REPO}/src:${MATSIM_AGENTS_REPO}" \
     --env "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1" \
-    --env "MATSIM_VLLM_API_KEY=${MATSIM_VLLM_API_KEY}" \
     "${MATSIM_SIF}" python3 -u /e3lux-scripts/e3_mlip_lux_phosphorene.py "$@"
 }
 

@@ -171,6 +171,22 @@ def active_uses(campaign: dict) -> set[str]:
     }
 
 
+def overlay_needed(ov: dict, campaign: dict) -> bool:
+    """Is a container overlay needed by a stage that would run? An overlay with `backend` (e.g. mace) is skipped when every
+    matching mlip stage declares a different `mlip_backend` (e.g. hydragnn); a stage without `mlip_backend` is assumed to need it."""
+    needed_for = set(ov.get("needed_for") or [])
+    if not needed_for:
+        return True
+    dft_on = bool(((campaign.get("resources") or {}).get("dft") or {}).get("enabled"))
+    for st in campaign.get("stages", []):
+        if not (dft_on or not st.get("requires_flag")) or not needed_for & set(st.get("uses") or []):
+            continue
+        backend = st.get("mlip_backend")
+        if not ov.get("backend") or backend is None or backend == ov["backend"]:
+            return True
+    return False
+
+
 def sharing_pairs(res: dict) -> set[frozenset[str]]:
     """Pairs of enabled pools that share nodes, from mlip/train `shares_nodes_with`."""
     enabled = {"mlip"} if res.get("mlip") else set()
@@ -413,9 +429,8 @@ def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: di
     if cont.get("sif"):
         r = _envdefault(cont["sif"], environ)
         put(cont["sif"]["env"], r["value"], r["source"])
-    uses = active_uses(campaign)
     for ov in (cont.get("overlays") or {}).values():
-        if ov.get("needed_for") and not uses & set(ov["needed_for"]):
+        if not overlay_needed(ov, campaign):
             continue
         r = _envdefault(ov, environ)
         put(ov["env"], r["value"], r["source"])
@@ -470,10 +485,9 @@ def container_info(site: dict, campaign: dict, environ: dict[str, str]) -> dict[
     fb_sif = None
     if fallback and cache:
         fb_sif = f"{cache}/pytorch_{fallback.rsplit(':', 1)[-1]}.sif"
-    uses = active_uses(campaign)
     overlays = {}
     for name, ov in (cont.get("overlays") or {}).items():
-        needed = not ov.get("needed_for") or bool(uses & set(ov["needed_for"]))
+        needed = overlay_needed(ov, campaign)
         path = _envdefault(ov, environ)["value"]
         overlays[name] = {"env": ov["env"], "path": path, "needed": needed}
     return {"sif": sif, "image": image, "fallback_image": fallback, "fallback_sif": fb_sif, "cache_dir": cache, "overlays": overlays}

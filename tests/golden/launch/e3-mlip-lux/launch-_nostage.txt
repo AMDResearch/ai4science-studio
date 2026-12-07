@@ -5,7 +5,7 @@ SIF MISSING: <HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pyt
   APPTAINER_CACHEDIR="<HOME>/.cache/ai4s/images/.apptainer-cache" APPTAINER_TMPDIR="<HOME>/.cache/ai4s/images/.tmp" apptainer pull "<HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif" docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0
   fallback only if that pull fails:
   APPTAINER_CACHEDIR="<HOME>/.cache/ai4s/images/.apptainer-cache" APPTAINER_TMPDIR="<HOME>/.cache/ai4s/images/.tmp" apptainer pull "<HOME>/.cache/ai4s/images/pytorch_rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0.sif" docker://rocm/pytorch:rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0  # then export MATSIM_SIF=<HOME>/.cache/ai4s/images/pytorch_rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0.sif
-overlay 'mace' needed by an active stage but missing (None); set its env var (see sites file) or build it
+overlay 'mace' needed by an active stage but missing (unset); set its env var (see sites file) or build it
 campaign e3-mlip-lux on site lux; engine pin b09096cf98ca353cd41fad91d5df46834c86f76e
 allocation nodes: 1; dft enabled: False
 ACTIVE LLM binding: muse-spark (campaign llm.default) host=login1:18181 model=muse-spark cap=32768 verified=True

@@ -1,0 +1,19 @@
+engine pin ok: 446a375b9817355ad337fdbd35be4ca603659076
+campaign w-alloy-lux on site lux; engine pin 446a375b9817355ad337fdbd35be4ca603659076
+allocation nodes: 8; dft enabled: True
+ACTIVE LLM binding: muse-spark (campaign llm.default) host=login1:18181 model=muse-spark cap=32768 verified=True
+binding muse-spark (default): model=muse-spark url=http://login1:18181/v1 cap=32768 verified=True unresolved=[]
+env MATSIM_SIF=<HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif  [site-default]
+env MATSIM_LLM_PROVIDER=vllm  [binding:muse-spark]
+env MATSIM_LLM_MODEL=muse-spark  [binding:muse-spark]
+env MATSIM_VLLM_BASE_URL=http://login1:18181/v1  [binding:muse-spark]
+env MATSIM_VLLM_MAX_TOKENS=32768  [binding:muse-spark]
+env MATSIM_PSEUDO_DIR=/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/pslibrary-1.0.0-pbe-paw  [campaign-default]
+env AI4S_SCF_PROFILE=hard-metal-conservative  [campaign.engine.scf_profile]
+account: csc709 [env $ACCOUNT] (sbatch -A "$ACCOUNT"); allowed: ven136  csc709  lrn130
+llm key: unset (set MATSIM_VLLM_API_KEY or MATSIM_VLLM_KEY_FILE before a real run); length 0
+engine resources validation skipped: matsim-agents CLI not on PATH (run: matsim-agents resources validate <plan>)
+stage mode: login
+login-node command (dry run):
+  campaigns/w-alloy-lux/stages/finite_temperature.sh
+[exit 0]

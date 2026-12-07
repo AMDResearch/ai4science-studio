@@ -1,0 +1,177 @@
+NOTE (merge of Max's PR #50 branch, 2026-12-07): Max's text. In this branch the engine pin is 446a375b (engine PRs #159-#165 absent: material_classification, alloy_elastic,
+competing_phases, transmutation_timeline and the production AL template cannot run), QE cutoffs stay 100/1200 Ry (180/2160 not applied yet), launch stack is lux_srun_pw with -npool.
+
+╔═════════════════════════════════════════════════════════════════════════════╗
+║                                                                             ║
+║                   W-ALLOY-LUX CAMPAIGN: ACTIVATION GUIDE                   ║
+║                                                                             ║
+║          Stages 7, 8, 10, 11 Pre-Configured & Ready to Activate            ║
+║                     Change ONE Value to Run Everything                     ║
+║                                                                             ║
+║                        Generated: 2026-12-06                               ║
+║                        Status: ✅ READY                                    ║
+║                                                                             ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+
+QUICK START (Choose One Method):
+─────────────────────────────────
+
+METHOD A: Edit YAML File (Persistent)
+  1. nano config/STAGE_EXECUTION_CONTROL.yaml
+  2. Change line 24: RUN_MODE: plan → RUN_MODE: dispatch
+  3. Save and dispatch:
+     $ resume stage dft_1024_scf --dispatch
+     $ resume stage active_learning --dispatch
+
+METHOD B: Set Environment Variable (One-Time)
+  $ export RUN_MODE=dispatch
+  $ resume stage dft_1024_scf --dispatch
+  $ resume stage active_learning --dispatch
+
+METHOD C: Use Pre-Made Environment Files
+  $ source deployments-lux/.env.lux-dispatch
+  $ resume stage dft_1024_scf --dispatch
+  $ resume stage active_learning --dispatch
+
+═════════════════════════════════════════════════════════════════════════════
+
+WHAT'S BEEN PRE-CONFIGURED:
+──────────────────────────
+
+✅ Stage 7 (dft_1024_scf):        config/campaign-lux.yaml
+   └─ DFT settings: 180/2160 Ry, k-mesh 3×3×3, mixing_beta=0.1
+
+✅ Stage 8 (defect_migration):    (inherits from stage 7)
+   └─ NEB settings: 5 replicas, climbing-image method
+
+✅ Stage 10 (active_learning):    config/al.yaml (engine production template, PR #165)
+   └─ One run = one cell-size tier at one temperature; set the AL_* variables in its header
+   └─ Four-seed ensemble, 5000-step MD at 300-2000 K, 12 frames x 2 labels per run, no retraining inside the run
+
+✅ Stage 11 (finetune):           stages/finetune.sh
+   └─ Fine-tuning: stress weight 1.0 (FT_STRESS_WEIGHT), magnetic=2 (Cr moment-size head) plus control
+
+═════════════════════════════════════════════════════════════════════════════
+
+CURRENT STATUS:
+───────────────
+
+  RUN_MODE: plan           (dry-run mode, nothing running)
+  
+  All stages:              configured ✓
+  Physics values (7-8):    set in config ✓
+  GPU resources:           not consumed ✓
+  Jobs submitted:          none ✓
+
+═════════════════════════════════════════════════════════════════════════════
+
+RESOURCE BUDGET (Before You Activate):
+──────────────────────────────────────
+
+  Total needed:    ~450 node-hours
+  Wall time:       ~1 week (stages 7 & 10 in parallel)
+  
+  Breakdown:
+    Stage 7:  180-360 node-hours     (~24 h wall, 8 jobs concurrent)
+    Stage 8:  10-20 node-hours       (~6 h wall, after stage 7)
+    Stage 10: 200+ node-hours        (~5-7 days, parallel with stage 7)
+    Stage 11: <1 node-hour           (~2-3 h wall, auto after AL)
+
+  ⚠️  Verify allocation:
+      $ sacctmgr show association user=$USER format=Account,GrpTRESMins
+      (Need: 300+ GPU-hours available)
+
+═════════════════════════════════════════════════════════════════════════════
+
+DOCUMENTATION (If You Want Details):
+────────────────────────────────────
+
+  READY_TO_ACTIVATE.md ..................... How to activate (this file)
+  config/STAGE_EXECUTION_CONTROL.yaml ..... Master control (RUN_MODE switch)
+  config/al.yaml .......................... Active learning config (engine template)
+  config/campaign-lux.yaml ............... DFT config (stages 7-8)
+  deployments-lux/.env.lux-plan ......... Env vars for dry-run mode
+  deployments-lux/.env.lux-dispatch ..... Env vars for full execution
+  docs/KINETICS_CONFIGURATION_2026-12-06.md  Kinetics rationale (reference)
+
+═════════════════════════════════════════════════════════════════════════════
+
+EXECUTION SEQUENCE (When You Activate):
+───────────────────────────────────────
+
+  Stage 7 (dft_1024_scf)
+  ├─ 15 QE relaxations (1,024-atom parent + defects)
+  ├─ 180-360 node-hours
+  └─ ~24 h wall time
+  
+  Stage 8 (defect_migration)
+  ├─ Auto-runs after stage 7
+  ├─ 3 NEB chains (activation barriers)
+  └─ 10-20 node-hours
+  
+  Stage 10 (active_learning)
+  ├─ Parallel with stage 7 (can start now)
+  ├─ 4 rounds (MD + QE label + fine-tune each round)
+  └─ 200+ node-hours, 5-7 days total
+  
+  Stage 11 (finetune)
+  ├─ Auto-runs after AL round 3
+  ├─ HydraGNN fine-tuning on 64 labeled frames
+  └─ <1 node-hour
+  
+  mlip_qualification
+  ├─ Auto-runs after finetune
+  ├─ Gate check (phonons, Cij, moments)
+  └─ Blocks downstream if fails
+
+  Stage 16 (material_classification)
+  ├─ CPU only, no approval; engine #161 and #162 (explicit input paths)
+  ├─ Runs last: after cascades and cluster_dynamics (alloy_elastic adds c44 for creep)
+  └─ Exits 3 (blocked) while the cascade report or cluster-dynamics result is missing
+
+═════════════════════════════════════════════════════════════════════════════
+
+CUSTOMIZATION (If You Want to Change Physics):
+───────────────────────────────────────────────
+
+  Per AL run, export (defaults in config/al.yaml `vars:`):
+  
+  - Temperature:      AL_T_K (300, 1000, 1500, 2000)
+  - Trajectory:       AL_MD_STEPS (5000), AL_SAMPLE_EVERY (250 fs)
+  - Cell tier:        AL_KPTS (6/5/4/3 for 54/128/250/432 sites)
+  Fine-tuning (stages/finetune.sh): FT_STRESS_WEIGHT (default 1.0), FT_VARIANTS (default mag ...:2 plus ctl ...:0)
+
+  Then re-dispatch (resume is safe):
+    $ resume stage active_learning --dispatch
+
+═════════════════════════════════════════════════════════════════════════════
+
+NEXT STEPS:
+───────────
+
+1. Verify GPU allocation:
+   $ sacctmgr show association user=$USER format=Account,GrpTRESMins
+
+2. When ready to activate, choose one method above (A, B, or C)
+
+3. Dispatch stages:
+   $ resume stage dft_1024_scf --dispatch
+   $ resume stage active_learning --dispatch
+
+4. Monitor progress:
+   $ squeue -u $USER
+   $ tail -f <logdir>/stage.log
+
+═════════════════════════════════════════════════════════════════════════════
+
+🎯 SUMMARY
+
+  ✅ All stages configured
+  ✅ Physics values (7-8) set in config
+  ✅ Nothing running (plan mode)
+  ✅ Ready to activate with 1 value change
+  ✅ Will run all 4 stages in ~1 week
+
+Ready to go! 🚀
+
+═════════════════════════════════════════════════════════════════════════════

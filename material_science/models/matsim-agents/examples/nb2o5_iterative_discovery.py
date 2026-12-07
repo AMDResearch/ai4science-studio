@@ -41,10 +41,10 @@ from matsim_agents.backends.mlip.relaxation import (
     RelaxStructureInput,
     relax_with_mlip,
 )
-from matsim_agents.campaign.registry import soap_descriptor, soap_novelty
-from matsim_agents.discovery.composition import parse_composition
-from matsim_agents.discovery.seeds import PhaseCandidate, generate_seeds
-from matsim_agents.discovery.stability import score_stability
+from matsim_agents.core.composition import parse_composition
+from matsim_agents.science.structures.seed_structures import PhaseCandidate, generate_seeds
+from matsim_agents.science.thermodynamics.stability import score_stability
+from matsim_agents.workflows.candidate_registry import soap_descriptor, soap_novelty
 
 FORMULA = "Nb2O5"
 ROUNDS = 3
@@ -110,10 +110,9 @@ def select_round_candidates(candidates: list[PhaseCandidate]) -> list[PhaseCandi
 def relax_one(cache: CalculatorCache, structure_path: str, output_dir: Path) -> dict:
     args = RelaxStructureInput(
         structure_path=structure_path,
-        mlip_backend="mace",
-        mace_family="mace_mp",
-        mace_model="medium-omat-0",
-        mlp_device="cpu",
+        # Nested engine MLIP block. The model is fixed: a load failure is an error, not a cue to
+        # fall back to another model (that would silently change what the campaign measured).
+        mlip={"backend": "mace", "family": "mace_mp", "model": "medium-omat-0", "device": "cpu"},
         optimizer="FIRE",
         maxiter=60,
         maxstep=0.10,
@@ -121,15 +120,7 @@ def relax_one(cache: CalculatorCache, structure_path: str, output_dir: Path) -> 
         relax_cell=False,
         output_dir=str(output_dir),
     )
-    try:
-        result = relax_with_mlip(args, calculators=cache)
-    except Exception as exc:  # the "medium-omat-0" release tag may not resolve
-        if args.mace_model != "medium":
-            args = args.model_copy(update={"mace_model": "medium"})
-            result = relax_with_mlip(args, calculators=cache)
-        else:
-            raise exc
-    return result
+    return relax_with_mlip(args, calculators=cache)
 
 
 def run(model: str, base_url: str, output_root: Path) -> None:
@@ -284,7 +275,8 @@ def run(model: str, base_url: str, output_root: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True, choices=["le-chonk", "muse-spark"])
+    # Any model id served by the active LLM binding (campaign.yaml llm.bindings), not a fixed list.
+    parser.add_argument("--model", required=True, help="LLM model id from the active binding (MATSIM_LLM_MODEL).")
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()

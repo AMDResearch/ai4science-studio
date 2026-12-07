@@ -54,3 +54,8 @@ stages:
     script: material_science/models/matsim-agents/examples/run_e3_mlip_lux.sh
     uses: [mlip, llm]
     compute: true
+    # The script runs on the LOGIN node inside an salloc allocation and srun's only the GPU relax
+    # step; under sbatch the LLM calls would run on a compute node, which cannot POST to the proxy.
+    # Launch: salloc -A <acct> -p batch -N 1 --gpus-per-node=8 -t 02:00:00 \
+    #           tools/hpc/campaign_launch.sh campaigns/e3-mlip-lux/campaign.yaml --stage e3_mlip_lux_phosphorene --submit
+    mode: login

@@ -1,0 +1,26 @@
+{
+ "area_A2": 10.0,
+ "converged": true,
+ "limitations": [],
+ "n_atoms": 36,
+ "path_A": [
+  2.7,
+  0.0
+ ],
+ "points": [
+  {
+   "converged": true,
+   "energy_eV": -1.0,
+   "fraction": 0.5,
+   "gamma_J_m2": 1.75,
+   "slip_A": [
+    1.4,
+    0.0
+   ]
+  }
+ ],
+ "problems": [],
+ "stable_faults": [],
+ "unstable_J_m2": 1.75,
+ "unstable_fraction": 0.5
+}

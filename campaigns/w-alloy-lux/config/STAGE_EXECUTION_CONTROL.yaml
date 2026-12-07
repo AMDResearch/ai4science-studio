@@ -1,0 +1,207 @@
+# MASTER EXECUTION CONTROL for w-alloy-lux Campaign Stages 3-5
+# 
+# This file controls whether stages 7, 8, 10, 11 run in "plan" (dry-run) or 
+# "dispatch" (live execution) mode.
+#
+# Created: 2026-12-06
+# Status: ALL STAGES PRE-CONFIGURED AND READY
+#
+# ═════════════════════════════════════════════════════════════════════════════
+#
+# TO ACTIVATE ALL STAGES WITH ONE CHANGE:
+#
+#   Option A (Edit this file):
+#     Change: RUN_MODE: plan
+#     To:     RUN_MODE: dispatch
+#     Then save and dispatch campaigns/w-alloy-lux with the usual commands.
+#
+#   Option B (Environment variable, no file edit):
+#     $ RUN_MODE=dispatch resume stage dft_1024_scf --dispatch
+#     $ RUN_MODE=dispatch resume stage active_learning --dispatch
+#     (Stage 8 auto-runs after stage 7; stage 11 auto-runs after AL)
+#
+#   Option C (Global flag in Studio UI):
+#     If using ai4science-studio: set campaign-level flag RUN_MODE=dispatch
+#
+# ═════════════════════════════════════════════════════════════════════════════
+
+RUN_MODE: plan
+
+# Explanation:
+#   RUN_MODE: plan
+#     - Stages validate inputs, generate job scripts, write "plan" files
+#     - No jobs are submitted; no GPU/CPU resources consumed
+#     - Use for: reviewing configuration, checking dependencies, dry-runs
+#
+#   RUN_MODE: dispatch
+#     - Stages validate inputs AND submit jobs to the queue
+#     - Jobs execute on GPU/CPU resources; results accumulate
+#     - Use for: full campaign execution when ready
+#
+# ═════════════════════════════════════════════════════════════════════════════
+
+# Individual Stage Control (optional overrides; leave as null to inherit RUN_MODE)
+
+stage_7_dft_1024_scf:
+  run_mode: null                         # null = inherit RUN_MODE above
+  
+  # To override globally, change to:
+  # run_mode: plan        # or dispatch
+
+stage_8_defect_migration:
+  run_mode: null                         # null = inherit RUN_MODE above
+  
+  # To override globally, change to:
+  # run_mode: plan        # or dispatch
+
+stage_10_active_learning:
+  run_mode: null                         # null = inherit RUN_MODE above
+  
+  # To override globally, change to:
+  # run_mode: plan        # or dispatch
+
+stage_11_finetune:
+  run_mode: null                         # null = inherit RUN_MODE above
+  
+  # To override globally, change to:
+  # run_mode: plan        # or dispatch
+
+stage_16_material_classification:
+  run_mode: null                         # null = inherit RUN_MODE above (CPU only; no approval needed)
+  
+  # Reads the cascade report and cluster-dynamics result (required) and alloy_elastic's c44 (optional);
+  # exits 3 until the required ones exist. Swelling and embrittlement stay "not assessable" with the campaign's models.
+  # To override globally, change to:
+  # run_mode: plan        # or dispatch
+
+competing_phases:
+  # competing_phases.sh and transmutation_timeline.sh take RUN=1 (competing_phases, GPU, approval) and the environment
+  # variables documented in their headers; they do not read run_mode. Both need engine PR #164 (NOT in the 446a375b pin; exit 6 on an engine without it).
+  note: "plan by default; RUN=1 relaxes with the MLIP"
+transmutation_timeline:
+  note: "needs INVENTORY_JSON, SPECTRUM_KIND=hard, TIMELINE_CITATION; WRITE_DEPLETION=1 writes the depletion input"
+
+# ═════════════════════════════════════════════════════════════════════════════
+# CURRENT CONFIGURATION STATUS (2026-12-06)
+# ═════════════════════════════════════════════════════════════════════════════
+
+configuration_status:
+  
+  stage_7_dft_1024_scf:
+    status: ✅ READY (all inputs prepared, no run needed yet)
+    config_file: config/campaign-lux.yaml
+    prerequisites: pseudo-potentials verified, QE build ready
+    physics_locked: true
+    physics:
+      ecutwfc: 180 Ry (owner decision 2026-12-05)
+      ecutrho: 2160 Ry
+      mixing_beta: 0.1 (Lux GPU tuning)
+      scf_profile: hard-metal-conservative   # engine profile selected in campaign.yaml (beta 0.1, mixing_ndim 12)
+      conv_thr: 1.0e-9 Ry (owner decision 2026-12-06)
+      kpts: 3×3×3 (determined by cell size)
+    scheduling:
+      resource_pool: dft (8 GPU nodes, 1 node per job)
+      expected_duration: 24 h walltime (15 jobs concurrent)
+      expected_node_hours: 180-360 h
+    approval_decisions: set in config files
+  
+  stage_8_defect_migration:
+    status: ✅ READY (depends on stage 7)
+    config_file: inherits from stage 7
+    prerequisites: stage_7 must complete first
+    physics_locked: true
+    physics:
+      uses: same QE settings as parent (stage 7)
+      neb_images: 5 replica climbing-image NEB
+    scheduling:
+      resource_pool: dft (same as stage 7)
+      expected_duration: 6 h walltime (3 NEB chains)
+      expected_node_hours: 10-20 h
+    approval_decisions: set in config files
+  
+  stage_10_active_learning:
+    status: TEMPLATE (engine production AL config, PR #165; set the AL_* variables per run)
+    config_file: config/al.yaml
+    prerequisites: generate_inputs must complete first; seed ensemble, frozen benchmarks, DFT reference manifest
+    physics:
+      md_temperature_K: AL_T_K per run (300, 1000, 1500, 2000)
+      md_n_steps: AL_MD_STEPS (5000; frames every 250 fs)
+      trainer_enabled: false (the four seeds are fine-tuned between cycles by stage 11)
+      mlip_backend: hydragnn (branch-7, OMat24 head 7 ONLY)
+    scheduling:
+      resource_pool: mlip (7 GPUs), dft (8 GPU nodes), train (1 GPU)
+      expected_duration: not estimated; one run per (tier, temperature)
+    approval_decisions: the stage only prepares the loop; the live run needs approval
+  
+  stage_11_finetune:
+    status: ✅ READY (defaults in stages/finetune.sh)
+    config_file: none (environment variables of stages/finetune.sh)
+    prerequisites: finished AL rounds with labelled.extxyz
+    physics_locked: true
+    physics:
+      ft_stress_weight: 1.0 (FT_STRESS_WEIGHT; owner revised the earlier 0.01 on 2026-12-07)
+      ft_variant: magnetic 2 (moment-size head) plus control 0
+      ft_readout: node_sum
+    scheduling:
+      resource_pool: train (1 GPU, shared with mlip/dft)
+      expected_duration: 2-3 h walltime (after AL round 3)
+      expected_node_hours: <1 h
+    approval_decisions: defaults in stages/finetune.sh; FT_ROUNDS is set per run
+
+  stage_16_material_classification:
+    status: ✅ ACTIVE (plan by default)
+    config_file: none (thresholds live in the engine's materials_classification.py)
+    prerequisites: cascade report and cluster-dynamics result (required); alloy_elastic c44 (optional)
+    scheduling:
+      resource_pool: none (CPU, login node)
+      expected_node_hours: 0
+    approval_decisions: none (downstream analysis; exploratory)
+
+# ═════════════════════════════════════════════════════════════════════════════
+# NEXT STEPS WHEN YOU'RE READY
+# ═════════════════════════════════════════════════════════════════════════════
+
+next_steps:
+  - "Change RUN_MODE: plan → RUN_MODE: dispatch in this file"
+  - "OR set environment: export RUN_MODE=dispatch"
+  - ""
+  - "Then dispatch in order:"
+  - "  $ resume stage dft_1024_scf --dispatch"
+  - "  $ resume stage active_learning --dispatch  (parallel with stage 7)"
+  - "  $ resume stage defect_migration --dispatch  (after stage 7 completes)"
+  - "  $ resume stage finetune --dispatch  (auto after AL round 3)"
+  - "  $ resume stage material_classification --dispatch  (CPU; after cascades, cluster_dynamics and, for creep, alloy_elastic)"
+  - ""
+  - "All stages will execute in dispatch mode and consume resources."
+
+# ═════════════════════════════════════════════════════════════════════════════
+# QUICK REFERENCE: What Each Stage Does
+# ═════════════════════════════════════════════════════════════════════════════
+
+quick_reference:
+  
+  stage_7_dft_1024_scf: |
+    1,024-atom QE relaxation on GPU (parent + defects)
+    Input: 1,024-site parent (W640Ta128Cr64V96Hf32Mo64)
+    Output: relaxed_logdir/ with converged energies & structures
+    
+  stage_8_defect_migration: |
+    Nudged Elastic Band (NEB) on GPU (3 migration chains)
+    Input: relaxed endpoints from stage 7
+    Output: defect barriers & formation energies
+    Uses: kinetics_sources.sh (stage 23) for cascade yield validation
+    
+  stage_10_active_learning: |
+    One AL run per (cell-size tier, temperature) on driver nodes + GPUs
+    MLIP MD with the four-seed ensemble, 12 frames selected, 2 QE labels each (DFT pool)
+    No retraining inside the run; stage 11 fine-tunes the seeds between cycles
+    Output: labelled frames for the next fine-tune
+    Uses: downstream MLIP stages (cascades, properties, etc.)
+    
+  stage_11_finetune: |
+    HydraGNN fine-tuning on collected AL labels (1 GPU)
+    Input: labelled.extxyz from active_learning rounds
+    Output: fine-tuned model + qualification gate check
+    Uses: all downstream MLIP stages (mlip_qualification, cascades, etc.)
+
+# ═════════════════════════════════════════════════════════════════════════════

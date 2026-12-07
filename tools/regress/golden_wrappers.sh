@@ -73,9 +73,11 @@ job() {  # job <name> <sbatch script> [VAR=val ...]
 for omp in 1 16; do
   job "kconv-k4-1node-omp${omp}"  qe_kconv_job.sbatch SLURM_JOB_NUM_NODES=1 KCONV_DIR="${SCRATCH}/kconv" MESHES=4 OMP_NUM_THREADS=${omp}
   job "kconv-k6-3nodes-omp${omp}" qe_kconv_job.sbatch SLURM_JOB_NUM_NODES=3 KCONV_DIR="${SCRATCH}/kconv" MESHES=6 OMP_NUM_THREADS=${omp}
-  job "q1024-8nodes-omp${omp}"    qe_1024_job.sbatch  SLURM_JOB_NUM_NODES=8 CALC_DIR="${SCRATCH}/calc" OMP_NUM_THREADS=${omp}
+  job "q1024-8nodes-omp${omp}"    qe_1024_job.sbatch  SLURM_JOB_NUM_NODES=8 CALC_DIR="${SCRATCH}/calc" OMP_NUM_THREADS=${omp} QE_CHECKPOINT=0
 done
 job kconv-k4-omp-default   qe_kconv_job.sbatch SLURM_JOB_NUM_NODES=1 KCONV_DIR="${SCRATCH}/kconv" MESHES=4
-job q1024-omp-default      qe_1024_job.sbatch  SLURM_JOB_NUM_NODES=8 CALC_DIR="${SCRATCH}/calc"
-job q1024-4nodes-no-npool  qe_1024_job.sbatch  SLURM_JOB_NUM_NODES=4 CALC_DIR="${SCRATCH}/calc"
+job q1024-omp-default      qe_1024_job.sbatch  SLURM_JOB_NUM_NODES=8 CALC_DIR="${SCRATCH}/calc" QE_CHECKPOINT=0
+job q1024-4nodes-no-npool  qe_1024_job.sbatch  SLURM_JOB_NUM_NODES=4 CALC_DIR="${SCRATCH}/calc" QE_CHECKPOINT=0
+# QE checkpoint/restart is the default for the 1,024-atom SCF (Max, PR #50); it needs the engine python: refused without it.
+job q1024-checkpoint-no-python qe_1024_job.sbatch SLURM_JOB_NUM_NODES=8 CALC_DIR="${SCRATCH}/calc"
 regress_finish "S4 golden_wrappers ($(find "${SCRATCH}/out" -type f | wc -l) shapes)"

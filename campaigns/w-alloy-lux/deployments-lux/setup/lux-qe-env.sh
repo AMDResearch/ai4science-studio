@@ -118,7 +118,7 @@ lux_pw_ok() {
   lux_job_ok "$1" && lux_converged "$1"
 }
 
-# usage: lux_srun_pw <nnodes> <npool> <input> <output> [extra pw.x args]
+# usage: lux_srun_pw <nnodes> <npool> <input> <output|-> [extra pw.x args]   (output "-": no redirect)
 # One MPI rank per GPU (8/node). GPU binding is done by lux-gpu-bind.sh (ROCR_VISIBLE_DEVICES = local rank);
 # the shared `qe-gpu-bind` has been a no-op since 2026-11-20, so it is no longer used.
 # Launch settings validated 2026-12-04 (KNOWLEDGE-BASE.md 2.1), phosphorene f0000, energy exact, 8-18 s:
@@ -170,7 +170,12 @@ lux_srun_pw() {
   # did not lift the step limit; `#SBATCH --mem=0` was rejected at submission. Ranks may use the node's memory.
   local flags=("${_LUX_SITE_SRUN_FLAGS[@]}")
   (( ${#flags[@]} > 0 )) || flags=(--mpi=pmix)
-  srun -N "${nodes}" --ntasks-per-node="${rpn}" -c "${OMP_NUM_THREADS}" --mem="${_LUX_SITE_SRUN_MEM:-0}" \
-    --cpu-bind="${cpu_bind}" "${flags[@]}" \
-    "${here}/lux-gpu-bind.sh" "${PW_BIN}" -npool "${npool}" -i "${input}" "$@" > "${output}" 2> "${output%.out}.err"
+  local run=(srun -N "${nodes}" --ntasks-per-node="${rpn}" -c "${OMP_NUM_THREADS}" --mem="${_LUX_SITE_SRUN_MEM:-0}"
+    --cpu-bind="${cpu_bind}" "${flags[@]}"
+    "${here}/lux-gpu-bind.sh" "${PW_BIN}" -npool "${npool}" -i "${input}" "$@")
+  if [[ "${output}" == "-" ]]; then
+    "${run[@]}"   # output "-": pw.x stdout/stderr stay on this process's stdout/stderr (the checkpoint driver, qe_segments.py, redirects them)
+  else
+    "${run[@]}" > "${output}" 2> "${output%.out}.err"
+  fi
 }

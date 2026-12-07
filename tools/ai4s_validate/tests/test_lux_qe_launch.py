@@ -97,6 +97,7 @@ class Npool1024(_Fake):
         calc = self.tmp / "calc"
         calc.mkdir(exist_ok=True)
         (calc / "pw.in").write_text("&system\n nat = 1024\n/\nK_POINTS automatic\n3 3 3 0 0 0\n")
+        extra.setdefault("QE_CHECKPOINT", "0")  # one plain lux_srun_pw launch; checkpoint mode needs the engine python (tested below)
         e = self.env(PROJECT_ROOT=str(self.tmp), LUX_DIR=str(LUX), CALC_DIR=str(calc), **extra)
         return subprocess.run(["bash", str(JOB_1024)], env=e, capture_output=True, text=True, cwd=self.tmp)
 
@@ -115,6 +116,33 @@ class Npool1024(_Fake):
     def test_explicit_npool_wins(self) -> None:
         r = self.run_job(SLURM_JOB_NUM_NODES="4", NPOOL="2")
         self.assertIn("npool=2 ", r.stdout)
+
+    def test_checkpoint_mode_needs_the_engine_python(self) -> None:
+        r = self.run_job(SLURM_JOB_NUM_NODES="8", QE_CHECKPOINT="1", MATSIM_PY="/nonexistent/python")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("checkpoint mode needs the engine python", r.stderr)
+        self.assertFalse((self.tmp / "calc" / "pw.out").exists())
+
+
+class SegmentLaunch(_Fake):
+    """The checkpoint driver launches each segment through qe_segment_launch.sh -> lux_srun_pw (this repo's launch stack)."""
+
+    SEG = LUX / "campaigns" / "qe-1024" / "qe_segment_launch.sh"
+
+    def test_output_dash_leaves_pw_output_on_stdout(self) -> None:
+        r = subprocess.run(["bash", "-c", f'source "{ENV_SH}"; lux_srun_pw 2 4 pw.in -'], env=self.env(),
+                           capture_output=True, text=True, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("-npool 4", r.stdout)
+        self.assertIn("lux-gpu-bind.sh", r.stdout)
+        self.assertEqual(list(self.tmp.glob("*.err")), [])  # nothing redirected to a file
+
+    def test_segment_launch_runs_the_same_srun_shape(self) -> None:
+        r = subprocess.run(["bash", str(self.SEG), "2", "4", "pw.in"], env=self.env(LUX_DIR=str(LUX)),
+                           capture_output=True, text=True, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for want in ("--ntasks-per-node=8", "--cpu-bind=cores", "-npool 4", "--mpi=pmix"):
+            self.assertIn(want, r.stdout)
 
 
 if __name__ == "__main__":

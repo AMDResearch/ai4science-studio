@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Stage finetune: fine-tune HydraGNN branch-7 on the campaign's own QE labels with the engine path of
+# docs/hydragnn-finetune-dataset-protocol.md section 4 (engine #101/#102/#143/#144):
+#   1. scripts/datasets/finetune_training_set.py build   (CPU; formation-energy training set, elemental
+#      references, physics-reference.yaml, eval-crystals.txt with Cr afm=M at the DFT moment)
+#   2. deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh   (1 Lux node: node_sum readout, unfrozen,
+#      one variant per GPU; a magnetic variant with the moment inputs and its non-magnetic control)
+#   3. hand-off: the trained model is qualified by stages/mlip_qualification.sh (the campaign gate,
+#      unchanged). The job's own per-variant evaluation is a screen, not the gate.
+# Default = plan: checks the inputs and prints the commands. BUILD=1 runs step 1 here (CPU, minutes).
+# Step 2 is never submitted by this script: it prints the sbatch line, which needs approval.
+#
+# Inputs:
+#   FT_ROUNDS     (required) space-separated finished round dirs, each holding labelled.extxyz (the
+#                 output of near_equilibrium_qe.py collect) and manifest.json. A round still being
+#                 labelled has no labelled.extxyz and is refused; this stage never writes into a round.
+#                 Only the 4x4x4 / 180-2160 rounds are training data (older label sets never are).
+#   FT_STRESS_WEIGHT (default 1.0) the stress loss weight of both variants: the unit weight of the
+#                 engine fine-tuner's normalised loss, which scales energy, force and stress residuals
+#                 to O(1) (stress by the RMS training stress) and weights energy and forces at 1.
+#   FT_VARIANTS   default "mag:${FT_STRESS_WEIGHT}:2 ctl:${FT_STRESS_WEIGHT}:0". Campaign rule (owner, 2026-12-06):
+#                 the campaign model is the moment-size-head variant (magnetic 2), trained with its
+#                 non-magnetic control (0); variant 1 is refused. Every training set is built --moment-head,
+#                 and later rounds sample with, and fine-tune from (FT_INIT), the variant-2 model.
+#   FT_MAGNETIC_ELEMENTS (default Cr),
+#   FT_VALIDATION_SETS (optional validation set names for build --validation-sets),
+#   FT_INIT (default MATSIM_HYDRAGNN_LOGDIR: branch-7), FT_DRY_RUN (printed as 1 for the first submission).
+#   FT_CONTROL_INIT the initializer of the control (magnetic 0). A fine-tune without magnetic flags
+#                 inherits its initializer's moment inputs, so the control never starts from the
+#                 magnetic model. Default: FT_INIT when it is not magnetic (round 1: branch-7); when
+#                 FT_INIT is a fine-tuned .../model-<name> with moment inputs, the sibling model-ctl
+#                 (the previous round's control). Anything else stops and asks for FT_CONTROL_INIT.
+# Outputs (OUTPUT_DIR/finetune): data/ (training set), models/ (the job's FT_OUT), handoff.env.
+set -euo pipefail
+# shellcheck disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
+BUILDER=scripts/datasets/finetune_training_set.py
+JOB=deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh
+for f in "${BUILDER}" "${JOB}" src/matsim_agents/backends/mlip/training/finetune_hydragnn_newhead.py; do
+  [[ -f "${f}" ]] || { echo "BLOCKED: engine checkout has no ${f}; the pin must include engine #101/#144" >&2; exit 6; }
+done
+: "${FT_ROUNDS:?set FT_ROUNDS to finished round dirs (each with labelled.extxyz from near_equilibrium_qe.py collect)}"
+DEST="${OUTPUT_DIR}/finetune"
+DATA="${DEST}/data"; MODELS="${DEST}/models"
+mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
+ROUND_ARGS=()
+for r in ${FT_ROUNDS}; do
+  r="$(realpath "${r}")"
+  for f in labelled.extxyz manifest.json; do
+    [[ -f "${r}/${f}" ]] || { echo "FAIL: ${r}/${f} missing: the round is not collected (still labelling, or collect not run)" >&2; exit 3; }
+  done
+  ROUND_ARGS+=(--round "${r}/labelled.extxyz" "${r}/manifest.json")
+done
+BUILD_ARGS=("${ROUND_ARGS[@]}")
+[[ -n "${FT_VALIDATION_SETS:-}" ]] && { read -r -a vs <<< "${FT_VALIDATION_SETS}"; BUILD_ARGS+=(--validation-sets "${vs[@]}"); }
+BUILD_ARGS+=(--moment-head)   # campaign rule: every training set carries the moment-size head targets
+BUILD_CMD=("${MATSIM_PY}" "${BUILDER}" build "${BUILD_ARGS[@]}" --out "${DATA}")
+if [[ "${BUILD:-0}" == 1 ]]; then
+  [[ ! -e "${DATA}" ]] || { echo "FAIL: ${DATA} exists; the builder never overwrites (move it aside to rebuild)" >&2; exit 4; }
+  "${BUILD_CMD[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/finetune-training-set.log"
+else
+  echo "plan: training set (BUILD=1 runs it):"; printf '  %q' "${BUILD_CMD[@]}"; echo
+fi
+
+INIT="${FT_INIT:-${MATSIM_HYDRAGNN_LOGDIR:-}}"
+MAG_EL="${FT_MAGNETIC_ELEMENTS:-Cr}"
+FT_STRESS_WEIGHT="${FT_STRESS_WEIGHT:-1.0}"
+VARIANTS="${FT_VARIANTS:-mag:${FT_STRESS_WEIGHT}:2 ctl:${FT_STRESS_WEIGHT}:0}"
+for v in ${VARIANTS}; do
+  [[ "${v##*:}" =~ ^[02]$ ]] || { echo "FAIL: variant ${v}: the campaign uses magnetic 2 (moment-size head) and its control 0 only" >&2; exit 5; }
+done
+if [[ -f "${DATA}/summary.json" ]] && ! "${MATSIM_PY}" -I -c 'import json,sys;sys.exit(0 if json.load(open(sys.argv[1])).get("moment_head") else 1)' "${DATA}/summary.json"; then
+  echo "FAIL: ${DATA} was built without --moment-head; move it aside and rebuild (BUILD=1)" >&2; exit 5
+fi
+[[ -n "${INIT}" ]] || { echo "FAIL: set FT_INIT or MATSIM_HYDRAGNN_LOGDIR (branch-7 logdir)" >&2; exit 2; }
+# magnetic_features a fine-tune from $1 inherits: exit 0 none (the GFM, or "null"), 3 magnetic,
+# 1 unreadable or malformed newhead.json (never treated as non-magnetic).
+init_is_magnetic() {
+  "${MATSIM_PY}" -I -c 'import json,pathlib,sys
+p=pathlib.Path(sys.argv[1])/"newhead.json"
+if not p.exists(): sys.exit(0)
+d=json.loads(p.read_text())
+if not isinstance(d,dict) or "magnetic_features" not in d: sys.exit("newhead.json records no magnetic_features: %s"%p)
+sys.exit(3 if d["magnetic_features"] is not None else 0)' "$1"
+}
+CONTROL_INIT=""
+if [[ " ${VARIANTS} " == *:0\ * ]]; then
+  if [[ -n "${FT_CONTROL_INIT:-}" ]]; then
+    CONTROL_INIT="${FT_CONTROL_INIT}"
+  else
+    rc=0; init_is_magnetic "${INIT}" || rc=$?
+    case "${rc}" in
+      0) CONTROL_INIT="${INIT}" ;;
+      3) [[ "$(basename "${INIT}")" == model-* ]] && CONTROL_INIT="$(dirname "${INIT}")/model-ctl"
+         [[ -n "${CONTROL_INIT}" && -d "${CONTROL_INIT}" ]] || {
+           echo "FAIL: FT_INIT=${INIT} has moment inputs and has no sibling model-ctl; set FT_CONTROL_INIT to the previous control (or branch-7)" >&2; exit 2; } ;;
+      *) echo "FAIL: cannot read the magnetic metadata of FT_INIT=${INIT}" >&2; exit 2 ;;
+    esac
+  fi
+  rc=0; init_is_magnetic "${CONTROL_INIT}" || rc=$?
+  [[ "${rc}" == 0 ]] || { echo "FAIL: control initializer ${CONTROL_INIT} has moment inputs (or unreadable metadata); set FT_CONTROL_INIT to a non-magnetic model or branch-7" >&2; exit 2; }
+  if [[ "${CONTROL_INIT}" != "${INIT}" ]] && ! grep -q FT_CONTROL_INIT "${JOB}"; then
+    echo "BLOCKED: the pinned engine's ${JOB} has no FT_CONTROL_INIT (ORNL/matsim-agents#155); the control would inherit ${INIT}" >&2; exit 6
+  fi
+fi
+if [[ -f "${DATA}/summary.json" ]]; then
+  "${MATSIM_PY}" -I -c 'import json,sys;s=json.load(open(sys.argv[1]));print("training set:", json.dumps({k:s[k] for k in s if k in ("counts","train","validation","moment_head")})[:400])' "${DATA}/summary.json" || true
+fi
+cat <<MSG
+Fine-tune submission (not submitted; needs approval; 1 Lux node, ${VARIANTS// /, } on one GPU each).
+Dry run first (one forward and loss per variant), then the real run:
+  cd ${MATSIM_AGENTS_REPO} && FT_DATA=${DATA} FT_INIT=${INIT}${CONTROL_INIT:+ FT_CONTROL_INIT=${CONTROL_INIT}} FT_OUT=${MODELS} \\
+    FT_VARIANTS="${VARIANTS}" FT_MAGNETIC_ELEMENTS="${MAG_EL}" FT_READOUT=node_sum FT_EVAL_INIT=1 FT_DRY_RUN=1 \\
+    sbatch -A <account> -o ${DEST}/%x-%j.out -e ${DEST}/%x-%j.err ${JOB}
+  (repeat without FT_DRY_RUN=1; the trainer saves only at the end: size FT_EPOCHS to the 4 h wall time)
+Then qualify the chosen variant with the campaign gate (no waiver):
+  FT_MODEL_NAME=mag source ${DEST}/handoff.env   # or ctl, the control variant
+  RUN=1 MATSIM_HYDRAGNN_GATE=1 bash ${STAGE_DIR}/mlip_qualification.sh
+MSG
+# handoff.env: what mlip_qualification and every MLIP stage read for the fine-tuned model.
+# The moments come from the training set's own DFT reference states (eval-crystals.txt), never typed in.
+cat > "${DEST}/handoff.env" <<ENV
+# Written by stages/finetune.sh. Pick the variant to qualify (mag or ctl), then source this file.
+FT_MODEL_NAME=\${FT_MODEL_NAME:-mag}
+export MATSIM_HYDRAGNN_LOGDIR=${MODELS}/model-\${FT_MODEL_NAME}
+export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk   # finetune_hydragnn_newhead output name
+export MATSIM_FT_DATA=${DATA}   # apply_mlip_model.py reads the DFT moments from \${MATSIM_FT_DATA}/eval-crystals.txt
+ENV
+echo "finetune plan done: ${DEST} (handoff.env written; no job submitted)"

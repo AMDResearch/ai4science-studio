@@ -1,0 +1,9 @@
+MODULE: load rocm/7.2.4
+MODULE: load amd-llvm/7.2.4
+MODULE: load openmpi/5.0.10
+MODULE: load ucx/1.22.0
+MODULE: load ucc/1.8.0
+MODULE: load qe/develop_omp5_76omp-lux-tuned
+[qe1024] job=1 nodes=8 npool=4 calc=<SCRATCH>/calc <DATE>
+[qe1024] REFUSED: checkpoint mode needs the engine python (<ENGINE>/.venv/bin/python; set MATSIM_PY), or QE_CHECKPOINT=0
+[exit 2]

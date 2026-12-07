@@ -12,6 +12,10 @@
 #              any other node count REQUIRES an explicit NPOOL (error otherwise). npool = ranks needs ~2.6 TB/rank at 1,024 atoms
 #              and npool 8 x 8 ranks 338 GB/rank (no margin); the 3x3x3 mesh has only 14 irreducible k-points, so npool <= 14.
 #              Allow ~3.5 TB of wavefunction .save on Lustre at the end of the run.
+#       QE_CHECKPOINT  1 (default): run in checkpoint segments with qe_segments.py and config/qe-checkpoint-lux.yaml (engine QE checkpoint
+#                module; QE_CHECKPOINT_POLICY overrides the file); each segment launches pw.x through qe_segment_launch.sh (lux_srun_pw).
+#                0: one plain lux_srun_pw launch. Exit 75 = stopped at the job end with restart state saved: resubmit the same CALC_DIR.
+#                Checkpoint mode needs MATSIM_PY (python with matsim_agents deps).
 #       PW_BIN, OMP_NUM_THREADS, SRUN_CPU_BIND as in qe_kconv_job.sbatch. The OMP default (16) is NOT validated for the
 #              1,024-atom cell: the 2026-12-04 probe at OMP=1 did not reach SCF iteration 1 in 34 min on 8 nodes;
 #              a 16-thread re-probe is pending approval.
@@ -52,9 +56,33 @@ fi
 echo "[qe1024] job=${SLURM_JOB_ID:-none} nodes=${NODES} npool=${NPOOL} calc=${CALC_DIR} $(date)"
 
 cd "${CALC_DIR}" || exit 2
-sha256sum pw.in > pw.in.sha256
-lux_srun_pw "${NODES}" "${NPOOL}" pw.in pw.out
-rc=$?
+# Checksum of the gate-validated input, taken once: the checkpoint driver adds max_seconds and the restart keys to pw.in per
+# segment and puts the original back between segments.
+[[ -f pw.in.sha256 ]] || sha256sum pw.in > pw.in.sha256
+# QE checkpoint/restart (engine #143/#148): 1 h segments relaunched in this job; a stop at the job end exits 75 and
+# resubmitting the same CALC_DIR resumes. QE_CHECKPOINT=0 runs pw.x once.
+if [[ "${QE_CHECKPOINT:-1}" == "1" ]]; then
+  POLICY="${QE_CHECKPOINT_POLICY:-${LUX_DIR}/../config/qe-checkpoint-lux.yaml}"
+  PY="${MATSIM_PY:-${PROJECT_ROOT}/.venv/bin/python}"
+  [[ -x "${PY}" ]] || { echo "[qe1024] REFUSED: checkpoint mode needs the engine python (${PY}; set MATSIM_PY), or QE_CHECKPOINT=0" >&2; exit 2; }
+  [[ -f "${POLICY}" ]] || { echo "[qe1024] REFUSED: checkpoint policy ${POLICY} not found" >&2; exit 2; }
+  if [[ -n "${SLURM_JOB_ID:-}" && -z "${SLURM_JOB_END_TIME:-}" ]]; then
+    SLURM_JOB_END_TIME="$(date -d "$(squeue -h -j "${SLURM_JOB_ID}" -o %e)" +%s)" \
+      && export SLURM_JOB_END_TIME || unset SLURM_JOB_END_TIME
+  fi
+  PYTHONPATH="${PROJECT_ROOT}/src${PYTHONPATH:+:${PYTHONPATH}}" \
+    "${PY}" "${LUX_DIR}/campaigns/qe-1024/qe_segments.py" --work "${CALC_DIR}" --policy "${POLICY}" \
+    -- bash "${LUX_DIR}/campaigns/qe-1024/qe_segment_launch.sh" "${NODES}" "${NPOOL}" pw.in
+  rc=$?
+  if (( rc == 75 )); then
+    echo "[qe1024] STOPPED at the job end with restart state saved; resubmit the same CALC_DIR to resume $(date)"
+    exit 75
+  fi
+  (( rc == 2 )) && { echo "[qe1024] REFUSED by the checkpoint module (see stderr)" >&2; exit 2; }
+else
+  lux_srun_pw "${NODES}" "${NPOOL}" pw.in pw.out
+  rc=$?
+fi
 if lux_pw_ok pw.out; then
   echo "[qe1024] OK (srun exit ${rc}; 134 is expected on Lux) $(date)"
   grep '^!' pw.out | tail -n 1

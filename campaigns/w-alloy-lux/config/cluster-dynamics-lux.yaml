@@ -1,0 +1,46 @@
+# Cluster dynamics (engine #139, `matsim-agents kinetics cluster-dynamics`, ClusterRunConfig at the engine pin).
+# EXPLORATORY, never qualified. Inputs: the transition network of the kmc stage (kinetics build-network on the MLIP
+# NEB records) and the source terms of kinetics_sources (kinetics build-sources), which stages/cluster_dynamics.sh adds
+# under `sources:` from the file, never retyped. Every value below is a campaign decision with physics justification.
+# Configuration date: 2026-12-06. Physics context: W-alloy BCC, plasma-facing W armour of a fusion divertor
+# (900 to 1,200 degC at the surface, Terentyev et al., Nucl. Fusion 62, 026045 (2022), doi:10.1088/1741-4326/ac4062).
+# 573 K was the coolant/heat-sink side, not the W armour; replaced by 1,173 K (900 degC).
+# See docs/KINETICS_BLOCKERS.md for detailed explanation and unblocking roadmap.
+temperature_K: 1173
+population_unit: clusters
+volume_m3: 8.59e-28            # 54 atoms at BCC W density: 19.3 g/cm³, MA 183.84 g/mol (must match n_target_atoms in kinetics-sources-lux.yaml)
+states:                        # fixed by engine check_unit_defect_mapping
+  v: {n_vacancies: 1, n_helium: 0, n_hydrogen: 0, environment: bulk}
+  i: {n_vacancies: 0, n_helium: 0, n_hydrogen: 0, n_interstitials: 1, environment: bulk}
+transition_network:
+  network: kmc/network.json       # stages/cluster_dynamics.sh rewrites this to ${OUTPUT_DIR}/kmc/network.json
+  state_map:
+    v: v                          # 1:1 mapping (unit-defect-only constraint)
+    i: i
+  require: exploratory
+mobilities:
+  - state: v
+    migration_barrier_eV: 1.55
+    prefactor_m2_s: 1.0e-10
+    evidence_ref: "W bulk: Zinkle & Busby, NIM B 141:548-560 (1998). Provisional; replace with MLIP NEB output."
+  
+  - state: i
+    migration_barrier_eV: 0.35
+    prefactor_m2_s: 1.0e-10
+    evidence_ref: "W crowdion: Zinkle & Busby, NIM B 141:548-560 (1998). Provisional; replace with MLIP NEB output."
+
+bimolecular_reactions:
+  - reaction_id: frenkel_recombination
+    state_a: v
+    state_b: i
+    capture_radius_m: 1.0e-9
+    evidence_ref: "W bulk: Zinkle & Busby, NIM B 141:548-560 (1998). Frenkel recombination (v + i -> perfect)."
+
+reactions: []
+sinks: []                       # Bulk-only model (no dislocations, grain boundaries)
+initial_populations:            # Pristine crystal at t=0
+  v: 0.0
+  i: 0.0
+
+times_s: [1, 10, 100, 1e3, 1e4, 1e5, 1e6]        # Logarithmic coverage: 1 s to ~11.5 d (7 decades)
+steady_state: false

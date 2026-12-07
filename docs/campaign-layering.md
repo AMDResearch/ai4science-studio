@@ -40,9 +40,11 @@ engine pin, physics values and the account allowlist are not overridable.
 runs `git -C "$MATSIM_AGENTS_REPO" rev-parse HEAD` and exits 3 on any mismatch;
 it also exits 3 if tracked files are modified (`AI4S_ALLOW_DIRTY_ENGINE=1`
 accepts that). Dry-run mode checks the pin too. Bump = edit `engine.commit`.
-Current pin: `b09096cf98ca353cd41fad91d5df46834c86f76e` (upstream main, 2026-12-04; first pin was `501f117`, 2026-12-03). The
-W-alloy offline checks were re-run at this pin with identical results; the e3-mlip-lux and nb2o5-discovery campaigns share the
-value but were not re-run at it.
+Current pins (first pin was `501f117`, 2026-12-03):
+
+- `e3-mlip-lux`, `nb2o5-discovery`: `b09096cf98ca353cd41fad91d5df46834c86f76e` (upstream main, 2026-12-04; not re-run at it).
+- `w-alloy-lux`: `446a375b9817355ad337fdbd35be4ca603659076` (fork `ashwinma/matsim-agents`, branch `feature/scf-profile-on-ornl-main`: ORNL main `2995ab16`, after #158, plus the named QE SCF-solver profiles; `electron_maxstep` is inherited from the engine default 200).
+  `w-alloy-lux` selects `hard-metal-conservative`, so it needs no Studio-side `pw.in` rewrite. This pin lacks ORNL #159-#165 (second QE start, FM collapse detection, materials classification, alloy elastic constants, competing-phase hull, transmutation timeline, production AL template); the W-alloy stages that call those engine features cannot run until the pin moves.
 
 ### Bumping the pin
 
@@ -63,7 +65,7 @@ different commits (`tests/golden/pins/pins.txt`).
 Solver-stability settings (`mixing_beta`, `mixing_ndim`, `electron_maxstep`) are neither AI4Science Studio config nor a
 per-run physics override: the engine owns them as a NAMED profile (`matsim_agents.backends.dft.qe_scf_profiles`) and
 writes the values into `pw.in` and the manifest. A campaign selects one with `engine.scf_profile: <name>`
-(`w-alloy-lux`: `hard-metal-conservative`). The launcher exports the name as `AI4S_SCF_PROFILE`; the Lux stages pass it
+(for example `hard-metal-conservative`, in engine main since PR #163; `w-alloy-lux` selects it). The launcher exports the name as `AI4S_SCF_PROFILE`; the Lux stages pass it
 to the engine (`scripts/qe_kpoint_convergence.py prepare --scf-profile`, `FullSupercellCampaign.with_scf_profile`).
 Omitting the key keeps the engine default (byte-identical inputs). An unknown name fails in the engine, so the name must
 exist at `engine.commit`. AI4Science Studio never edits a generated input; the validator still rejects any
@@ -124,7 +126,7 @@ when the engine can consume them.
 `AI4S_IMAGE_CACHE` at project or scratch space). The launcher reports a missing SIF and prints the `apptainer pull`
 command with `APPTAINER_CACHEDIR`/`APPTAINER_TMPDIR` under the cache; it never pulls. `/run-campaign` pulls on a login
 node after asking. Overlays carry `needed_for` and are exported/checked only when a stage that would actually run
-(DFT-gated stages excluded while DFT is off) uses one of those; the W-alloy campaign with DFT off needs no MACE overlay.
+(DFT-gated stages excluded while DFT is off) uses one of those; the W-alloy campaign with DFT off needs no MACE overlay. An overlay may name a `backend` (MACE overlay: `mace`); it is also skipped when every matching stage declares a different stage-level `mlip_backend` (the W-alloy HydraGNN stages declare `hydragnn`).
 
 ## Stage scripts and modes
 
@@ -199,9 +201,10 @@ W-alloy audit at the pinned commit (guide `docs/workflows/w-alloy-first-test.md`
 |---|---|---|
 | `offline_checks` | none | validate/plan and synthetic mock tests, CPU |
 | `generate_inputs` | none | structure build and QE input writing, CPU |
+| `demo_sector_transport` | none | DAGMC OpenMC transport, CPU |
 | `radiation_inputs` | none | SPECTRA-PKA is a 1-node no-GPU job; OpenMC has no GPU path |
 | `higher_level_dry_runs` | none | dry runs submit nothing; an MLIP appears only if a cascade `PotentialSpec` selects backend `mlip` (not configured by the guide) |
-| `dft_128atom_test`, `dft_1024_scf`, `defect_migration` | dft | QE pw.x/neb.x on GPUs; no MLIP in the guide path |
+| `dft_1024_scf`, `defect_migration` | dft | QE pw.x/neb.x on GPUs; no MLIP in the guide path |
 | `active_learning` | mlip, dft, llm, train | MLIP MD, DFT labels, fine-tune only if the engine `trainer.enabled` |
 
 So no W-alloy stage at this pin is MLIP-only: the non-DFT runnable stages are

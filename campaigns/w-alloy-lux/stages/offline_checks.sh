@@ -4,6 +4,7 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 APP="${PROJECT_ROOT}/examples/fusion_bcc_1024/application.yaml"
 mkdir -p "${OUTPUT_DIR}/logs"
 matsim_agents validate "${APP}" 2>&1 | tee "${OUTPUT_DIR}/logs/validate.log"
