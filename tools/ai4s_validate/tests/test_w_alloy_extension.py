@@ -171,7 +171,8 @@ def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
     subprocess.run([sys.executable, str(CAMP / "stages" / "assemble_ft_bundle.py"), str(tmp_path), str(out), "300,600"], check=True)
     b = json.loads(out.read_text())
     assert b["schema"] == "matsim_agents.finite_temperature_bundle.v1"
-    assert len(b["entries"]) == 2 and all(e["vibrational_frequencies_hz"] == [3e12, 5e12] for e in b["entries"])
+    assert len(b["entries"]) == 1 and b["entries"][0]["vibrational_frequencies_hz"] == [3e12, 5e12]
+    assert b["entries"][0]["temperature_K"] == 300.0   # one entry per element; the engine re-evaluates it at 300 and 600
 
 
 def test_every_mlip_stage_requires_the_qualified_model():

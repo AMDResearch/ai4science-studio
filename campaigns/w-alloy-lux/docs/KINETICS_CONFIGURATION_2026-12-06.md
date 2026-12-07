@@ -175,10 +175,9 @@ state_map:
 **Configuration**:
 ```yaml
 bimolecular_reactions:
-  - reaction_id: frenkel_recombination
-    state_a: v
-    state_b: i
-    capture_radius_m: 1.0e-9  # 1 nm = 10 Å
+  - mechanism: frenkel_recombination
+    reactants: [v, i]
+    capture_radius_m: 1.0e-9  # 1 nm = 10 Å; no product: v + i annihilate
     evidence_ref: "W bulk: Zinkle & Busby, NIM B 141:548-560 (1998)"
 ```
 
