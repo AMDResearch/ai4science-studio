@@ -4,6 +4,7 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 : "${MATSIM_PSEUDO_DIR:?set MATSIM_PSEUDO_DIR (see stage stage_pseudopotentials)}"
 export MATSIM_PSEUDO_DIR
 # SCF profile: campaign.yaml engine.scf_profile unless the launcher already exported AI4S_SCF_PROFILE. Without it,

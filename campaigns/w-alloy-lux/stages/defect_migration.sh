@@ -9,6 +9,7 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 : "${MATSIM_PSEUDO_DIR:?set MATSIM_PSEUDO_DIR (pslibrary PBE PAW directory)}"
 NEB_ROOT="${OUTPUT_DIR}/neb"
 MAGNETIC_STATES=(nonmagnetic ferromagnetic antiferromagnetic)

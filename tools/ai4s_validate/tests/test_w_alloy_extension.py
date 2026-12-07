@@ -1,5 +1,7 @@
 """Static checks for the w-alloy-lux stage 3-7 extension (nothing here runs the engine)."""
 import json
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -125,6 +127,25 @@ def test_pin_check_with_fake_repo(tmp_path):
     _git(repo, "checkout", "-q", "--orphan", "other"); _git(repo, "commit", "-q", "-m", "c", "--allow-empty")
     r = _pin_run(repo, pin)
     assert r.returncode == 7 and "PIN_OK" not in r.stdout
+
+
+PINNED_STAGES = ("active_learning", "defect_migration", "generate_inputs", "higher_level_dry_runs", "offline_checks", "pka_spectra", "radiation_inputs")
+
+
+def test_engine_pinned_stage_scripts_refuse_a_checkout_that_is_not_the_pin(tmp_path):
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "a")
+    pin = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "--orphan", "other"); _git(repo, "commit", "-q", "-m", "c", "--allow-empty")
+    env = {**os.environ, "MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable, "ENGINE_COMMIT": pin, "OUT": str(tmp_path / "out")}
+    for name in PINNED_STAGES:
+        src = (CAMP / "stages" / f"{name}.sh").read_text()
+        assert re.search(r'source "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/_common\.sh"\nrequire_engine_pin\n', src), name
+        r = subprocess.run(["bash", str(CAMP / "stages" / f"{name}.sh")], capture_output=True, text=True, env=env, cwd=tmp_path)
+        assert r.returncode == 7, (name, r.returncode, r.stderr[-400:])
 
 
 def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):

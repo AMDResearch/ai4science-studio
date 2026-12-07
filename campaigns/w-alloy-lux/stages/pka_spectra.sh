@@ -9,6 +9,7 @@
 set -uo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 mkdir -p "${OUTPUT_DIR}/logs"
 LOGS="${OUTPUT_DIR}/logs"; CFG="${OUTPUT_DIR}/radiation/spectra-pka-campaign.yaml"
 

@@ -4,6 +4,7 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
 matsim_agents resources plan examples/active_learning/al_config.example.yaml --nodes 2
 matsim_agents resources validate examples/active_learning/al_config.example.yaml --nodes 2
 if [ -n "${RENDERED_PLAN:-}" ]; then
