@@ -114,9 +114,9 @@ def main(argv=None) -> int:
         digest, members = uq_calibration.ensemble_hash(models, os.environ.get("AL_CHECKPOINT", "ft_model.pk"))
         target = uq_calibration.target_from(cdir / "config" / "al.yaml")
         if action == "gate":
-            ok, msg = store.gate(digest)
+            rc, msg = store.gate(digest, out)
             print(msg)
-            return 0 if ok else 3
+            return rc
         if not a.labels:
             ap.error(f"uq {action} needs --labels (held-out labelled extxyz)")
         scores, errors = _uq_scores_errors(campaign, models, Path(a.labels))

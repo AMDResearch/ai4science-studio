@@ -233,19 +233,42 @@ class UQCalibrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
             store = uq_calibration.Store(out)
-            self.assertFalse(store.gate("abc")[0])
+            self.assertEqual(store.gate("abc", out)[0], 3)  # not checked yet: retry
             good = uq_calibration.missed([0.03, 0.01, 0.05], [0.03, 0.01, 0.04], target=0.02)
             rec = store.save("abc", [{"logdir": "m0", "checkpoint_sha256": "00"}], 0.02, {"fixed_threshold_check": good})
             self.assertEqual(rec["min_unc_eV_per_A"], 0.02)
-            self.assertTrue(store.gate("abc")[0])
+            self.assertEqual(store.gate("abc", out)[0], 0)
             bad = uq_calibration.missed([0.005, 0.01, 0.05], [0.03, 0.04, 0.04], target=0.02)
             self.assertTrue(bad["fails"])
             rec = store.add_check("abc", bad)
             self.assertEqual(rec["min_unc_eV_per_A"], 0.02)
-            ok, msg = store.gate("abc")
-            self.assertFalse(ok)
-            self.assertIn("not changed", msg)
+            rc, msg = store.gate("abc", out)
+            self.assertEqual(rc, 5)  # failed: halt, owner decides
+            self.assertIn("2 of 3 frames", msg)
+            self.assertIn("stays 0.02", msg)
+            self.assertEqual(policy.state_for(rc, mode="plan", optional=False), "blocked_decision")
+            self.assertIn("blocked_decision", policy.HALT_STATES)
             self.assertFalse((out / "agents" / "uq-calibration" / "ensemble-uq.env").exists())
+
+    def test_signed_override_allows_exactly_one_cycle(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            store = uq_calibration.Store(out)
+            bad = uq_calibration.missed([0.005, 0.01, 0.05], [0.03, 0.04, 0.04], target=0.02)
+            store.save("abc", [], 0.02, {"fixed_threshold_check": bad})
+            ap = out / "agents" / "approvals"
+            ap.mkdir(parents=True)
+            (ap / "uq-abc.yaml").write_text(f"scope: uq-abc\napproved_by: owner\napproved_on: {dt.date.today()}\n"
+                                            f"expires: {dt.date.today() + dt.timedelta(days=1)}\naccount: lrn130\nmax_node_hours: 1\n")
+            rc, msg = store.gate("abc", out)
+            self.assertEqual(rc, 0)
+            self.assertIn("one cycle allowed by owner", msg)
+            self.assertTrue((ap / "uq-abc.used.yaml").exists())
+            rec = store.load("abc")
+            self.assertTrue(rec["failed"])
+            self.assertEqual(rec["min_unc_eV_per_A"], 0.02)
+            self.assertEqual(len(rec["overrides"]), 1)
+            self.assertEqual(store.gate("abc", out)[0], 5)  # the override is used up
 
     def test_engine_calibration_when_importable(self):
         try:

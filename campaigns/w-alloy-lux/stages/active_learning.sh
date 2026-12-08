@@ -44,7 +44,8 @@ if [[ -f "${ENS_ENV}" ]]; then
     rc=0
     PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents uq \
       "${STAGE_DIR}/../campaign.yaml" gate --output-dir "${OUTPUT_DIR}" --models "${models[@]}" || rc=$?
-    [[ "${rc}" == 0 ]] || { echo "BLOCKED: the ensemble has not passed the check of the fixed AL_MIN_UNC 0.02 (campaign_agents uq)" >&2; exit 3; }
+    # 3: not checked yet (the coordinator retries); 5: the check failed (the coordinator halts, the owner decides).
+    [[ "${rc}" == 0 ]] || { echo "BLOCKED: uncertainty check of the fixed AL_MIN_UNC 0.02 (see the message above)" >&2; exit "${rc}"; }
   fi
 fi
 echo "active_learning (prepare only) done: ${AL_DIR}; the AL loop was not started"

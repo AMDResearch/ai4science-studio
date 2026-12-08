@@ -14,6 +14,8 @@ import json
 import re
 from pathlib import Path
 
+from . import approvals
+
 FIXED_MIN_UNC = 0.02  # eV/A, owner decision 2026-12-08: fixed, never derived or changed
 MAX_MISSED = 0.10  # the fixed threshold may skip at most 10 % of the frames whose error exceeds the target
 RE_VAR = re.compile(r'^\s*(AL_[A-Z_]+):\s*"([^"]*)"', re.M)
@@ -87,13 +89,33 @@ class Store:
         rec["failed"] = rec["failed"] or check["fails"]
         return self._write(rec)
 
-    def gate(self, digest: str) -> tuple[bool, str]:
-        """May the next AL cycle of this ensemble run with the fixed AL_MIN_UNC?"""
+    def gate(self, digest: str, output_dir: Path) -> tuple[int, str]:
+        """Exit code for the next AL cycle: 0 run, 3 not checked yet (retry after `uq calibrate`), 5 failed (owner decides).
+
+        A failed ensemble runs one cycle only with a signed override, agents/approvals/uq-<hash>.yaml, used once."""
         if not self.path(digest).is_file():
-            return False, f"ensemble {digest} is not checked: run `uq calibrate` on held-out labels first"
+            return 3, f"ensemble {digest} is not checked: run `uq calibrate` on held-out labels first"
         rec = self.load(digest)
-        if rec["failed"]:
-            return False, (f"ensemble {digest}: the fixed AL_MIN_UNC {FIXED_MIN_UNC} eV/A skips more than "
-                           f"{MAX_MISSED:.0%} of frames with force error above {rec['target_force_err_eV_per_A']} eV/A; "
-                           "cycle refused, owner decides (the threshold is not changed)")
-        return True, f"ensemble {digest}: fixed AL_MIN_UNC {FIXED_MIN_UNC} eV/A passes the check"
+        if not rec["failed"]:
+            return 0, f"ensemble {digest}: fixed AL_MIN_UNC {FIXED_MIN_UNC} eV/A passes the check"
+        failing = [c for c in [rec["calibration"]["fixed_threshold_check"], *rec["checks"]] if c["fails"]][-1]
+        numbers = (f"{failing['n_missed']} of {failing['n_above_target']} frames with force error above "
+                   f"{rec['target_force_err_eV_per_A']} eV/A had disagreement below {FIXED_MIN_UNC} "
+                   f"({failing['missed_fraction']:.0%} > {MAX_MISSED:.0%})")
+        used = {o["approval"] for o in rec.get("overrides", [])}
+        scope = f"uq-{digest}"
+        try:
+            appr = approvals.load(output_dir, scope)
+        except approvals.ApprovalError:
+            appr = None
+        if appr is not None and str(appr.path) not in used:
+            rec.setdefault("overrides", []).append({
+                "approval": str(appr.path), "approved_by": appr.approved_by,
+                "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "accepted": numbers})
+            self._write(rec)
+            appr.path.rename(appr.path.with_suffix(".used.yaml"))
+            return 0, f"ensemble {digest}: FAILED the check ({numbers}); one cycle allowed by {appr.approved_by}'s override"
+        return 5, (f"ensemble {digest}: FAILED the check: {numbers}. Cycle refused; AL_MIN_UNC stays {FIXED_MIN_UNC}. "
+                   "Options: retrain a more diverse ensemble (HPO settings across members, more bootstrap variety, "
+                   "or add the missed frames to training) and run `uq calibrate`; or accept this ensemble for one "
+                   f"cycle with a signed {output_dir}/agents/approvals/{scope}.yaml; or stop AL for this cell.")
