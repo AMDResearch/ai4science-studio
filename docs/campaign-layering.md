@@ -71,6 +71,13 @@ Omitting the key keeps the engine default (byte-identical inputs). An unknown na
 exist at `engine.commit`. AI4Science Studio never edits a generated input; the validator still rejects any
 `mixing_beta`/`mixing` key, because a profile is selected by name, not carried as a value.
 
+## Node-hour cap (optional `node_hour_cap`)
+
+`node_hour_cap: <number>` at campaign level (schema, next to `telemetry`; unset by default) is Studio's node-hour ceiling. `campaign_launch.sh` exports it as
+`MATSIM_MAX_NODE_HOURS` (matsim-agents' `BudgetLedger` refuses to reserve or retry beyond it; the stricter of its own limit and this one applies) and as
+`AI4S_NODE_HOUR_CAP` (the agent overview). Studio's value replaces an inherited one and a different inherited value is reported. Nothing outside matsim-agents'
+ledger stops a running Slurm job at the cap. The jobs also export `MATSIM_DFT_NPOOL` (the pool count they launch with) for `dft write-outcome` only: the srun line keeps its explicit `-npool`.
+
 ## Accounts and keys
 
 The Slurm account is a per-job parameter, never config: the site names the env

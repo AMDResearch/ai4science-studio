@@ -50,6 +50,9 @@ fi
 NODES="${SLURM_JOB_NUM_NODES:-1}"
 NPOOL="${NPOOL:-$(( NODES * ${RANKS_PER_NODE:-8} ))}"
 MESHES="${MESHES:-4 6 8}"
+# Tell matsim-agents the pool count of this launch (only `dft write-outcome` reads it, for the sidecar's intended layout). It does NOT change the srun
+# line: lux_srun_pw passes -npool explicitly and nothing here reads QE_NPOOL (the engine exports that only into its own pw.x launch environment).
+export MATSIM_DFT_NPOOL="${NPOOL}"
 echo "[kconv] job=${SLURM_JOB_ID:-none} nodes=${NODES} npool=${NPOOL} meshes='${MESHES}' pw=${PW_BIN}"
 echo "[kconv] account/qos are whatever the sbatch command line gave: $(scontrol show job "${SLURM_JOB_ID:-0}" 2>/dev/null | grep -oE 'Account=[^ ]+|QOS=[^ ]+' | tr '\n' ' ')"
 

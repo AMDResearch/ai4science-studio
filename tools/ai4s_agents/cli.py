@@ -10,6 +10,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
+
 from . import AUTHORITIES, STATES, TYPES, WHERES
 from . import overview, slurm, textview
 
@@ -53,6 +55,12 @@ def main(argv: list[str] | None = None) -> int:
     a = parse_args(argv)
     now = datetime.strptime(a.now, overview.UTC_FMT).replace(tzinfo=timezone.utc) if a.now else datetime.now(timezone.utc)
     cap = a.node_hour_cap if a.node_hour_cap is not None else (float(os.environ["AI4S_NODE_HOUR_CAP"]) if os.environ.get("AI4S_NODE_HOUR_CAP") else None)
+    if cap is None:  # the campaign's own node_hour_cap (the launcher exports the same value as AI4S_NODE_HOUR_CAP)
+        try:
+            raw = (yaml.safe_load(a.campaign.read_text()) or {}).get("node_hour_cap")
+            cap = float(raw) if raw is not None else None
+        except (OSError, ValueError, TypeError, AttributeError, yaml.YAMLError):
+            cap = None
     jobs: list[dict] = []
     problems: list[str] = []
     live = a.squeue_file or a.sacct_file

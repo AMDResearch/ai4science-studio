@@ -42,7 +42,7 @@ Job names are mapped to stages in `ai4s_agents/slurm.py` (`DEFAULT_JOB_NAMES`; w
 sacct on Lux records no GPU TRES; for finished jobs the GPU count is inferred as nodes x devices per node (the jobs are exclusive).
 
 Node-hours: consumed = nodes x elapsed; reserved = nodes x time limit. The burn bar adds what queued and running jobs would still book if they
-ran to their limit ("committed"). The campaign cap is not a campaign field in v1: pass `--node-hour-cap N` (or `AI4S_NODE_HOUR_CAP`).
+ran to their limit ("committed"). The cap is `--node-hour-cap N`, else `AI4S_NODE_HOUR_CAP`, else the campaign's optional `node_hour_cap` (X4, 2026-12-08; `campaign_launch.sh` exports that value as `AI4S_NODE_HOUR_CAP` and, for matsim-agents' ledger, as `MATSIM_MAX_NODE_HOURS`; Studio's cap replaces an inherited value). With no cap anywhere nothing is exported.
 
 ## Use
 

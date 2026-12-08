@@ -55,6 +55,9 @@ if [[ -z "${NPOOL:-}" ]]; then
     exit 2
   fi
 fi
+# Tell matsim-agents the pool count of this launch (only `dft write-outcome` reads it, for the sidecar's intended layout). It does NOT change the srun
+# line: lux_srun_pw passes -npool explicitly and nothing here reads QE_NPOOL (the engine exports that only into its own pw.x launch environment).
+export MATSIM_DFT_NPOOL="${NPOOL}"
 echo "[qe1024] job=${SLURM_JOB_ID:-none} nodes=${NODES} npool=${NPOOL} calc=${CALC_DIR} $(date)"
 
 cd "${CALC_DIR}" || exit 2

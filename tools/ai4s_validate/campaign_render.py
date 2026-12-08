@@ -500,6 +500,10 @@ def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: di
     scf_profile = (campaign.get("engine") or {}).get("scf_profile")
     if scf_profile:  # a NAME only; the engine owns the values (never rendered or applied here)
         put("AI4S_SCF_PROFILE", scf_profile, "campaign.engine.scf_profile")
+    cap = campaign.get("node_hour_cap")
+    if cap is not None:  # Studio's cap wins (see STUDIO_WINS): exported only when the campaign declares one
+        put("MATSIM_MAX_NODE_HOURS", f"{cap:g}", "campaign.node_hour_cap")
+        put("AI4S_NODE_HOUR_CAP", f"{cap:g}", "campaign.node_hour_cap")
     res = campaign.get("resources") or {}
     mlip = res.get("mlip") or {}
     for name in mlip.get("gpus_env") or []:
@@ -507,11 +511,19 @@ def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: di
     return out
 
 
+# Variables where the campaign declaration beats an inherited value (Studio's node-hour cap is authoritative).
+STUDIO_WINS = frozenset({"MATSIM_MAX_NODE_HOURS", "AI4S_NODE_HOUR_CAP"})
+
+
 def to_shell(env: dict[str, dict]) -> str:
-    """Shell exports where an already-set variable (CLI environment) wins."""
+    """Shell exports where an already-set variable (CLI environment) wins, except STUDIO_WINS (always exported; a different inherited value is reported)."""
     lines = []
     for name, item in sorted(env.items()):
-        lines.append(f'if [ -z "${{{name}:-}}" ]; then export {name}={shlex.quote(item["value"])}; fi')
+        v = shlex.quote(item["value"])
+        if name in STUDIO_WINS:
+            lines.append(f'if [ -n "${{{name}:-}}" ] && [ "${{{name}}}" != {v} ]; then echo "note: {name}=${{{name}}} replaced by the campaign node_hour_cap {v}" >&2; fi; export {name}={v}')
+        else:
+            lines.append(f'if [ -z "${{{name}:-}}" ]; then export {name}={v}; fi')
     return "\n".join(lines)
 
 
@@ -576,6 +588,7 @@ def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: 
         "resources_plan": render_resources(site, campaign, bindings),
         "stages": campaign["stages"],
         "inputs": campaign.get("inputs") or {},
+        **({"node_hour_cap": campaign["node_hour_cap"]} if campaign.get("node_hour_cap") is not None else {}),
     }
 
 

@@ -77,6 +77,11 @@
         "interval_s": {"type": "integer", "minimum": 1}
       }
     },
+    "node_hour_cap": {
+      "description": "Optional campaign-level node-hour cap (a positive number). Studio's cap wins: the launcher exports it to the wrappers and the jobs as MATSIM_MAX_NODE_HOURS (matsim-agents' BudgetLedger refuses to reserve or retry beyond it) and as AI4S_NODE_HOUR_CAP (the agent overview burn bar), replacing an inherited value. Unset: nothing is exported and behaviour is unchanged. Nothing outside matsim-agents' ledger kills a running job at the cap.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
     "resources": {
       "type": "object",
       "additionalProperties": false,
