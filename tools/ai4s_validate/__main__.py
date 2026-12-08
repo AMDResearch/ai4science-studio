@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
         "command",
         nargs="?",
         default="check",
-        choices=("check", "check-fast", "fix"),
+        choices=("check", "check-fast", "fix", "boundary-baseline"),
     )
     parser.add_argument("--root", type=Path, default=None)
     parser.add_argument("--json", action="store_true", help="Emit findings as JSON")
@@ -54,6 +54,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "fix":
         path = do_fix(root)
         print(f"wrote {path}")
+        return 0
+
+    if args.command == "boundary-baseline":
+        from ai4s_validate.boundary import write_baseline
+
+        print(f"wrote {write_baseline(root)}")
         return 0
 
     if args.command == "check-fast":

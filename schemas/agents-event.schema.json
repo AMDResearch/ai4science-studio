@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ai4s-agent-event/1",
+  "title": "AI4Science Studio agent event (one line of agents.jsonl)",
+  "description": "One record per agent run state. agents.jsonl is append-only; the LATEST line per agent_id wins. It is read by the agent overview (tools/ai4s_agents) and written by whatever runs an agent (nothing writes it yet: the overview synthesises the same shape from campaign.yaml, Slurm and the telemetry dirs). Join keys with tools/hpc/telemetry.sh output: slurm_jobid, hosts, stage_id, start/end (UTC), source. Research and engineering use only; no secrets, no patient data, no physics values.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "ts", "agent_id", "campaign", "type", "state"],
+  "properties": {
+    "schema": {"const": "ai4s-agent-event/1"},
+    "ts": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", "description": "UTC time of this record."},
+    "agent_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@/-]*$", "description": "Stable per agent: <name>@<stage_id> / <name> for declared agents, stage:<stage_id>/<slurm_jobid> for the implicit agent of one stage job (stage:<stage_id> while no job exists)."},
+    "parent_id": {"type": ["string", "null"]},
+    "campaign": {"type": "string"},
+    "stage_id": {"type": ["string", "null"], "description": "campaign.yaml stage id; null for campaign-wide agents."},
+    "stages": {"type": "array", "items": {"type": "string"}, "description": "Stage ids a declared agent is attached to (group/campaign scope cover several)."},
+    "run_id": {"type": ["string", "null"]},
+    "origin": {"enum": ["declared", "stage-job"], "description": "declared = campaign.yaml agents: hook; stage-job = implicit agent for a stage's Slurm job."},
+    "type": {"enum": ["monitor", "infra", "optimizer", "science", "helper"]},
+    "intent": {"type": ["string", "null"], "maxLength": 160},
+    "authority": {"enum": ["read-only", "may-submit", "needs-approval", null]},
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "site": {"type": ["string", "null"]},
+        "where": {"enum": ["login", "lux_compute", "lux_k8s"], "description": "Ignite (LLM hosting) is a dependency, not a placement."},
+        "host": {"type": ["string", "null"]},
+        "hosts": {"type": "array", "items": {"type": "string"}},
+        "slurm_jobid": {"type": ["string", "null"]},
+        "partition": {"type": ["string", "null"]},
+        "account": {"type": ["string", "null"], "description": "Allocation account; never rendered by the overview."},
+        "nodes": {"type": ["integer", "null"], "minimum": 0},
+        "gpus": {"type": ["integer", "null"], "minimum": 0}
+      }
+    },
+    "state": {"enum": ["not-started", "queued", "running", "waiting-approval", "blocked", "done", "failed", "unknown"]},
+    "slurm_state": {"type": ["string", "null"], "description": "Raw Slurm state (RUNNING, TIMEOUT, ...), kept so failed/done can be told apart."},
+    "start": {"type": ["string", "null"]},
+    "end": {"type": ["string", "null"]},
+    "last_heartbeat": {"type": ["string", "null"], "description": "UTC ts of the latest heartbeat.jsonl line of the job."},
+    "waiting_on": {"type": ["string", "null"], "description": "Free text: approval, blocker, upstream stage."},
+    "dependencies": {"type": "array", "items": {"type": "string"}, "description": "External services the agent depends on, e.g. llm:ignite (an endpoint, never a placement)."},
+    "systems": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "walltime_s": {"type": ["number", "null"], "minimum": 0},
+        "walltime_limit_s": {"type": ["number", "null"], "minimum": 0},
+        "node_hours_reserved": {"type": ["number", "null"], "minimum": 0},
+        "node_hours_consumed": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "science": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "artifacts": {"type": "array", "items": {"type": "string"}, "description": "Run-dir relative paths of workload.json / outcome.json found for this agent."},
+        "n_outcomes": {"type": ["integer", "null"], "minimum": 0},
+        "converged": {"type": ["boolean", "null"]},
+        "n_converged": {"type": ["integer", "null"], "minimum": 0},
+        "energy": {"type": ["number", "null"], "description": "As written in outcome.json; unit is the engine's."}
+      }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {"enum": ["omnistat", "none", null]},
+        "dir": {"type": ["string", "null"], "description": "<run>/telemetry/<slurm_jobid>/ on Lustre (events.jsonl, heartbeat.jsonl, omnistat-db/)."},
+        "gpu_util_mean": {"type": ["number", "null"]},
+        "reason": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

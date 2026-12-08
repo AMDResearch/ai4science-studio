@@ -1,0 +1,276 @@
+#!/usr/bin/env bash
+# Resolve a layered campaign (site overlay + campaign.yaml + CLI env), verify the
+# pinned engine commit, export the deployment env, and PRINT the sbatch command.
+# Dry-run is the default: nothing is submitted unless --submit is given.
+#
+#   ACCOUNT=csc709 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
+#     tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage offline_checks
+#
+# Precedence: site overlay < campaign.yaml < CLI environment (a variable already
+# set in your shell wins). The engine pin and physics values are NOT overridable.
+# The Slurm account is read from the env var named by the site overlay
+# (scheduler.account.param, e.g. ACCOUNT) and passed as `sbatch -A "$ACCOUNT"`.
+# API keys are never printed: only the key length is shown.
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+usage: campaign_launch.sh <campaign.yaml> [--stage ID] [--nodes N] [--time HH:MM:SS]
+                          [--output-dir DIR] [--submit]
+Env: ACCOUNT (site account param; default csc709, or ven136), MATSIM_AGENTS_REPO (engine checkout),
+     AI4S_PYTHON (python with jsonschema+PyYAML; default .venv/bin/python or python3),
+     AI4S_ALLOW_DIRTY_ENGINE=1 (accept tracked local changes in the engine checkout).
+USAGE
+}
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+
+campaign=""
+stage=""
+nodes=""
+walltime=""
+outdir=""
+submit=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --stage) stage="${2:?--stage needs an id}"; shift 2 ;;
+    --nodes) nodes="${2:?--nodes needs a number}"; shift 2 ;;
+    --time) walltime="${2:?--time needs HH:MM:SS}"; shift 2 ;;
+    --output-dir) outdir="${2:?--output-dir needs a path}"; shift 2 ;;
+    --submit) submit=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *) campaign="$1"; shift ;;
+  esac
+done
+[ -n "${campaign}" ] || { usage >&2; exit 2; }
+[ -f "${campaign}" ] || { echo "campaign file not found: ${campaign}" >&2; exit 2; }
+
+PY="${AI4S_PYTHON:-}"
+if [ -z "${PY}" ]; then
+  if [ -x "${REPO_ROOT}/.venv/bin/python" ]; then PY="${REPO_ROOT}/.venv/bin/python"; else PY="python3"; fi
+fi
+export PYTHONPATH="${REPO_ROOT}/tools${PYTHONPATH:+:${PYTHONPATH}}"
+render() { "${PY}" -W ignore::RuntimeWarning -m ai4s_validate.campaign_render "${campaign}" "$@"; }
+
+"${PY}" -c 'import jsonschema, yaml' 2>/dev/null \
+  || { echo "need python with jsonschema and PyYAML (set AI4S_PYTHON or run make check once)" >&2; exit 2; }
+
+# 1. Validate the layers (schema, no physics values, bindings resolve, ...).
+if ! "${PY}" -W ignore::RuntimeWarning -c '
+import sys
+from pathlib import Path
+from ai4s_validate.campaigns import check_campaigns
+res = check_campaigns(Path(sys.argv[1]))
+for f in res.errors:
+    print(f"{f.code}: {f.file}: {f.message}", file=sys.stderr)
+sys.exit(1 if res.errors else 0)' "${REPO_ROOT}"; then
+  echo "campaign/site validation failed" >&2
+  exit 2
+fi
+
+# 1b. LLM binding selection (MATSIM_LLM_BINDING overrides llm.default); fail clearly on an unknown binding
+# or a selected binding (e.g. custom) whose required env vars are unset.
+render get name >/dev/null || { echo "LLM binding selection failed (see error above)" >&2; exit 2; }
+
+# 2. Engine pin: refuse to run unless the checkout is exactly at engine.commit.
+pin="$(render get engine.commit)"
+: "${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO to a matsim-agents checkout at ${pin}}"
+head="$(git -C "${MATSIM_AGENTS_REPO}" rev-parse HEAD 2>/dev/null)" \
+  || { echo "MATSIM_AGENTS_REPO is not a git checkout: ${MATSIM_AGENTS_REPO}" >&2; exit 3; }
+if [ "${head}" != "${pin}" ]; then
+  echo "ENGINE PIN MISMATCH: campaign pins ${pin}" >&2
+  echo "                     checkout is at ${head}" >&2
+  echo "fix: git -C \"\$MATSIM_AGENTS_REPO\" checkout ${pin}  (or bump engine.commit in the campaign)" >&2
+  exit 3
+fi
+if [ -n "$(git -C "${MATSIM_AGENTS_REPO}" status --porcelain --untracked-files=no)" ] \
+   && [ "${AI4S_ALLOW_DIRTY_ENGINE:-0}" != "1" ]; then
+  echo "engine checkout has tracked local changes; the pin would not describe what runs" >&2
+  echo "commit/stash them, or set AI4S_ALLOW_DIRTY_ENGINE=1 to accept (recorded below)" >&2
+  exit 3
+fi
+echo "engine pin ok: ${pin}"
+
+# 3. Export the deployment env (CLI environment wins over site/campaign values).
+# Summarize BEFORE exporting so sources show what the caller set versus what Studio rendered.
+summary_text="$(render summary)"
+eval "$(render env)"
+
+# 4. Account (per-job parameter) and key (length only).
+account_param="$(render get scheduler.account.param)"
+allowed="$(render get scheduler.account.allowed | tr -d '[]"' | tr ',' ' ')"
+account="${!account_param:-}"
+account_src="env \$${account_param}"
+if [ -z "${account}" ]; then  # fall back to the site default (still passed as sbatch -A, never an #SBATCH literal)
+  account="$(render get scheduler.account.default 2>/dev/null || true)"
+  account_src="site default (override with ${account_param}=<allowed>)"
+fi
+account_note=""
+if [ -z "${account}" ]; then
+  account_note="warning: \$${account_param} is not set; set it to one of: ${allowed}"
+else
+  case " ${allowed} " in
+    *" ${account} "*) ;;
+    *) echo "account '${account}' is not in the site allowlist (${allowed})" >&2; exit 2 ;;
+  esac
+fi
+key_len=0
+if [ -n "${MATSIM_VLLM_API_KEY:-}" ]; then
+  key_len="${#MATSIM_VLLM_API_KEY}"
+  key_src="env MATSIM_VLLM_API_KEY"
+elif [ -n "${MATSIM_VLLM_KEY_FILE:-}" ] && [ -r "${MATSIM_VLLM_KEY_FILE}" ]; then
+  key_len="$(tr -d '\n' < "${MATSIM_VLLM_KEY_FILE}" | wc -c)"
+  key_src="file named by MATSIM_VLLM_KEY_FILE"
+else
+  key_src="unset (set MATSIM_VLLM_API_KEY or MATSIM_VLLM_KEY_FILE before a real run)"
+fi
+
+# 5. Resolve the stage.
+partition="$(render get scheduler.partition)"
+gpus="$(render get scheduler.gpus_per_node)"
+nodes_cli="${nodes}"; walltime_cli="${walltime}"   # explicit --nodes/--time win over an exported NODES/WALLTIME for wrapper stages
+nodes="${nodes:-$(render get allocation_nodes)}"
+script=""
+mode="sbatch"
+sif_missing=0
+if [ -n "${stage}" ]; then
+  stage_json="$(render get stages | "${PY}" -c '
+import json, sys
+want = sys.argv[1]
+for s in json.load(sys.stdin):
+    if s["id"] == want:
+        print(json.dumps(s)); break
+else:
+    sys.exit(1)' "${stage}")" || { echo "unknown stage: ${stage}" >&2; exit 2; }
+  field() { printf '%s' "${stage_json}" | "${PY}" -c 'import json,sys; v=json.load(sys.stdin).get(sys.argv[1]); print("" if v is None else v)' "$1"; }
+  if [ "$(field requires_flag)" = "resources.dft.enabled" ] && [ "$(render get dft_enabled)" != "True" ]; then
+    echo "stage ${stage} is gated by resources.dft.enabled (currently false); not launching" >&2
+    exit 4
+  fi
+  script="$(field script)"
+  walltime="${walltime:-$(field walltime)}"
+  mode="$(field mode)"
+  if [ -z "${mode}" ]; then
+    if [ "$(field compute)" = "True" ]; then mode="sbatch"; else mode="login"; fi
+  fi
+  blocked_reason="$(field blocked)"
+  if [ -n "${blocked_reason}" ]; then
+    echo "stage ${stage} is declared BLOCKED: ${blocked_reason}" >&2
+    exit 5
+  fi
+fi
+
+# 5b. Container image: report a missing SIF and print the pull command (never pulls here).
+# A site may declare no containers: container info is then {} and every field below is empty.
+container_json="$(render get container)"
+cfield() { printf '%s' "${container_json}" | "${PY}" -c 'import json,sys; v=json.load(sys.stdin).get(sys.argv[1]); print("" if v is None else v)' "$1"; }
+sif="$(cfield sif)"
+# login-node stages use MATSIM_PY, not the container
+if [ -n "${sif}" ] && [ "${mode}" != "login" ]; then
+  if [ -f "${sif}" ]; then
+    echo "sif ok: ${sif}"
+  else
+    image="$(cfield image)"
+    fb_image="$(cfield fallback_image)"
+    fb_sif="$(cfield fallback_sif)"
+    cache="$(cfield cache_dir)"
+    echo "SIF MISSING: ${sif}"
+    echo "  pull on a LOGIN node (~20 GB; takes a while; keep caches off NFS home if quota is tight):"
+    echo "  mkdir -p \"$(dirname "${sif}")\" \"${cache}/.apptainer-cache\" \"${cache}/.tmp\" && \\"
+    echo "  APPTAINER_CACHEDIR=\"${cache}/.apptainer-cache\" APPTAINER_TMPDIR=\"${cache}/.tmp\" apptainer pull \"${sif}\" ${image}"
+    echo "  fallback only if that pull fails:"
+    echo "  APPTAINER_CACHEDIR=\"${cache}/.apptainer-cache\" APPTAINER_TMPDIR=\"${cache}/.tmp\" apptainer pull \"${fb_sif}\" ${fb_image}  # then export MATSIM_SIF=${fb_sif}"
+    sif_missing=1
+  fi
+fi
+if [ "${mode}" != "login" ]; then
+overlays_needed="$(printf '%s' "${container_json}" | "${PY}" -c '
+import json, sys
+for name, ov in (json.load(sys.stdin).get("overlays") or {}).items():
+    if ov.get("needed"):
+        print(name, ov.get("path") or "")')"
+while read -r ov_name ov_path; do
+  [ -n "${ov_name}" ] || continue
+  if [ -z "${ov_path}" ] || [ ! -f "${ov_path}" ]; then
+    echo "overlay '${ov_name}' needed by an active stage but missing (${ov_path:-unset}); set its env var (see sites file) or build it"
+  fi
+done <<< "${overlays_needed}"
+fi
+
+# 6. Report.
+echo "${summary_text}"
+echo "account: ${account:-<unset>} [${account_src}] (sbatch -A \"\$${account_param}\"); allowed: ${allowed}"
+[ -z "${account_note}" ] || echo "${account_note}"
+echo "llm key: ${key_src}; length ${key_len}"
+tmp_plan="$(mktemp)"
+tmp_launch_plan="$(mktemp)"
+trap 'rm -f "${tmp_plan}" "${tmp_launch_plan}"' EXIT
+render resources > "${tmp_plan}"
+export RENDERED_PLAN="${tmp_plan}" ALLOC_NODES="${nodes}"
+plan_rejected=0
+if command -v matsim-agents >/dev/null 2>&1; then
+  echo "engine resources validation:"
+  if ! matsim-agents resources validate "${tmp_plan}" --nodes "${nodes}"; then
+    plan_rejected=1
+    echo "  (engine rejected the rendered plan; see above; --submit is refused)"
+  fi
+else
+  echo "engine resources validation skipped: matsim-agents CLI not on PATH (run: matsim-agents resources validate <plan>)"
+fi
+
+# 7. Print (and, with --submit, run) the stage command.
+export PROJECT_ROOT="${MATSIM_AGENTS_REPO}"
+[ -z "${outdir}" ] || export OUTPUT_DIR="${outdir}"
+build_sbatch() {  # $1 = account value or literal text
+  cmd=(sbatch --parsable -A "$1" -p "${partition}" -N "${nodes}" "--gpus-per-node=${gpus}" --exclusive)
+  [ -z "${walltime}" ] || cmd+=(-t "${walltime}")
+  [ -z "${outdir}" ] || cmd+=("--export=ALL,OUTPUT_DIR=${outdir}")
+}
+if [ -z "${script}" ]; then
+  [ -z "${stage}" ] || echo "stage ${stage}: script is a declared TODO (no Studio launcher integrated yet)"
+  mode="sbatch"
+  script="<stage-script>"
+fi
+acct_prefix=""
+[ -z "${account}" ] || [ -n "${!account_param:-}" ] || acct_prefix="${account_param}=${account} "  # account came from the site default
+echo "stage mode: ${mode}"
+# Wrapper stages build their own sbatch line from NODES and WALLTIME (launch-plan workloads row, else the wrapper's literals).
+# NODES: forward ONLY what the user set (--nodes, else an exported NODES). The campaign allocation_nodes is the campaign allocation, not
+# the shape of this stage, and as an explicit value it would override the workloads row (e.g. 128 atoms x 4 k-points = 1 node).
+# WALLTIME: an explicit --time, else the resolved campaign/stage value unless the caller already exported WALLTIME.
+fwd_nodes="${nodes_cli:-${NODES:-}}"
+fwd_walltime="${walltime_cli}"; [ -n "${walltime_cli}" ] || [ -n "${WALLTIME:-}" ] || fwd_walltime="${walltime}"
+case "${mode}" in
+  sbatch) build_sbatch "\$${account_param}"; echo "sbatch command (dry run):"; echo "  ${acct_prefix}${cmd[*]} ${script}" ;;
+  login)  echo "login-node command (dry run):"; echo "  ${script}" ;;
+  wrapper) echo "wrapper command (dry run; the wrapper itself prints or submits):"
+           echo "  ACCOUNT=\"$([ -n "${acct_prefix}" ] && echo "${account}" || echo "\$${account_param}")\"${fwd_nodes:+ NODES=${fwd_nodes}}${fwd_walltime:+ WALLTIME=${fwd_walltime}} ${script}   # SUBMIT=1 is added only with --submit" ;;
+esac
+
+if [ "${submit}" -eq 1 ]; then
+  [ "${script}" != "<stage-script>" ] || { echo "refusing --submit: no stage script" >&2; exit 4; }
+  [ -f "${REPO_ROOT}/${script}" ] || { echo "refusing --submit: ${script} not found" >&2; exit 4; }
+  [ "${plan_rejected}" -eq 0 ] || { echo "refusing --submit: the engine rejected the rendered resource plan" >&2; exit 4; }
+  # A file-backed key (MATSIM_VLLM_KEY_FILE) becomes MATSIM_VLLM_API_KEY for the stage; never printed.
+  # shellcheck disable=SC1091
+  source "${REPO_ROOT}/tools/hpc/load_llm_key.sh"
+  case "${mode}" in
+    sbatch)
+      [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
+      build_sbatch "${account}"
+      exec "${cmd[@]}" "${REPO_ROOT}/${script}" ;;
+    login) exec "${REPO_ROOT}/${script}" ;;
+    wrapper)
+      [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
+      # The wrapper reads node count / npool / walltime / partition from the rendered launch plan (an explicit NODES/WALLTIME/NPOOL wins).
+      # AI4S_PYTHON lets the wrapper render the site launch values (LUX_SITE_VALUES, read by lux-qe-env.sh in the job) next to the Slurm logs.
+      render launch-plan --out "${tmp_launch_plan}" >/dev/null && export LAUNCH_PLAN="${tmp_launch_plan}"
+      export AI4S_PYTHON="${PY}"
+      [ -z "${fwd_nodes}" ] || export NODES="${fwd_nodes}"
+      [ -z "${fwd_walltime}" ] || export WALLTIME="${fwd_walltime}"
+      rc=0; ACCOUNT="${account}" SUBMIT=1 "${REPO_ROOT}/${script}" || rc=$?   # no exec: the EXIT trap removes the temp plan files
+      exit "${rc}" ;;
+  esac
+fi

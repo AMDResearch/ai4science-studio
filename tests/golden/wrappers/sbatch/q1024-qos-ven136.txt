@@ -1,0 +1,3 @@
+DRY RUN (set SUBMIT=1 to submit):
+  sbatch  --parsable  -A  ven136  -q  debug  -N  8  -t  24:00:00  -o  <SCRATCH>/calc/slurm-logs/%x-%j.out  -e  <SCRATCH>/calc/slurm-logs/%x-%j.err  --export=ALL\,PROJECT_ROOT=<ENGINE>\,LUX_DIR=<REPO>/campaigns/w-alloy-lux/deployments-lux\,CALC_DIR=<SCRATCH>/calc  <REPO>/campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch
+[exit 0]

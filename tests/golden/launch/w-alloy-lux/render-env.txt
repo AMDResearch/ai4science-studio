@@ -1,0 +1,7 @@
+if [ -z "${AI4S_SCF_PROFILE:-}" ]; then export AI4S_SCF_PROFILE=hard-metal-conservative; fi
+if [ -z "${MATSIM_LLM_MODEL:-}" ]; then export MATSIM_LLM_MODEL=muse-spark; fi
+if [ -z "${MATSIM_LLM_PROVIDER:-}" ]; then export MATSIM_LLM_PROVIDER=vllm; fi
+if [ -z "${MATSIM_PSEUDO_DIR:-}" ]; then export MATSIM_PSEUDO_DIR=/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/pslibrary-1.0.0-pbe-paw; fi
+if [ -z "${MATSIM_SIF:-}" ]; then export MATSIM_SIF=<HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif; fi
+if [ -z "${MATSIM_VLLM_BASE_URL:-}" ]; then export MATSIM_VLLM_BASE_URL=http://login1:18181/v1; fi
+if [ -z "${MATSIM_VLLM_MAX_TOKENS:-}" ]; then export MATSIM_VLLM_MAX_TOKENS=32768; fi

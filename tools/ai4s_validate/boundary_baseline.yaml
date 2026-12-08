@@ -1,0 +1,474 @@
+# Ratcheting baseline for the boundary rules (tools/ai4s_validate/boundary.py): TODAY's hits, one entry per
+# (rule, file, match) with a count. A hit not listed here fails `make check` (boundary-new-hit); an entry listed here
+# whose hit is gone also fails (boundary-baseline-stale) so the list can only shrink. Regenerate after REMOVING hits with
+#   PYTHONPATH=tools python -m ai4s_validate boundary-baseline      (review the git diff: it must only delete lines)
+version: 1
+entries:
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/campaign.yaml
+  match: csc709
+  count: 2
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/campaign.yaml
+  match: ven136
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/README.md
+  match: csc709
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/README.md
+  match: ven136
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch
+  match: csc709
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch
+  match: lrn130
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch
+  match: ven136
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_kconv_job.sbatch
+  match: csc709
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_kconv_job.sbatch
+  match: lrn130
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_kconv_job.sbatch
+  match: ven136
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
+  match: csc709
+  count: 6
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
+  match: lrn130
+  count: 4
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
+  match: ven136
+  count: 5
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
+  match: csc709
+  count: 6
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
+  match: lrn130
+  count: 4
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
+  match: ven136
+  count: 5
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/APPROVAL_CHECKLIST_2026-12-06.md
+  match: csc709
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/APPROVAL_DECISIONS_REQUIRED.md
+  match: csc709
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/APPROVAL_DECISIONS_REQUIRED.md
+  match: lrn130
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/APPROVAL_DECISIONS_REQUIRED.md
+  match: ven136
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
+  match: csc709
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
+  match: lrn130
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
+  match: ven136
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_segments.py
+  match: from matsim_agents.backends.dft import qe_checkpoint as qc
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh
+  match: from matsim_agents.workflows.full_supercell_campaign import FullSupercellCampaign, prepare_campaign
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/apply_mlip_model.py
+  match: from matsim_agents.backends.mlip.config import HydraGNNConfig
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/apply_mlip_model.py
+  match: from matsim_agents.backends.mlip.hydragnn_newhead import newhead_magnetic
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/cascades.sh
+  match: from matsim_agents.backends.mlip.config import HydraGNNConfig
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/export_pka_spectrum.py
+  match: from matsim_agents.backends.external.spectra_pka import adapter
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/export_pka_spectrum.py
+  match: from matsim_agents.backends.external.spectra_pka.parser import parse_output_file
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/export_pka_spectrum.py
+  match: from matsim_agents.backends.external.spectra_pka.reaction_channels import select_products
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/export_pka_spectrum.py
+  match: from matsim_agents.cli.external import _load
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/import_pka_spectrum.py
+  match: from matsim_agents.science.irradiation.contracts import PKASpectrum
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/import_pka_spectrum.py
+  match: from matsim_agents.workflows.radiation.build_sources import yield_spectrum_identity
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/kinetics_inputs.py
+  match: from matsim_agents.science.kinetics.cluster_dynamics import ClusterState
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/kinetics_sources.sh
+  match: from matsim_agents.workflows.radiation.build_sources import SourceBuildConfig
+  count: 1
+- rule: boundary-llm-literal
+  file: material_science/models/HydraGNN/examples/run_fom_extractor.py
+  match: 127.0.0.1:8432
+  count: 1
+- rule: boundary-llm-literal
+  file: material_science/models/matsim-agents/examples/nb2o5_iterative_discovery.py
+  match: 127.0.0.1:18180
+  count: 1
+- rule: boundary-llm-literal
+  file: material_science/models/matsim-agents/examples/run_e3_mlip_lux.sh
+  match: 127.0.0.1:18181
+  count: 2
+- rule: boundary-llm-literal
+  file: material_science/models/matsim-agents/examples/run_nb2o5_discovery.sh
+  match: 127.0.0.1:18180
+  count: 1
+- rule: boundary-module-literal
+  file: campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh
+  match: 'module load "${!name:-${dflt}}" # the environment variable named in sites/lux.yaml still overrides the default'
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe.degauss_ry
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe.ecutrho_ry
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe.ecutwfc_ry
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe.extra_electrons.conv_thr
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe.extra_electrons.mixing_beta
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe.kpts
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe.pseudo_dir
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe.pseudopotentials
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: dft.qe.smearing
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/al.yaml
+  match: magnetism
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/defect-catalog-lux.yaml
+  match: catalog.supercell
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/radiation-transport-lux.yaml
+  match: model.layers[0].components[0].composition
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/radiation-transport-lux.yaml
+  match: model.layers[1].components[0].composition
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/radiation-transport-lux.yaml
+  match: model.layers[1].components[1].composition
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/radiation-transport-lux.yaml
+  match: model.layers[2].components[0].composition
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/radiation-transport-lux.yaml
+  match: model.layers[2].components[1].composition
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/radiation-transport-lux.yaml
+  match: model.layers[2].components[2].composition
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/radiation-transport-lux.yaml
+  match: model.layers[2].components[3].composition
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/radiation-transport-lux.yaml
+  match: model.layers[3].components[0].composition
+  count: 1
+- rule: boundary-physics-file
+  file: campaigns/w-alloy-lux/config/radiation-transport-lux.yaml
+  match: model.layers[3].components[1].composition
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/microbench_node_health.sh
+  match: '#SBATCH --account=YOUR_ACCOUNT'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/microbench_node_health.sh
+  match: '#SBATCH --nodes=1'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/microbench_node_health.sh
+  match: '#SBATCH --partition=YOUR_GPU_PARTITION'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/microbench_node_health.sh
+  match: '#SBATCH --time=00:05:00'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_infer_amd.sh
+  match: '#SBATCH --account=YOUR_ACCOUNT_HERE'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_infer_amd.sh
+  match: '#SBATCH --nodes=1'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_infer_amd.sh
+  match: '#SBATCH --partition=YOUR_PARTITION_HERE'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_infer_amd.sh
+  match: '#SBATCH -t 00:30:00'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_train_amd.sh
+  match: '#SBATCH --account=YOUR_ACCOUNT'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_train_amd.sh
+  match: '#SBATCH --nodes=1'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_train_amd.sh
+  match: '#SBATCH --partition=YOUR_GPU_PARTITION'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_train_amd.sh
+  match: '#SBATCH --time=02:00:00'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_train_perf_amd.sh
+  match: '#SBATCH --account=YOUR_ACCOUNT'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_train_perf_amd.sh
+  match: '#SBATCH --nodes=2'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_train_perf_amd.sh
+  match: '#SBATCH --partition=YOUR_GPU_PARTITION'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/HydraGNN/examples/sbatch_train_perf_amd.sh
+  match: '#SBATCH --time=00:30:00'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/MatterGen/examples/sbatch_inference_amd.sh
+  match: '#SBATCH --account=YOUR_ACCOUNT_HERE'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/MatterGen/examples/sbatch_inference_amd.sh
+  match: '#SBATCH --nodes=1'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/MatterGen/examples/sbatch_inference_amd.sh
+  match: '#SBATCH --partition=YOUR_PARTITION_HERE'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/MatterGen/examples/sbatch_inference_amd.sh
+  match: '#SBATCH --time=01:00:00'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/MatterGen/examples/sbatch_train_amd.sh
+  match: '#SBATCH --account=YOUR_ACCOUNT_HERE'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/MatterGen/examples/sbatch_train_amd.sh
+  match: '#SBATCH --nodes=1'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/MatterGen/examples/sbatch_train_amd.sh
+  match: '#SBATCH --partition=YOUR_PARTITION_HERE'
+  count: 1
+- rule: boundary-scheduler-literal
+  file: material_science/models/MatterGen/examples/sbatch_train_amd.sh
+  match: '#SBATCH --time=20:00:00'
+  count: 1
+- rule: boundary-science-driver
+  file: material_science/models/matsim-agents/examples/e3_mlip_lux_phosphorene.py
+  match: ROUNDS = 3
+  count: 1
+- rule: boundary-science-driver
+  file: material_science/models/matsim-agents/examples/e3_mlip_lux_phosphorene.py
+  match: fmax=0.02,
+  count: 1
+- rule: boundary-science-driver
+  file: material_science/models/matsim-agents/examples/e3_mlip_lux_phosphorene.py
+  match: maxiter=500,
+  count: 1
+- rule: boundary-science-driver
+  file: material_science/models/matsim-agents/examples/nb2o5_iterative_discovery.py
+  match: ROUNDS = 3
+  count: 1
+- rule: boundary-science-driver
+  file: material_science/models/matsim-agents/examples/nb2o5_iterative_discovery.py
+  match: fmax=0.05,
+  count: 1
+- rule: boundary-science-driver
+  file: material_science/models/matsim-agents/examples/nb2o5_iterative_discovery.py
+  match: maxiter=60,
+  count: 1
+- rule: boundary-site-path-literal
+  file: campaigns/w-alloy-lux/campaign.yaml
+  match: /lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/pslibrary-1.0.0-pbe-paw
+  count: 1
+- rule: boundary-site-path-literal
+  file: campaigns/w-alloy-lux/deployments-lux/setup/check-lux-readiness.sh
+  match: /lustre/orion
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_1024_job.sbatch
+  match: config/qe-checkpoint-lux.yaml
+  count: 2
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_segments.py
+  match: config/qe-checkpoint-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/active_learning.sh
+  match: config/al.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/alloy_elastic.sh
+  match: config/alloy-sro-six-element-lux.yaml
+  count: 2
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/alloy_sro_mc.sh
+  match: config/alloy-sro-six-element-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/build_competing_target.py
+  match: config/alloy-sro-six-element-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/cascade_tde.sh
+  match: config/cascade-mlip-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/cascades.sh
+  match: config/kinetics-sources-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/cluster_dynamics.sh
+  match: config/cluster-dynamics-lux.yaml
+  count: 2
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/competing_phases.sh
+  match: config/alloy-sro-six-element-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/competing_phases.sh
+  match: config/competing-phases-lux.yaml
+  count: 2
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/defect_catalog.sh
+  match: config/defect-catalog-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/defect_neb_mlip.sh
+  match: config/defect-neb-mlip-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/dft_validation.sh
+  match: config/qe-checkpoint-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/kinetics_sources.sh
+  match: config/kinetics-sources-lux.yaml
+  count: 2
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/kmc.sh
+  match: config/kmc-build-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/kmc.sh
+  match: config/kmc-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/material_classification.sh
+  match: config/STAGE_EXECUTION_CONTROL.yaml
+  count: 2
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/material_classification.sh
+  match: config/alloy-sro-six-element-lux.yaml
+  count: 1
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/radiation_inputs.sh
+  match: config/radiation-transport-lux.yaml
+  count: 2
+- rule: campaign-declared-config
+  file: campaigns/w-alloy-lux/stages/transmutation_timeline.sh
+  match: config/kinetics-sources-lux.yaml
+  count: 1
+- rule: reference-dead-path
+  file: campaigns/w-alloy-lux/deployments-lux/README.md
+  match: campaigns/w-alloy-lux/deployments-lux/launchers/_qe-step-lux.sh
+  count: 1
+- rule: reference-dead-path
+  file: tools/ai4s_validate/tests/test_campaigns.py
+  match: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/apply_scf_overrides.py
+  count: 1

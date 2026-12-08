@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Sourced by stage scripts. Inputs come from the environment that tools/hpc/campaign_launch.sh prepares.
+# Required: MATSIM_AGENTS_REPO (engine checkout at the campaign pin) and ONE python source:
+#   MATSIM_PY               a python with matsim_agents deps (e.g. a venv built from the engine at the pin), or
+#   MATSIM_CONTAINER=1      run python inside the ROCm PyTorch SIF (has torch): needs MATSIM_SIF; optional
+#                           MATSIM_CONTAINER_OVERLAY (ext3 .img, mounted :ro), MATSIM_CONTAINER_PYPATH (dir inside the
+#                           image/overlay with the pip-installed matsim_agents deps, default /opt/matsim-pkgs) and
+#                           MATSIM_CONTAINER_ROCM=1 (adds --rocm; GPU nodes only), MATSIM_CONTAINER_ENV (comma-separated KEY=VAL
+#                           passed with --env, e.g. MPI4PY_LIBMPI=... for the HydraGNN overlay). Build recipe: recipes/w-alloy-lux/torch-container.md.
+# Optional: OUTPUT_DIR (default ./walloy-run-<date>), MATSIM_PSEUDO_DIR.
+: "${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO}"
+if [[ "${MATSIM_CONTAINER:-0}" == "1" ]]; then
+  : "${MATSIM_SIF:?MATSIM_CONTAINER=1 needs MATSIM_SIF (ROCm PyTorch SIF)}"
+  _wrap="$(mktemp "${TMPDIR:-/tmp}/matsim-py.XXXXXX")"
+  {
+    echo '#!/usr/bin/env bash'
+    echo 'exec apptainer exec ${MATSIM_CONTAINER_ROCM:+--rocm} \'
+    echo '  ${MATSIM_CONTAINER_OVERLAY:+--overlay "${MATSIM_CONTAINER_OVERLAY}:ro"} \'
+    echo '  --bind "${MATSIM_AGENTS_REPO}:${MATSIM_AGENTS_REPO}" --bind "${OUTPUT_DIR}:${OUTPUT_DIR}" \'
+    echo '  ${MATSIM_PSEUDO_DIR:+--bind "${MATSIM_PSEUDO_DIR}:${MATSIM_PSEUDO_DIR}"} \'
+    echo '  ${MATSIM_CONTAINER_ENV:+--env "${MATSIM_CONTAINER_ENV}"} \'
+    echo '  --env "PYTHONPATH=${MATSIM_AGENTS_REPO}/src:${MATSIM_CONTAINER_PYPATH:-/opt/matsim-pkgs}" \'
+    echo '  "${MATSIM_SIF}" python3 "$@"'
+  } > "${_wrap}"
+  chmod +x "${_wrap}"
+  export MATSIM_PY="${_wrap}"
+  export MATSIM_AGENTS_REPO MATSIM_SIF MATSIM_CONTAINER_OVERLAY MATSIM_CONTAINER_PYPATH MATSIM_CONTAINER_ROCM MATSIM_CONTAINER_ENV MATSIM_PSEUDO_DIR
+fi
+: "${MATSIM_PY:?set MATSIM_PY (python with matsim_agents deps, e.g. an environment built from the engine at the pin) or MATSIM_CONTAINER=1}"
+export PROJECT_ROOT="${MATSIM_AGENTS_REPO}"
+export PYTHONPATH="${PROJECT_ROOT}/src${PYTHONPATH:+:${PYTHONPATH}}"
+export XALT_EXECUTABLE_TRACKING=no
+# Bound BLAS/OpenMP threads: the default (all cores) oversubscribes a busy login node.
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-4}" MKL_NUM_THREADS="${MKL_NUM_THREADS:-4}"
+OUTPUT_DIR="${OUTPUT_DIR:-$PWD/walloy-run-$(date +%Y%m%d)}"
+# Resolve against the caller's directory now: the `cd` into the engine checkout below would
+# otherwise put a relative --output-dir (e.g. runs/demo) inside the engine repository.
+[[ "${OUTPUT_DIR}" = /* ]] || OUTPUT_DIR="${PWD}/${OUTPUT_DIR}"
+STAGE_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+LUX_DIR="$(CDPATH= cd -P -- "${STAGE_DIR}/../deployments-lux" && pwd -P)"
+export LUX_DIR OUTPUT_DIR
+# The campaign's one MLIP model: mlip_qualification writes ${OUTPUT_DIR}/current-model.env when a model passes, and it wins over
+# any exported MATSIM_HYDRAGNN_* so every stage runs the qualified model. Only mlip_qualification (a candidate) opts out.
+CURRENT_MODEL_ENV="${OUTPUT_DIR}/current-model.env"
+if [[ -f "${CURRENT_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; then
+  _prev_logdir="${MATSIM_HYDRAGNN_LOGDIR:-}"
+  unset MATSIM_HYDRAGNN_NEWHEAD MATSIM_HYDRAGNN_MAX_NEIGHBOURS MATSIM_FT_DATA MATSIM_MLIP_MAGNETIC_MOMENTS
+  # shellcheck disable=SC1090
+  source "${CURRENT_MODEL_ENV}"
+  [[ -z "${_prev_logdir}" || "${_prev_logdir}" == "${MATSIM_HYDRAGNN_LOGDIR}" ]] \
+    || echo "NOTE: MATSIM_HYDRAGNN_LOGDIR=${_prev_logdir} ignored; using the qualified model of ${CURRENT_MODEL_ENV}" >&2
+fi
+cd "${PROJECT_ROOT}" || exit 2
+# The engine installs a `matsim-agents` entry point (matsim_agents.cli:app) but has no __main__; call the app directly.
+matsim_agents() { "${MATSIM_PY}" -c 'from matsim_agents.cli import app; app()' "$@"; }
+
+# require_engine_pin: refuse to work unless the engine checkout is at engine.commit (campaign.yaml), or a descendant (warns).
+# Exit 7: not at the pin / unrelated history. Override (loudly): ENGINE_PIN_CHECK=skip. Expected sha: ENGINE_COMMIT or campaign.yaml.
+require_engine_pin() {
+  local want have
+  want="${ENGINE_COMMIT:-$(sed -n 's/^  commit: *\([0-9a-f]\{40\}\).*/\1/p' "${STAGE_DIR}/../campaign.yaml" | head -1)}"
+  if [[ "${ENGINE_PIN_CHECK:-}" == skip ]]; then echo "WARNING: engine pin check SKIPPED (ENGINE_PIN_CHECK=skip); results are not reproducible at ${want:-?}" >&2; return 0; fi
+  [[ ${#want} -eq 40 ]] || { echo "FAIL: cannot determine engine.commit (set ENGINE_COMMIT)" >&2; exit 7; }
+  have="$(git -C "${MATSIM_AGENTS_REPO}" rev-parse HEAD 2>/dev/null)" || { echo "FAIL: ${MATSIM_AGENTS_REPO} is not a git checkout" >&2; exit 7; }
+  if [[ "${have}" == "${want}" ]]; then
+    :
+  elif git -C "${MATSIM_AGENTS_REPO}" merge-base --is-ancestor "${want}" "${have}" 2>/dev/null; then
+    echo "WARNING: engine checkout ${have:0:8} is a DESCENDANT of the pin ${want:0:8}; not the pinned commit" >&2
+  else
+    echo "FAIL: engine checkout ${have:0:8} is not the pin ${want:0:8} nor a descendant" >&2; exit 7
+  fi
+  if [[ -n "$(git -C "${MATSIM_AGENTS_REPO}" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+    echo "WARNING: engine checkout has uncommitted changes to tracked files" >&2
+  fi
+  # MATSIM_PY must import matsim_agents from this checkout (PYTHONPATH puts it first), not another install.
+  local loc
+  loc="$("${MATSIM_PY}" -c 'import matsim_agents,os;print(os.path.realpath(matsim_agents.__file__))' 2>/dev/null)" || { echo "FAIL: MATSIM_PY cannot import matsim_agents" >&2; exit 7; }
+  case "${loc}" in "$(realpath "${MATSIM_AGENTS_REPO}")"/*) ;; *) echo "FAIL: MATSIM_PY imports matsim_agents from ${loc}, not ${MATSIM_AGENTS_REPO}" >&2; exit 7 ;; esac
+}
+
+# use_campaign_model [--pattern afm_sublattice|random_signs] FILE KEY.PATH [ELEMENT ...]: put the campaign's one MLIP model into the mlip block at KEY.PATH
+# of a rendered config (stages/apply_mlip_model.py). Every MLIP stage and the qualification call it, so the model
+# that was qualified is the model that runs, with the same conditioning.
+#   MATSIM_HYDRAGNN_LOGDIR / MATSIM_HYDRAGNN_CHECKPOINT  model files
+#   MATSIM_HYDRAGNN_NEWHEAD        newhead.json of a fine-tuned head, when not <logdir>/newhead.json (#101/#102/#144)
+#   MATSIM_MLIP_MAGNETIC_MOMENTS   e.g. "Cr=<muB>" for a model with moment inputs (no default; DFT-sourced)
+#   --pattern                      the stage's per-site moment signs (apply_mlip_model.py --moment-pattern);
+#                                  MATSIM_MLIP_DLM_SEED seeds random_signs (default 7)
+# Pretrained branch-7 keeps spin 1.0; a fine-tuned head uses the spin recorded in its newhead.json.
+# Exit 9: the model takes moment inputs, the config holds a magnetizable element and no moment was given.
+use_campaign_model() {
+  local pat=()
+  [[ "${1:-}" == --pattern ]] && { pat=(--moment-pattern "$2"); shift 2; }
+  local f="$1" k="$2"; shift 2
+  "${MATSIM_PY}" "${STAGE_DIR}/apply_mlip_model.py" "${f}" "${k}" "${pat[@]}" --elements "$@" || exit $?
+}
+# campaign_model_is_magnetic: prints 1 when the model's newhead.json records moment inputs, else 0.
+campaign_model_is_magnetic() {
+  "${MATSIM_PY}" "${STAGE_DIR}/apply_mlip_model.py" --describe | "${MATSIM_PY}" -I -c 'import json,sys;print(int(json.load(sys.stdin).get("magnetic",False)))'
+}
+
+# eval_mlip_config FILE: the mlip block of the current model that mlip_qualification qualifies and
+# require_qualified_model verifies, built one way for both.
+eval_mlip_config() {
+  printf 'mlip:\n  backend: hydragnn\n  logdir: %s\n  device: cpu\n  precision: fp64\n  max_neighbours: %s\n  spin: 1.0\n' \
+    "${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}" "${MATSIM_HYDRAGNN_MAX_NEIGHBOURS:-80}" > "$1"
+  if [[ -n "${MATSIM_HYDRAGNN_CHECKPOINT:-}" ]]; then printf '  checkpoint: %s\n' "${MATSIM_HYDRAGNN_CHECKPOINT}" >> "$1"; fi
+  use_campaign_model "$1" mlip
+}
+
+# require_qualified_model: in run/dispatch mode (RUN=1 or DISPATCH=1) refuse to use the model unless the
+# record written by mlip_qualification.sh (engine mlip_qualify.py) passed for exactly these model files.
+# No skip switch: requalify after any change to the checkpoint. Plan mode (default) does not call the model.
+# Exit 8: record missing, failed, or made for another model.
+require_qualified_model() {
+  [[ "${RUN:-0}" == 1 || "${DISPATCH:-0}" == 1 ]] || return 0
+  local dest="${OUTPUT_DIR}/mlip-qualification" q=scripts/diagnostics/mlip_qualify.py
+  [[ -f "${q}" ]] || { echo "FAIL: engine checkout has no ${q}; the pin must include the model gate" >&2; exit 8; }
+  [[ -f "${dest}/mlip-eval.yaml" && -f "${dest}/model-qualification.json" ]] \
+    || { echo "FAIL: no model record in ${dest}; run mlip_qualification with RUN=1 MATSIM_HYDRAGNN_GATE=1 first" >&2; exit 8; }
+  "${MATSIM_PY}" "${q}" verify --mlip-config "${dest}/mlip-eval.yaml" --record "${dest}/model-qualification.json" \
+    || { echo "FAIL: model not qualified (see above)" >&2; exit 8; }
+  # The model this stage will run (current-model.env or the environment) must be the qualified one too.
+  local cur; cur="$(mktemp "${TMPDIR:-/tmp}/mlip-current.XXXXXX.yaml")"
+  eval_mlip_config "${cur}"
+  "${MATSIM_PY}" "${q}" verify --mlip-config "${cur}" --record "${dest}/model-qualification.json" \
+    || { rm -f "${cur}"; echo "FAIL: the model this stage would run is not the qualified one; rerun mlip_qualification" >&2; exit 8; }
+  rm -f "${cur}"
+}

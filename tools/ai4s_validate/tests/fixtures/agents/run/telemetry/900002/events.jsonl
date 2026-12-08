@@ -1,0 +1,2 @@
+{"event":"start","ts":"2026-12-07T10:00:07Z","slurm_jobid":"900002","stage_id":"dft_128atom_test","source":"omnistat","hosts":["lux101","lux102","lux103"],"interval_s":10,"port":9090,"start_took_s":6}
+{"event":"mark","ts":"2026-12-07T10:01:00Z","slurm_jobid":"900002","stage_id":"dft_128atom_test","source":"omnistat","step":"pw","phase":"start"}

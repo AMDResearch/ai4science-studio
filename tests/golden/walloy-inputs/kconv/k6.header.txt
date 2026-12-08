@@ -1,0 +1,49 @@
+&CONTROL
+  calculation   = 'scf'
+  prefix        = 'k6'
+  pseudo_dir    = '<PSEUDO_DIR>'
+  outdir        = './tmp'
+  tprnfor       = .true.
+  tstress       = .true.
+  verbosity     = 'high'
+  etot_conv_thr = 1.00000000d-04
+  forc_conv_thr = 1.00000000d-03
+  nstep         = 100
+/
+&SYSTEM
+  ibrav       = 0
+  nat         = 128
+  ntyp        = 6
+  ecutwfc     = 1.80000000d+02
+  ecutrho     = 2.16000000d+03
+  occupations = 'smearing'
+  smearing    = 'mv'
+  degauss     = 1.00000000d-02
+/
+&ELECTRONS
+  conv_thr         = 1.00000000d-09
+  mixing_beta      = 1.00000000d-01
+  electron_maxstep = 200
+  mixing_ndim      = 12
+/
+&IONS
+  ion_dynamics = 'bfgs'
+/
+ATOMIC_SPECIES
+  Cr  51.9960  Cr.pbe-spn-kjpaw_psl.1.0.0.UPF
+  Hf  178.4900  Hf.pbe-spn-kjpaw_psl.1.0.0.UPF
+  Mo  95.9500  Mo.pbe-spn-kjpaw_psl.1.0.0.UPF
+  Ta  180.9500  Ta.pbe-spn-kjpaw_psl.1.0.0.UPF
+  V  50.9420  V.pbe-spnl-kjpaw_psl.1.0.0.UPF
+  W  183.8400  W.pbe-spn-kjpaw_psl.1.0.0.UPF
+
+CELL_PARAMETERS angstrom
+       12.6400000000       0.0000000000       0.0000000000
+        0.0000000000      12.6400000000       0.0000000000
+        0.0000000000       0.0000000000      12.6400000000
+
+ATOMIC_POSITIONS angstrom
+  ... 128 atom lines (see structure sha256 in sha256.txt)
+
+K_POINTS automatic
+  6 6 6  0 0 0

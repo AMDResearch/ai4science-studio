@@ -1,0 +1,446 @@
+# Layered campaign declaration (schema_version 2). Studio selects WHICH engine
+# campaign runs and binds deployment details; the physics (target cell,
+# protocol, DFT settings, gates) lives in the pinned engine files and is never
+# overridden here. See docs/campaign-layering.md.
+schema_version: "2"
+name: w-alloy-lux
+description: >
+  W-alloy first test on OLCF Lux: BCC W640Ta128Cr64V96Hf32Mo64, 1,024 sites,
+  from ORNL/matsim-agents examples/fusion_bcc_1024 (upstream PR #83, on main).
+  Cutoffs are 180/2160 Ry (owner decision; unvalidated on our side: our cutoff study stopped at 160/1920) and k 3x3x3 is provisional and unconverged. k-points are fixed by cell
+  size (Max's rule): 54-atom (9.48 A) 6x6x6, n*L 56.9 A; 1,024-atom (25.28 A) 3x3x3, n*L 75.8 A. The
+  100K-agent orchestration is a north star, not a current requirement.
+  Status 2026-12-04 (details: recipes/w-alloy-lux/README.md and PINBUMP-2026-12-04):
+  pinned to the fork branch feature/w-alloy-lux-engine-fixes (upstream main b09096cf plus two non-physics fixes); offline checks pass (18 prepared entries:
+  15 SCF + 3 NEB, none blocked). DFT is ON by decision (resources.dft.enabled:
+  true); the launcher still prints a dry run unless --submit is given, and
+  dft_1024_scf, defect_migration and active_learning keep needs_approval. What is
+  validated: the Lux multi-rank QE launch recipe (phosphorene), and the 128-atom
+  W-alloy k-point test at k4 (1 node, 1h05, 42 SCF iterations) and k6 (3 nodes,
+  1h13, 41 iterations): both converged with JOB DONE, k4 vs k6 0.69 meV/atom
+  (run at engine 501f117; the k-conv inputs are unchanged at b09096cf). Not yet
+  run: the 1,024-atom SCF (blocked on an approved node-hour
+  budget), defect migration and active learning.
+  OMP threads at k4 (2026-12-04, 1 node, 8 ranks, npool 8, srun --cpu-bind=cores): OMP 8 / 16 took 28m / 27m PWSCF
+  wall versus 65 min at OMP 1, with identical energy, forces and pressure; each configuration ran once. The Lux launcher
+  now defaults to 16 threads per rank. Not validated at 1,024 atoms: the 1,024-atom probe at OMP=1 (8 nodes, npool 4 x 16
+  ranks) did not reach SCF iteration 1 in 34 min (stuck in wfcinit host FFT, GPUs idle) and was cancelled; a 16-thread
+  re-probe is pending approval.
+  k4 cutoff test (2026-12-04, 1 node each, all converged), energy relative to
+  160/1920: 80/960 +6.07, 100/1200 +2.44, 120/1440 +1.13, 140/1680 +0.27 meV/atom;
+  forces agree to 0.72 meV/A and pressure to 0.41 kbar at 100/1200. Against the
+  engine's 1.0 meV/atom criterion 100/1200 and 120/1440 fail and 140/1680 passes
+  (the series has effectively plateaued: 140->160 is 0.27 meV/atom). k-points at
+  100/1200 against k8 (260 k-points, 4 nodes, 1h56): k6 passes all engine criteria
+  (0.076 meV/atom, 1.87 meV/A, -0.11 kbar), k4 fails the force criterion (10.29
+  meV/A). The cutoffs stay provisional (unrelaxed cell, one k-mesh; numerical
+  comparison only; criteria were set for 54-atom point-defect cases). Radiation stages: SPECTRA-PKA builds on Lux
+  (gfortran 14.4.0 is at /sw/lux/gcc/14.4.0/bin, not on PATH); OpenMC builds on Lux
+  (matsim-agents #117, serial HDF5 builder, merged 2026-12-04; the 3.4 GB nuclear data is not fetched and OpenMC has not been run); LAMMPS/EAM is absent.
+  The properties run stage needs torch (use MATSIM_CONTAINER=1, see
+  recipes/w-alloy-lux/torch-container.md), the HydraGNN overlay
+  (build-hydragnn-overlay.sh; verified on a Lux GPU node up to model loading) and
+  the BEST6 checkpoint, which is not obtained yet (not on Hugging Face).
+  Lux SCF-solver settings: selected BY NAME (engine.scf_profile: hard-metal-conservative). The engine owns the values
+  (mixing_beta 0.1, mixing_ndim 12; electron_maxstep is inherited from the matsim-agents default of 200) and writes them into pw.in; AI4Science Studio no longer
+  rewrites generated inputs. Values and rationale: matsim-agents src/matsim_agents/backends/dft/qe_scf_profiles.py.
+  electron_maxstep: the profile used 150 until pin b87b4ff5; from pin 446a375b it inherits the matsim-agents default of 200. The earlier W-alloy
+  results (k4/k6/k8, cutoffs, vacancy) were run with maxstep 150 and conv_thr 1e-7 and never reached the 150 limit (42 iterations), so they stay
+  comparable. New inputs differ from the validated ones in exactly: ecutwfc 100 -> 180, ecutrho 1200 -> 2160, conv_thr 1e-7 -> 1e-9, electron_maxstep
+  150 -> 200 (tools/regress/expected_delta_s5b.txt, keyed to the pin; unchanged across the 446a375b -> d48ea6a5 -> 966ea41b bumps).
+  The k4/k6/k8 cutoff numbers above were measured at 100/1200 and below; at 180/2160 the energies shift (iteration-1 energy and every converged value).
+
+  Extension (PR #50, Max, merged 2026-12-07; the plan covers the reactor and PKA stages at the start and the property stages at the end):
+  demo_sector_transport (3D generic EU-DEMO sector spectrum, optional), radiation_inputs, pka_spectra (with PKA_SPECTRUM_FILE a supplied labelled PKA spectrum
+  replaces SPECTRA-PKA), then host_properties, alloy_sro_mc, finite_temperature, cascades, defect_catalog, defect_neb_mlip, kmc, kinetics_sources,
+  cluster_dynamics, material_classification (final), alloy_elastic, competing_phases, transmutation_timeline, mlip_qualification (gate before every MLIP
+  stage), cascade_tde, md_thermal_expansion, ood_committee, dft_validation, finetune. All with the HydraGNN branch-7 MLIP path as configured; mlip_readiness
+  (weights, capabilities, element coverage) is handled in another workstream and only declared here. Stage scripts default to plan/preview; nothing in
+  these stages has been run on a GPU. Cutoffs: Max's branch records an owner decision of 180/2160 Ry (engine #143-#145) for every campaign calculation and drops
+  the 128-atom k-point test (dft_128atom_test). Applied here 2026-12-07: cutoffs 180/2160 Ry (the engine's own file at the pin since 966ea41b; before it the deployment copy campaign-lux.yaml, deleted 2026-12-08), consistent with config/al.yaml and
+  STAGE_EXECUTION_CONTROL.yaml (smearing MV 0.010 and the k-point rules are unchanged); the dropping of dft_128atom_test and the k floor are NOT applied
+  (dft_128atom_test and its gate on dft_1024_scf stay). 1,024-atom QE checkpoint segments are opt-in (QE_CHECKPOINT=1; default 0, untested with our launch stack on Lux). Engine pin: INTERIM fork 966ea41b (ashwinma/matsim-agents feature/prepare-verb-and-overlay = ORNL main d48ea6a5 plus two open PRs, see engine: below; before it ORNL main d48ea6a5 (after #166; bumped 2026-12-07 from 446a375b = ORNL main 2995ab16 plus our SCF-profile commits, whose content ORNL merged as #163; Max's branch pins dac60a5d, #165). The engine PRs #159-#165 (material_classification #161/#162, alloy_elastic #162,
+  competing_phases and transmutation_timeline #164, the production AL template #165, QE FM-collapse detection and SCF-mixing fallback #160) are in the pin; the four property stages no longer exit 6 on the engine, and are declared `blocked:` only for what is still missing (inputs, qualified model; see each stage and recipes/w-alloy-lux/README.md). conv_thr is 1e-9 (confirmed by Max). A mechanism whose evidence no stage computes is reported "not assessable" by
+  material_classification, never scored from a default.
+
+engine:
+  # INTERIM pin (2026-12-08): the fork ashwinma/matsim-agents, branch feature/prepare-verb-and-overlay @ 966ea41b = ORNL main d48ea6a5 (#166) plus two open
+  # upstream PRs: (A) feature/sidecars-and-passthrough (workload.json/outcome.json, MATSIM_DFT_NPOOL/TIMEOUT_SEC, MATSIM_MAX_NODE_HOURS) and (B) the stacked
+  # `matsim-agents dft prepare` verb + --set overlay. Neither is merged. When they merge, point engine.repo back at ORNL/matsim-agents and commit at the merge
+  # (the generated pw.in are byte-identical across the two, tools/hpc/pin_bump_check.sh). Until then the launcher still requires HEAD == engine.commit.
+  repo: ashwinma/matsim-agents   # INTERIM (two ORNL PRs open); the upstream repo is ORNL/matsim-agents; d48ea6a5 was ORNL main (named SCF profiles merged as #163; electron_maxstep inherited = 200)
+  commit: 966ea41bfa5bf6523cfad348391b7fd9f1975044
+  scf_profile: hard-metal-conservative   # engine-owned SCF-solver profile, by name (exported as AI4S_SCF_PROFILE); not a physics override
+  application: examples/fusion_bcc_1024/application.yaml
+  workflow_config: examples/fusion_bcc_1024/campaign.yaml
+
+site: lux
+
+# Role/stage -> named site binding (sites/lux.yaml). The engine at the pinned
+# commit takes ONE endpoint per process from env (the default binding); the
+# others are rendered as named external servers in the engine `llm` resource
+# pool. These stages are non-LLM today, so only `default` is exported.
+llm:
+  default: muse-spark
+
+resources:
+  dft:
+    enabled: true           # DFT ON (user decision 2026-12-04); stages stay dry-run unless --submit, big ones need approval
+    job_groups: 8           # E3 pilot: 8 one-node groups (see e3-qe-lux KNOWLEDGE-BASE 1.6)
+    nodes_per_job: 1
+    max_concurrent: 8
+    workloads:              # launch-plan rows (lookup keys, not physics): the shape submit-qe-kconv-lux.sh uses for a single k4 mesh at 128 atoms
+      - {n_atoms: 128, n_kpoints: 4, nodes: 1, npool: 8}   # validated 2026-12-04: 1 node, 8 ranks, npool 8
+  mlip:
+    gpus: 7                 # MLIP workers on the driver node (8 GPUs minus 1 for training)
+    shares_nodes_with: [dft, train]
+  train:
+    enabled: true           # engine pool `training`; used only if the engine al.yaml sets trainer.enabled
+    gpus: 1                 # the built-in HydraGNN fine-tuner needs exactly 1 device
+    shares_nodes_with: [mlip]
+
+inputs:
+  MATSIM_AGENTS_REPO:
+    type: path
+    required: true
+    description: Checkout of ORNL/matsim-agents; the launcher refuses to run unless HEAD equals engine.commit.
+  MATSIM_PY:
+    type: path
+    required: true
+    description: Python with matsim_agents deps (ase, numpy, pydantic, pyyaml, pytest) built from the engine at the pin.
+  MATSIM_PSEUDO_DIR:
+    type: path
+    required: true
+    default: /lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/pslibrary-1.0.0-pbe-paw
+    description: pslibrary 1.0.0 PBE PAW directory (10 UPFs, sha256 verified against the engine manifest on 2026-12-03). Default is the stable csc709 project copy (10/10 sha256 verified against the engine manifest, 2026-12-04; the earlier ven136 copy is historical, degraded 2026-12). pw.in embeds this path, so regenerate inputs if it changes.
+  PW_BIN:
+    type: path
+    required: false
+    description: GPU pw.x built for Lux; only needed when dft.enabled is true.
+  MATSIM_VLLM_API_KEY:
+    type: string
+    required: false
+    description: Bearer key for the hosted LLM proxy (or set MATSIM_VLLM_KEY_FILE). Only its length is ever printed. No W-alloy stage uses an LLM today.
+
+# Declared agents (inert; see docs/agent-overview.md). Nothing launches or consumes them: the agent overview lists them next to the
+# Slurm jobs of the stages they watch. Read-only monitors only: no agent here may submit, cancel or edit anything.
+agents:
+  - name: dft-watch
+    kind: monitor
+    scope: group
+    targets: [dft_128atom_test, dft_1024_scf]
+    intent: watch pw.out convergence and GPU utilization
+    authority: read-only
+    placement: login
+  - name: node-hour-watch
+    kind: monitor
+    scope: group
+    targets: [dft_128atom_test, dft_1024_scf, defect_migration, active_learning]
+    intent: compare node-hours consumed and committed against the campaign cap
+    authority: read-only
+    placement: login
+
+stages:
+  - id: stage_pseudopotentials
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-stage-pseudopotentials"
+    description: "Optional pre-step: download the 10 pslibrary UPFs on a login node and verify sha256 against the engine manifest. Not needed while MATSIM_PSEUDO_DIR already points at the verified copy."
+    required_for_next: []
+    optional: true
+    script: campaigns/w-alloy-lux/deployments-lux/setup/stage-pseudopotentials-lux.sh
+    mode: login
+    uses: []
+    compute: false
+  - id: offline_checks
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-offline"
+    description: "Guide step 2: matsim-agents validate|plan on the application, plus the offline pytest subset."
+    required_for_next: [generate_inputs]
+    uses: []   # CPU only: validate/plan, synthetic mock-input tests; no MLIP, no GPU, no LLM
+    compute: false
+    script: campaigns/w-alloy-lux/stages/offline_checks.sh
+    mode: login
+  - id: generate_inputs
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-generate-inputs"
+    description: "Guide step 3: `matsim-agents dft prepare campaign` (the engine prepare_campaign) writes the 1,024-atom QE inputs; nothing is submitted."
+    required_for_next: [radiation_inputs, higher_level_dry_runs, dft_128atom_test]
+    uses: []   # CPU only: builds the 1,024-site parent and writes QE inputs; no MLIP
+    compute: false
+    script: campaigns/w-alloy-lux/stages/generate_inputs.sh
+    mode: login
+  - id: demo_sector_transport
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-demo-sector-transport"
+    description: "Optional, before radiation_inputs: 3D neutron spectrum from the engine's generic EU-DEMO HCPB sector (CAD to DAGMC to OpenMC, scripts/neutronics). UNVALIDATED: layer thicknesses, breeder fractions and the source profile are partly assumed (engine docs/external/fusion-neutronics-model.md). Needs the engine's cad-dagmc and openmc-dagmc environments; DEMO_SEEDS_DIR merges the seeds of an engine array job. radiation_inputs uses the result instead of the 1D slab."
+    required_for_next: []
+    uses: []   # CPU: DAGMC OpenMC transport has no GPU path
+    compute: false
+    script: campaigns/w-alloy-lux/stages/demo_sector_transport.sh
+    mode: login
+  - id: radiation_inputs
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-radiation-inputs"
+    description: "Guide step 7: computes the neutron spectrum with OpenMC (config/radiation-transport-lux.yaml: illustrative, unvalidated 14.1 MeV slab; override with NEUTRON_SPECTRUM_FILE) and stages SPECTRA-PKA inputs from the TENDL2023n matrices (PKA_DATA_DIRECTORY). SPECTRA-PKA is executed by the pka_spectra stage. With PKA_SPECTRUM_FILE set (your own PKA spectrum) this stage does nothing."
+    required_for_next: [pka_spectra]
+    uses: []   # CPU: SPECTRA-PKA is a 1-node no-GPU job; OpenMC activation has no GPU path in the guide
+    compute: false
+    script: campaigns/w-alloy-lux/stages/radiation_inputs.sh
+    mode: login
+  - id: pka_spectra
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-pka-spectra"
+    description: "Executes SPECTRA-PKA on the inputs staged by radiation_inputs, then parses and validates the PKA spectra (with PKA_SPECTRUM_FILE it instead validates and stages your own labelled spectrum, no SPECTRA-PKA; numerically NOT_VALIDATED; the neutron spectrum is the unvalidated OpenMC D-T model)."
+    required_for_next: []
+    uses: []   # CPU: SPECTRA-PKA is a 1-node no-GPU job
+    compute: false
+    script: campaigns/w-alloy-lux/stages/pka_spectra.sh
+    mode: login
+  - id: higher_level_dry_runs
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-higher-level-dry-runs"
+    description: "Guide step 8: hierarchical-transfer and radiation-damage chain, dry run only (no dispatch, no active learning)."
+    required_for_next: []
+    uses: []   # dry runs submit nothing; the radiation-damage chain only touches an MLIP if a PotentialSpec backend "mlip" is configured, which the guide does not do
+    compute: false
+    script: campaigns/w-alloy-lux/stages/higher_level_dry_runs.sh
+    mode: login
+  - id: dft_128atom_test
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-dft-128"
+    description: "Guide step 4: 128-atom k-point test (k4/k6/k8). Gated by resources.dft.enabled (now true). Validated on the 128-atom W-alloy cell at k4 and k6 (see description). Max's branch drops this stage with the 180/2160 owner decision; kept here until that change is applied."
+    required_for_next: [dft_1024_scf]
+    requires_flag: resources.dft.enabled
+    uses: [dft]   # QE pw.x on GPUs through the dft pool
+    compute: true
+    walltime: "02:00:00"
+    script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
+    mode: wrapper
+  - id: dft_1024_scf
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-dft-1024"
+    description: "Guide step 5: full 1,024-atom SCF. Needs explicit node-hour approval."
+    required_for_next: [defect_migration]
+    requires_flag: resources.dft.enabled
+    uses: [dft]   # QE pw.x on GPUs through the dft pool
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
+    mode: wrapper
+    blocked: "128-atom k4 and k6 converged (see description); needs an explicit approved node-hour budget and a decision on the provisional cutoffs/k-mesh"
+  - id: defect_migration
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-defect-migration"
+    description: "Guide step 6: relaxed endpoints, NEB, defect formation energies from supplied energies."
+    required_for_next: []
+    requires_flag: resources.dft.enabled
+    script: campaigns/w-alloy-lux/stages/defect_migration.sh   # prepare+validate only; QE dispatch stays manual
+    uses: [dft]   # relaxed endpoints and NEB are QE (neb.x/pw.x); no MLIP in the guide path
+    compute: true
+    needs_approval: true
+  - id: active_learning
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-active-learning"
+    description: "Guide step 8: active learning (live execution, no dry-run gate in the engine). MLIP MD on the driver node plus DFT labels. Generate al.yaml with `active-learning init-campaign`."
+    required_for_next: []
+    requires_flag: resources.dft.enabled
+    script: campaigns/w-alloy-lux/stages/active_learning.sh   # prepare+validate only; the live AL loop stays manual
+    uses: [mlip, dft, llm, train]   # MLIP MD (pool mlip), QE labels (pool dft), fine-tune (pool training, only when the engine al.yaml sets trainer.enabled)
+    mlip_backend: hydragnn          # init-campaign --mlip-config examples/mlip/hydragnn-gfm.yaml (stages/active_learning.sh)
+    compute: true
+    needs_approval: true
+  - id: finetune
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-finetune"
+    description: "Engine protocol section 4: HydraGNN fine-tune on the collected QE label rounds (180/2160 Ry) (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build --moment-head (CPU). The 1-node, 4 h training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, moment-size-head variant magnetic=2 and its control 0; owner rule 2026-12-06) is printed, never submitted: it needs approval. FT_STRESS_WEIGHT defaults to 1.0 (the unit weight of the normalised loss; override with FT_STRESS_WEIGHT). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate."
+    required_for_next: [mlip_qualification]
+    uses: [train]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/finetune.sh
+    mode: login
+    blocked: "2026-12-07 (pin d48ea6a5, valstages dry run): no finished 4x4x4 / 180-2160 label round exists (FT_ROUNDS has no default; the script exits 1 without it, 3 for a round without labelled.extxyz), and the labelling is QE work that needs approval; the fine-tuned model comes from Max's own run meanwhile. Remove this field when label rounds exist"
+  - id: mlip_qualification
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-mlip-qualification"
+    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify; a model that passes is written to current-model.env and becomes the model of every later stage. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
+    required_for_next: [cascade_tde, host_properties, alloy_sro_mc, cascades, defect_neb_mlip]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    script: campaigns/w-alloy-lux/stages/mlip_qualification.sh
+    mode: login
+  - id: cascade_tde
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-cascade-tde"
+    description: "Threshold displacement energy of the qualified model with the cascades' ZBL short-range repulsion, against a reference window. Default = plan; RUN=1 needs the model record."
+    required_for_next: [cascades]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    script: campaigns/w-alloy-lux/stages/cascade_tde.sh
+    mode: login
+  - id: md_thermal_expansion
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-md-thermal-expansion"
+    description: "NPT thermal expansion of the qualified model against its own QHA alpha_L (engine md_thermal_expansion.py). Default = plan; RUN=1 needs the model record."
+    required_for_next: []
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/md_thermal_expansion.sh
+    mode: login
+  - id: ood_committee
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-ood-committee"
+    description: "Out-of-distribution flags: disagreement of several model variants on a trajectory (engine mlip_committee.py). Needs COMMITTEE_MEMBERS, COMMITTEE_FRAMES and both tolerances; exits 1 when frames are flagged."
+    required_for_next: []
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    script: campaigns/w-alloy-lux/stages/ood_committee.sh
+    mode: login
+    blocked: "2026-12-07 (pin d48ea6a5, valstages dry run): no inputs to run on: COMMITTEE_MEMBERS (two or more model variants; none exist before the fine-tune), COMMITTEE_FRAMES (a cascade, SRO or NEB trajectory; none exists) and both tolerances have no default and are campaign decisions (the script exits 1 without them). Remove this field when they are supplied"
+  - id: dft_validation
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-dft-validation"
+    description: "Small QE validation data (never training data): Cr AFM vs NM, mixing/defect/collision sets for the model. Prepare-only; labelling is manual."
+    required_for_next: []
+    requires_flag: resources.dft.enabled
+    script: campaigns/w-alloy-lux/stages/dft_validation.sh
+    uses: [dft]
+    compute: true
+    needs_approval: true
+  - id: host_properties
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-host-properties"
+    description: "Stage 3: per element (W, Ta, Cr, V, Hf, Mo) E(V), phonons/QHA, surfaces, GSF, GB and dumbbell diffusion with HydraGNN branch-7. W is checked against the literature values (check_w_literature.py). Default = properties plan; RUN=1 needs a GPU allocation. Prerequisite mlip_readiness is handled elsewhere."
+    required_for_next: [alloy_sro_mc, finite_temperature]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/host_properties.sh
+    mode: login
+  - id: alloy_sro_mc
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-alloy-sro-mc"
+    description: "Stage 4: six-species two-shell pair model (ridge + leave-one-out) and lattice MC with Warren-Cowley SRO on 8x8x8 bcc (1,024 sites). No cluster expansion at the engine pin. Default = plan."
+    required_for_next: [finite_temperature]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/alloy_sro_mc.sh
+    mode: login
+  - id: finite_temperature
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-finite-temperature"
+    description: "Stage 5: bundle host_properties and alloy_sro_mc outputs (assemble_ft_bundle.py) and run thermodynamics finite-temperature. CPU only; exits 3 until the upstream outputs exist."
+    required_for_next: []
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/finite_temperature.sh
+    mode: login
+  - id: alloy_elastic
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-alloy-elastic"
+    description: "Capability present at the d48ea6a5 pin (engine #162; it exited 6 at 446a375b); plan mode needs no model, RUN=1 needs a qualified model (exit 8 without). Elastic constants (c11, c12, c44) of the six-element random alloy at 0 K: engine scripts/diagnostics/alloy_elastic.py on 1,024-site cells, one per seed (ALLOY_ELASTIC_SEEDS), relaxed ions. Feeds the creep mechanism of material_classification (c44). EXPLORATORY: random arrangements without short-range order, MLIP error. Default = plan (prints the command); RUN=1 evaluates the MLIP and needs approval."
+    required_for_next: [material_classification]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/alloy_elastic.sh
+    mode: login
+  - id: cascades
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-cascades"
+    description: "Stage 6: PKA spectrum (pka_spectra) into an MLIP cascade ensemble. EXPLORATORY (unqualified MLIP, NVE energy drift). Preview only; launching is resume --dispatch after approval. Adds the cascade_sources block (per-bin yields for kinetics_sources) once config/kinetics-sources-lux.yaml sets it."
+    required_for_next: [kinetics_sources, material_classification]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/cascades.sh
+    mode: login
+  - id: competing_phases
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-competing-phases"
+    description: "Alloy convex hull against competing phases (unary bcc/fcc/hcp; binary Laves C14/C15, A15, sigma) for the six-element BCC cell and Re/Os-doped variants, engine `thermodynamics competing-phases-plan|run` (engine PR #164; present at the d48ea6a5 pin, it exited 6 at 446a375b). Plan mode needs no model, RUN=1 needs a qualified model. Feeds the phase-stability mechanism of material_classification. EXPLORATORY: MLIP only (branch-7), 0 K plus ideal configurational entropy, fixed prototype set, no DFT check. Default = plan (builds the target cell, relaxes nothing); RUN=1 relaxes on a GPU and needs approval."
+    required_for_next: [material_classification]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/competing_phases.sh
+    mode: login
+  - id: transmutation_timeline
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-transmutation-timeline"
+    description: "Re/Os (and Ta, Hf, H, He) atoms versus irradiation time from a STORED OpenMC depletion inventory with several irradiated steps, engine `inventory transmutation-timeline` (engine PR #164; present at the d48ea6a5 pin, it exited 6 at 446a375b; only the inputs are missing). Needs INVENTORY_JSON, a declared hard SPECTRUM_KIND and a TIMELINE_CITATION (exit 3 otherwise). WRITE_DEPLETION=1 also writes the DepletionInput for kinetics_sources (DEPLETION=). CPU, seconds; bulk average at constant flux, one-group cross sections; OpenMC is not run."
+    required_for_next: []
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/transmutation_timeline.sh
+    mode: login
+    blocked: "2026-12-07 (pin d48ea6a5): engine capability present; inputs not decided: INVENTORY_JSON (OpenMC inventory with several irradiated steps), SPECTRUM_KIND (hard) and TIMELINE_CITATION have no default (the script exits 3). Remove this field when they are supplied"
+  - id: defect_catalog
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-defect-catalog"
+    description: "Stage 7a: enumerate defect states (vacancy, SIA dumbbells, clusters, solute complexes). Engine `defects catalog plan|generate` (180 entries from `catalog plan` at the pin d48ea6a5: vacancy clusters, voids, SIA, loops, solute complexes, Re/Os, He/H gas complexes and 12 He/H bubbles)."
+    required_for_next: [defect_neb_mlip]
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/defect_catalog.sh
+    mode: login
+  - id: defect_neb_mlip
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-defect-neb-mlip"
+    description: "Stage 7b: MLIP (HydraGNN) NEB barriers for catalog transitions. Engine `neb mlip` (dry run by default, DISPATCH=1 needs approval); MLIP-grade evidence only (DFT disabled)."
+    required_for_next: [kmc]
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/defect_neb_mlip.sh
+    mode: login
+  - id: kmc
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-kmc"
+    description: "Stage 7c: `kinetics build-network` + `kmc` (initial_state resolved to a catalog entry_id); exploratory; exits 3 until NEB results exist."
+    required_for_next: [cluster_dynamics]
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/kmc.sh
+    mode: login
+  - id: kinetics_sources
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-kinetics-sources"
+    description: "Engine `kinetics build-sources` (#140): cluster source terms from the reaction-labelled PKA spectrum and the cascade report's per-bin yields. EXPLORATORY. Yields via engine `kinetics write-yields` (spectrum identity). Exits 5 while config/kinetics-sources-lux.yaml has unset decisions, 6 on an engine without write-yields (before #150; the pin has it), 3 until a cascade report with yields exists."
+    required_for_next: [cluster_dynamics]
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/kinetics_sources.sh
+    mode: login
+  - id: cluster_dynamics
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-cluster-dynamics"
+    description: "Engine `kinetics cluster-dynamics` (#139): cluster master equation on the kmc transition network plus the kinetics_sources terms. EXPLORATORY, never qualified. Default = --validate; SOLVE=1 solves (CPU). Exits 5 while config/cluster-dynamics-lux.yaml has unset decisions, 3 until kmc/network.json exists."
+    required_for_next: [material_classification]
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/cluster_dynamics.sh
+    mode: login
+  - id: material_classification
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-material-classification"
+    description: "Capability present at the d48ea6a5 pin (engine #161/#162; it exited 6 at 446a375b); only the upstream results are missing. STAGE 16 (FINAL): Materials performance classification (engine #161). Risk scores (0-100) per mechanism (swelling, embrittlement, transmutation, phase stability, creep) and an acceptability flag from the cascade report (cascades), the cluster-dynamics temperature (cluster_dynamics) and the alloy c44 (alloy_elastic). A mechanism whose evidence no stage computes is reported 'not assessable', never scored from a default: the unit-defect cluster model gives no swelling or hardening and there is no alloy hull until competing_phases has run, so those stay unassessed. CPU-only; no approval needed (downstream analysis); EXPLORATORY. stages/classification_inputs.py transcribes the engine records, then the engine runner classifies. Default = plan (pin check and input transcription); RUN_MODE=dispatch, or RUN_MODE in config/STAGE_EXECUTION_CONTROL.yaml, classifies. Exits 3 until the cascade report and cluster-dynamics/out/cluster-dynamics.json exist."
+    required_for_next: []
+    uses: []
+    compute: false
+    script: campaigns/w-alloy-lux/stages/material_classification.sh
+    mode: login
+    blocked: "2026-12-07 (pin d48ea6a5): engine runner present; needs the cascades report and cluster-dynamics/out/cluster-dynamics.json (the script exits 3 without them), which need a qualified MLIP model (and the fine-tuned model from Max). Remove this field when those results exist"

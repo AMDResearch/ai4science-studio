@@ -1,0 +1,166 @@
+# Site overlay: OLCF Lux (AMD MI355X, ROCm, Slurm, Apptainer).
+# Reusable by every campaign (`site: lux`). Deployment details only: no physics
+# values, no literal Slurm account, no API keys. See docs/campaign-layering.md.
+schema_version: "1"
+name: lux
+description: OLCF Lux, 8x MI355X per node, Slurm partition batch, Apptainer --rocm.
+
+scheduler:
+  type: slurm
+  partition: batch
+  gpus_per_node: 8
+  exclusive: true
+  # The account is a per-job parameter: the launcher prints `sbatch -A "$ACCOUNT"`.
+  # Never hard-code it in a script. Default csc709 (user decision 2026-12-04): ven136
+  # Lustre is degraded (minutes per metadata op, 2026-12) and csc709 is healthy. Switch
+  # back per job with ACCOUNT=ven136. lrn130 is the LRN W-alloy project account: allowed, never
+  # the default (set ACCOUNT=lrn130 explicitly). Only the allowed values are accepted.
+  account:
+    param: ACCOUNT
+    default: csc709
+    allowed: [ven136, csc709, lrn130]
+
+# Rendered into the engine's resources `geometry:` block (upstream has no Lux
+# preset). cores_per_node (128, matches the Lux launcher docs) and device_memory_gb are UNVERIFIED estimates (set
+# verified: false); confirm with `scontrol show node` / `rocm-smi` on a compute node.
+node_geometry:
+  vendor: rocm
+  devices_per_node: 8
+  cores_per_node: 128
+  device_memory_gb: 288
+  device_unit: gpu
+  launcher: srun
+  verified: false
+
+containers:
+  runtime: apptainer
+  flags: ["--rocm"]          # never --nv on AMD
+  # Image: pulled on a login node when the SIF is missing (never during a dry run).
+  # Preferred = the image used for E3 (public on Docker Hub, ~20 GB); fallback = the
+  # validated ROCm 7.2.2 image, used only if the preferred pull fails.
+  image:
+    env: MATSIM_IMAGE_REF
+    default: "docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0"
+  fallback_image:
+    env: MATSIM_FALLBACK_IMAGE
+    default: "docker://rocm/pytorch:rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0"
+  # Where SIFs are cached. Without MATSIM_SITE_ROOT or AI4S_IMAGE_CACHE this is a per-user
+  # path under $HOME; a ~20 GB image can exceed a home quota, so prefer setting
+  # AI4S_IMAGE_CACHE (or MATSIM_SITE_ROOT) to project or scratch space.
+  cache_dir:
+    env: AI4S_IMAGE_CACHE
+    default: "${MATSIM_SITE_ROOT:-${HOME}/.cache/ai4s}/images"
+  # Set MATSIM_SIF to use an existing image anywhere.
+  sif:
+    env: MATSIM_SIF
+    default: "${AI4S_IMAGE_CACHE:-${MATSIM_SITE_ROOT:-${HOME}/.cache/ai4s}/images}/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif"
+  # Overlays are only exported/checked when a stage uses mlip or cpu-mlip.
+  overlays:
+    mace:
+      env: MATSIM_MACE_OVERLAY
+      default: "${MATSIM_SITE_ROOT}/overlays/mace-overlay.img"
+      backend: mace
+      needed_for: [mlip, cpu-mlip]
+  # srun/scontrol must be visible inside the container or placement falls back to
+  # the placeholder node name slurm-node-0 (see e3-qe-lux KNOWLEDGE-BASE 1.6).
+  host_binds: [/usr/bin/srun, /usr/bin/scontrol, /usr/lib64/slurm, /run/munge]
+  env:
+    MIOPEN_USER_DB_PATH: "/tmp/miopen-${USER}"        # node-local, not NFS
+    MIOPEN_CUSTOM_CACHE_DIR: "/tmp/miopen-${USER}"
+
+# Facts (2026-12-03): the proxy at login1:18181 lists ONLY muse-spark (ml4 is not listed there);
+# `module load qe/develop_omp5_76omp-lux-tuned` took >25 s (killed, cause unknown) while rocm/amd-llvm/openmpi
+# load in <5 s; compute stages should expect slow module loads.
+# Hosted LLMs. Studio does NOT launch them; it only declares client bindings.
+# The proxy on login1 is reachable from compute nodes by the login1 hostname
+# (not 127.0.0.1). Keys: env var MATSIM_VLLM_API_KEY, or a file named by
+# MATSIM_VLLM_KEY_FILE. Only the key length is ever printed.
+llm:
+  bindings:
+    muse-spark:
+      description: Ignite-hosted muse-spark (E3 pilot model, 32768-token cap).
+      provider: vllm
+      model: muse-spark
+      base_url:
+        env: MATSIM_LLM_MUSE_SPARK_URL
+        default: "http://login1:18181/v1"
+      max_tokens: 32768
+      key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
+      verified: true      # login1:18181 POST from compute nodes confirmed 2026-11-19
+    ml4:
+      description: Ignite-hosted ml4, served as model id le-chonk.
+      provider: vllm
+      model:
+        env: MATSIM_LLM_ML4_MODEL
+        default: le-chonk
+      base_url:
+        env: MATSIM_LLM_ML4_URL
+        default: "http://login1:18180/v1"
+      max_tokens: 4096
+      key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
+      verified: false     # 2026-12-03: the :18181 proxy lists muse-spark only (ml4 not listed there); port 18180 from login nodes only (nb2o5 recipe); compute-node reach, served id, token cap unconfirmed
+    # Generic binding for any OpenAI-compatible endpoint (your own vLLM, another site's proxy).
+    # Select at run time: MATSIM_LLM_BINDING=custom. Base URL and model have NO defaults and are
+    # required when selected. Model-agnostic env names on purpose.
+    custom:
+      description: Bring-your-own OpenAI-compatible endpoint (env-configured; selected with MATSIM_LLM_BINDING=custom).
+      provider: vllm
+      model:
+        env: MATSIM_LLM_MODEL
+      base_url:
+        env: MATSIM_LLM_BASE_URL
+      max_tokens:
+        env: MATSIM_LLM_MAX_TOKENS
+        default: "8192"
+      key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
+      verified: false
+
+# Compute-job launch facts (A2, 2026-12-06). COPIED from campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh, which still
+# carries the same literals and is what jobs run; tools/ai4s_validate/tests/test_site_launch_matches_script.py asserts the two agree.
+# Nothing reads these keys yet. Names after `env:` are the override variables the script honours.
+modules:
+  - {env: ROCM_MODULE, default: rocm/7.2.4}
+  - {env: AMD_LLVM_MODULE, default: amd-llvm/7.2.4}
+  - {env: OPENMPI_MODULE, default: openmpi/5.0.10}
+  - {env: UCX_MODULE, default: ucx/1.22.0}
+  - {env: UCC_MODULE, default: ucc/1.8.0}
+  - {env: QE_MODULE, default: qe/develop_omp5_76omp-lux-tuned}
+
+launch:
+  ranks_per_node: 8          # one rank per GPU
+  max_omp_threads: 16        # default OMP_NUM_THREADS = min(cores_per_node / ranks_per_node, 16)
+  cpu_bind: {multi_thread: cores, single_thread: none}
+  srun_flags: ["--mpi=pmix"]
+  env:
+    OMP_TARGET_OFFLOAD: MANDATORY
+    OMPI_MCA_coll_ucc_enable: "0"
+    UCX_IB_GPU_DIRECT_RDMA: "no"
+    LIBOMPTARGET_AMDGPU_MAX_ASYNC_COPY_BYTES: "0"
+    HSA_XNACK: "0"
+  unset: [OMP_PLACES, OMP_PROC_BIND]
+
+memory:
+  srun_mem: "0"              # srun --mem=0 on the step (ConstrainRAMSpace=yes, 24062M per-CPU default)
+
+# Per-job telemetry (tools/hpc/telemetry.sh, 2026-12-07 probes 466745-466747). default: none keeps every job byte-for-byte as before; a campaign
+# `telemetry.default: omnistat` or a stage `telemetry: {omnistat: true}` turns Omnistat usermode on; a stage opts out with `{omnistat: false, reason: ...}`.
+# The helper reads these from env (AI4S_TELEMETRY=none|omnistat, AI4S_TELEMETRY_INTERVAL); tools/ai4s_validate/tests/test_telemetry_helper.py checks its
+# defaults equal this block. omnistat alone is a silent no-op: python/3.14.5 must be loaded in the same `module load` (never pipe it). The usermode
+# VictoriaMetrics listens on :9090. NIC byte counters are cumulative (use rate() or start/end differences). Start ~6 s, stop ~1.5 s on 1 node,
+# DB ~1.6 MB/min at 1 s sampling (1 node). The exporter loads ROCm 7.14 SMI while jobs use rocm/7.2.4; overhead on the QE stack is measured by a 3-way
+# smoke (telemetry off / 10 s / 1 s); until that is recorded, keep default: none.
+telemetry:
+  default: none
+  omnistat:
+    modules:
+      - {env: OMNISTAT_PYTHON_MODULE, default: python/3.14.5}
+      - {env: OMNISTAT_MODULE, default: omnistat/1.16.0}
+    modulepath: {env: OMNISTAT_MODULEPATH, default: /ccs/sw/lux/amdsw/modulefiles}
+    interval_s: 10
+    query_port: 9090
+    heartbeat_every_s: 45
+    verified: true            # usermode start/stop, 8 GPUs, host and NIC metrics seen on 1 node (probe 466747); multi-node and QE overhead: see the smoke log
+  placements:
+    login: {supports: [], verified: true, reason: "login-node stage: Omnistat needs a compute allocation (its rms collector skips login nodes)"}
+    lux_compute: {supports: [omnistat], verified: true}
+    lux_k8s: {supports: [], verified: false, reason: "lux_k8s unverified: placeholder only (no pod/Slurm facts confirmed)"}

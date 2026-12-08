@@ -1,0 +1,12 @@
+NOTE (merge of Max's tip 9e165ff, 2026-12-07): Max's superseded pointer; the former long guide described a RUN_MODE switch and `resume stage`, neither of which exists. In this branch dft_1024_scf is deferred/blocked (not a prerequisite).
+
+W-ALLOY-LUX CAMPAIGN: ACTIVATION
+
+This file is superseded. The campaign has no single activation switch and no `resume stage`
+command: each costly stage is launched by hand from its own script, and stages marked
+needs_approval in campaign.yaml wait for an owner decision.
+
+  docs/READY_TO_ACTIVATE.md ............... what is decided, how each gated stage is launched
+  docs/APPROVAL_DECISIONS_REQUIRED.md ..... the open decisions and costs
+  docs/APPROVAL_CHECKLIST_2026-12-06.md ... per-stage detail and approval record
+  docs/CAPABILITY_STATUS.md ............... engine capabilities at the current pin

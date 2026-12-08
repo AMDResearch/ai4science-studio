@@ -1,0 +1,3 @@
+{"schema":"ai4s-agent-event/1","ts":"2026-12-07T11:00:00Z","agent_id":"kconv-watch@dft_128atom_test","campaign":"w-alloy-lux","type":"monitor","state":"running","stage_id":"dft_128atom_test","last_heartbeat":"2026-12-07T11:29:30Z"}
+{"schema":"ai4s-agent-event/1","ts":"2026-12-07T11:10:00Z","agent_id":"kconv-watch@dft_128atom_test","campaign":"w-alloy-lux","type":"monitor","state":"waiting-approval","stage_id":"dft_128atom_test","waiting_on":"approve resubmit","last_heartbeat":"2026-12-07T11:29:30Z"}
+{"schema":"ai4s-agent-event/1","ts":"2026-12-07T11:00:00Z","agent_id":"notes-bot","campaign":"w-alloy-lux","type":"helper","state":"done","intent":"write the run summary"}

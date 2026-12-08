@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AMDResearch/ai4science-studio/schemas/site.schema.json",
+  "title": "AI4Science Studio site overlay",
+  "description": "Reusable, campaign-independent description of one HPC site: scheduler, node geometry, containers, and hosted LLM client bindings. Site overlays never carry physics values and never carry a literal Slurm account or an API key.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "scheduler", "node_geometry", "llm"],
+  "$defs": {
+    "envName": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "envDefault": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["env"],
+      "properties": {
+        "env": {"$ref": "#/$defs/envName"},
+        "default": {"type": "string"},
+        "description": {"type": "string"}
+      }
+    },
+    "stringOrEnv": {
+      "oneOf": [{"type": "string", "minLength": 1}, {"$ref": "#/$defs/envDefault"}]
+    }
+  },
+  "properties": {
+    "schema_version": {"const": "1"},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "description": {"type": "string"},
+    "scheduler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "partition", "gpus_per_node", "account"],
+      "properties": {
+        "type": {"enum": ["slurm"]},
+        "partition": {"type": "string", "minLength": 1},
+        "gpus_per_node": {"type": "integer", "minimum": 1},
+        "exclusive": {"type": "boolean"},
+        "account": {
+          "description": "The Slurm account is a per-job parameter, never a literal: the launcher reads it from env var `param` and passes sbatch -A \"$param\". `allowed` is an allowlist of valid choices.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["param", "allowed"],
+          "properties": {
+            "param": {"$ref": "#/$defs/envName"},
+            "default": {"description": "Account used when the env var `param` is unset; must be one of `allowed`. Still passed as sbatch -A, never an #SBATCH literal.", "type": "string", "pattern": "^[a-z0-9]+$"},
+            "allowed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9]+$"}}
+          }
+        }
+      }
+    },
+    "node_geometry": {
+      "description": "Rendered to the engine resources `geometry:` block (matsim_agents.execution.presets.NodeGeometry) because upstream has no Lux preset.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vendor", "devices_per_node", "cores_per_node", "launcher"],
+      "properties": {
+        "vendor": {"enum": ["cuda", "rocm", "xpu", "cpu"]},
+        "devices_per_node": {"type": "integer", "minimum": 0},
+        "cores_per_node": {"type": "integer", "minimum": 1},
+        "device_memory_gb": {"type": "number", "exclusiveMinimum": 0},
+        "device_unit": {"type": "string"},
+        "launcher": {"enum": ["srun", "mpiexec"]},
+        "verified": {"type": "boolean", "description": "False while any geometry value is an unverified estimate."}
+      }
+    },
+    "containers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {"enum": ["apptainer"]},
+        "flags": {"type": "array", "items": {"type": "string"}},
+        "root": {"$ref": "#/$defs/envDefault"},
+        "image": {"$ref": "#/$defs/envDefault", "description": "docker:// reference pulled into the SIF cache when the SIF is missing."},
+        "fallback_image": {"$ref": "#/$defs/envDefault", "description": "Used only if pulling `image` fails."},
+        "cache_dir": {"$ref": "#/$defs/envDefault"},
+        "sif": {"$ref": "#/$defs/envDefault"},
+        "overlays": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["env"],
+            "properties": {
+              "env": {"$ref": "#/$defs/envName"},
+              "default": {"type": "string"},
+              "description": {"type": "string"},
+              "backend": {"enum": ["hydragnn", "mace", "uma"], "description": "MLIP backend this overlay serves; skipped when every matching stage declares another `mlip_backend`."},
+              "needed_for": {"type": "array", "items": {"enum": ["mlip", "cpu-mlip", "dft", "llm", "train"]}, "description": "Stage `uses` values that need this overlay; it is skipped for campaigns with none of them."}
+            }
+          }
+        },
+        "host_binds": {"type": "array", "items": {"type": "string"}},
+        "env": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "llm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bindings"],
+      "properties": {
+        "bindings": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["provider", "model", "base_url", "max_tokens", "key"],
+            "properties": {
+              "description": {"type": "string"},
+              "provider": {"enum": ["vllm"]},
+              "model": {"$ref": "#/$defs/stringOrEnv"},
+              "base_url": {"$ref": "#/$defs/envDefault"},
+              "max_tokens": {"oneOf": [{"type": "integer", "minimum": 1}, {"$ref": "#/$defs/envDefault"}], "description": "Token cap, or {env, default} for a runtime-configurable cap."},
+              "key": {
+                "description": "Where the bearer key comes from. Only env var NAMES appear here; the launcher prints key length, never the key.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["env"],
+                "properties": {
+                  "env": {"$ref": "#/$defs/envName"},
+                  "file_env": {"$ref": "#/$defs/envName"}
+                }
+              },
+              "verified": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "env": {"type": "object", "additionalProperties": {"type": "string"}},
+    "modules": {
+      "description": "Ordered Lmod modules a compute job loads. `env` names the variable that overrides the module, `default` is the module loaded when it is unset. Declaration only: the Lux job scripts still carry the same literals (lux-qe-env.sh) and a test asserts the two agree.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/envDefault"}
+    },
+    "launch": {
+      "description": "How a compute job launches a multi-rank GPU step with srun on this site. Declaration only (nothing reads it yet); a test compares it with what the site's launch script exports.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ranks_per_node": {"type": "integer", "minimum": 1, "description": "MPI ranks per node (one per GPU)."},
+        "max_omp_threads": {"type": "integer", "minimum": 1, "description": "Cap on the default OMP_NUM_THREADS = cores_per_node / ranks_per_node."},
+        "cpu_bind": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"multi_thread": {"type": "string"}, "single_thread": {"type": "string"}},
+          "description": "srun --cpu-bind used when OMP_NUM_THREADS is > 1 (multi_thread) or 1 (single_thread)."
+        },
+        "srun_flags": {"type": "array", "items": {"type": "string"}, "description": "Fixed extra srun flags (besides -N, --ntasks-per-node, -c, --cpu-bind and --mem, which come from the other keys)."},
+        "env": {"type": "object", "propertyNames": {"$ref": "#/$defs/envName"}, "additionalProperties": {"type": "string"}, "description": "Variables exported before the srun step, with their default values (the script may let a caller override some)."},
+        "unset": {"type": "array", "items": {"$ref": "#/$defs/envName"}, "description": "Variables unset before the srun step."}
+      }
+    },
+    "telemetry": {
+      "description": "Per-job telemetry policy (tools/hpc/telemetry.sh). `default` is the site default for every stage (none = off, byte-for-byte the old behaviour); a campaign `telemetry.default` and a stage `telemetry` override it (stage > campaign > site > none). Declaration only: the helper reads AI4S_TELEMETRY / AI4S_TELEMETRY_INTERVAL from the environment and a test asserts its defaults equal this block. No physics values, no accounts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default"],
+      "properties": {
+        "default": {"enum": ["none", "omnistat"]},
+        "omnistat": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "modules": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/envDefault"}, "description": "Lmod modules loaded together, in order, in a subshell (Lux: python/3.14.5 BEFORE omnistat; omnistat alone is a silent no-op)."},
+            "modulepath": {"$ref": "#/$defs/envDefault"},
+            "interval_s": {"type": "integer", "minimum": 1, "description": "Default sampling interval in seconds."},
+            "query_port": {"type": "integer", "minimum": 1, "maximum": 65535, "description": "Port of the usermode VictoriaMetrics on the batch host (Lux omnistat config binds :9090)."},
+            "heartbeat_every_s": {"type": "integer", "minimum": 0, "description": "Heartbeat period in seconds (0 = none)."},
+            "verified": {"type": "boolean"}
+          }
+        },
+        "placements": {
+          "description": "Where a stage runs. `supports` lists the telemetry sources that work there; a stage placed where its requested source is not supported records `none` with the placement `reason`. Stage mode login maps to `login`, sbatch/wrapper to `lux_compute`; `lux_k8s` is an unverified placeholder.",
+          "type": "object",
+          "propertyNames": {"enum": ["login", "lux_compute", "lux_k8s"]},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["supports"],
+            "properties": {
+              "supports": {"type": "array", "uniqueItems": true, "items": {"enum": ["omnistat"]}},
+              "verified": {"type": "boolean"},
+              "reason": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "memory": {
+      "description": "Memory policy of the compute job.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "srun_mem": {"type": "string", "pattern": "^(0|[0-9]+[KMGT]?)$", "description": "Value of `srun --mem=` on the step (0 = all node memory; needed where ConstrainRAMSpace caps a step at a per-CPU default)."}
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+if [ -z "${MATSIM_E3_LUX_GPUS:-}" ]; then export MATSIM_E3_LUX_GPUS=8; fi
+if [ -z "${MATSIM_LLM_MODEL:-}" ]; then export MATSIM_LLM_MODEL=muse-spark; fi
+if [ -z "${MATSIM_LLM_PROVIDER:-}" ]; then export MATSIM_LLM_PROVIDER=vllm; fi
+if [ -z "${MATSIM_SIF:-}" ]; then export MATSIM_SIF=<HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif; fi
+if [ -z "${MATSIM_VLLM_BASE_URL:-}" ]; then export MATSIM_VLLM_BASE_URL=http://login1:18181/v1; fi
+if [ -z "${MATSIM_VLLM_MAX_TOKENS:-}" ]; then export MATSIM_VLLM_MAX_TOKENS=32768; fi
