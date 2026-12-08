@@ -22,12 +22,12 @@ Source: runbook cost table (`material_science/models/matsim-agents/recipes/w-all
 
 | Step | Cost |
 |------|------|
-| 5a timing probe (3 SCF steps, 8 nodes, 2 h cap) | up to 16 node-hours |
-| 5b one full SCF at 180/2160 Ry (8 nodes, npool 2) | 190 to 1,440 node-hours (24 to 180 h wall) |
+| 5a timing probe (3 SCF steps, 16 nodes, 2 h cap) | up to 32 node-hours |
+| 5b one full SCF at 180/2160 Ry (16 nodes, npool 4) | 240 to 1,800 node-hours (15 to 113 h wall; the 8-node estimate scaled by the measured 1.6x speedup from 8 to 16 nodes) |
 | 5c all 15 inputs (5 structures x NM/FM/AFM) | 15 x the 5b cost |
 | Defect NEB, 3 paths | 10^3 to 10^5 node-hours, very low confidence; not plannable before 5a/5b |
 
-The partition is `batch` with a 1-day limit, so one SCF needs chained jobs (checkpoint/restart exit 75, each resubmission needs approval). No GPU memory, parallel-efficiency or `wfcinit` measurement exists at 1,024 atoms.
+The partition is `batch` with a 1-day limit, so one SCF needs chained jobs (checkpoint/restart exit 75, each resubmission needs approval). Every 1,024-atom run, pristine or defected, uses 16 nodes / 128 GPU ranks (owner, 2026-12-08); a 1,024-atom W-alloy test at 40 Ry ran about 400 s per SCF iteration on 16 nodes against 640 s on 8 and 1,140 s on 4. No GPU memory or `wfcinit` measurement of the 180/2160 Ry campaign input exists.
 
 Choose:
 - [x] Approve the 5a probe only (up to 16 node-hours); decide 5b from its measured per-iteration time and memory. Recommended. Approved 2026-12-07, account `lrn130`, no QoS. Job 467354 failed at start (no `pw.x` in the pin worktree); job 467391 (8 nodes, 2 h, `npool` 2) timed out without reaching SCF iteration 1 and gave no timing. Job 467391 used about 16 node-hours, the whole 5a allowance, so another probe needs a new approval.

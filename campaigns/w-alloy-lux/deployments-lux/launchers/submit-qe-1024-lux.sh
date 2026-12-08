@@ -1,6 +1,6 @@
 #!/bin/bash
 # Submit (or, by default, only PRINT) one full 1,024-atom SCF job on Lux.
-# usage: [ACCOUNT=<csc709|ven136|lrn130>, default csc709] CALC_DIR=<dir with pw.in> [NODES=8] [WALLTIME=12:00:00] \
+# usage: [ACCOUNT=<csc709|ven136|lrn130>, default csc709] CALC_DIR=<dir with pw.in> [NODES=16] [WALLTIME=12:00:00] \
 #        [QOS=<name>] [SUBMIT=1] submit-qe-1024-lux.sh
 # Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md.
 set -euo pipefail
@@ -10,7 +10,7 @@ PROJECT_ROOT="${PROJECT_ROOT:-${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO (engi
 ACCOUNT="${ACCOUNT:-csc709}"   # default csc709 (ven136 Lustre degraded 2026-12); ven136 also allowed
 case "${ACCOUNT}" in ven136|csc709|lrn130) ;; *) echo "ACCOUNT must be csc709, ven136 or lrn130, got: ${ACCOUNT}" >&2; exit 2 ;; esac
 CALC_DIR="${CALC_DIR:?set CALC_DIR}"
-NODES="${NODES:-8}"
+NODES="${NODES:-16}"   # 1,024-atom cells run on 16 nodes / 128 GPU ranks (owner, 2026-12-08)
 WALLTIME="${WALLTIME:-12:00:00}"
 QOS_ARGS=()
 [[ -n "${QOS:-}" ]] && QOS_ARGS=(-q "${QOS}")

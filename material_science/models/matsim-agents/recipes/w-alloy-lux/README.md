@@ -84,6 +84,8 @@ Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperat
 - 2026-12-05 (owner): 180/2160 Ry and the k floor (6x6x6 on 54 sites) for every campaign calculation, the 1,024-site production
   included; not conditional on a test run. The 128-atom k-point test stage (`dft_128atom_test`) and its gate on `dft_1024_scf` were
   dropped, with the kconv launcher, job script and prepare mode. The 1,024 job default is now 8 nodes, 2 pools of 4 nodes.
+- 2026-12-08 (owner): 1,024-atom `pw.x` runs, pristine or defected, use 16 nodes (128 GPU ranks, 4 pools of 4 nodes);
+  replaces the 8-node default. Basis: 4/8/16-node runs of a 1,024-atom W-alloy SCF (engine docs/quantum-espresso-lux.md).
 - 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
   non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
 

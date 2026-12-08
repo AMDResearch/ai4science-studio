@@ -23,11 +23,11 @@ flowchart LR
 - Cost: see Decision 1. Start with the 5a probe.
 - Run (prints only without `SUBMIT=1`):
   ```bash
-  ACCOUNT=csc709 CALC_DIR=<run>/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
+  ACCOUNT=csc709 CALC_DIR=<run>/pristine_nonmagnetic NODES=16 WALLTIME=02:00:00 \
     campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
   ```
 - Restart: segments of 3,600 s relaunch inside the job; a job that ends with exit 75 needs a new submission, which needs approval.
-- Open: no 1,024-atom measurement of GPU memory or startup time exists.
+- Open: no GPU memory or startup-time measurement of the campaign input (180/2160 Ry) at 1,024 atoms. Nodes: 16 (128 GPU ranks), owner 2026-12-08.
 
 ## Stage 9 `defect_migration`
 

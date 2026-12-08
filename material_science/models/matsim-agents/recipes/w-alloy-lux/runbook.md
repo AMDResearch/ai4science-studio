@@ -45,8 +45,8 @@ BCC refractory 128 atoms, 1,568-1,632 electrons, 2x2x2 mesh (8 k-points), 50/360
 | Stage | Resource | Node-hours (low - high) | Note |
 | --- | --- | --- | --- |
 | 1-3 setup, offline checks, input generation | login node | 0 | CPU minutes |
-| 5a 3-iteration timing probe, 1,024 atoms | 8 nodes (2 pools of 4 nodes), 2 h cap | up to 16 | sizes nodes and walltime of 5b (per-iteration time, memory); it does not decide cutoff or k |
-| 5b one full 1,024-atom SCF | 8 nodes, npool 2 (pools of 4 nodes: about 4.1 TB per pool at 180/2160 by estimate, 44% of HBM) | 190 - 1,440 (wall 24 - 180 h) | 2.4x the 100/1200 estimate; at or above the 24 h partition limit, so plan chained jobs with a restart (see stage 5) |
+| 5a 3-iteration timing probe, 1,024 atoms | 16 nodes (128 GPU ranks, 4 pools of 4 nodes), 2 h cap | up to 32 | sizes the walltime of 5b (per-iteration time, memory); it does not decide cutoff or k |
+| 5b one full 1,024-atom SCF | 16 nodes, npool 4 (pools of 4 nodes: about 4.1 TB per pool at 180/2160 by estimate, 44% of HBM) | 240 - 1,800 (wall 15 - 113 h) | the 8-node estimate (190 - 1,440, 24 - 180 h) scaled by the measured 8-to-16-node speedup of 1.6x at 40 Ry; at or above the 24 h partition limit, so plan chained jobs with a restart (see stage 5) |
 | 5c 15 SCF inputs (5 structures x nonmagnetic, ferromagnetic, antiferromagnetic) | | 15 x the single-SCF cost | pristine nonmagnetic first; magnetic states only after the nonmagnetic one converges |
 | 6 defect NEB (3 paths, relaxed endpoints) | | 10^3 - 10^5, very low confidence | every image is a 1,023-1,025-atom SCF; not plannable until 5a/5b exist |
 | 7 SPECTRA-PKA, OpenMC | login / 1 CPU node | < 1 each | smoke scale |
@@ -104,21 +104,28 @@ The 128-atom k-point test (4a) and cutoff test (4b) were removed on 2026-12-05, 
 
 ## Stage 5: full 1,024-atom SCF
 
-Before submitting: an approved node-hour budget and QoS. The 5a probe sizes nodes and walltime only.
+Before submitting: an approved node-hour budget and QoS. The 5a probe sizes the walltime only.
+
+Nodes: every 1,024-atom `pw.x` run (pristine, defected, and the NEB images of stage 6) uses 16 nodes, 128 MPI
+ranks, one per GPU, `-nd 1` (owner decision 2026-12-08). Basis, engine `docs/quantum-espresso-lux.md`
+"1,024-atom cells: 16 nodes": a 1,024-atom W-alloy SCF (40 Ry, 8 k-points, 3 iterations) with the `2a3c7844`
+build took about 400 s per iteration on 16 nodes (job 470252, `JOB DONE` in 23 min), about 640 s on 8 nodes and
+about 1,140 s on 4 nodes (both stopped, not failed); energies agree across layouts. The campaign input
+(180/2160 Ry, 3x3x3) has not been run on 16 nodes yet.
 
 ```bash
-# 5a probe (NOT a result): a throw-away copy of the input stopped after 3 SCF steps, 8 nodes, 2 h.
+# 5a probe (NOT a result): a throw-away copy of the input stopped after 3 SCF steps, 16 nodes, 2 h.
 # AI4Science Studio has no tool for this since apply_scf_overrides.py was removed; hand-edit the copy only:
 mkdir -p runs/campaigns/probe && cp -r runs/campaigns/wtacrvhfmo-1024-lux/pristine_nonmagnetic runs/campaigns/probe/
 sed -i 's/^\( *electron_maxstep *= *\)[0-9]*/\13/' runs/campaigns/probe/pristine_nonmagnetic/pw.in
-ACCOUNT=csc709 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
+ACCOUNT=csc709 CALC_DIR=$PWD/runs/campaigns/probe/pristine_nonmagnetic NODES=16 WALLTIME=02:00:00 \
   bash campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
 ```
 
 The probe ends "convergence NOT achieved" by design, so the job script reports FAILED; read `pw.out` for time per iteration,
-`wfcinit` time and memory, then extrapolate (iterations 60-114). Choose nodes and walltime from that; if the
+`wfcinit` time and memory, then extrapolate (iterations 60-114). Choose the walltime from that (nodes stay at 16); if the
 extrapolated wall exceeds 24 h, the job needs more than one submission: see the checkpoint note below.
-Then, with the approved budget: `CALC_DIR=<...>/pristine_nonmagnetic NODES=<n> WALLTIME=<limit> submit-qe-1024-lux.sh`.
+Then, with the approved budget: `CALC_DIR=<...>/pristine_nonmagnetic NODES=16 WALLTIME=<limit> submit-qe-1024-lux.sh`.
 The script refuses a `pw.in` that is not a full-size cell and passes only on both success strings in the whole output.
 
 Checkpoint/restart (engine #143/#148, on by default; `QE_CHECKPOINT=0` runs pw.x once as before): `qe_1024_job.sbatch` runs pw.x

@@ -9,7 +9,9 @@
 #     --export=ALL,PROJECT_ROOT=<engine>,LUX_DIR=<studio deployments-lux>,CALC_DIR=<calc dir> qe_1024_job.sbatch
 #
 # Env:  PROJECT_ROOT, LUX_DIR, CALC_DIR (dir with the gate-validated pw.in; required)
-#       NPOOL  default = nodes/4 (min 1): pools of 4 nodes = 32 GPUs. Default job = 8 nodes, 2 pools of 7 k-points each.
+#       NPOOL  default = nodes/4 (min 1): pools of 4 nodes = 32 GPUs. Default job = 16 nodes (128 ranks, one per GPU),
+#              4 pools: the owner's rule for 1,024-atom cells, pristine or defected (2026-12-08, engine
+#              docs/quantum-espresso-lux.md "1,024-atom cells: 16 nodes").
 #              NOT one pool per GPU: at 100/1200 Ry the 1,024-atom cell needed very roughly 1.7 TB for the Davidson
 #              work arrays per pool (estimate, not measured); 180/2160 Ry has about 2.4x the plane waves, so about
 #              4.1 TB per pool. Four nodes per pool (8 x 288 GB x 4 = 9.2 TB) is about 44% of HBM by that estimate;
@@ -23,7 +25,7 @@
 #                (QE_CHECKPOINT_POLICY overrides the file); 0: one plain pw.x launch. Exit 75 = resumable.
 #SBATCH -J walloy-qe1024
 #SBATCH -p batch
-#SBATCH -N 8
+#SBATCH -N 16
 #SBATCH --gpus-per-node=8
 #SBATCH --exclusive
 #SBATCH -t 12:00:00

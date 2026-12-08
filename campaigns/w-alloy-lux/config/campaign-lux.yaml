@@ -82,7 +82,7 @@ slurm:
   account: ven136          # or csc709
   qos: normal              # the only QoS seen via sacctmgr for this user; re-check before submitting
   partition: batch         # the only Lux partition seen via sinfo (24 h limit); re-check
-  nodes: 8
+  nodes: 16                # 1,024-atom cells, pristine or defected: 16 nodes / 128 GPU ranks (owner, 2026-12-08)
   walltime: "12:00:00"
   job_name: qe-1024-lux
   max_concurrent_jobs: 1
