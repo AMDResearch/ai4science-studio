@@ -1,6 +1,6 @@
 # Approval checklist per stage (w-alloy-lux)
 
-Updated 2026-12-08. Pin: engine `fb29dbf9`. Decisions to make: [APPROVAL_DECISIONS_REQUIRED.md](APPROVAL_DECISIONS_REQUIRED.md).
+Updated 2026-12-08. Pin: engine `3d5c0eb3`. Decisions to make: [APPROVAL_DECISIONS_REQUIRED.md](APPROVAL_DECISIONS_REQUIRED.md).
 
 Stage scripts only prepare and validate. Launchers print their command and submit nothing unless `SUBMIT=1`. `RUN_MODE` is read only by `stages/material_classification.sh`; it does not dispatch the other stages.
 

@@ -38,7 +38,7 @@ description: >
   new stage (engine scripts/diagnostics/alloy_elastic.py).
   competing_phases (alloy convex hull against Laves/A15/sigma/unary phases, plus Re/Os-doped variants) and
   transmutation_timeline (Re/Os versus irradiation time from a stored OpenMC inventory) need engine PR #164, which is in
-  engine.commit (fb29dbf9); both exit 6 on an engine checkout without it. The defect catalog adds He/H bubbles (same PR).
+  engine.commit (3d5c0eb3); both exit 6 on an engine checkout without it. The defect catalog adds He/H bubbles (same PR).
   Every HydraGNN stage now runs with spin 1.0 (the qualification and host/alloy properties previously ran at the engine
   default). Stage scripts default to plan/preview; nothing in these stages has been run on a GPU. defect_catalog, defect_neb_mlip and kmc use the engine kinetics/defect-catalog PR (#128),
   included in engine.commit.
@@ -52,10 +52,13 @@ description: >
   Pin bumped 2026-12-08 to fb29dbf9 (ORNL main; #167-#170: QE run records and node-hour caps, `dft prepare` and site
   overlays, Lux QE GPU patch with the develop_omp5-gpu-2a3c7844 build). examples/fusion_bcc_1024 is unchanged;
   offline_checks (37 tests) and generate_inputs (18 entries PREPARED) re-run clean on it.
+  Pin bumped 2026-12-08 to 3d5c0eb3 (ORNL main; #171 HydraGNN fine-tune fixes and lr 3e-5, #172 16-node 1,024-atom
+  runs, #173 per-variant fine-tune settings): finetune_ensemble and the HPO agent use the engine job; the
+  Studio copy ft_ensemble_job.sbatch is removed.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: fb29dbf941e16324a6dd6706500061c1fa7fab8e
+  commit: 3d5c0eb396093af023f5aa1129b74b7d4666ccca
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it
@@ -219,7 +222,7 @@ stages:
   - id: finetune_ensemble
     kind: task
     ref: "matsim-agents:w-alloy-lux-finetune-ensemble"
-    description: "The 10-member AL ensemble (owner, 2026-12-08; ENSEMBLE_SIZE): the finetune training set resampled by structure (bootstrap_training_sets.py; member 0 = full set), one magnetic-2 fine-tune per member with seed = member index, 8 members per Lux node (deployments-lux/campaigns/finetune-ensemble/ft_ensemble_job.sbatch). Default = plan; BUILD=1 builds the bootstrap sets (CPU). The node-jobs (2 for 10 members, ~4 h each) are printed, never submitted: they need approval. Writes ensemble.env (AL_MODEL_0..N-1). Member 0 is the one stage 12 qualifies; the ensemble is only for AL frame selection. Exit 3 until the finetune training set exists."
+    description: "The 10-member AL ensemble (owner, 2026-12-08; ENSEMBLE_SIZE): the finetune training set resampled by structure (bootstrap_training_sets.py; member 0 = full set), one magnetic-2 fine-tune per member with seed = member index, 8 members per Lux node through the engine job (job-hydragnn-formation-ft-lux.sh, FT_VARIANT_ENV_DIR, engine #173). Default = plan; BUILD=1 builds the bootstrap sets (CPU). The node-jobs (2 for 10 members, ~4 h each) are printed, never submitted: they need approval. Writes ensemble.env (AL_MODEL_0..N-1). Member 0 is the one stage 12 qualifies; the ensemble is only for AL frame selection. Exit 3 until the finetune training set exists."
     required_for_next: [active_learning]
     uses: [train]
     mlip_backend: hydragnn

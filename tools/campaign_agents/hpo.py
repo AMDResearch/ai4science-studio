@@ -1,7 +1,8 @@
 """HPO agent: fine-tuning hyperparameters of the campaign model (magnetic-2 variant only).
 
-Each trial is one magnetic-2 fine-tune on the finetune training set (member 0 of the bootstrap layout, i.e. the full
-set), 8 trials per Lux node through ft_ensemble_job.sbatch (one GPU per trial). The score is the trainer's best
+Each trial is one magnetic-2 fine-tune on the finetune training set, 8 trials per Lux node through the engine job
+(deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh, engine #173: one variant t<id> per trial, settings from its own
+FT_VARIANT_ENV_DIR/t<id>.env, FT_SKIP_EVAL=1). The score is the trainer's best
 validation loss on its own held-out partition (never the qualification crystals of stage 12). The control (magnetic 0)
 is not searched; it is trained once with the winning settings (minus the moment weight).
 
@@ -13,6 +14,7 @@ is not searched; it is trained once with the winning settings (minus the moment 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -36,7 +38,7 @@ ENV_OF = {
 
 
 class HPO:
-    def __init__(self, campaign_dir: Path, output_dir: Path, data_dir: Path, init: Path):
+    def __init__(self, campaign_dir: Path, output_dir: Path, data_dir: Path, init: Path, engine_root: Path | None = None):
         self.space = search.load_space(campaign_dir / "config" / "finetune-hpo-lux.yaml")
         for name in self.space.knobs:
             if name not in ENV_OF:
@@ -44,7 +46,8 @@ class HPO:
         self.root = output_dir / "finetune-hpo"
         self.trials = search.Trials(self.root / "trials.jsonl")
         self.output_dir, self.data_dir, self.init = output_dir, data_dir, init
-        self.job = campaign_dir / "deployments-lux" / "campaigns" / "finetune-ensemble" / "ft_ensemble_job.sbatch"
+        self.engine_root = Path(engine_root or os.environ.get("MATSIM_AGENTS_REPO", "."))
+        self.job = self.engine_root / "deployments" / "lux" / "jobs" / "job-hydragnn-formation-ft-lux.sh"
 
     def next_batch(self, *, campaign_data: dict | None, use_llm: bool, seed: int = 0) -> list[dict]:
         batch = self._next_batch(campaign_data=campaign_data, use_llm=use_llm, seed=seed)
@@ -90,23 +93,22 @@ class HPO:
             chunk = batch[start:start + TRIALS_PER_JOB]
             first = self.trials.next_id()
             ids = list(range(first, first + len(chunk)))
-            # One job trains several configs; per-trial settings go into a per-trial env file the job sources.
-            sets = self.root / "sets"
+            # One engine job trains several configs: variant t<id> per trial, its settings in envs/t<id>.env.
+            envs = self.root / "variant-env"
+            envs.mkdir(parents=True, exist_ok=True)
             for tid, item in zip(ids, chunk):
-                member = sets / f"member-{tid}"
-                if not member.exists():
-                    member.mkdir(parents=True)
-                    for f in self.data_dir.iterdir():
-                        (member / f.name).symlink_to(f)
-                (member / "trial.env").write_text(
-                    f"export FT_SEED={int(item.get('seed', 0))}\n"
+                (envs / f"t{tid}.env").write_text(
+                    f"export FT_DATA={shlex.quote(str(self.data_dir))}\nexport FT_SEED={int(item.get('seed', 0))}\n"
                     + "".join(f"export {ENV_OF[k]}={shlex.quote(str(v))}\n" for k, v in item["config"].items())
                 )
+            variants = " ".join(f"t{tid}:{item['config'].get('stress_weight', 1.0)}:2" for tid, item in zip(ids, chunk))
             cmd = ["sbatch", "--parsable", "-A", appr.account, "-J", f"walloy-hpo-{first}",
                    "-o", str(self.root / "%x-%j.out"), "-e", str(self.root / "%x-%j.err"),
                    "--export", ",".join([
-                       "ALL", f"FT_SETS={sets}", f"FT_MEMBERS={' '.join(map(str, ids))}", f"FT_INIT={self.init}",
-                       f"FT_OUT={self.root / 'models'}", "FT_PER_MEMBER_ENV=1", f"MATSIM_MAX_NODE_HOURS={appr.max_node_hours:g}",
+                       "ALL", f"PROJECT_ROOT={self.engine_root}", f"FT_DATA={self.data_dir}", f"FT_INIT={self.init}",
+                       f"FT_OUT={self.root / 'models'}", f"FT_VARIANT_ENV_DIR={envs}", "FT_SKIP_EVAL=1",
+                       f"FT_VARIANTS={variants}", "FT_MAGNETIC_ELEMENTS=Cr", "FT_READOUT=node_sum",
+                       f"MATSIM_MAX_NODE_HOURS={appr.max_node_hours:g}",
                    ]), str(self.job)]
             if dry_run:
                 print("would run:", " ".join(shlex.quote(c) for c in cmd))
@@ -124,7 +126,7 @@ class HPO:
         for row in self.trials.all():
             if row.get("status") != "submitted":
                 continue
-            log = self.root / "models" / f"member-{row['trial']}" / "train.log"
+            log = self.root / "models" / f"train-t{row['trial']}.log"
             if not log.is_file():
                 continue
             text = log.read_text(errors="replace")

@@ -231,12 +231,12 @@ class HPOTest(unittest.TestCase):
             batch = agent.next_batch(campaign_data=None, use_llm=False)
             self.assertEqual(len(batch), 8)
             self.assertEqual(batch[0]["config"], agent.space.default())
-            base, cand = agent.space.default(), dict(agent.space.default(), lr=3e-5)
+            base, cand = agent.space.default(), dict(agent.space.default(), lr=1e-5)
             rows = [(base, 0, 0.100), (cand, 0, 0.080)]
             for tid, (cfg, seed, val) in enumerate(rows):
                 agent.trials.add({"trial": tid, "config": cfg, "seed": seed, "status": "submitted", "reason": "t"})
-                log = out / "finetune-hpo" / "models" / f"member-{tid}" / "train.log"
-                log.parent.mkdir(parents=True)
+                log = out / "finetune-hpo" / "models" / f"train-t{tid}.log"
+                log.parent.mkdir(parents=True, exist_ok=True)
                 log.write_text(f"INFO x: Best epoch 50/60: val={val} (restored for save)\n")
             self.assertEqual(agent.collect(), 2)
             rec = agent.best()
@@ -249,7 +249,7 @@ class HPOTest(unittest.TestCase):
                                   "metrics": {"best_val_loss": val}})
             rec = agent.best()
             self.assertTrue(rec["confirmed"])
-            self.assertIn("FT_LR=3e-05", (out / "finetune-hpo" / "best.env").read_text())
+            self.assertIn("FT_LR=1e-05", (out / "finetune-hpo" / "best.env").read_text())
 
 
 class UQCalibrationTest(unittest.TestCase):

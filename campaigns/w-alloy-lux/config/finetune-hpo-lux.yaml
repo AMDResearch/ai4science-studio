@@ -2,8 +2,8 @@
 # Owner decisions 2026-12-08: the stress weight is tuned; energy weight, force weight and warmup are exposed.
 # Defaults are the current campaign settings (the baseline trial). Ranges are the agent's bounds, not physics.
 search:
-  lr:            {kind: log,   low: 1.0e-6, high: 1.0e-3, default: 1.0e-4}   # job-hydragnn-formation-ft-lux.sh default 1e-4
-  epochs:        {kind: int,   low: 20,     high: 200,    default: 60}       # the trainer saves at the end: fit in 4 h
+  lr:            {kind: log,   low: 1.0e-6, high: 1.0e-3, default: 3.0e-5}   # engine default since #171 (1e-4 diverged on round 0)
+  epochs:        {kind: int,   low: 20,     high: 200,    default: 150}      # engine default since #171; the trainer saves at the end: fit in 4 h
   batch_size:    {kind: choice, choices: [4, 8, 16],      default: 8}        # 16: GPU memory not measured
   stress_weight: {kind: log,   low: 0.1,    high: 10.0,   default: 1.0}      # owner rule 1.0 is the baseline
   moment_weight: {kind: log,   low: 0.1,    high: 10.0,   default: 1.0}      # moment-size head weight

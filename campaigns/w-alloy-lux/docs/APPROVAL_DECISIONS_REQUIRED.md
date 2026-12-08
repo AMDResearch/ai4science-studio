@@ -1,6 +1,6 @@
 # Approval decisions required (w-alloy-lux)
 
-Updated 2026-12-08. Pin: engine `fb29dbf9`. Only the dft_1024_scf 5a probe has been dispatched (jobs 467354 and 467391, decision 1); no timing came out of it. Stage scripts prepare and validate; compute is launched by hand after the decision below. Per-stage prerequisites and commands: [APPROVAL_CHECKLIST_2026-12-06.md](APPROVAL_CHECKLIST_2026-12-06.md).
+Updated 2026-12-08. Pin: engine `3d5c0eb3`. Only the dft_1024_scf 5a probe has been dispatched (jobs 467354 and 467391, decision 1); no timing came out of it. Stage scripts prepare and validate; compute is launched by hand after the decision below. Per-stage prerequisites and commands: [APPROVAL_CHECKLIST_2026-12-06.md](APPROVAL_CHECKLIST_2026-12-06.md).
 
 ## Already decided (no action, listed so nobody re-asks)
 

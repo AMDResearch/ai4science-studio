@@ -1,6 +1,6 @@
 # w-alloy-lux: engine capability status (2026-12-07)
 
-Engine pin: `fb29dbf9` (`engine.commit` in [campaign.yaml](../campaign.yaml)), equal to `ORNL/matsim-agents` `main`. Only the dft_1024_scf 5a probe has been dispatched (jobs 467354, 467391; no timing; [APPROVAL_DECISIONS_REQUIRED.md](./APPROVAL_DECISIONS_REQUIRED.md)); see [READY_TO_ACTIVATE.md](./READY_TO_ACTIVATE.md) for what is decided and how each gated stage is launched.
+Engine pin: `3d5c0eb3` (`engine.commit` in [campaign.yaml](../campaign.yaml)), equal to `ORNL/matsim-agents` `main`. Only the dft_1024_scf 5a probe has been dispatched (jobs 467354, 467391; no timing; [APPROVAL_DECISIONS_REQUIRED.md](./APPROVAL_DECISIONS_REQUIRED.md)); see [READY_TO_ACTIVATE.md](./READY_TO_ACTIVATE.md) for what is decided and how each gated stage is launched.
 
 "Wired" means the stage script and its config exist and run in plan mode against this pin. It does not mean the stage has run.
 
