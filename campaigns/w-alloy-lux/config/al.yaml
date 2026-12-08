@@ -1,4 +1,6 @@
-# Copy of the engine production AL config (campaigns/wtacrvhfmo/al.yaml at engine.commit, PR #165); keep it identical to the pin.
+# Engine production AL config (campaigns/wtacrvhfmo/al.yaml at engine.commit, PR #165) with two campaign changes
+# (owner, 2026-12-08): a 10-member ensemble (AL_MODEL_0..9, was 4) and mixing_beta 0.1 + mixing_ndim 12.
+# Everything else is identical to the pin.
 # Stage 10 only prepares the loop: set the AL_* variables listed below and run it by hand after approval.
 
 # Production active learning for the W-Ta-Cr-V-Hf-Mo campaign. docs/hydragnn-finetune-dataset-
@@ -6,17 +8,17 @@
 # of values to export for each (tier, temperature) run of a cycle.
 #
 # One `al run` is one iteration at ONE cell-size tier and ONE temperature (loop.n_iterations 1).
-# It scores the four-seed ensemble on MD frames, selects frames and labels them with QE. It does
-# not retrain: after a cycle the four members are fine-tuned on the accumulated dataset
-# (job-hydragnn-formation-ft-lux.sh, FT_SEED=0..3, variant magnetic = 2, all from the branch-7
-# start FT_INIT=BEST6), and their log directories become AL_MODEL_0..3 of the next cycle.
+# It scores the 10-member ensemble on MD frames, selects frames and labels them with QE. It does
+# not retrain: after a cycle the 10 members are fine-tuned on the accumulated dataset
+# (job-hydragnn-formation-ft-lux.sh, FT_SEED=0..9 and bootstrap resamples, stages/finetune_ensemble.sh, variant magnetic = 2, all from the branch-7
+# start FT_INIT=BEST6), and their log directories become AL_MODEL_0..9 of the next cycle.
 # trainer.enabled is therefore false.
 #
 # Per-run values (defaults are tier 54 at 1000 K):
 #   AL_KPTS AL_N_SELECT AL_MAX_DFT AL_MD_STEPS AL_SAMPLE_EVERY AL_T_K AL_DLM_FS AL_MAG_STATES
 # k-points are ceil(18 / r) per axis for the r x r x r conventional cell (2 r^3 sites): 6, 5, 4,
 # 3 for 54, 128, 250, 432 sites.
-# Required, no default: AL_OUT (a fresh directory per run), AL_SEED_FILES, AL_MODEL_0..3,
+# Required, no default: AL_OUT (a fresh directory per run), AL_SEED_FILES, AL_MODEL_0..9,
 # AL_CHECKPOINT, AL_BENCH_DIR, AL_REFERENCE_MANIFEST, HYDRAGNN_DIR, PW_BIN, PW_WRAPPER,
 # PSEUDO_DIR.
 vars:
@@ -28,13 +30,14 @@ vars:
   AL_T_K: "1000"           # 300, 1000, 1500, 2000
   AL_DLM_FS: "5.0"         # null at 300 K (ordered NM + AFM labels instead)
   AL_MAG_STATES: "[nonmagnetic]"   # 300 K: [nonmagnetic, antiferromagnetic]
-  AL_MIN_UNC: "0.02"       # eV/A, force RMS disagreement of the four seeds
+  AL_MIN_UNC: "0.02"       # eV/A, force RMS disagreement of the ensemble; set for 4 seeds: recalibrate for 10
+                           # (engine calibrate_uncertainty on held-out labels, before cycle 2)
   AL_SEED: "0"
 
 random_seed: ${AL_SEED}
 
 # The model of this campaign (examples/mlip/hydragnn-walloy-moment-head.yaml): branch-7 (OMat24),
-# moment-size head, node-sum readout, stress weight 1. AL_MODEL_0..3 are the four fine-tuned
+# moment-size head, node-sum readout, stress weight 1. AL_MODEL_0..9 are the 10 fine-tuned
 # seed members (same checkpoint file name); their newhead.json records the moment head.
 mlip:
   backend: hydragnn
@@ -57,6 +60,12 @@ mlip:
     - ${AL_MODEL_1:?set the log directory of seed member 1}
     - ${AL_MODEL_2:?set the log directory of seed member 2}
     - ${AL_MODEL_3:?set the log directory of seed member 3}
+    - ${AL_MODEL_4:?set the log directory of seed member 4}
+    - ${AL_MODEL_5:?set the log directory of seed member 5}
+    - ${AL_MODEL_6:?set the log directory of seed member 6}
+    - ${AL_MODEL_7:?set the log directory of seed member 7}
+    - ${AL_MODEL_8:?set the log directory of seed member 8}
+    - ${AL_MODEL_9:?set the log directory of seed member 9}
 
 md:
   seed_source:
@@ -98,7 +107,8 @@ dft:
       Hf: Hf.pbe-spn-kjpaw_psl.1.0.0.UPF
       Mo: Mo.pbe-spn-kjpaw_psl.1.0.0.UPF
     functional: PBE
-    extra_electrons: {conv_thr: 1.0e-09, mixing_beta: 0.1, electron_maxstep: 300}  # 0.1: owner decision 2026-12-08, as hard-metal-conservative
+    # mixing_beta 0.1 and mixing_ndim 12: owner decision 2026-12-08, the hard-metal-conservative values (template: beta 0.3)
+    extra_electrons: {conv_thr: 1.0e-09, mixing_beta: 0.1, mixing_ndim: 12, electron_maxstep: 300}
     timeout_sec: 86400
     checkpoint: {enabled: true, margin_sec: 900}
 

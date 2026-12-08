@@ -37,7 +37,7 @@ flowchart LR
 ## Stage 10 `active_learning`
 
 - `stages/active_learning.sh` generates the campaign directory, validates it, and copies the engine production template. It does not start the loop.
-- Needs `AL_MODEL_0..3`, `AL_SEED_FILES`, `AL_CHECKPOINT`, `AL_BENCH_DIR`, `AL_REFERENCE_MANIFEST`, `HYDRAGNN_DIR`, `PW_BIN`, `PW_WRAPPER`, `PSEUDO_DIR`, and a fresh `AL_OUT` per run (full list in the header of `config/al.yaml`).
+- Needs `AL_MODEL_0..9` (stage finetune_ensemble writes them to `ensemble.env`), `AL_SEED_FILES`, `AL_CHECKPOINT`, `AL_BENCH_DIR`, `AL_REFERENCE_MANIFEST`, `HYDRAGNN_DIR`, `PW_BIN`, `PW_WRAPPER`, `PSEUDO_DIR`, and a fresh `AL_OUT` per run (full list in the header of `config/al.yaml`).
 - Fails with a clear message when the pinned HydraGNN checkout is missing.
 - Decision 2 sets tier, temperature and labels.
 

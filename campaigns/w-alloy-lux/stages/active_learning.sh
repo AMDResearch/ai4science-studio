@@ -18,17 +18,19 @@ matsim_agents active-learning init-campaign "${AL_DIR}" --mlip-config examples/m
 AL_YAML="$(find "${AL_DIR}" -maxdepth 1 -name '*.yaml' | sort | head -1)"
 # A fresh al.yaml has unapproved placeholders by design, so a validation failure is reported, not fatal.
 matsim_agents active-learning validate-config "${AL_YAML}" 2>&1 | tee "${OUTPUT_DIR}/logs/al-validate.log" || echo "NOTE: al.yaml needs review/approvals before it validates (expected for a fresh campaign)"
-# Production strategy of the engine (PR #165, in engine.commit): size-tiered labels, four-seed ensemble. Copied as a TEMPLATE
-# (needs AL_* variables, see its header); it is not validated here and is not config/al.yaml (the 2026-12-06 owner decisions).
-PROD_AL="${MATSIM_AGENTS_REPO}/campaigns/wtacrvhfmo/al.yaml"
-if [[ -f "${PROD_AL}" ]]; then
-  cp "${PROD_AL}" "${AL_DIR}/al-production.yaml"
-  # Owner decision 2026-12-08: mixing_beta 0.1 across the campaign (the engine template has 0.3).
-  sed -i -E 's/(mixing_beta: *)[0-9.]+/\10.1/' "${AL_DIR}/al-production.yaml"
-  grep -q 'mixing_beta: 0.1' "${AL_DIR}/al-production.yaml" \
-    || { echo "FAIL: could not set mixing_beta 0.1 in ${AL_DIR}/al-production.yaml" >&2; exit 1; }
-  echo "copied the engine production AL template to ${AL_DIR}/al-production.yaml (mixing_beta set to 0.1)"
+# Production AL config: the engine template (PR #165) with the campaign's 10-member ensemble and mixing_beta 0.1 +
+# mixing_ndim 12 (owner, 2026-12-08). Copied as a TEMPLATE (needs AL_* variables, see its header); not validated here.
+cp "${STAGE_DIR}/../config/al.yaml" "${AL_DIR}/al-production.yaml"
+grep -q 'mixing_beta: 0.1, mixing_ndim: 12' "${AL_DIR}/al-production.yaml" \
+  || { echo "FAIL: ${AL_DIR}/al-production.yaml lacks mixing_beta 0.1 and mixing_ndim 12" >&2; exit 1; }
+echo "copied the campaign production AL config to ${AL_DIR}/al-production.yaml (10 members, beta 0.1, ndim 12)"
+# NEB active learning: one AL config per stage-25 transition (MLIP endpoints relaxed by defect_neb_mlip), so the barriers
+# that kmc and cluster_dynamics use are sampled where the ensemble disagrees. Skipped until defect_neb_mlip has run.
+NEB_SUMMARY="${OUTPUT_DIR}/neb-mlip/summary.json"
+if [[ -f "${NEB_SUMMARY}" ]]; then
+  "${MATSIM_PY}" -I "${STAGE_DIR}/render_neb_al_configs.py" "${AL_DIR}/al-production.yaml" "${NEB_SUMMARY}" \
+    "${AL_DIR}/neb" 2>&1 | tee "${OUTPUT_DIR}/logs/al-neb-render.log"
 else
-  echo "NOTE: ${PROD_AL} not found; the engine checkout predates PR #165" >&2
+  echo "NEB active learning: ${NEB_SUMMARY} not found (defect_neb_mlip has not run); MD sampling only"
 fi
 echo "active_learning (prepare only) done: ${AL_DIR}; the AL loop was not started"

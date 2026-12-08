@@ -12,7 +12,7 @@ Engine pin: `fb29dbf9` (`engine.commit` in [campaign.yaml](../campaign.yaml)), e
 | SCF solver profile | `engine.scf_profile: hard-metal-conservative` | Engine #163. Studio no longer patches `pw.in`. |
 | HydraGNN fine-tune | `stages/finetune.sh` | Branch-7 (OMat24) only. Variants: magnetic 2 (moment-size head) plus control 0, `node_sum` readout. Needs `FT_ROUNDS`; the training sbatch is printed, never submitted. |
 | MLIP qualification | `stages/mlip_qualification.sh` | Engine `mlip_qualification_gate.py`, with limits from the engine's `benchmarks/refractory_physics/{pbe,gate}.yaml`. Every MLIP stage requires a passing result (`require_qualified_model`). |
-| Active learning | `stages/active_learning.sh`, `config/al.yaml` | Engine #165 production template: size-tiered labels, four-seed ensemble. One run is one (tier, temperature). |
+| Active learning | `stages/active_learning.sh`, `config/al.yaml` | Engine #165 production template: size-tiered labels, 10-member ensemble (stage `finetune_ensemble`), mixing_beta 0.1 + mixing_ndim 12; NEB AL configs per converged `defect_neb_mlip` transition. One run is one (tier, temperature). |
 | Radiation inputs and cascades | `radiation_inputs.sh`, `pka_spectra.sh`, `cascade_tde.sh`, `cascades.sh` | Gated on a qualified model. |
 | Competing phases and transmutation | `competing_phases.sh`, `transmutation_timeline.sh` | Engine #164; exit 6 on an older pin. |
 | Kinetics | `defect_catalog.sh`, `defect_neb_mlip.sh`, `kmc.sh`, `kinetics_sources.sh`, `cluster_dynamics.sh` | Engine #128. Both kinetics configs hold no `null` values; the stages wait for their upstream outputs. |

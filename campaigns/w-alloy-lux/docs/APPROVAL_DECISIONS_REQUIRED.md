@@ -11,7 +11,7 @@ Updated 2026-12-08. Pin: engine `fb29dbf9`. Only the dft_1024_scf 5a probe has b
 | SCF solver | engine profile `hard-metal-conservative` (mixing_beta 0.1, mixing_ndim 12); Studio does not patch `pw.in` | `campaign.yaml` `engine.scf_profile` |
 | MLIP | HydraGNN branch-7 (OMat24) only, spin 1.0 | `campaign.yaml` |
 | Fine-tune | stress weight 1.0; variants `mag` (moment head, `magnetic=2`) and `ctl` (`magnetic=0`) | `stages/finetune.sh` defaults (owner, 2026-12-06) |
-| Active learning | engine production config: size-tiered labels, four-seed ensemble | `config/al.yaml` (copy of engine `campaigns/wtacrvhfmo/al.yaml`) |
+| Active learning | engine production config: size-tiered labels, 10-member ensemble, mixing_beta 0.1 + mixing_ndim 12 (owner, 2026-12-08) | `config/al.yaml` (engine `campaigns/wtacrvhfmo/al.yaml` with those two changes) |
 | QE checkpoint/restart | 3,600 s segments | `config/qe-checkpoint-lux.yaml` |
 
 The earlier 100-step, 300 K MD choice and the `FT_STRESS_WEIGHT=0.01` default are withdrawn: they described a different AL design.
@@ -42,7 +42,7 @@ NEB (`defect_migration`) is not approved by Decision 1: its endpoints are relaxe
 
 `config/al.yaml` is one iteration at one cell-size tier and one temperature. Engine defaults: tier 54 sites, 1,000 K, 5,000 MD steps, sample every 250 fs, 12 frames selected, 24 DFT labels, k-points 6x6x6. Tiers are 54, 128, 250, 432 sites (k 6, 5, 4, 3); temperatures 300, 1,000, 1,500, 2,000 K.
 
-Prerequisites, none yet met: four fine-tuned seed members (`AL_MODEL_0..3`) and a labelled round-0 dataset.
+Prerequisites, none yet met: 10 fine-tuned ensemble members (`AL_MODEL_0..9`, stage finetune_ensemble) and a labelled round-0 dataset.
 
 Choose for the first cycle:
 - [ ] Tier(s): ______ (default 54)

@@ -45,7 +45,10 @@ description: >
   Lux SCF-solver settings (mixing_beta 0.1, mixing_ndim 12) come from the engine's named profile
   engine.scf_profile: hard-metal-conservative (engine PR #163, in engine.commit); Studio no longer patches pw.in.
   Production active learning (engine PR #165, in engine.commit): campaigns/wtacrvhfmo/al.yaml (size-tiered labels,
-  four-seed ensemble) is copied next to the generated AL config by stages/active_learning.sh.
+  ensemble) is copied next to the generated AL config by stages/active_learning.sh, with two owner changes (2026-12-08):
+  a 10-member ensemble (stage finetune_ensemble: seeds plus structure-grouped bootstrap sets) and mixing_beta 0.1 +
+  mixing_ndim 12. Once defect_neb_mlip has run, active_learning also renders one NEB AL config per converged
+  transition (render_neb_al_configs.py), so barrier uncertainty is sampled as well.
   Pin bumped 2026-12-08 to fb29dbf9 (ORNL main; #167-#170: QE run records and node-hour caps, `dft prepare` and site
   overlays, Lux QE GPU patch with the develop_omp5-gpu-2a3c7844 build). examples/fusion_bcc_1024 is unchanged;
   offline_checks (37 tests) and generate_inputs (18 entries PREPARED) re-run clean on it.
@@ -212,6 +215,17 @@ stages:
     compute: true
     needs_approval: true
     script: campaigns/w-alloy-lux/stages/finetune.sh
+    mode: login
+  - id: finetune_ensemble
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-finetune-ensemble"
+    description: "The 10-member AL ensemble (owner, 2026-12-08; ENSEMBLE_SIZE): the finetune training set resampled by structure (bootstrap_training_sets.py; member 0 = full set), one magnetic-2 fine-tune per member with seed = member index, 8 members per Lux node (deployments-lux/campaigns/finetune-ensemble/ft_ensemble_job.sbatch). Default = plan; BUILD=1 builds the bootstrap sets (CPU). The node-jobs (2 for 10 members, ~4 h each) are printed, never submitted: they need approval. Writes ensemble.env (AL_MODEL_0..N-1). Member 0 is the one stage 12 qualifies; the ensemble is only for AL frame selection. Exit 3 until the finetune training set exists."
+    required_for_next: [active_learning]
+    uses: [train]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    script: campaigns/w-alloy-lux/stages/finetune_ensemble.sh
     mode: login
   - id: mlip_qualification
     kind: task
