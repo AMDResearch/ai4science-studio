@@ -297,6 +297,16 @@ class HPOAssessTest(unittest.TestCase):
             self.assertEqual({r["trial"]: r["status"] for r in agent.trials.all()}, {0: "done", 1: "diverged"})
             self.assertEqual(agent.best()["winner"]["config"], base)
 
+    def test_every_batch_carries_a_baseline_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = hpo.HPO(CAMP, out, out / "data", out / "init")
+            agent.trials.add({"trial": 0, "config": agent.space.default(), "seed": 0, "status": "done",
+                              "job": "1", "metrics": {"best_val_loss": 0.1}})
+            batch = agent.next_batch(campaign_data=None, use_llm=False)
+            self.assertEqual(len(batch), 8)
+            self.assertEqual((batch[0]["config"], batch[0]["seed"]), (agent.space.default(), 2))
+
 
 class UQCalibrationTest(unittest.TestCase):
     def test_threshold_and_target_are_fixed_in_al_yaml(self):

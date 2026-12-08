@@ -2,9 +2,15 @@
 
 Each trial is one magnetic-2 fine-tune on the finetune training set, 8 trials per Lux node through the engine job
 (deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh, engine #173: one variant t<id> per trial, settings from its own
-FT_VARIANT_ENV_DIR/t<id>.env, FT_SKIP_EVAL=1). The score is the trainer's best
-validation loss on its own held-out partition (never the qualification crystals of stage 12). The control (magnetic 0)
-is not searched; it is trained once with the winning settings (minus the moment weight).
+FT_VARIANT_ENV_DIR/t<id>.env, FT_SKIP_EVAL=1). The control (magnetic 0) is not searched; it is trained once with the winning settings.
+
+Score: the mean, over energy, forces, stress and moments, of each term's validation RMSE at the best epoch divided
+by the same term at epoch 1 (the trainer's held-out partition, never the stage-12 crystals). The weighted total
+loss is not compared across trials: a trial's loss weights change its scale (lesson of 2026-12-08).
+A trial is a result only if it trained: its best epoch is past the first EARLY_BEST of the run (else diverged), no
+other variant held its node (else serialized), and its final validation loss is within LAST_OVER_BEST of its best
+(else unstable). Every batch carries the baseline: on 2026-12-08 the baseline settings converged on one node and
+diverged on another, so a trial is compared with a baseline run in the same job, not an older one.
 
   plan      : print the next batch (no submission)
   submit    : write and submit the next batch (needs OUTPUT_DIR/agents/approvals/finetune_hpo.yaml)
@@ -30,6 +36,13 @@ SCOPE = "finetune_hpo"
 NODE_HOURS_PER_JOB = 4.0  # one Lux node, the 4 h wall time of the training job
 TRIALS_PER_JOB = 8
 BEST_EPOCH = re.compile(r"Best epoch (\d+)/(\d+): val=([0-9.eE+-]+)")
+EPOCH_VAL = re.compile(r"Epoch (\d+)/\d+: train=[0-9.eE+-]+ val=([0-9.eE+-]+)")
+VAL_TERMS = re.compile(r"Epoch (\d+)/\d+ terms: val (.*)")
+TERM_RMSE = re.compile(r"(energy|forces|stress|moments)=[0-9.eE+-]+ \(rmse ([0-9.eE+-]+) ")
+SERIALIZED = "step creation temporarily disabled"
+SPIKE_RATIO = 2.0  # an epoch whose validation loss is more than twice the previous one
+LAST_OVER_BEST = 1.2  # 2026-12-08 sweep: settled runs end at 1.00x their best, failed ones at 1.3-1.9x
+EARLY_BEST = 0.1  # a best epoch in the first 10 % of the run, then no recovery: diverged
 ENV_OF = {
     "lr": "FT_LR", "epochs": "FT_EPOCHS", "batch_size": "FT_BATCH", "stress_weight": "FT_STRESS_WEIGHT",
     "moment_weight": "FT_MOMENT_WEIGHT", "energy_weight": "FT_ENERGY_WEIGHT", "force_weight": "FT_FORCE_WEIGHT",
@@ -50,13 +63,14 @@ class HPO:
         self.job = self.engine_root / "deployments" / "lux" / "jobs" / "job-hydragnn-formation-ft-lux.sh"
 
     def next_batch(self, *, campaign_data: dict | None, use_llm: bool, seed: int = 0) -> list[dict]:
-        batch = self._next_batch(campaign_data=campaign_data, use_llm=use_llm, seed=seed)
+        batch = self._with_baseline(self._next_batch(campaign_data=campaign_data, use_llm=use_llm, seed=seed))
         done = [r for r in self.trials.all() if r.get("status") == "done"]
-        best = min(done, key=lambda r: r["metrics"]["best_val_loss"], default=None)
+        best = min(done, key=score, default=None)
         AgentLog(self.output_dir, "hpo", MONITORS).write(self._cycle(), subject="next batch", observations={
             "trials_done": len(done), "trials_failed": sum(r.get("status") == "failed" for r in self.trials.all()),
+            "trials_rejected": {s: sum(r.get("status") == s for r in self.trials.all()) for s in REJECTED},
             "trials_running": sum(r.get("status") == "submitted" for r in self.trials.all()),
-            "best_so_far": best and {"config": best["config"], "best_val_loss": best["metrics"]["best_val_loss"]},
+            "best_so_far": best and {"config": best["config"], "score": score(best)},
             "proposed": batch}, decision=f"propose {len(batch)} trials",
             reason="; ".join(sorted({b['reason'] for b in batch})) or "no new configuration left in the space")
         return batch
@@ -75,8 +89,7 @@ class HPO:
         if use_llm and campaign_data is not None:
             try:
                 proposals = search.llm_batch(self.space, self.trials, campaign_data=campaign_data, role="hpo",
-                                             objective="minimise the best validation loss of the magnetic-2 fine-tune",
-                                             n=n)
+                                             objective=OBJECTIVE, n=n)
                 good = [p for p in proposals if "config" in p]
                 if good:
                     return good
@@ -84,6 +97,14 @@ class HPO:
                 print(f"HPO: LLM proposal failed ({type(exc).__name__}: {exc}); using a space-filling batch")
         fresh = [c for c in self.space.space_filling(4 * n, seed + len(done)) if not self.trials.seen(c)]
         return [{"config": c, "reason": "space-filling (no LLM proposal)"} for c in fresh[:n]]
+
+    def _with_baseline(self, batch: list[dict]) -> list[dict]:
+        """Put a baseline run (seed = next job index) first in the batch unless it already has one."""
+        base = self.space.default()
+        if any(b.get("config") == base for b in batch):
+            return batch
+        seed = self._cycle()
+        return [{"config": base, "seed": seed, "reason": "baseline in the same job"}] + batch[:TRIALS_PER_JOB - 1]
 
     def submit(self, batch: list[dict], *, dry_run: bool) -> list[str]:
         auth = approvals.Authority(self.output_dir)
@@ -130,11 +151,9 @@ class HPO:
             if not log.is_file():
                 continue
             text = log.read_text(errors="replace")
-            match = BEST_EPOCH.findall(text)
-            if match:
-                epoch, total, val = match[-1]
-                self.trials.add({"trial": row["trial"], "status": "done",
-                                 "metrics": {"best_val_loss": float(val), "best_epoch": int(epoch), "epochs": int(total)}})
+            if BEST_EPOCH.search(text):
+                status, metrics = assess(text)
+                self.trials.add({"trial": row["trial"], "status": status, "metrics": metrics})
                 n += 1
             elif "Traceback" in text:
                 self.trials.add({"trial": row["trial"], "status": "failed", "metrics": {"error": text[-400:]}})
@@ -151,7 +170,7 @@ class HPO:
             by_config.setdefault(json.dumps(r["config"], sort_keys=True), []).append(r)
         scored = []
         for key, rows in by_config.items():
-            vals = [r["metrics"]["best_val_loss"] for r in rows]
+            vals = [score(r) for r in rows]
             mean = sum(vals) / len(vals)
             spread = (max(vals) - min(vals)) / 2 if len(vals) > 1 else None
             scored.append({"config": json.loads(key), "mean_val_loss": mean, "n_seeds": len(vals), "half_range": spread})
@@ -163,7 +182,8 @@ class HPO:
             or baseline["mean_val_loss"] - winner["mean_val_loss"] > (winner["half_range"] or 0)
         )
         record = {"winner": winner, "baseline": baseline, "confirmed": confirmed, "ranking": scored[:5],
-                  "note": "validation loss on the trainer's held-out partition; stage 12 is still the gate. "
+                  "note": "mean_val_loss is the score (per-term validation RMSE over epoch 1, averaged); "
+                          "stage 12 is still the gate. "
                           "Confirmed needs 3 seeds and a margin over the baseline larger than the seed spread."}
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "best.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
@@ -192,3 +212,38 @@ class HPO:
             out += [{"config": s["config"], "seed": seed, "reason": f"seed re-run {seed} of a top-2 config"}
                     for seed in (1, 2) if seed not in have]
         return out
+
+
+OBJECTIVE = ("minimise the score of the magnetic-2 fine-tune: the mean over energy, forces, stress and moments of each "
+             "term's validation RMSE at the best epoch over its epoch-1 value. Trials marked diverged, unstable or "
+             "serialized are not results: avoid the settings that diverged, and do not re-propose a serialized trial")
+REJECTED = ("diverged", "unstable", "serialized")
+
+
+def assess(text: str) -> tuple[str, dict]:
+    """Status and numeric metrics of a finished trainer log (see the module docstring)."""
+    epoch, total, best_val = BEST_EPOCH.findall(text)[-1]
+    vals = [float(v) for _, v in EPOCH_VAL.findall(text)]
+    terms = {int(e): dict((k, float(r)) for k, r in TERM_RMSE.findall(body)) for e, body in VAL_TERMS.findall(text)}
+    metrics = {"best_val_loss": float(best_val), "best_epoch": int(epoch), "epochs": int(total),
+               "spikes": sum(b > SPIKE_RATIO * a for a, b in zip(vals, vals[1:]) if a > 0),
+               "last_over_best": vals[-1] / float(best_val) if vals and float(best_val) > 0 else None}
+    first, at_best = terms.get(1, {}), terms.get(int(epoch), {})
+    for k, v in at_best.items():
+        metrics[f"val_rmse_{k}"] = v
+    ratios = [at_best[k] / first[k] for k in at_best if first.get(k)]
+    if ratios:
+        metrics["score"] = sum(ratios) / len(ratios)
+    if SERIALIZED in text:
+        return "serialized", metrics
+    if int(epoch) <= max(1, EARLY_BEST * int(total)):
+        return "diverged", metrics
+    if metrics["last_over_best"] is not None and metrics["last_over_best"] > LAST_OVER_BEST:
+        return "unstable", metrics
+    return "done", metrics
+
+
+def score(row: dict) -> float:
+    """Lower is better; trials logged before per-term lines fall back to the weighted loss."""
+    m = row["metrics"]
+    return m.get("score", m["best_val_loss"])
