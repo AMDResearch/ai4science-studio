@@ -9,7 +9,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import approvals, graph, launch, policy
+from .agent_log import AgentLog
 from .state import State
+
+MONITORS = ["stage states (agents/state.json)", "stage prerequisites (campaign.yaml)", "stage script exit codes",
+            "signed approvals and the node-hour ledger (agents/approvals, ledger.jsonl)"]
 
 
 def ready(campaign: graph.Campaign, state: State, sid: str) -> tuple[bool, str]:
@@ -29,6 +33,8 @@ def ready(campaign: graph.Campaign, state: State, sid: str) -> tuple[bool, str]:
 def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False) -> list[tuple[str, str, str]]:
     campaign = graph.load(campaign_yaml)
     state = State(output_dir)
+    alog = AgentLog(output_dir, "coordinator", MONITORS)
+    cycle = alog.next_cycle()
     report = []
     for sid in campaign.order:
         st = campaign.stages[sid]
@@ -42,7 +48,7 @@ def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False) -> l
             continue
         execute, env_extra, note = _execute_decision(st, output_dir, plan_only, current)
         rc, log = launch.run_stage(campaign_yaml, sid, output_dir=output_dir, execute=execute,
-                                   env_extra=env_extra, log_dir=output_dir / "agents" / "logs")
+                                   env_extra=env_extra, log_dir=output_dir / "agents" / "stage-logs")
         new = policy.state_for(rc, mode="execute" if execute else "plan", optional=st.optional)
         if new == "planned" and not st.needs_approval and not st.compute:
             new = "done"  # a CPU stage without approval is complete after its default run
@@ -50,6 +56,17 @@ def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False) -> l
             new = "awaiting_approval"
         state.record(sid, state=new, exit_code=rc, mode="execute" if execute else "plan", log=str(log), note=note)
         report.append((sid, new, note or f"exit {rc}, log {log}"))
+        alog.write(cycle, subject=sid, observations={
+            "previous_state": current, "prerequisites": sorted(st.prereqs), "needs_approval": st.needs_approval,
+            "approval": note or None, "mode": "execute" if execute else "plan", "exit_code": rc,
+            "stage_log": str(log)}, decision=new,
+            reason=f"exit {rc} -> {new}" + (" (retried next tick)" if new in policy.RETRY_STATES else
+                                             " (halted: a person acts)" if new in policy.HALT_STATES else ""))
+    waiting = {r[0]: r[2] for r in report if r[1] == "waiting"}
+    alog.write(cycle, subject="tick summary", observations={
+        "states": {r[0]: r[1] for r in report}, "waiting_on": waiting},
+        decision="tick complete", reason=f"{sum(r[1] == 'done' for r in report)} done, {len(waiting)} waiting, "
+                                         f"{sum(r[1] in policy.HALT_STATES for r in report)} halted")
     state.save()
     return report
 

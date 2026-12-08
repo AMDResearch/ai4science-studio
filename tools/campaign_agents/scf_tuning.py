@@ -21,6 +21,10 @@ from pathlib import Path
 import yaml
 
 from . import approvals, search
+from .agent_log import AgentLog
+
+MONITORS = ["pw.x convergence at conv_thr 1e-9 per frame", "wall time and SCF iterations per frame",
+            "total energy and forces vs the baseline setting", "approved node-hours and the ledger"]
 
 SCOPE = "scf_tuning"
 CONV_THR = 1.0e-9
@@ -204,6 +208,17 @@ class SCFTuning:
                   "trials": rows, "note": "a person signs off before the recommendation is applied"}
         (self.root / group).mkdir(parents=True, exist_ok=True)
         (self.root / group / "best.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        AgentLog(self.output_dir, "scf_tuning", MONITORS).write(
+            len({r.get("job") for r in self.trials(group).all() if r.get("job")}) or 1, label=group,
+            subject=f"group {group}", observations={
+                "conv_thr": CONV_THR, "baseline": baseline["config"], "baseline_median_wall_s": base_wall,
+                "trials": [{k: r[k] for k in ("config", "median_wall_s", "max_iterations", "accepted", "rejected_because")}
+                           for r in rows]},
+            decision=f"recommend {record['recommended']}" + (" (faster setting)" if adopt else " (keep the baseline)"),
+            reason=(f"converged on every frame, same energy and forces, median wall {winner['median_wall_s']:.0f} s vs "
+                    f"{base_wall:.0f} s" if adopt else
+                    f"no accepted setting is at least {acc['min_speedup']:.0%} faster than the baseline")
+            + f"; electron_maxstep = {ms['margin']} x worst iterations ({chosen['max_iterations']})")
         return record
 
 

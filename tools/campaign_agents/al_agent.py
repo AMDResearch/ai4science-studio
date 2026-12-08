@@ -17,6 +17,12 @@ from pathlib import Path
 
 import yaml
 
+from .agent_log import AgentLog
+
+MONITORS = ["uq check of the fixed AL_MIN_UNC 0.02 on the cycle's new labels (missed fraction)",
+            "DFT labels bought this cycle and in total", "AL_N_SELECT / AL_MAX_DFT budget and its limits",
+            "trend of the missed fraction over grown cycles"]
+
 
 class ALAgent:
     def __init__(self, campaign_dir: Path, output_dir: Path):
@@ -93,6 +99,14 @@ class ALAgent:
         with self.log.open("a") as fh:
             fh.write(json.dumps(row, sort_keys=True) + "\n")
         self._write_env(row)
+        AgentLog(self.output_dir, "al", MONITORS).write(row["cycle"], subject=f"ensemble {ensemble}", observations={
+            "uq_check": {k: check.get(k) for k in ("n_labels", "n_above_target", "n_missed", "missed_fraction",
+                                                     "max_missed_fraction", "threshold", "fails")},
+            "budget_this_cycle": budget, "dft_used_this_cycle": int(dft_used), "dft_total": total,
+            "failed_checks_in_a_row": failed_streak, "limits": self.cfg["stop"] | {"ceiling": g["max_dft_ceiling"]}},
+            decision=decision if decision == "stop" else
+            f"{decision}: next cycle AL_N_SELECT={row['next_n_select']}, AL_MAX_DFT={row['next_max_dft']}",
+            reason=reason)
         return row
 
     def _write_env(self, row: dict) -> None:

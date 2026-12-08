@@ -369,6 +369,33 @@ class ALAgentTest(unittest.TestCase):
             self.assertEqual(store.load("abc")["min_unc_eV_per_A"], 0.02)
 
 
+class AgentLogTest(unittest.TestCase):
+    def test_each_agent_logs_monitors_observations_and_decision_per_cycle(self):
+        from campaign_agents import al_agent
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = al_agent.ALAgent(CAMP, out)
+            agent.decide({"fails": True, "n_above_target": 50, "missed_fraction": 0.3}, dft_used=200, ensemble="e1")
+            agent.decide({"fails": False, "n_above_target": 50, "missed_fraction": 0.05}, dft_used=400, ensemble="e2")
+            store = uq_calibration.Store(out)
+            store.save("e2", [], 0.02, {"fixed_threshold_check": uq_calibration.missed([0.03], [0.03], target=0.02)})
+            hp = hpo.HPO(CAMP, out, out / "data", out / "init")
+            hp.next_batch(campaign_data=None, use_llm=False)
+            logs = out / "agents" / "logs"
+            self.assertEqual(sorted(p.name for p in logs.iterdir()), ["al", "hpo", "uq"])
+            self.assertEqual(sorted(p.name for p in (logs / "al").iterdir()), ["cycle-001", "cycle-002"])
+            e = json.loads((logs / "al" / "cycle-001" / "log.jsonl").read_text().splitlines()[0])
+            self.assertTrue(e["monitors"])
+            self.assertEqual(e["observations"]["uq_check"]["missed_fraction"], 0.3)
+            self.assertTrue(e["decision"].startswith("grow"))
+            self.assertIn("check failed", e["reason"])
+            txt = (logs / "al" / "cycle-002" / "log.txt").read_text()
+            for word in ("monitors:", "observed:", "decision: continue", "why: check passed"):
+                self.assertIn(word, txt)
+            self.assertTrue((logs / "hpo" / "cycle-001" / "log.txt").is_file())
+            self.assertTrue((logs / "uq" / "cycle-001" / "log.jsonl").is_file())
+
+
 class PolicyTest(unittest.TestCase):
     def test_exit_codes(self):
         self.assertEqual(policy.state_for(0, mode="plan", optional=False), "planned")

@@ -15,6 +15,10 @@ import re
 from pathlib import Path
 
 from . import approvals
+from .agent_log import AgentLog
+
+MONITORS = ["ensemble disagreement vs the real DFT force error on labelled frames",
+            "frames with error above AL_TARGET_FORCE_ERR that the fixed AL_MIN_UNC 0.02 would skip"]
 
 FIXED_MIN_UNC = 0.02  # eV/A, owner decision 2026-12-08: fixed, never derived or changed
 MAX_MISSED = 0.10  # the fixed threshold may skip at most 10 % of the frames whose error exceeds the target
@@ -76,6 +80,7 @@ class Store:
 
     def save(self, digest: str, members: list[dict], target: float, report: dict) -> dict:
         self.root.mkdir(parents=True, exist_ok=True)
+        self._log(1, digest, "held-out check after retraining", report["fixed_threshold_check"])
         return self._write({
             "ensemble_hash": digest, "members": members, "target_force_err_eV_per_A": target,
             "min_unc_eV_per_A": FIXED_MIN_UNC,
@@ -87,7 +92,14 @@ class Store:
         rec = self.load(digest)
         rec["checks"].append({**check, "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
         rec["failed"] = rec["failed"] or check["fails"]
+        self._log(len(rec["checks"]) + 1, digest, "cycle check on new labels", check)
         return self._write(rec)
+
+    def _log(self, cycle: int, digest: str, subject: str, check: dict) -> None:
+        AgentLog(self.root.parent.parent, "uq", MONITORS).write(cycle, subject=f"ensemble {digest}: {subject}",
+            observations=check, decision="fail" if check["fails"] else "pass",
+            reason=f"{check['n_missed']} of {check['n_above_target']} frames with force error above the target had "
+                   f"disagreement below {FIXED_MIN_UNC} ({check['missed_fraction']:.0%}; limit {MAX_MISSED:.0%})")
 
     def gate(self, digest: str, output_dir: Path, agent=None) -> tuple[int, str]:
         """Exit code for the next AL cycle: 0 run, 3 not checked yet (retry after `uq calibrate`), 5 failed (owner decides),

@@ -19,6 +19,10 @@ import subprocess
 from pathlib import Path
 
 from . import approvals, search
+from .agent_log import AgentLog
+
+MONITORS = ["trial status (trials.jsonl)", "best validation loss per trial (trainer log)",
+            "seed-to-seed spread of the top configurations", "approved node-hours and the ledger"]
 
 SCOPE = "finetune_hpo"
 NODE_HOURS_PER_JOB = 4.0  # one Lux node, the 4 h wall time of the training job
@@ -43,6 +47,21 @@ class HPO:
         self.job = campaign_dir / "deployments-lux" / "campaigns" / "finetune-ensemble" / "ft_ensemble_job.sbatch"
 
     def next_batch(self, *, campaign_data: dict | None, use_llm: bool, seed: int = 0) -> list[dict]:
+        batch = self._next_batch(campaign_data=campaign_data, use_llm=use_llm, seed=seed)
+        done = [r for r in self.trials.all() if r.get("status") == "done"]
+        best = min(done, key=lambda r: r["metrics"]["best_val_loss"], default=None)
+        AgentLog(self.output_dir, "hpo", MONITORS).write(self._cycle(), subject="next batch", observations={
+            "trials_done": len(done), "trials_failed": sum(r.get("status") == "failed" for r in self.trials.all()),
+            "trials_running": sum(r.get("status") == "submitted" for r in self.trials.all()),
+            "best_so_far": best and {"config": best["config"], "best_val_loss": best["metrics"]["best_val_loss"]},
+            "proposed": batch}, decision=f"propose {len(batch)} trials",
+            reason="; ".join(sorted({b['reason'] for b in batch})) or "no new configuration left in the space")
+        return batch
+
+    def _cycle(self) -> int:
+        return 1 + len({r.get("job") for r in self.trials.all() if r.get("job")})
+
+    def _next_batch(self, *, campaign_data: dict | None, use_llm: bool, seed: int = 0) -> list[dict]:
         done = self.trials.all()
         n = TRIALS_PER_JOB
         if not done:
@@ -146,6 +165,12 @@ class HPO:
                           "Confirmed needs 3 seeds and a margin over the baseline larger than the seed spread."}
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "best.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        AgentLog(self.output_dir, "hpo", MONITORS).write(max(1, self._cycle() - 1), subject="winner", observations={
+            "ranking_top5": scored[:5], "baseline": baseline, "winner": winner},
+            decision="adopt the winner (best.env written)" if confirmed else "keep the current settings",
+            reason=("3 seeds and a margin over the baseline larger than the seed spread" if confirmed else
+                    f"winner has {winner['n_seeds']} seed(s); needs 3 and a margin over the baseline larger than "
+                    "the seed spread"))
         if confirmed:
             (self.root / "best.env").write_text(
                 "# Written by the HPO agent: confirmed fine-tune settings. Source before stages/finetune.sh.\n"
