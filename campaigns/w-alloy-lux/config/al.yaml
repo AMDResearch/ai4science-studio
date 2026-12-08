@@ -32,10 +32,9 @@ vars:
   AL_MAG_STATES: "[nonmagnetic]"   # 300 K: [nonmagnetic, antiferromagnetic]
   AL_TARGET_FORCE_ERR: "0.02"  # eV/A, per-frame force MAE above which a frame must be labelled. Owner decision
                                # 2026-12-08: fixed accuracy target, never changed to save DFT.
-  AL_MIN_UNC: "0.02"       # eV/A, ensemble force disagreement that corresponds to the target. Starting value (= target)
-                           # for an uncalibrated ensemble only: `campaign_agents uq calibrate` derives it per ensemble
-                           # from held-out labels (ensemble-uq.env, recorded with the model hashes); `uq check` re-tests
-                           # it on every cycle's new labels and blocks the next cycle if it under-predicts the error.
+  AL_MIN_UNC: "0.02"       # eV/A, ensemble force disagreement threshold. Owner decision 2026-12-08: FIXED at 0.02 for
+                           # every cycle and ensemble; never derived, recalibrated or changed. `campaign_agents uq`
+                           # only checks it on held-out and new labels and refuses a cycle when it fails.
   AL_SEED: "0"
 
 random_seed: ${AL_SEED}

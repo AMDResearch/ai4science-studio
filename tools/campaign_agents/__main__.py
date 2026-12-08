@@ -4,7 +4,7 @@
   tick     CAMPAIGN.yaml [--plan-only]        advance every ready stage once
   hpo      CAMPAIGN.yaml plan|submit|collect|best|reruns  [--data DIR --init DIR] [--llm] [--dry-run]
   scf      CAMPAIGN.yaml GROUP plan|submit|collect|best   [--llm] [--dry-run]
-  uq       CAMPAIGN.yaml calibrate|check|gate --models DIR... [--labels FILE]
+  uq       CAMPAIGN.yaml calibrate|check|gate --models DIR... [--labels FILE]   (checks the FIXED AL_MIN_UNC 0.02)
 
 OUTPUT_DIR (env, or --output-dir) is the campaign run directory, as for the stage scripts.
 """
@@ -123,13 +123,12 @@ def main(argv=None) -> int:
         if action == "calibrate":
             rec = store.save(digest, members, target, uq_calibration.calibrate(scores, errors, target=target,
                                                                                 partition="validation"))
-            print(json.dumps({k: rec[k] for k in ("ensemble_hash", "target_force_err_eV_per_A", "min_unc_eV_per_A")}))
+            print(json.dumps({k: rec[k] for k in ("ensemble_hash", "target_force_err_eV_per_A", "min_unc_eV_per_A", "failed")}))
+            return 3 if rec["failed"] else 0
         elif action == "check":
-            rec = store.load(digest)
-            check = uq_calibration.under_predicts(scores, errors, target=target, threshold=rec["min_unc_eV_per_A"])
-            rec = store.add_check(digest, check)
-            print(json.dumps(check))
-            return 3 if rec["stale"] else 0
+            rec = store.add_check(digest, uq_calibration.missed(scores, errors, target=target))
+            print(json.dumps(rec["checks"][-1]))
+            return 3 if rec["failed"] else 0
     return 0
 
 

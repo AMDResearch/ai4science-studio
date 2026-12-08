@@ -223,48 +223,45 @@ class HPOTest(unittest.TestCase):
 
 
 class UQCalibrationTest(unittest.TestCase):
-    def test_target_is_fixed_in_al_yaml(self):
+    def test_threshold_and_target_are_fixed_in_al_yaml(self):
+        v = uq_calibration.al_vars(CAMP / "config" / "al.yaml")
+        self.assertEqual((v["AL_MIN_UNC"], v["AL_TARGET_FORCE_ERR"]), ("0.02", "0.02"))
         self.assertEqual(uq_calibration.target_from(CAMP / "config" / "al.yaml"), 0.02)
+        self.assertEqual(uq_calibration.FIXED_MIN_UNC, 0.02)
 
-    def test_store_gate_and_cycle_check(self):
+    def test_check_only_blocks_never_changes_the_threshold(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
             store = uq_calibration.Store(out)
-            ok, msg = store.gate("abc")
-            self.assertFalse(ok)
-            report = {"min_unc_for_target": 0.015, "screening": {"score_threshold": 0.015}}
-            store.save("abc", [{"logdir": "m0", "checkpoint_sha256": "00"}], 0.02, report)
+            self.assertFalse(store.gate("abc")[0])
+            good = uq_calibration.missed([0.03, 0.01, 0.05], [0.03, 0.01, 0.04], target=0.02)
+            rec = store.save("abc", [{"logdir": "m0", "checkpoint_sha256": "00"}], 0.02, {"fixed_threshold_check": good})
+            self.assertEqual(rec["min_unc_eV_per_A"], 0.02)
             self.assertTrue(store.gate("abc")[0])
-            self.assertIn("AL_MIN_UNC=0.015", (out / "agents" / "uq-calibration" / "ensemble-uq.env").read_text())
-            good = uq_calibration.under_predicts([0.03, 0.01, 0.05], [0.03, 0.01, 0.04], target=0.02, threshold=0.015)
-            self.assertFalse(store.add_check("abc", good)["stale"])
-            bad = uq_calibration.under_predicts([0.005, 0.01, 0.05], [0.03, 0.04, 0.04], target=0.02, threshold=0.015)
-            self.assertTrue(bad["under_predicts"])
-            store.add_check("abc", bad)
+            bad = uq_calibration.missed([0.005, 0.01, 0.05], [0.03, 0.04, 0.04], target=0.02)
+            self.assertTrue(bad["fails"])
+            rec = store.add_check("abc", bad)
+            self.assertEqual(rec["min_unc_eV_per_A"], 0.02)
             ok, msg = store.gate("abc")
             self.assertFalse(ok)
-            self.assertIn("recalibrate", msg)
+            self.assertIn("not changed", msg)
+            self.assertFalse((out / "agents" / "uq-calibration" / "ensemble-uq.env").exists())
 
     def test_engine_calibration_when_importable(self):
         try:
-            import numpy as np  # noqa: F401
+            import numpy as np
             from matsim_agents.workflows.active_learning.uncertainty import calibrate_uncertainty  # noqa: F401
         except ImportError:
             self.skipTest("matsim_agents not importable")
-        import numpy as np
         rng = np.random.default_rng(0)
         err = rng.uniform(0.0, 0.06, 200)
-        scores = err * 0.8 + rng.normal(0, 0.002, 200)
-        rep = uq_calibration.calibrate(scores, err, target=0.02, partition="validation")
+        rep = uq_calibration.calibrate(err * 1.2 + rng.normal(0, 0.001, 200), err, target=0.02, partition="validation")
         self.assertGreater(rep["spearman_score_vs_error"], 0.9)
-        # scores ~ 0.8 x error: the level that catches 90 % of frames above 0.02 lies just above 0.8 x 0.02.
-        self.assertTrue(0.015 < rep["min_unc_for_target"] < 0.022, rep["min_unc_for_target"])
-        check = uq_calibration.under_predicts(scores, err, target=0.02, threshold=rep["min_unc_for_target"])
-        self.assertFalse(check["under_predicts"])
-        self.assertIsNone(uq_calibration.calibrate(scores[:20], err[:20] * 0.1, target=0.02,
-                                                   partition="validation")["min_unc_for_target"])
+        self.assertFalse(rep["fixed_threshold_check"]["fails"])
+        rep = uq_calibration.calibrate(err * 0.3, err, target=0.02, partition="validation")
+        self.assertTrue(rep["fixed_threshold_check"]["fails"])  # under-confident ensemble: cycle refused
         with self.assertRaises(ValueError):
-            uq_calibration.calibrate(scores, err, target=0.02, partition="test")
+            uq_calibration.calibrate(err, err, target=0.02, partition="test")
 
 
 class PolicyTest(unittest.TestCase):
