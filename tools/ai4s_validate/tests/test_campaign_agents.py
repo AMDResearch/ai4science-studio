@@ -26,7 +26,7 @@ class GraphTest(unittest.TestCase):
 
 
 class CoordinatorTest(unittest.TestCase):
-    def _campaign(self, tmp: Path, scripts: dict[str, int], extra=None) -> Path:
+    def _campaign(self, tmp: Path, scripts: dict[str, int], extra=None, outputs=None) -> Path:
         lines = ["schema_version: '2'", "name: t", "site: lux", "stages:"]
         for sid, (rc, nxt, approval) in scripts.items():
             s = tmp / f"{sid}.sh"
@@ -36,6 +36,10 @@ class CoordinatorTest(unittest.TestCase):
                       f"    compute: {str(approval).lower()}", f"    needs_approval: {str(approval).lower()}", "    uses: []"]
         p = tmp / "campaign.yaml"
         p.write_text("\n".join(lines + (extra or [])) + "\n")
+        (tmp / "config").mkdir(exist_ok=True)
+        specs = {sid: ({"outputs": (outputs or {})[sid]} if sid in (outputs or {}) else {}) for sid in scripts}
+        (tmp / "config" / "stage-agents-lux.yaml").write_text(
+            json.dumps({"groups": {"g": {"stages": specs}}, "suspicious_patterns": ["WARNING"]}))
         return p
 
     def _fake_launch(self, campaign_yaml, sid, *, output_dir, execute, env_extra, log_dir):
@@ -77,6 +81,32 @@ class CoordinatorTest(unittest.TestCase):
             camp = self._campaign(tmp, {"a": (5, "[b]", False), "b": (0, "[]", False)})
             rows = dict((r[0], r[1]) for r in coordinator.tick(camp, tmp / "out"))
             self.assertEqual(rows, {"a": "blocked_decision", "b": "waiting"})
+
+    def test_reviewer_holds_dependents_clerk_drafts_and_reporter_writes(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            out = tmp / "out"
+            camp = self._campaign(tmp, {"a": (0, "[b]", True), "b": (0, "[]", False), "c": (0, "[]", True)},
+                                  outputs={"a": ["a-result.json"]})
+            coordinator.tick(camp, out)
+            self.assertTrue((out / "agents" / "approval-requests" / "a.yaml").is_file())
+            self.assertFalse((out / "agents" / "approvals" / "a.yaml").exists())  # the clerk never approves
+            ap = out / "agents" / "approvals"
+            ap.mkdir(parents=True)
+            (ap / "a.yaml").write_text(f"scope: a\napproved_by: owner\napproved_on: {dt.date.today()}\n"
+                                       f"expires: {dt.date.today() + dt.timedelta(days=1)}\naccount: lrn130\nmax_node_hours: 5\n")
+            rows = dict((r[0], r[1:]) for r in coordinator.tick(camp, out))  # a executes; its output is missing
+            self.assertEqual(rows["a"][0], "done")
+            self.assertIn("failed", rows["a"][1])
+            rows = dict((r[0], r[1:]) for r in coordinator.tick(camp, out))
+            self.assertEqual(rows["b"][0], "waiting")
+            self.assertIn("held by the reviewer", rows["b"][1])
+            logs = out / "agents" / "logs"
+            self.assertTrue({"coordinator", "g", "reviewer", "clerk", "reporter"} <= {p.name for p in logs.iterdir()})
+            rv = json.loads((logs / "reviewer" / "cycle-002" / "log.jsonl").read_text().splitlines()[0])
+            self.assertEqual(rv["decision"], "hold dependents")
+            self.assertIn("output missing: a-result.json", rv["reason"])
+            self.assertIn("| a | done | failed |", (out / "agents" / "report.md").read_text())
 
 
 class ApprovalTest(unittest.TestCase):
@@ -367,6 +397,34 @@ class ALAgentTest(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn("AL_MAX_DFT=400", msg)
             self.assertEqual(store.load("abc")["min_unc_eV_per_A"], 0.02)
+
+
+class StageAgentsTest(unittest.TestCase):
+    def test_every_campaign_stage_has_exactly_one_group(self):
+        from campaign_agents import stage_agents
+        groups, _ = stage_agents.load_groups(CAMP)
+        self.assertEqual(set(groups), set(graph.load(CAMP / "campaign.yaml").stages))
+        self.assertEqual(set(groups.values()),
+                         {"setup", "radiation", "dft", "model", "physics", "kinetics", "classification"})
+
+    def test_verdicts_from_log_patterns(self):
+        from campaign_agents import stage_agents
+        _, cfg = stage_agents.load_groups(CAMP)
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            log = out / "pytest.log"
+            log.write_text("37 passed, 1 warning\n")
+            ok = stage_agents.review_stage(out, "offline_checks", cfg["specs"]["offline_checks"], cfg["suspicious"],
+                                           exit_code=0, mode="plan", log=log)
+            self.assertEqual(ok["verdict"], "ok")
+            log.write_text("35 passed, 2 failed\n")
+            bad = stage_agents.review_stage(out, "offline_checks", cfg["specs"]["offline_checks"], cfg["suspicious"],
+                                            exit_code=0, mode="plan", log=log)
+            self.assertEqual(bad["verdict"], "failed")
+            log.write_text("RADIATION INPUTS: staged; spectrum NOT_VALIDATED\n")
+            sus = stage_agents.review_stage(out, "radiation_inputs", cfg["specs"]["radiation_inputs"],
+                                            cfg["suspicious"], exit_code=0, mode="plan", log=log)
+            self.assertEqual(sus["verdict"], "suspicious")
 
 
 class AgentLogTest(unittest.TestCase):

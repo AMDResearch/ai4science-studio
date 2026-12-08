@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import approvals, graph, launch, policy
+from . import approvals, graph, launch, policy, stage_agents
 from .agent_log import AgentLog
 from .state import State
 
@@ -27,10 +27,13 @@ def ready(campaign: graph.Campaign, state: State, sid: str) -> tuple[bool, str]:
     waiting = [p for p in sorted(st.prereqs) if state.stage(p)["state"] not in ("done", "skipped")]
     if waiting:
         return False, "waits for " + ", ".join(waiting)
+    held = [p for p in sorted(st.prereqs) if (stage_agents.Reviews(state.root.parent).get(p) or {}).get("verdict") == "failed"]
+    if held:
+        return False, "held by the reviewer: " + ", ".join(held) + " failed review"
     return True, ""
 
 
-def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False) -> list[tuple[str, str, str]]:
+def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False, use_llm: bool = False) -> list[tuple[str, str, str]]:
     campaign = graph.load(campaign_yaml)
     state = State(output_dir)
     alog = AgentLog(output_dir, "coordinator", MONITORS)
@@ -55,7 +58,12 @@ def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False) -> l
         if new == "planned" and st.needs_approval:
             new = "awaiting_approval"
         state.record(sid, state=new, exit_code=rc, mode="execute" if execute else "plan", log=str(log), note=note)
-        report.append((sid, new, note or f"exit {rc}, log {log}"))
+        review = stage_agents.run_group_and_review(
+            output_dir, campaign_yaml.parent, cycle, sid, exit_code=rc, mode="execute" if execute else "plan",
+            log=log, campaign_data=campaign.data, use_llm=use_llm)
+        if new == "awaiting_approval" and not note.startswith("approved"):
+            stage_agents.draft_approval(output_dir, st, cycle)
+        report.append((sid, new, (f"{note}; " if note else "") + f"exit {rc}, review {review['verdict']}"))
         alog.write(cycle, subject=sid, observations={
             "previous_state": current, "prerequisites": sorted(st.prereqs), "needs_approval": st.needs_approval,
             "approval": note or None, "mode": "execute" if execute else "plan", "exit_code": rc,
@@ -68,6 +76,7 @@ def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False) -> l
         decision="tick complete", reason=f"{sum(r[1] == 'done' for r in report)} done, {len(waiting)} waiting, "
                                          f"{sum(r[1] in policy.HALT_STATES for r in report)} halted")
     state.save()
+    stage_agents.report(output_dir, campaign, cycle)
     return report
 
 

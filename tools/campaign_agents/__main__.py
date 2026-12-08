@@ -71,7 +71,7 @@ def main(argv=None) -> int:
     if a.command == "status":
         _table(coordinator.status(campaign_yaml, out))
     elif a.command == "tick":
-        _table(coordinator.tick(campaign_yaml, out, plan_only=a.plan_only))
+        _table(coordinator.tick(campaign_yaml, out, plan_only=a.plan_only, use_llm=a.llm))
     elif a.command == "hpo":
         action = (a.args or ["plan"])[0]
         agent = hpo.HPO(cdir, out, Path(a.data or out / "finetune" / "data"),

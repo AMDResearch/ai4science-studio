@@ -1,0 +1,52 @@
+# Stage-group agents of the W-alloy campaign (tools/campaign_agents/stage_agents.py).
+# Every stage of campaign.yaml belongs to exactly one group. After a stage runs, its group agent and the reviewer read
+# the stage log and the outputs listed here (paths relative to OUTPUT_DIR) and write a verdict: ok, suspicious, failed.
+# A verdict never changes a physics setting and never approves compute. A "failed" review halts the stage's dependents.
+groups:
+  setup:
+    stages:
+      stage_pseudopotentials: {}
+      offline_checks: {outputs: [logs/pytest.log], log_must_match: ['\d+ passed'], log_must_not_match: ['\d+ failed']}
+      generate_inputs: {outputs: [campaign-inputs.tgz], log_must_match: ['PREPARED'], log_must_not_match: ['BLOCKED']}
+      higher_level_dry_runs: {}
+  radiation:
+    stages:
+      demo_sector_transport: {outputs: [radiation/demo-sector/neutron-spectrum.json]}
+      radiation_inputs: {log_must_match: ['RADIATION INPUTS']}
+      pka_spectra: {outputs: [radiation/pka-spectrum.json]}
+      transmutation_timeline: {outputs: [radiation/transmutation-timeline.json]}
+  dft:
+    stages:
+      dft_1024_scf: {log_must_not_match: ['convergence NOT achieved', 'Error in routine']}
+      defect_migration: {outputs: [neb-config.yaml]}
+      dft_validation: {outputs: [dft-validation]}
+  model:
+    stages:
+      active_learning: {outputs: [al-campaign/al-production.yaml]}
+      finetune: {outputs: [finetune/handoff.env]}
+      finetune_ensemble: {outputs: [finetune-ensemble/ensemble.env]}
+      mlip_qualification: {outputs: [mlip-qualification]}
+      ood_committee: {outputs: [ood-committee]}
+  physics:
+    stages:
+      cascade_tde: {outputs: [cascade-tde]}
+      md_thermal_expansion: {outputs: [md-thermal-expansion]}
+      host_properties: {outputs: [host/W/summary.json]}
+      alloy_sro_mc: {outputs: [alloy/out/alloy.json]}
+      finite_temperature: {outputs: [finite-temperature/report.json]}
+      alloy_elastic: {outputs: [alloy-elastic/alloy-elastic.json]}
+      competing_phases: {outputs: [competing-phases/out/competing-phases-report.json]}
+  kinetics:
+    stages:
+      cascades: {outputs: [cascades/cascade.yaml]}
+      defect_catalog: {outputs: [catalog/manifest.json]}
+      defect_neb_mlip: {outputs: [neb-mlip-config.yaml]}
+      kmc: {outputs: [kmc/network.json]}
+      kinetics_sources: {outputs: [kinetics/sources.json]}
+      cluster_dynamics: {outputs: [cluster-dynamics]}
+  classification:
+    stages:
+      material_classification: {outputs: [material-classification]}
+# Outputs are required only after an execute-mode run; a plan-mode run is reviewed on its log alone.
+# Log lines that make any stage suspicious (reported, never fatal on their own).
+suspicious_patterns: ['NOT_VALIDATED', 'EXPLORATORY', 'WARNING', 'NaN', 'nan eV']
