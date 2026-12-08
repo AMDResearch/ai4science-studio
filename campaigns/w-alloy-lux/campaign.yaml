@@ -38,7 +38,7 @@ description: >
   new stage (engine scripts/diagnostics/alloy_elastic.py).
   competing_phases (alloy convex hull against Laves/A15/sigma/unary phases, plus Re/Os-doped variants) and
   transmutation_timeline (Re/Os versus irradiation time from a stored OpenMC inventory) need engine PR #164, which is in
-  engine.commit (3d5c0eb3); both exit 6 on an engine checkout without it. The defect catalog adds He/H bubbles (same PR).
+  engine.commit (1aae4b4c); both exit 6 on an engine checkout without it. The defect catalog adds He/H bubbles (same PR).
   Every HydraGNN stage now runs with spin 1.0 (the qualification and host/alloy properties previously ran at the engine
   default). Stage scripts default to plan/preview; nothing in these stages has been run on a GPU. defect_catalog, defect_neb_mlip and kmc use the engine kinetics/defect-catalog PR (#128),
   included in engine.commit.
@@ -55,13 +55,15 @@ description: >
   Pin bumped 2026-12-08 to 3d5c0eb3 (ORNL main; #171 HydraGNN fine-tune fixes and lr 3e-5, #172 16-node 1,024-atom
   runs, #173 per-variant fine-tune settings): finetune_ensemble and the HPO agent use the engine job; the
   Studio copy ft_ensemble_job.sbatch is removed.
+  Pin bumped 2026-12-08 to 1aae4b4c (ORNL main; #175 parallel Lux variants, #176-#177 docs, #178 checkpoint-restart:
+  per-epoch fine-tune checkpoints, Lux job skip/resume/requeue, neb mlip --resume used by defect_neb_mlip).
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 3d5c0eb396093af023f5aa1129b74b7d4666ccca
+  commit: 1aae4b4ce6a7295d16edb59afab800e434a7468e
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it
