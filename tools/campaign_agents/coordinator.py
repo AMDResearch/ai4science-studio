@@ -112,10 +112,15 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
     except approvals.ApprovalError:
         own = None
     if own is not None:
-        if auth.ledger.used(st.id) >= own.max_node_hours:
+        left = own.max_node_hours - auth.ledger.used(st.id)
+        if left <= 1e-9:
             return False, {}, f"approval budget of {own.max_node_hours} node-hours is used"
-        return True, {"MATSIM_MAX_NODE_HOURS": f"{own.max_node_hours:g}", "ACCOUNT": own.account}, \
-            f"approved by {own.approved_by}"
+        try:
+            auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", left)
+        except approvals.ApprovalError as exc:
+            return False, {}, str(exc)
+        return True, {"MATSIM_MAX_NODE_HOURS": f"{left:g}", "ACCOUNT": own.account}, \
+            f"approved by {own.approved_by} ({left:g} node-hours reserved, counted in the envelope)"
     if st.outside_envelope:
         return False, {}, f"{st.id} is outside the envelope: it needs agents/approvals/{st.id}.yaml"
     if st.node_hours is None:

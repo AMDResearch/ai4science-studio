@@ -25,7 +25,8 @@ Budget envelope, OUTPUT_DIR/agents/approvals/envelope.yaml, signed once for a wh
     max_failed_fraction: 0.2     # stop when more than this fraction of the last 20 recorded jobs failed
 
 Inside the envelope agents submit without asking. A job that would break any cap is refused, never trimmed. Stages
-marked outside_envelope in campaign.yaml (single runs of hundreds of node-hours) still need their own approval.
+marked outside_envelope in campaign.yaml (single runs of hundreds of node-hours) still need their own approval, but
+while an envelope is signed every own-approved reservation also counts against its total (owner, 2026-12-08).
 The coordinator passes the job's node-hours to the engine as MATSIM_MAX_NODE_HOURS.
 """
 from __future__ import annotations
@@ -158,7 +159,17 @@ class Authority:
         """Check every cap, then reserve under the authority's scope. Refuses; never trims a job to fit."""
         appr = self.resolve(scope, outside_envelope=outside_envelope)
         if appr.scope != ENVELOPE:
+            try:
+                env = load(self.output_dir, ENVELOPE, today=self.today)
+            except ApprovalError:
+                env = None
+            if env is not None and self.ledger.used(ENVELOPE) + node_hours > env.max_node_hours + 1e-9:
+                raise ApprovalError(f"{scope}: {node_hours} node-hours would exceed the envelope total "
+                                    f"{env.max_node_hours} ({self.ledger.used(ENVELOPE):.1f} used or reserved)")
             self.ledger.reserve(appr, job, node_hours)
+            if env is not None:
+                self.ledger._append({"scope": ENVELOPE, "authority": scope, "for": scope, "kind": "reserved",
+                                     "job": job, "node_hours": node_hours})
             return appr
         caps, rows = appr.caps, self.ledger._rows()
         env_rows = [r for r in rows if r.get("authority") == ENVELOPE]

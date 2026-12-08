@@ -715,6 +715,21 @@ class EnvelopeTest(unittest.TestCase):
                 f"expires: {dt.date.today() + dt.timedelta(days=1)}\naccount: csc709\nmax_node_hours: 4\n")
             appr = approvals.Authority(out).reserve("finetune_hpo", "j", 4)
             self.assertEqual((appr.scope, appr.account), ("finetune_hpo", "csc709"))
+            self.assertEqual(approvals.Authority(out).status()["used_or_reserved"], 4)
+
+    def test_own_approval_outside_the_envelope_counts_against_its_total(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out, total=100, per_job=20)
+            (out / "agents" / "approvals" / "dft_1024_scf.yaml").write_text(
+                f"scope: dft_1024_scf\napproved_by: pi\napproved_on: {dt.date.today()}\n"
+                f"expires: {dt.date.today() + dt.timedelta(days=1)}\naccount: lrn130\nmax_node_hours: 500\n")
+            auth = approvals.Authority(out)
+            auth.reserve("dft_1024_scf", "probe", 32, outside_envelope=True)
+            self.assertEqual(auth.status()["used_or_reserved"], 32)
+            with self.assertRaisesRegex(approvals.ApprovalError, "envelope total"):
+                auth.reserve("dft_1024_scf", "scf", 80, outside_envelope=True)
+            self.assertEqual(auth.ledger.used("dft_1024_scf"), 32)
         c = graph.load(CAMP / "campaign.yaml")
         self.assertTrue(c.stages["dft_1024_scf"].outside_envelope and c.stages["defect_migration"].outside_envelope)
         for sid, st in c.stages.items():

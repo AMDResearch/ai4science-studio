@@ -40,6 +40,10 @@ Also record: account (`csc709` is the launcher default; `ven136`, `lrn130` are a
 
 NEB (`defect_migration`) is not approved by Decision 1: its endpoints are relaxed 1,024-atom cells and its cost is open.
 
+Budget (owner, 2026-12-08): every 1,024-atom run counts against the campaign envelope total of 15,000 node-hours. Each
+run still needs its own approval (`agents/approvals/dft_1024_scf.yaml`); a reservation that would take the envelope
+past its total is refused.
+
 ## Decision 2: First production active-learning cycle (stage `active_learning`)
 
 `config/al.yaml` is one iteration at one cell-size tier and one temperature. Engine defaults: tier 54 sites, 1,000 K, 5,000 MD steps, sample every 250 fs, 12 frames selected, 24 DFT labels, k-points 6x6x6. Tiers are 54, 128, 250, 432 sites (k 6, 5, 4, 3); temperatures 300, 1,000, 1,500, 2,000 K.
