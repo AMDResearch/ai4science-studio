@@ -31,6 +31,7 @@ The partition is `batch` with a 1-day limit, so one SCF needs chained jobs (chec
 
 Choose:
 - [x] Approve the 5a probe only (up to 16 node-hours); decide 5b from its measured per-iteration time and memory. Recommended. Approved 2026-12-07, account `lrn130`, no QoS. Job 467354 failed at start (no `pw.x` in the pin worktree); job 467391 (8 nodes, 2 h, `npool` 2) timed out without reaching SCF iteration 1 and gave no timing. Job 467391 used about 16 node-hours, the whole 5a allowance, so another probe needs a new approval.
+- [x] Approve a second 5a probe on 16 nodes (up to 32 node-hours). Approved 2026-12-08 by the owner, account `lrn130`, reservation `ces-dec8`. Job 470277: the pristine nonmagnetic input with `electron_maxstep` 3 and nothing else changed, 16 nodes, 2 h, `npool` 4, engine build `2a3c7844`, submitted 2026-12-08 17:06.
 - [ ] Approve 5b for the pristine nonmagnetic cell: ______ node-hours.
 - [ ] Hold DFT stages.
 
