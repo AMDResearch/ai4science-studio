@@ -25,7 +25,7 @@ Cutoffs 180/2160 Ry and the k floor are the owner's decision of 2026-12-05 for e
 run: k-points no coarser than 6x6x6 on the 54-site cell (|b_i|/n_i <= 0.1105 2pi/A, n*L >= 57 A). The 1,024-site cell keeps 3x3x3
 (n*L = 76 A, denser than the floor). Evidence: engine `docs/hydragnn-finetune-dataset-protocol.md` ("Round-0 k-point and cutoff
 checks") and `examples/fusion_bcc_1024/dft-parameterization.md`. degauss 0.010 (mv) stays until the smearing scan reports;
-conv_thr 1e-9, mixing_beta 0.2. The former 100/1200 Ry is retired. A magnetism
+conv_thr 1e-9, mixing_beta 0.1 (every W-alloy DFT calculation, including active-learning labels; owner decision 2026-12-08). The former 100/1200 Ry is retired. A magnetism
 block (Cr, starting 0.1) prepares every structure nonmagnetic, ferromagnetic and antiferromagnetic: **18 prepared entries
 (15 SCF + 3 NEB), none `INPUT_BLOCKED`**. Directories are state-qualified (`vacancy_nonmagnetic`, ...). Minimum pseudopotential
 cutoffs (53.793/645.077 Ry) are enforced in code. No converged 1,024-atom QE result exists. The former 51/650 Ry, 2x2x2 and nine-entry

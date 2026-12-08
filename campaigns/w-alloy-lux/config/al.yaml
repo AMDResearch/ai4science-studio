@@ -98,7 +98,7 @@ dft:
       Hf: Hf.pbe-spn-kjpaw_psl.1.0.0.UPF
       Mo: Mo.pbe-spn-kjpaw_psl.1.0.0.UPF
     functional: PBE
-    extra_electrons: {conv_thr: 1.0e-09, mixing_beta: 0.3, electron_maxstep: 300}
+    extra_electrons: {conv_thr: 1.0e-09, mixing_beta: 0.1, electron_maxstep: 300}  # 0.1: owner decision 2026-12-08, as hard-metal-conservative
     timeout_sec: 86400
     checkpoint: {enabled: true, margin_sec: 900}
 

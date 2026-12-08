@@ -23,7 +23,11 @@ matsim_agents active-learning validate-config "${AL_YAML}" 2>&1 | tee "${OUTPUT_
 PROD_AL="${MATSIM_AGENTS_REPO}/campaigns/wtacrvhfmo/al.yaml"
 if [[ -f "${PROD_AL}" ]]; then
   cp "${PROD_AL}" "${AL_DIR}/al-production.yaml"
-  echo "copied the engine production AL template to ${AL_DIR}/al-production.yaml"
+  # Owner decision 2026-12-08: mixing_beta 0.1 across the campaign (the engine template has 0.3).
+  sed -i -E 's/(mixing_beta: *)[0-9.]+/\10.1/' "${AL_DIR}/al-production.yaml"
+  grep -q 'mixing_beta: 0.1' "${AL_DIR}/al-production.yaml" \
+    || { echo "FAIL: could not set mixing_beta 0.1 in ${AL_DIR}/al-production.yaml" >&2; exit 1; }
+  echo "copied the engine production AL template to ${AL_DIR}/al-production.yaml (mixing_beta set to 0.1)"
 else
   echo "NOTE: ${PROD_AL} not found; the engine checkout predates PR #165" >&2
 fi
