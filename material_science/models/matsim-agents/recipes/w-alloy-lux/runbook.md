@@ -239,7 +239,7 @@ calls; measure one element before the rest. Cascades at 1,024 atoms with an MLIP
 | transmutation_timeline | `stages/transmutation_timeline.sh` | exit 3 until `INVENTORY_JSON`, `SPECTRUM_KIND`, `TIMELINE_CITATION` are set; `WRITE_DEPLETION=1` writes the depletion input | Re/Os/Ta/Hf/H/He atoms versus irradiation time from a stored OpenMC inventory (several steps); OpenMC is not run |
 | defect_catalog | `stages/defect_catalog.sh` | unchanged | Now also He/H bubbles (9 and 15 vacancies, 0.5/1/2 gas atoms per vacancy): +12 entries (168 to 180 on the engine branch) |
 
-Both new stages exit 6 on an engine checkout without engine PR #164; `engine.commit` (d48ea6a5) contains it. The defect catalog's `bubbles:` block is rejected by an engine
+Both new stages exit 6 on an engine checkout without engine PR #164; `engine.commit` (fb29dbf9) contains it. The defect catalog's `bubbles:` block is rejected by an engine
 without #164. Why BCC, and the risks these stages begin to screen: [bcc-justification.md](bcc-justification.md).
 
 ## Known limits of the MLIP results
