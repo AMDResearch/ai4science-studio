@@ -10,8 +10,9 @@
 # One `al run` is one iteration at ONE cell-size tier and ONE temperature (loop.n_iterations 1).
 # It scores the 10-member ensemble on MD frames, selects frames and labels them with QE. It does
 # not retrain: after a cycle the 10 members are fine-tuned on the accumulated dataset
-# (job-hydragnn-formation-ft-lux.sh, FT_SEED=0..9 and bootstrap resamples, stages/finetune_ensemble.sh, variant magnetic = 2, all from the branch-7
-# start FT_INIT=BEST6), and their log directories become AL_MODEL_0..9 of the next cycle.
+# (job-hydragnn-formation-ft-lux.sh, FT_SEED=0..9 and bootstrap resamples, stages/finetune_ensemble.sh, variant magnetic = 2, all from the
+# campaign starting model FT_INIT = fine-tune 1 'mh', docs/STARTING_MODEL_2026-12-08.md), and their log directories become AL_MODEL_0..9
+# of the next cycle.
 # trainer.enabled is therefore false.
 #
 # Per-run values (defaults are tier 54 at 1000 K):

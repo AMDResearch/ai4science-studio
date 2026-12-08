@@ -54,6 +54,24 @@ cd "${PROJECT_ROOT}" || exit 2
 # The engine installs a `matsim-agents` entry point (matsim_agents.cli:app) but has no __main__; call the app directly.
 matsim_agents() { "${MATSIM_PY}" -c 'from matsim_agents.cli import app; app()' "$@"; }
 
+# require_start_model DIR: a fine-tune initializer named in STARTING_MODEL_SHA256 must match its recorded checksum,
+# so an archived starting model cannot be swapped or edited unnoticed. Other initializers (branch-7) pass with a note.
+STARTING_MODEL_SHA256=(
+  "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms__mh/model:e9a197e5f6f76f01b44d3d382e4f5089d4fd1cb3060543b0d2cc4eaaa1c45cc9"
+  "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms-ctrl__ctrl/model:6cfdf55dc982ffe4a8382c3cdeca6e090f8285d0d37aff8217b36fe581fedac0"
+)
+require_start_model() {
+  local dir="$1" entry want have
+  for entry in "${STARTING_MODEL_SHA256[@]}"; do
+    [[ "${entry%:*}" == "${dir%/}" ]] || continue
+    want="${entry##*:}"
+    have="$(sha256sum "${dir}/ft_model.pk" 2>/dev/null | cut -d' ' -f1)"
+    [[ "${have}" == "${want}" ]] && { echo "starting model ${dir} (sha256 ${want:0:16}) verified"; return 0; }
+    echo "FAIL: starting model ${dir}/ft_model.pk has sha256 '${have:-missing}', recorded ${want}" >&2; return 8
+  done
+  echo "NOTE: initializer ${dir} is not a recorded campaign starting model (branch-7 or a later round)" >&2
+}
+
 # require_engine_pin: refuse to work unless the engine checkout is at engine.commit (campaign.yaml), or a descendant (warns).
 # Exit 7: not at the pin / unrelated history. Override (loudly): ENGINE_PIN_CHECK=skip. Expected sha: ENGINE_COMMIT or campaign.yaml.
 require_engine_pin() {

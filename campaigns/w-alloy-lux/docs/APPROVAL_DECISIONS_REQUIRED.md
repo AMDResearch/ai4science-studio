@@ -11,6 +11,7 @@ Updated 2026-12-08. Pin: engine `3d5c0eb3`. Only the dft_1024_scf 5a probe has b
 | SCF solver | engine profile `hard-metal-conservative` (mixing_beta 0.1, mixing_ndim 12); Studio does not patch `pw.in` | `campaign.yaml` `engine.scf_profile` |
 | MLIP | HydraGNN branch-7 (OMat24) only, spin 1.0 | `campaign.yaml` |
 | Fine-tune | stress weight 1.0; variants `mag` (moment head, `magnetic=2`) and `ctl` (`magnetic=0`) | `stages/finetune.sh` defaults (owner, 2026-12-06) |
+| Fine-tune start | fine-tune 1 `mh` (magnetic 2, lr 3e-5, weights 1/1), control from its `ctrl` twin; not qualified (initializer only) | `campaign.yaml` inputs `FT_INIT`, `FT_CONTROL_INIT` (owner, 2026-12-08; `docs/STARTING_MODEL_2026-12-08.md`) |
 | Active learning | engine production config: size-tiered labels, 10-member ensemble, mixing_beta 0.1 + mixing_ndim 12 (owner, 2026-12-08) | `config/al.yaml` (engine `campaigns/wtacrvhfmo/al.yaml` with those two changes) |
 | QE checkpoint/restart | 3,600 s segments | `config/qe-checkpoint-lux.yaml` |
 

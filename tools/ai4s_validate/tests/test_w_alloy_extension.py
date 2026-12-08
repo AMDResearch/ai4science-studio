@@ -266,3 +266,31 @@ def test_new_check_stages_declared_and_use_the_model_record():
         assert script.stat().st_mode & 0o111
         assert "\nrequire_qualified_model" in script.read_text()
     assert "provenance.json" in (CAMP / "stages" / "cascades.sh").read_text()
+
+
+def _start_model_run(tmp_path, model_dir):
+    env = dict(os.environ, MATSIM_AGENTS_REPO=str(tmp_path), MATSIM_PY=sys.executable, OUTPUT_DIR=str(tmp_path / "out"))
+    body = f"source {CAMP}/stages/_common.sh; STARTING_MODEL_SHA256=(\"{model_dir}:$(sha256sum {model_dir}/ft_model.pk.ref | cut -d' ' -f1)\"); require_start_model {model_dir}"
+    return subprocess.run(["bash", "-c", body], capture_output=True, text=True, env=env, cwd=tmp_path)
+
+
+def test_recorded_starting_model_is_checksum_verified(tmp_path):
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "ft_model.pk").write_bytes(b"weights")
+    (model / "ft_model.pk.ref").write_bytes(b"weights")
+    r = _start_model_run(tmp_path, model)
+    assert r.returncode == 0 and "verified" in r.stdout, r.stderr
+    (model / "ft_model.pk").write_bytes(b"edited")
+    r = _start_model_run(tmp_path, model)
+    assert r.returncode == 8 and "FAIL: starting model" in r.stderr
+
+
+def test_campaign_starting_model_inputs_match_the_recorded_checksums():
+    camp = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    common = (CAMP / "stages" / "_common.sh").read_text()
+    for name in ("FT_INIT", "FT_CONTROL_INIT"):
+        default = camp["inputs"][name]["default"]
+        assert f'"{default}:' in common, name
+    assert "STARTING_MODEL_2026-12-08.md" in camp["inputs"]["FT_INIT"]["description"]
+    assert (CAMP / "docs" / "STARTING_MODEL_2026-12-08.md").is_file()

@@ -27,6 +27,7 @@ N="${ENSEMBLE_SIZE:-10}"
 [[ "${N}" =~ ^[0-9]+$ && "${N}" -ge 2 ]] || { echo "FAIL: ENSEMBLE_SIZE=${N}; ensemble UQ needs at least 2 members" >&2; exit 5; }
 INIT="${FT_INIT:-${MATSIM_HYDRAGNN_LOGDIR:-}}"
 [[ -n "${INIT}" ]] || { echo "FAIL: set FT_INIT or MATSIM_HYDRAGNN_LOGDIR (branch-7 logdir)" >&2; exit 2; }
+require_start_model "${INIT}" || exit 8
 SW="${FT_STRESS_WEIGHT:-1.0}"
 MAG_EL="${FT_MAGNETIC_ELEMENTS:-Cr}"
 DEST="${OUTPUT_DIR}/finetune-ensemble"

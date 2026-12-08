@@ -25,7 +25,8 @@
 #                 and later rounds sample with, and fine-tune from (FT_INIT), the variant-2 model.
 #   FT_MAGNETIC_ELEMENTS (default Cr),
 #   FT_VALIDATION_SETS (optional validation set names for build --validation-sets),
-#   FT_INIT (default MATSIM_HYDRAGNN_LOGDIR: branch-7), FT_DRY_RUN (printed as 1 for the first submission).
+#   FT_INIT (campaign.yaml default: fine-tune 1 'mh', docs/STARTING_MODEL_2026-12-08.md; else MATSIM_HYDRAGNN_LOGDIR),
+#                 FT_DRY_RUN (printed as 1 for the first submission). A recorded starting model is sha256-checked.
 #   FT_CONTROL_INIT the initializer of the control (magnetic 0). A fine-tune without magnetic flags
 #                 inherits its initializer's moment inputs, so the control never starts from the
 #                 magnetic model. Default: FT_INIT when it is not magnetic (round 1: branch-7); when
@@ -80,6 +81,7 @@ if [[ -f "${DATA}/summary.json" ]] && ! "${MATSIM_PY}" -I -c 'import json,sys;sy
   echo "FAIL: ${DATA} was built without --moment-head; move it aside and rebuild (BUILD=1)" >&2; exit 5
 fi
 [[ -n "${INIT}" ]] || { echo "FAIL: set FT_INIT or MATSIM_HYDRAGNN_LOGDIR (branch-7 logdir)" >&2; exit 2; }
+require_start_model "${INIT}" || exit 8
 # magnetic_features a fine-tune from $1 inherits: exit 0 none (the GFM, or "null"), 3 magnetic,
 # 1 unreadable or malformed newhead.json (never treated as non-magnetic).
 init_is_magnetic() {
@@ -104,6 +106,7 @@ if [[ " ${VARIANTS} " == *:0\ * ]]; then
       *) echo "FAIL: cannot read the magnetic metadata of FT_INIT=${INIT}" >&2; exit 2 ;;
     esac
   fi
+  require_start_model "${CONTROL_INIT}" || exit 8
   rc=0; init_is_magnetic "${CONTROL_INIT}" || rc=$?
   [[ "${rc}" == 0 ]] || { echo "FAIL: control initializer ${CONTROL_INIT} has moment inputs (or unreadable metadata); set FT_CONTROL_INIT to a non-magnetic model or branch-7" >&2; exit 2; }
   if [[ "${CONTROL_INIT}" != "${INIT}" ]] && ! grep -q FT_CONTROL_INIT "${JOB}"; then

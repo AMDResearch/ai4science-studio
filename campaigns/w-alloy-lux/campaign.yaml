@@ -55,6 +55,9 @@ description: >
   Pin bumped 2026-12-08 to 3d5c0eb3 (ORNL main; #171 HydraGNN fine-tune fixes and lr 3e-5, #172 16-node 1,024-atom
   runs, #173 per-variant fine-tune settings): finetune_ensemble and the HPO agent use the engine job; the
   Studio copy ft_ensemble_job.sbatch is removed.
+  Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
+  FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
+  kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
@@ -102,6 +105,20 @@ inputs:
     required: true
     default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/pslibrary-1.0.0-pbe-paw
     description: pslibrary 1.0.0 PBE PAW directory (10 UPFs, sha256 verified against the engine manifest on 2026-12-03). Default is the verified copy; move it to a stable project path before compute stages. pw.in embeds this path, so regenerate inputs if it changes.
+  FT_INIT:
+    type: path
+    required: false
+    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms__mh/model
+    description: "Starting model of every campaign fine-tune (finetune, finetune_ensemble, HPO), owner decision 2026-12-08:
+      fine-tune 1 mh (magnetic 2, lr 3e-5, force and stress weight 1, partial round 0, job 470167), ft_model.pk sha256
+      e9a197e5f6f76f01, from the read-only archive of all 18 fine-tune-1 models. Not qualified: an initializer, not the
+      campaign MLIP (stage 12 decides that). Motivation in docs/STARTING_MODEL_2026-12-08.md."
+  FT_CONTROL_INIT:
+    type: path
+    required: false
+    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms-ctrl__ctrl/model
+    description: "Initializer of the non-magnetic control (magnetic 0): the control trained beside FT_INIT (job 470168,
+      ft_model.pk sha256 6cfdf55dc982ffe4). A control never starts from a magnetic model."
   PW_BIN:
     type: path
     required: false

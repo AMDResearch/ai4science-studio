@@ -44,7 +44,8 @@ flowchart LR
 ## Stage 11 `finetune`
 
 - Needs `FT_ROUNDS`: finished round directories each holding `labelled.extxyz` and `manifest.json` (from `near_equilibrium_qe.py collect`). Exits 3 while a round is incomplete.
-- Defaults: stress weight 1.0, variants `mag:1.0:2` and `ctl:1.0:0`, readout `node_sum`, initial model branch-7.
+- Defaults: stress weight 1.0, variants `mag:1.0:2` and `ctl:1.0:0`, readout `node_sum`. Initial model: fine-tune 1 `mh`
+  (`FT_INIT`, control `FT_CONTROL_INIT`; owner 2026-12-08, `docs/STARTING_MODEL_2026-12-08.md`), sha256-checked.
 - Plan by default; `BUILD=1` builds the training set on CPU; the 1-node, 4 h training job is submitted by hand.
 - Blocked until round-0 labelling finishes.
 
