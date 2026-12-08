@@ -1,6 +1,6 @@
 # w-alloy-lux: activation state (2026-12-07)
 
-Nothing is dispatched. The campaign has no single activation switch: each costly stage is launched by hand from its own script, and the stages with `needs_approval` in [campaign.yaml](../campaign.yaml) wait for an owner decision. There is no `resume stage` command in this repo.
+Only the dft_1024_scf 5a probe has been dispatched (jobs 467354 and 467391, no timing; see [APPROVAL_DECISIONS_REQUIRED.md](./APPROVAL_DECISIONS_REQUIRED.md)). The campaign has no single activation switch: each costly stage is launched by hand from its own script, and the stages with `needs_approval` in [campaign.yaml](../campaign.yaml) wait for an owner decision. There is no `resume stage` command in this repo.
 
 ## What is decided
 

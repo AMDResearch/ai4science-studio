@@ -1,6 +1,6 @@
 # Approval decisions required (w-alloy-lux)
 
-Updated 2026-12-08. Pin: engine `fb29dbf9`. Nothing in this campaign has been dispatched. Stage scripts prepare and validate; compute is launched by hand after the decision below. Per-stage prerequisites and commands: [APPROVAL_CHECKLIST_2026-12-06.md](APPROVAL_CHECKLIST_2026-12-06.md).
+Updated 2026-12-08. Pin: engine `fb29dbf9`. Only the dft_1024_scf 5a probe has been dispatched (jobs 467354 and 467391, decision 1); no timing came out of it. Stage scripts prepare and validate; compute is launched by hand after the decision below. Per-stage prerequisites and commands: [APPROVAL_CHECKLIST_2026-12-06.md](APPROVAL_CHECKLIST_2026-12-06.md).
 
 ## Already decided (no action, listed so nobody re-asks)
 
@@ -30,7 +30,7 @@ Source: runbook cost table (`material_science/models/matsim-agents/recipes/w-all
 The partition is `batch` with a 1-day limit, so one SCF needs chained jobs (checkpoint/restart exit 75, each resubmission needs approval). No GPU memory, parallel-efficiency or `wfcinit` measurement exists at 1,024 atoms.
 
 Choose:
-- [ ] Approve the 5a probe only (up to 16 node-hours); decide 5b from its measured per-iteration time and memory. Recommended.
+- [x] Approve the 5a probe only (up to 16 node-hours); decide 5b from its measured per-iteration time and memory. Recommended. Approved 2026-12-07, account `lrn130`, no QoS. Job 467354 failed at start (no `pw.x` in the pin worktree); job 467391 (8 nodes, 2 h, `npool` 2) timed out without reaching SCF iteration 1 and gave no timing. Job 467391 used about 16 node-hours, the whole 5a allowance, so another probe needs a new approval.
 - [ ] Approve 5b for the pristine nonmagnetic cell: ______ node-hours.
 - [ ] Hold DFT stages.
 
