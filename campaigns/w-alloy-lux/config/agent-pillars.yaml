@@ -56,3 +56,6 @@ science:
   S12:
     roles: [all]
     text: "Units are explicit: eV, eV/A and eV/A^3 for the MLIP; Ry and Ry/bohr for QE. Every conversion is written out."
+  S13:
+    roles: [kinetics, model]
+    text: "Structure generation (defect catalog, AL seeds and sampling) covers every defect family in proportion, none dropped and none dominating: vacancies and vacancy clusters, voids, self-interstitials and their clusters and loops, solute-defect complexes, W transmuted to Re and Os (alone and with defects), and He and H in vacancies and bubbles. Check the family counts each cycle; a missing family or one far above the others is a gap to fix, not a result. Re/Os and He/H are part of the coverage, not its focus."

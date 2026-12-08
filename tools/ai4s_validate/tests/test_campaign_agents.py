@@ -606,9 +606,9 @@ class PillarsTest(unittest.TestCase):
         import yaml as _y
         from campaign_agents import llm
         data = _y.safe_load((CAMP / "config" / "agent-pillars.yaml").read_text())
-        self.assertEqual(sorted(data["science"], key=lambda k: int(k[1:])), [f"S{i}" for i in range(1, 13)])
+        self.assertEqual(sorted(data["science"], key=lambda k: int(k[1:])), [f"S{i}" for i in range(1, 14)])
         common = {"S1", "S2", "S3", "S4", "S5", "S6", "S12"}
-        for role, extra in {"kinetics": {"S8", "S9"}, "physics": {"S7", "S9"}, "dft": {"S11"},
+        for role, extra in {"kinetics": {"S8", "S9", "S13"}, "physics": {"S7", "S9"}, "dft": {"S11"},
                             "radiation": {"S10"}, "hpo": {"S7"}, "scf_tuning": {"S11"}}.items():
             text, _ = llm.pillars(CAMP, role)
             got = {k for k in data["science"] if f"{k}: " in text}
