@@ -586,6 +586,85 @@ class DecisionRecordTest(unittest.TestCase):
                 self.assertTrue(agent_log.verify_chain(out, agent)[0], agent)
 
 
+class RestartTest(unittest.TestCase):
+    def test_torn_last_line_is_ignored_and_repaired_but_corruption_raises(self):
+        from campaign_agents import jsonl
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "x.jsonl"
+            f.write_text('{"a": 1}\n{"a": 2}\n{"a": ')
+            self.assertEqual(jsonl.read_jsonl(f), [{"a": 1}, {"a": 2}])
+            jsonl.append_jsonl(f, {"a": 3})
+            self.assertEqual(jsonl.read_jsonl(f), [{"a": 1}, {"a": 2}, {"a": 3}])
+            f.write_text('{"a": 1}\nnot json\n{"a": 2}\n')
+            with self.assertRaisesRegex(ValueError, "corrupted"):
+                jsonl.read_jsonl(f)
+
+    def test_ledger_and_trials_survive_an_interrupted_append(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            led = approvals.Ledger(out)
+            led.consume("x", "j1", 2.0)
+            with led.path.open("a") as fh:
+                fh.write('{"scope": "x", "kind": "res')  # killed mid-write
+            led.consume("x", "j2", 1.0)
+            self.assertEqual([r["job"] for r in led.entries("x")], ["j1", "j2"])
+            tr = search.Trials(out / "t.jsonl")
+            tr.add({"trial": 0, "status": "submitted"})
+            with tr.path.open("a") as fh:
+                fh.write('{"trial": 0, "sta')
+            self.assertEqual(tr.all(), [{"trial": 0, "status": "submitted"}])
+
+    def test_state_recovers_a_stage_result_written_before_a_kill(self):
+        from campaign_agents.state import State
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            st = State(out)
+            st.record("a", state="done")
+            res = out / "agents" / "stage-results"
+            (res / "b.json").write_text(json.dumps({"stage": "b", "state": "planned", "updated": "9999-01-01"}))
+            self.assertEqual(State(out).stage("b")["state"], "planned")
+            self.assertEqual(json.loads((out / "agents" / "state.json").read_text())["stages"]["a"]["state"], "done")
+
+    def test_one_coordinator_per_output_dir_and_stale_lock_taken_over(self):
+        import os
+        import socket
+        from campaign_agents.state import Lock, LockError
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            with Lock(out):
+                with self.assertRaises(LockError):
+                    Lock(out).__enter__()
+            lock = out / "agents" / "coordinator.lock"
+            self.assertFalse(lock.exists())
+            lock.write_text(json.dumps({"host": socket.gethostname(), "pid": 2 ** 22 + 12345}))
+            with Lock(out):
+                self.assertEqual(json.loads(lock.read_text())["pid"], os.getpid())
+            lock.write_text(json.dumps({"host": "another-host", "pid": 1}))
+            with self.assertRaises(LockError):
+                Lock(out).__enter__()
+
+    def test_stage_steps_resume_from_markers(self):
+        import subprocess
+        common = CAMP / "stages" / "_common.sh"
+        script = (
+            'step_done() { [[ -f "$1/.complete" ]]; }\n'
+            + "".join(l + "\n" for l in common.read_text().split("# Restart helpers.")[1].splitlines()[1:])
+            + 'D="$1"; if step_done "$D"; then echo REUSED; else step_restart "$D"; mkdir -p "$D"; '
+              'echo x > "$D/f"; step_complete "$D"; echo BUILT; fi\n')
+        with tempfile.TemporaryDirectory() as d:
+            sh = Path(d) / "s.sh"
+            sh.write_text(script)
+            target = Path(d) / "data"
+            target.mkdir()
+            (target / "half").write_text("")  # an interrupted build: no .complete
+            r = subprocess.run(["bash", str(sh), str(target)], capture_output=True, text=True)
+            self.assertIn("BUILT", r.stdout)
+            self.assertIn("interrupted run", r.stderr)
+            self.assertTrue(list(Path(d).glob("data.partial-*")))
+            r = subprocess.run(["bash", str(sh), str(target)], capture_output=True, text=True)
+            self.assertIn("REUSED", r.stdout)
+
+
 class EnvelopeTest(unittest.TestCase):
     def _envelope(self, out: Path, **caps):
         ap = out / "agents" / "approvals"

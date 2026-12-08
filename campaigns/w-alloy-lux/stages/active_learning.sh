@@ -11,7 +11,10 @@ source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh" \
   || { echo "FAIL: no pinned HydraGNN checkout; set HYDRAGNN_ROOT to a clean checkout at the commit in the engine's benchmarks/e4_mlip/frozen-source.json" >&2; exit 7; }
 AL_DIR="${OUTPUT_DIR}/al-campaign"
 mkdir -p "${OUTPUT_DIR}/logs"
-[[ -e "${AL_DIR}" ]] && { echo "refusing to overwrite ${AL_DIR}" >&2; exit 2; }
+if step_done "${AL_DIR}"; then
+  echo "active_learning: ${AL_DIR} already prepared (.complete); reused"
+else
+step_restart "${AL_DIR}"
 matsim_agents active-learning init-campaign "${AL_DIR}" --mlip-config examples/mlip/hydragnn-gfm.yaml --dft-backend qe \
   --composition W --element Ta --element Cr --element V --element Hf --element Mo \
   2>&1 | tee "${OUTPUT_DIR}/logs/al-init.log"
@@ -32,6 +35,8 @@ if [[ -f "${NEB_SUMMARY}" ]]; then
     "${AL_DIR}/neb" 2>&1 | tee "${OUTPUT_DIR}/logs/al-neb-render.log"
 else
   echo "NEB active learning: ${NEB_SUMMARY} not found (defect_neb_mlip has not run); MD sampling only"
+fi
+step_complete "${AL_DIR}"
 fi
 # Uncertainty check (owner 2026-12-08): AL_MIN_UNC is fixed at 0.02 eV/A. A retrained ensemble (model hashes) must pass
 # the check of that fixed threshold on held-out labels, and every cycle's check on new labels, or the cycle is refused.

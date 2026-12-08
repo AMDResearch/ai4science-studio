@@ -58,8 +58,13 @@ BUILD_ARGS=("${ROUND_ARGS[@]}")
 BUILD_ARGS+=(--moment-head)   # campaign rule: every training set carries the moment-size head targets
 BUILD_CMD=("${MATSIM_PY}" "${BUILDER}" build "${BUILD_ARGS[@]}" --out "${DATA}")
 if [[ "${BUILD:-0}" == 1 ]]; then
-  [[ ! -e "${DATA}" ]] || { echo "FAIL: ${DATA} exists; the builder never overwrites (move it aside to rebuild)" >&2; exit 4; }
-  "${BUILD_CMD[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/finetune-training-set.log"
+  if step_done "${DATA}"; then
+    echo "training set ${DATA} already built (.complete); reused. Move it aside to rebuild."
+  else
+    step_restart "${DATA}"
+    "${BUILD_CMD[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/finetune-training-set.log"
+    step_complete "${DATA}"
+  fi
 else
   echo "plan: training set (BUILD=1 runs it):"; printf '  %q' "${BUILD_CMD[@]}"; echo
 fi

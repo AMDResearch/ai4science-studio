@@ -1,10 +1,21 @@
-"""Coordinator state: OUTPUT_DIR/agents/state.json and one stage-results/<id>.json per stage run."""
+"""Coordinator state: OUTPUT_DIR/agents/state.json and one stage-results/<id>.json per stage run.
+
+Crash safety: every write is atomic (temp file + rename) and state.json is saved after each stage, so a coordinator
+killed mid-tick loses at most the stage it was running. On load, a stage-results file newer than state.json (written
+just before a kill) is merged back. A lock file keeps two coordinators from running on the same OUTPUT_DIR; a lock
+left by a dead process (same host, pid gone) is taken over.
+"""
 from __future__ import annotations
 
 import datetime as dt
 import json
 import os
+import socket
 from pathlib import Path
+
+
+class LockError(RuntimeError):
+    pass
 
 
 class State:
@@ -13,6 +24,20 @@ class State:
         self.path = self.root / "state.json"
         self.results = self.root / "stage-results"
         self.data = json.loads(self.path.read_text()) if self.path.is_file() else {"stages": {}}
+        self._recover()
+
+    def _recover(self) -> None:
+        """Merge stage results written after the last state.json save (a kill between the two writes)."""
+        if not self.results.is_dir():
+            return
+        for f in self.results.glob("*.json"):
+            try:
+                entry = json.loads(f.read_text())
+            except ValueError:
+                continue
+            sid = entry.pop("stage", f.stem)
+            if entry.get("updated", "") > self.data["stages"].get(sid, {}).get("updated", ""):
+                self.data["stages"][sid] = entry
 
     def stage(self, sid: str) -> dict:
         return self.data["stages"].get(sid, {"state": "pending"})
@@ -22,6 +47,7 @@ class State:
         self.data["stages"][sid] = entry
         self.results.mkdir(parents=True, exist_ok=True)
         _atomic_write(self.results / f"{sid}.json", json.dumps({"stage": sid, **entry}, indent=2, sort_keys=True))
+        self.save()
         return entry
 
     def save(self) -> None:
@@ -29,11 +55,59 @@ class State:
         _atomic_write(self.path, json.dumps(self.data, indent=2, sort_keys=True))
 
 
+class Lock:
+    """Exclusive coordinator lock on OUTPUT_DIR/agents/coordinator.lock (O_EXCL create)."""
+
+    def __init__(self, output_dir: Path):
+        self.path = Path(output_dir) / "agents" / "coordinator.lock"
+
+    def __enter__(self) -> Lock:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        me = {"host": socket.gethostname(), "pid": os.getpid(), "since": _now()}
+        for _ in range(2):
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            except FileExistsError:
+                holder = self._holder()
+                if holder and self._dead(holder):
+                    self.path.unlink(missing_ok=True)  # left by a crashed coordinator on this host
+                    continue
+                raise LockError(f"another coordinator holds {self.path}: {holder}") from None
+            with os.fdopen(fd, "w") as fh:
+                json.dump(me, fh)
+            return self
+        raise LockError(f"could not take {self.path}")
+
+    def __exit__(self, *exc) -> None:
+        self.path.unlink(missing_ok=True)
+
+    def _holder(self) -> dict | None:
+        try:
+            return json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return None
+
+    @staticmethod
+    def _dead(holder: dict) -> bool:
+        if holder.get("host") != socket.gethostname():
+            return False  # cannot check a process on another host: a person removes the lock
+        try:
+            os.kill(int(holder["pid"]), 0)
+        except ProcessLookupError:
+            return True
+        except (PermissionError, KeyError, ValueError):
+            return False
+        return False
+
+
 def _now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds")
 
 
 def _atomic_write(path: Path, text: str) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text + "\n")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    with tmp.open("w") as fh:
+        fh.write(text + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, path)

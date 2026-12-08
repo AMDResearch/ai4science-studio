@@ -34,8 +34,14 @@ SETS="${DEST}/data"
 ENVS="${DEST}/variant-env"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 if [[ "${BUILD:-0}" == 1 ]]; then
-  "${MATSIM_PY}" -I "${STAGE_DIR}/bootstrap_training_sets.py" "${DATA}" "${N}" "${SETS}" \
-    2>&1 | tee "${OUTPUT_DIR}/logs/finetune-ensemble-bootstrap.log"
+  if step_done "${SETS}"; then
+    echo "bootstrap sets ${SETS} already built (.complete); reused"
+  else
+    step_restart "${SETS}"
+    "${MATSIM_PY}" -I "${STAGE_DIR}/bootstrap_training_sets.py" "${DATA}" "${N}" "${SETS}" \
+      2>&1 | tee "${OUTPUT_DIR}/logs/finetune-ensemble-bootstrap.log"
+    step_complete "${SETS}"
+  fi
   mkdir -p "${ENVS}"
   for ((m = 0; m < N; m++)); do
     printf 'export FT_DATA=%q\nexport FT_SEED=%d\n' "${SETS}/member-${m}" "${m}" > "${ENVS}/m${m}.env"

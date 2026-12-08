@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import approvals, graph, launch, policy, stage_agents
 from .agent_log import AgentLog
-from .state import State
+from .state import Lock, State
 
 MONITORS = ["stage states (agents/state.json)", "stage prerequisites (campaign.yaml)", "stage script exit codes",
             "signed approvals and the node-hour ledger (agents/approvals, ledger.jsonl)"]
@@ -35,6 +35,12 @@ def ready(campaign: graph.Campaign, state: State, sid: str) -> tuple[bool, str]:
 
 
 def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False, use_llm: bool = False) -> list[tuple[str, str, str]]:
+    """One pass over the stages. Safe to re-run after a crash: state is saved after every stage."""
+    with Lock(output_dir):
+        return _tick(campaign_yaml, output_dir, plan_only=plan_only, use_llm=use_llm)
+
+
+def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bool) -> list[tuple[str, str, str]]:
     campaign = graph.load(campaign_yaml)
     state = State(output_dir)
     alog = AgentLog(output_dir, "coordinator", MONITORS, campaign_dir=campaign_yaml.parent)

@@ -15,6 +15,7 @@ from pathlib import Path
 import yaml
 
 from . import policy
+from .jsonl import append_jsonl, read_jsonl
 
 
 @dataclass
@@ -99,19 +100,13 @@ class Trials:
         self.path = Path(path)
 
     def all(self) -> list[dict]:
-        if not self.path.is_file():
-            return []
         rows = {}
-        for line in self.path.read_text().splitlines():
-            if line.strip():
-                row = json.loads(line)
-                rows[row["trial"]] = {**rows.get(row["trial"], {}), **row}
+        for row in read_jsonl(self.path):
+            rows[row["trial"]] = {**rows.get(row["trial"], {}), **row}
         return list(rows.values())
 
     def add(self, row: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a") as fh:
-            fh.write(json.dumps(row, sort_keys=True) + "\n")
+        append_jsonl(self.path, row)
 
     def next_id(self) -> int:
         return 1 + max((r["trial"] for r in self.all()), default=-1)

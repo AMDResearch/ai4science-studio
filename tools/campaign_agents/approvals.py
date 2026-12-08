@@ -37,6 +37,8 @@ from pathlib import Path
 
 import yaml
 
+from .jsonl import append_jsonl, read_jsonl
+
 REQUIRED = ("scope", "approved_by", "approved_on", "expires", "account", "max_node_hours")
 ENVELOPE = "envelope"
 
@@ -99,10 +101,7 @@ class Ledger:
         self.path = Path(output_dir) / "agents" / "ledger.jsonl"
 
     def entries(self, scope: str) -> list[dict]:
-        if not self.path.is_file():
-            return []
-        rows = [json.loads(line) for line in self.path.read_text().splitlines() if line.strip()]
-        return [r for r in rows if r["scope"] == scope]
+        return [r for r in read_jsonl(self.path) if r["scope"] == scope]
 
     def used(self, scope: str) -> float:
         """Reserved jobs count at their reservation until their consumption is recorded."""
@@ -129,15 +128,11 @@ class Ledger:
         self._append({"scope": scope, "kind": "outcome", "job": job, "ok": bool(ok), "node_hours": 0.0})
 
     def _rows(self) -> list[dict]:
-        if not self.path.is_file():
-            return []
-        return [json.loads(line) for line in self.path.read_text().splitlines() if line.strip()]
+        return read_jsonl(self.path)
 
     def _append(self, row: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         row["at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-        with self.path.open("a") as fh:
-            fh.write(json.dumps(row, sort_keys=True) + "\n")
+        append_jsonl(self.path, row)
 
 
 class Authority:

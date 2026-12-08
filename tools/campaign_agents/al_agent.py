@@ -18,6 +18,7 @@ from pathlib import Path
 import yaml
 
 from .agent_log import AgentLog
+from .jsonl import append_jsonl, read_jsonl
 
 MONITORS = ["uq check of the fixed AL_MIN_UNC 0.02 on the cycle's new labels (missed fraction)",
             "DFT labels bought this cycle and in total", "AL_N_SELECT / AL_MAX_DFT budget and its limits",
@@ -41,9 +42,7 @@ class ALAgent:
         self.output_dir = Path(output_dir)
 
     def history(self) -> list[dict]:
-        if not self.log.is_file():
-            return []
-        return [json.loads(line) for line in self.log.read_text().splitlines() if line.strip()]
+        return read_jsonl(self.log)
 
     def current(self) -> dict:
         """Budget of the next cycle: the last decision, or the start values."""
@@ -97,9 +96,7 @@ class ALAgent:
             "next_n_select": nxt["n_select"] if decision != "stop" else None,
             "next_max_dft": nxt["max_dft"] if decision != "stop" else None,
         }
-        self.root.mkdir(parents=True, exist_ok=True)
-        with self.log.open("a") as fh:
-            fh.write(json.dumps(row, sort_keys=True) + "\n")
+        append_jsonl(self.log, row)
         self._write_env(row)
         limits = {**self.cfg["stop"], "ceiling": g["max_dft_ceiling"]}
         AgentLog(self.output_dir, "al", MONITORS, campaign_dir=self.campaign_dir).write(

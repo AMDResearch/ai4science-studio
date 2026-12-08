@@ -127,3 +127,14 @@ require_qualified_model() {
     || { rm -f "${cur}"; echo "FAIL: the model this stage would run is not the qualified one; rerun mlip_qualification" >&2; exit 8; }
   rm -f "${cur}"
 }
+
+# Restart helpers. step_done DIR: DIR/.complete exists (the step finished and is reused on a re-run).
+# step_complete DIR: write the marker. step_restart DIR: remove a partial DIR (no marker) so a re-run starts it clean.
+step_done() { [[ -f "$1/.complete" ]]; }
+step_complete() { date -u +%Y-%m-%dT%H:%M:%SZ > "$1/.complete"; }
+step_restart() {
+  if [[ -e "$1" ]] && ! step_done "$1"; then
+    echo "NOTE: $1 is from an interrupted run (no .complete); moving it to $1.partial-$(date +%s) and redoing the step" >&2
+    mv "$1" "$1.partial-$(date +%s)"
+  fi
+}
