@@ -26,7 +26,9 @@ MONITORS = ["uq check of the fixed AL_MIN_UNC 0.02 on the cycle's new labels (mi
 
 class ALAgent:
     def __init__(self, campaign_dir: Path, output_dir: Path):
-        self.cfg = yaml.safe_load((Path(campaign_dir) / "config" / "al-agent-lux.yaml").read_text())
+        self.campaign_dir = Path(campaign_dir)
+        self.cfg_path = self.campaign_dir / "config" / "al-agent-lux.yaml"
+        self.cfg = yaml.safe_load(self.cfg_path.read_text())
         floor, lpf = int(self.cfg["min_frames_per_cycle"]), int(self.cfg["grow"]["labels_per_frame"])
         start = self.cfg["start"]
         if int(start["n_select"]) < floor or int(start["max_dft"]) < floor * lpf:
@@ -99,14 +101,29 @@ class ALAgent:
         with self.log.open("a") as fh:
             fh.write(json.dumps(row, sort_keys=True) + "\n")
         self._write_env(row)
-        AgentLog(self.output_dir, "al", MONITORS).write(row["cycle"], subject=f"ensemble {ensemble}", observations={
-            "uq_check": {k: check.get(k) for k in ("n_labels", "n_above_target", "n_missed", "missed_fraction",
-                                                     "max_missed_fraction", "threshold", "fails")},
-            "budget_this_cycle": budget, "dft_used_this_cycle": int(dft_used), "dft_total": total,
-            "failed_checks_in_a_row": failed_streak, "limits": self.cfg["stop"] | {"ceiling": g["max_dft_ceiling"]}},
+        limits = {**self.cfg["stop"], "ceiling": g["max_dft_ceiling"]}
+        AgentLog(self.output_dir, "al", MONITORS, campaign_dir=self.campaign_dir).write(
+            row["cycle"], subject=f"ensemble {ensemble}", observations={
+                "uq_check": {k: check.get(k) for k in ("n_labels", "n_above_target", "n_missed", "missed_fraction",
+                                                         "max_missed_fraction", "threshold", "fails")},
+                "budget_this_cycle": budget, "dft_used_this_cycle": int(dft_used), "dft_total": total,
+                "failed_checks_in_a_row": failed_streak, "limits": limits},
             decision=decision if decision == "stop" else
             f"{decision}: next cycle AL_N_SELECT={row['next_n_select']}, AL_MAX_DFT={row['next_max_dft']}",
-            reason=reason)
+            reason=reason,
+            rules=[{"rule": "fixed AL_MIN_UNC skips at most max_missed of frames above the target",
+                    "threshold": check.get("max_missed_fraction"), "observed": check.get("missed_fraction"),
+                    "passed": not check["fails"]},
+                   {"rule": "failed checks in a row", "threshold": limits["max_failed_cycles"],
+                    "observed": failed_streak, "passed": failed_streak < int(limits["max_failed_cycles"])},
+                   {"rule": "total DFT labels", "threshold": limits["total_dft_cap"], "observed": total,
+                    "passed": total < int(limits["total_dft_cap"])},
+                   {"rule": "labels this cycle within the ceiling", "threshold": limits["ceiling"],
+                    "observed": budget["max_dft"], "passed": budget["max_dft"] <= int(limits["ceiling"])}],
+            alternatives=["continue", "grow (more DFT next cycle)", "stop (move on with the best qualified MLIP)"],
+            inputs=[self.log, self.cfg_path],
+            actions=[f"wrote {self.root / 'next-cycle.env'}", f"appended to {self.log}"],
+            pillars=["P2", "P5", "P6", "P7"])
         return row
 
     def _write_env(self, row: dict) -> None:

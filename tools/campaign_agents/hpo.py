@@ -52,7 +52,9 @@ ENV_OF = {
 
 class HPO:
     def __init__(self, campaign_dir: Path, output_dir: Path, data_dir: Path, init: Path, engine_root: Path | None = None):
-        self.space = search.load_space(campaign_dir / "config" / "finetune-hpo-lux.yaml")
+        self.campaign_dir = Path(campaign_dir)
+        self.space_path = self.campaign_dir / "config" / "finetune-hpo-lux.yaml"
+        self.space = search.load_space(self.space_path)
         for name in self.space.knobs:
             if name not in ENV_OF:
                 raise ValueError(f"finetune-hpo-lux.yaml: {name} has no trainer setting")
@@ -66,13 +68,19 @@ class HPO:
         batch = self._with_baseline(self._next_batch(campaign_data=campaign_data, use_llm=use_llm, seed=seed))
         done = [r for r in self.trials.all() if r.get("status") == "done"]
         best = min(done, key=score, default=None)
-        AgentLog(self.output_dir, "hpo", MONITORS).write(self._cycle(), subject="next batch", observations={
-            "trials_done": len(done), "trials_failed": sum(r.get("status") == "failed" for r in self.trials.all()),
-            "trials_rejected": {s: sum(r.get("status") == s for r in self.trials.all()) for s in REJECTED},
-            "trials_running": sum(r.get("status") == "submitted" for r in self.trials.all()),
-            "best_so_far": best and {"config": best["config"], "score": score(best)},
-            "proposed": batch}, decision=f"propose {len(batch)} trials",
-            reason="; ".join(sorted({b['reason'] for b in batch})) or "no new configuration left in the space")
+        AgentLog(self.output_dir, "hpo", MONITORS, campaign_dir=self.campaign_dir).write(
+            self._cycle(), subject="next batch", observations={
+                "trials_done": len(done), "trials_failed": sum(r.get("status") == "failed" for r in self.trials.all()),
+                "trials_rejected": {s: sum(r.get("status") == s for r in self.trials.all()) for s in REJECTED},
+                "trials_running": sum(r.get("status") == "submitted" for r in self.trials.all()),
+                "best_so_far": best and {"config": best["config"], "score": score(best)},
+                "proposed": batch}, decision=f"propose {len(batch)} trials",
+            reason="; ".join(sorted({b['reason'] for b in batch})) or "no new configuration left in the space",
+            rules=[{"rule": "every proposed config inside the declared search space", "threshold": "finetune-hpo-lux.yaml",
+                    "observed": f"{len(batch)} validated", "passed": True}],
+            alternatives=["baseline + space-filling (first batch)", "LLM proposal", "space-filling fallback"],
+            inputs=[self.trials.path, self.space_path], actions=[f"{len(batch)} trials proposed (not submitted)"],
+            pillars=["P2", "P4"])
         return batch
 
     def _cycle(self) -> int:
@@ -187,12 +195,22 @@ class HPO:
                           "Confirmed needs 3 seeds and a margin over the baseline larger than the seed spread."}
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "best.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-        AgentLog(self.output_dir, "hpo", MONITORS).write(max(1, self._cycle() - 1), subject="winner", observations={
-            "ranking_top5": scored[:5], "baseline": baseline, "winner": winner},
+        margin = (baseline["mean_val_loss"] - winner["mean_val_loss"]) if baseline else None
+        AgentLog(self.output_dir, "hpo", MONITORS, campaign_dir=self.campaign_dir).write(
+            max(1, self._cycle() - 1), subject="winner", observations={
+                "ranking_top5": scored[:5], "baseline": baseline, "winner": winner},
             decision="adopt the winner (best.env written)" if confirmed else "keep the current settings",
             reason=("3 seeds and a margin over the baseline larger than the seed spread" if confirmed else
                     f"winner has {winner['n_seeds']} seed(s); needs 3 and a margin over the baseline larger than "
-                    "the seed spread"))
+                    "the seed spread"),
+            rules=[{"rule": "winner has at least 3 seeds", "threshold": 3, "observed": winner["n_seeds"],
+                    "passed": winner["n_seeds"] >= 3},
+                   {"rule": "margin over the baseline larger than the seed spread",
+                    "threshold": winner["half_range"], "observed": margin,
+                    "passed": baseline is None or winner is baseline or (margin or 0) > (winner["half_range"] or 0)}],
+            alternatives=["adopt the winner", "keep the current settings", "re-run the top configs with more seeds"],
+            inputs=[self.trials.path], actions=[f"wrote {self.root / 'best.json'}"]
+            + ([f"wrote {self.root / 'best.env'}"] if confirmed else []), pillars=["P1", "P4", "S5"])
         if confirmed:
             (self.root / "best.env").write_text(
                 "# Written by the HPO agent: confirmed fine-tune settings. Source before stages/finetune.sh.\n"

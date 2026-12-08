@@ -105,20 +105,39 @@ def run_group_and_review(output_dir: Path, campaign_dir: Path, cycle: int, sid: 
     note = explain(campaign_data if use_llm else None, group, review)
     if note:
         review["explanation"] = note
-    AgentLog(output_dir, group, GROUP_MONITORS).write(
+    rules = ([{"rule": "stage exit code", "threshold": 0, "observed": exit_code, "passed": exit_code == 0}]
+             + [{"rule": "expected output exists (execute mode)", "threshold": p, "observed":
+                 "missing" if p in review["evidence"].get("outputs_missing", []) else "present",
+                 "passed": p not in review["evidence"].get("outputs_missing", [])}
+                for p in (spec.get("outputs", []) if mode == "execute" else [])]
+             + [{"rule": "log must match", "threshold": pat, "observed": "absent" if f"log lacks /{pat}/" in
+                 review["problems"] else "present", "passed": f"log lacks /{pat}/" not in review["problems"]}
+                for pat in spec.get("log_must_match", [])]
+             + [{"rule": "log must not match", "threshold": pat, "observed": "found" if any(
+                 x.startswith(f"log contains /{pat}/") for x in review["problems"]) else "not found",
+                 "passed": not any(x.startswith(f"log contains /{pat}/") for x in review["problems"])}
+                for pat in spec.get("log_must_not_match", [])])
+    inputs = [log] + [Path(output_dir) / p for p in (spec.get("outputs", []) if mode == "execute" else [])]
+    AgentLog(output_dir, group, GROUP_MONITORS, campaign_dir=campaign_dir).write(
         cycle, subject=sid, observations={**review["evidence"], "expected_outputs": spec.get("outputs", []),
                                           "problems": review["problems"], "warnings": review["warnings"]},
         decision=review["verdict"],
-        reason="; ".join(review["problems"] + review["warnings"]) or "exit 0, expected outputs and log patterns present")
+        reason="; ".join(review["problems"] + review["warnings"]) or "exit 0, expected outputs and log patterns present",
+        rules=rules, alternatives=["ok", "suspicious", "failed"], inputs=inputs,
+        actions=[f"verdict recorded in {Reviews(output_dir).path}"], pillars=["P3", "P6", "P8"])
     # The reviewer: only "failed" holds dependents; it also records whether a re-run changed the verdict.
     prev = Reviews(output_dir).get(sid)
     holds = review["verdict"] == "failed"
-    AgentLog(output_dir, "reviewer", REVIEWER_MONITORS).write(
+    AgentLog(output_dir, "reviewer", REVIEWER_MONITORS, campaign_dir=campaign_dir).write(
         cycle, subject=sid, observations={"group": group, "group_verdict": review["verdict"],
                                           "previous_verdict": prev and prev["verdict"], "explanation": note},
         decision="hold dependents" if holds else "release dependents",
         reason=("group agent found: " + "; ".join(review["problems"])) if holds else
-        ("warnings reported, not blocking: " + "; ".join(review["warnings"]) if review["warnings"] else "no problems"))
+        ("warnings reported, not blocking: " + "; ".join(review["warnings"]) if review["warnings"] else "no problems"),
+        rules=[{"rule": "group verdict is not failed", "threshold": "ok or suspicious",
+                "observed": review["verdict"], "passed": not holds}],
+        alternatives=["release dependents", "hold dependents"], inputs=[log],
+        actions=["dependents held until the stage passes review"] if holds else [], pillars=["P6", "P10"])
     review.update(group=group, cycle=cycle, at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
     Reviews(output_dir).put(review)
     return review
@@ -143,8 +162,14 @@ def draft_approval(output_dir: Path, stage, cycle: int, account_hint: str = "<ac
     path.write_text(text)
     AgentLog(output_dir, "clerk", CLERK_MONITORS).write(
         cycle, subject=stage.id, observations={"uses": stage.uses, "compute": stage.compute,
+                                               "outside_envelope": stage.outside_envelope,
+                                               "node_hours": stage.node_hours,
                                                "description": raw.get("description", "")[:600]},
-        decision=f"draft written: {path}", reason="stage is waiting for approval and has no signed approval file")
+        decision=f"draft written: {path}", reason="stage is waiting for approval and has no signed approval file",
+        rules=[{"rule": "a signed approval or envelope covers the stage", "threshold": "present",
+                "observed": "absent", "passed": False}],
+        alternatives=["draft a request", "do nothing"], actions=[f"wrote draft {path} (not an approval)"],
+        pillars=["P5"])
     return path
 
 
@@ -177,7 +202,9 @@ def report(output_dir: Path, campaign, cycle: int) -> Path:
         cycles = sorted(p for p in agent_dir.iterdir() if p.is_dir())
         if cycles and (cycles[-1] / "log.jsonl").is_file():
             last = json.loads((cycles[-1] / "log.jsonl").read_text().splitlines()[-1])
-            latest.append(f"- {agent_dir.name} ({cycles[-1].name}): {last['decision']} - {last['reason']}")
+            d = last["decision"]
+            latest.append(f"- {agent_dir.name} ({cycles[-1].name}, {last['identity']['record_id']}): "
+                          f"{d['outcome']} - {d['reason']}")
     out = Path(output_dir) / "agents" / "report.md"
     from .approvals import Authority
     env = Authority(output_dir).status()
@@ -190,7 +217,10 @@ def report(output_dir: Path, campaign, cycle: int) -> Path:
         f"reporter cycle {cycle}.\n\n" + ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) + "\n\n" + env_text +
         "| Stage | State | Review | Notes |\n|---|---|---|---|\n" + "\n".join(rows) + "\n\n## Latest agent decisions\n"
         + ("\n".join(latest) or "- none yet") + "\n")
-    AgentLog(output_dir, "reporter", REPORTER_MONITORS).write(
-        cycle, subject="campaign report", observations={"states": counts, "n_reviews": len(reviews.data)},
-        decision=f"report written: {out}", reason="end of tick")
+    AgentLog(output_dir, "reporter", REPORTER_MONITORS, campaign_dir=Path(campaign.path).parent).write(
+        cycle, subject="campaign report", observations={"states": counts, "n_reviews": len(reviews.data),
+                                                        "envelope": env},
+        decision=f"report written: {out}", reason="end of tick",
+        inputs=[Path(output_dir) / "agents" / "state.json", reviews.path], actions=[f"wrote {out}"],
+        pillars=["P3", "P6", "P8"])
     return out

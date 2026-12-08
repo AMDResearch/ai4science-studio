@@ -208,7 +208,7 @@ class SCFTuning:
                   "trials": rows, "note": "a person signs off before the recommendation is applied"}
         (self.root / group).mkdir(parents=True, exist_ok=True)
         (self.root / group / "best.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-        AgentLog(self.output_dir, "scf_tuning", MONITORS).write(
+        AgentLog(self.output_dir, "scf_tuning", MONITORS, campaign_dir=self.campaign_dir).write(
             len({r.get("job") for r in self.trials(group).all() if r.get("job")}) or 1, label=group,
             subject=f"group {group}", observations={
                 "conv_thr": CONV_THR, "baseline": baseline["config"], "baseline_median_wall_s": base_wall,
@@ -218,7 +218,20 @@ class SCFTuning:
             reason=(f"converged on every frame, same energy and forces, median wall {winner['median_wall_s']:.0f} s vs "
                     f"{base_wall:.0f} s" if adopt else
                     f"no accepted setting is at least {acc['min_speedup']:.0%} faster than the baseline")
-            + f"; electron_maxstep = {ms['margin']} x worst iterations ({chosen['max_iterations']})")
+            + f"; electron_maxstep = {ms['margin']} x worst iterations ({chosen['max_iterations']})",
+            rules=[{"rule": "conv_thr fixed", "threshold": CONV_THR, "observed": CONV_THR, "passed": True},
+                   {"rule": "every frame converged", "threshold": "all frames",
+                    "observed": f"{sum(r['accepted'] for r in rows)} of {len(rows)} settings accepted", "passed": bool(ok)},
+                   {"rule": "energy per atom vs baseline (Ry/atom)", "threshold": acc["energy_tol_ry_per_atom"],
+                    "observed": "see rejected_because", "passed": True},
+                   {"rule": "force vs baseline (Ry/bohr)", "threshold": acc["force_tol_ry_per_bohr"],
+                    "observed": "see rejected_because", "passed": True},
+                   {"rule": "speed-up over the baseline", "threshold": acc["min_speedup"],
+                    "observed": (1 - winner["median_wall_s"] / base_wall) if winner and base_wall else None,
+                    "passed": adopt}],
+            alternatives=["adopt the faster setting", "keep the baseline"],
+            inputs=[self.root / group / "trials.jsonl"], actions=[f"wrote {self.root / group / 'best.json'}"],
+            pillars=["P2", "S1", "S3", "S11"])
         return record
 
 

@@ -99,7 +99,13 @@ class Store:
         AgentLog(self.root.parent.parent, "uq", MONITORS).write(cycle, subject=f"ensemble {digest}: {subject}",
             observations=check, decision="fail" if check["fails"] else "pass",
             reason=f"{check['n_missed']} of {check['n_above_target']} frames with force error above the target had "
-                   f"disagreement below {FIXED_MIN_UNC} ({check['missed_fraction']:.0%}; limit {MAX_MISSED:.0%})")
+                   f"disagreement below {FIXED_MIN_UNC} ({check['missed_fraction']:.0%}; limit {MAX_MISSED:.0%})",
+            rules=[{"rule": "AL_MIN_UNC fixed", "threshold": FIXED_MIN_UNC, "observed": check.get("threshold"),
+                    "passed": check.get("threshold") == FIXED_MIN_UNC},
+                   {"rule": "fraction of frames above the target skipped by AL_MIN_UNC",
+                    "threshold": MAX_MISSED, "observed": check["missed_fraction"], "passed": not check["fails"]}],
+            alternatives=["pass", "fail (the AL agent decides grow or stop)"],
+            inputs=[self.path(digest)], actions=[f"recorded in {self.path(digest)}"], pillars=["P2", "P3", "P6"])
 
     def gate(self, digest: str, output_dir: Path, agent=None) -> tuple[int, str]:
         """Exit code for the next AL cycle: 0 run, 3 not checked yet (retry after `uq calibrate`), 5 failed (owner decides),

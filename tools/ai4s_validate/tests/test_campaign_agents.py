@@ -104,8 +104,8 @@ class CoordinatorTest(unittest.TestCase):
             logs = out / "agents" / "logs"
             self.assertTrue({"coordinator", "g", "reviewer", "clerk", "reporter"} <= {p.name for p in logs.iterdir()})
             rv = json.loads((logs / "reviewer" / "cycle-002" / "log.jsonl").read_text().splitlines()[0])
-            self.assertEqual(rv["decision"], "hold dependents")
-            self.assertIn("output missing: a-result.json", rv["reason"])
+            self.assertEqual(rv["decision"]["outcome"], "hold dependents")
+            self.assertIn("output missing: a-result.json", rv["decision"]["reason"])
             self.assertIn("| a | done | failed |", (out / "agents" / "report.md").read_text())
 
 
@@ -498,17 +498,92 @@ class AgentLogTest(unittest.TestCase):
             hp.next_batch(campaign_data=None, use_llm=False)
             logs = out / "agents" / "logs"
             self.assertEqual(sorted(p.name for p in logs.iterdir()), ["al", "hpo", "uq"])
-            self.assertEqual(sorted(p.name for p in (logs / "al").iterdir()), ["cycle-001", "cycle-002"])
+            self.assertEqual(sorted(p.name for p in (logs / "al").iterdir() if p.is_dir()), ["cycle-001", "cycle-002"])
+            self.assertTrue((logs / "al" / "chain.json").is_file())
             e = json.loads((logs / "al" / "cycle-001" / "log.jsonl").read_text().splitlines()[0])
             self.assertTrue(e["monitors"])
             self.assertEqual(e["observations"]["uq_check"]["missed_fraction"], 0.3)
-            self.assertTrue(e["decision"].startswith("grow"))
-            self.assertIn("check failed", e["reason"])
+            self.assertTrue(e["decision"]["outcome"].startswith("grow"))
+            self.assertIn("check failed", e["decision"]["reason"])
             txt = (logs / "al" / "cycle-002" / "log.txt").read_text()
-            for word in ("monitors:", "observed:", "decision: continue", "why: check passed"):
+            for word in ("PROVENANCE", "MONITORS", "INPUTS", "OBSERVATIONS", "RULES APPLIED", "DECISION",
+                         "outcome: continue", "reason: check passed", "ACTIONS"):
                 self.assertIn(word, txt)
             self.assertTrue((logs / "hpo" / "cycle-001" / "log.txt").is_file())
             self.assertTrue((logs / "uq" / "cycle-001" / "log.jsonl").is_file())
+
+
+class DecisionRecordTest(unittest.TestCase):
+    def test_record_is_complete_and_traceable(self):
+        from campaign_agents import agent_log
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            evidence = out / "evidence.log"
+            evidence.write_text("37 passed\n")
+            log = agent_log.AgentLog(out, "setup", ["stage log"], campaign_dir=CAMP)
+            log.write(1, subject="offline_checks", observations={"exit_code": 0}, decision="ok", reason="37 passed",
+                      rules=[{"rule": "exit code", "threshold": 0, "observed": 0, "passed": True}],
+                      alternatives=["ok", "failed"], inputs=[evidence, out / "absent.json"],
+                      actions=["verdict recorded"], pillars=["P3"])
+            cdir = out / "agents" / "logs" / "setup" / "cycle-001"
+            rec = json.loads((cdir / "log.jsonl").read_text().splitlines()[0])
+            self.assertEqual(rec["schema"], "decision-record/1")
+            for section in ("identity", "provenance", "monitors", "inputs", "observations", "rules", "decision",
+                            "actions", "sha256"):
+                self.assertIn(section, rec)
+            prov = rec["provenance"]
+            self.assertEqual(prov["campaign"], "w-alloy-lux")
+            self.assertEqual(len(prov["engine_commit"]), 40)
+            self.assertEqual(len(prov["pillars_sha256"]), 64)
+            self.assertIn("agent-pillars.yaml", prov["config_sha256"])
+            self.assertEqual(rec["inputs"][0]["sha256"], agent_log.sha256_file(evidence))
+            self.assertEqual(rec["inputs"][1]["sha256"], "missing")
+            self.assertEqual(rec["decision"]["alternatives"], ["ok", "failed"])
+            rid = rec["identity"]["record_id"]
+            self.assertTrue((cdir / "records" / f"{rid}.json").is_file())
+            self.assertIn(agent_log.sha256_file(evidence), (cdir / "inputs.sha256").read_text())
+            self.assertEqual(json.loads((cdir / "INDEX.json").read_text())[0]["record_id"], rid)
+
+    def test_hash_chain_links_records_and_detects_tampering(self):
+        from campaign_agents import agent_log
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            log = agent_log.AgentLog(out, "al", ["x"], campaign_dir=CAMP)
+            for c in (1, 2, 3):
+                log.write(c, observations={"c": c}, decision="continue", reason="check passed")
+            ok, msg = agent_log.verify_chain(out, "al")
+            self.assertTrue(ok, msg)
+            r2 = json.loads((out / "agents/logs/al/cycle-002/log.jsonl").read_text())
+            r1 = json.loads((out / "agents/logs/al/cycle-001/log.jsonl").read_text())
+            self.assertEqual(r2["identity"]["previous_record"], r1["identity"]["record_id"])
+            self.assertEqual(r2["identity"]["previous_record_sha256"], r1["sha256"])
+            f = out / "agents/logs/al/cycle-002/log.jsonl"
+            f.write_text(f.read_text().replace('"check passed"', '"check FAILED"'))
+            ok, msg = agent_log.verify_chain(out, "al")
+            self.assertFalse(ok)
+            self.assertIn("does not match its sha256", msg)
+            (out / "agents/logs/al/cycle-002/log.jsonl").unlink()
+            ok, msg = agent_log.verify_chain(out, "al")
+            self.assertFalse(ok)
+            self.assertIn("missing or changed", msg)
+
+    def test_every_agent_records_rules_and_alternatives(self):
+        from campaign_agents import agent_log, al_agent
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            al_agent.ALAgent(CAMP, out).decide({"fails": True, "n_above_target": 50, "missed_fraction": 0.3},
+                                                dft_used=200, ensemble="e1")
+            store = uq_calibration.Store(out)
+            store.save("e1", [], 0.02, {"fixed_threshold_check": uq_calibration.missed([0.03], [0.03], target=0.02)})
+            hpo.HPO(CAMP, out, out / "data", out / "init").next_batch(campaign_data=None, use_llm=False)
+            for agent in ("al", "uq", "hpo"):
+                rec = json.loads(next((out / "agents" / "logs" / agent).glob("cycle-*/log.jsonl")).read_text()
+                                 .splitlines()[0])
+                self.assertTrue(rec["rules"], agent)
+                self.assertTrue(rec["decision"]["alternatives"], agent)
+                self.assertTrue(rec["decision"]["pillars"], agent)
+                self.assertTrue(rec["inputs"], agent)
+                self.assertTrue(agent_log.verify_chain(out, agent)[0], agent)
 
 
 class EnvelopeTest(unittest.TestCase):

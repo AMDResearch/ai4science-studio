@@ -37,7 +37,7 @@ def ready(campaign: graph.Campaign, state: State, sid: str) -> tuple[bool, str]:
 def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False, use_llm: bool = False) -> list[tuple[str, str, str]]:
     campaign = graph.load(campaign_yaml)
     state = State(output_dir)
-    alog = AgentLog(output_dir, "coordinator", MONITORS)
+    alog = AgentLog(output_dir, "coordinator", MONITORS, campaign_dir=campaign_yaml.parent)
     cycle = alog.next_cycle()
     report = []
     for sid in campaign.order:
@@ -68,9 +68,20 @@ def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False, use_
         alog.write(cycle, subject=sid, observations={
             "previous_state": current, "prerequisites": sorted(st.prereqs), "needs_approval": st.needs_approval,
             "approval": note or None, "mode": "execute" if execute else "plan", "exit_code": rc,
-            "stage_log": str(log)}, decision=new,
+            "stage_log": str(log), "review_verdict": review["verdict"]}, decision=new,
             reason=f"exit {rc} -> {new}" + (" (retried next tick)" if new in policy.RETRY_STATES else
-                                             " (halted: a person acts)" if new in policy.HALT_STATES else ""))
+                                             " (halted: a person acts)" if new in policy.HALT_STATES else ""),
+            rules=[{"rule": "prerequisites done or skipped", "threshold": sorted(st.prereqs), "observed": "all done",
+                    "passed": True},
+                   {"rule": "execute only with a stage approval or the envelope", "threshold": "signed and within caps",
+                    "observed": note or "plan mode", "passed": execute or not (st.needs_approval or st.compute)},
+                   {"rule": "stage exit code", "threshold": 0, "observed": rc, "passed": rc == 0}],
+            alternatives=["done", "planned", "awaiting_approval", "retry next tick", "halt"],
+            inputs=[campaign_yaml, log, output_dir / "agents" / "state.json"],
+            actions=[f"ran {sid} in {'execute' if execute else 'plan'} mode", f"state set to {new}"]
+            + ([f"approval request drafted for {sid}"] if new == "awaiting_approval" and not note.startswith("approved")
+               else []),
+            pillars=["P5", "P10"] if st.needs_approval else ["P10"])
     waiting = {r[0]: r[2] for r in report if r[1] == "waiting"}
     alog.write(cycle, subject="tick summary", observations={
         "states": {r[0]: r[1] for r in report}, "waiting_on": waiting},
