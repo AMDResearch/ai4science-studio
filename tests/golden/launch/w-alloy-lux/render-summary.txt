@@ -1,4 +1,4 @@
-campaign w-alloy-lux on site lux; engine pin d48ea6a537765a624daec58fe8c83a4e21172b00
+campaign w-alloy-lux on site lux; engine pin 966ea41bfa5bf6523cfad348391b7fd9f1975044
 allocation nodes: 8; dft enabled: True
 ACTIVE LLM binding: muse-spark (campaign llm.default) host=login1:18181 model=muse-spark cap=32768 verified=True
 binding muse-spark (default): model=muse-spark url=http://login1:18181/v1 cap=32768 verified=True unresolved=[]

@@ -2,8 +2,8 @@
 
 **Status 2026-12-07: PR #50 extension stages merged (see "Extension stages"). Status 2026-12-04: offline stages re-run at engine b09096cf (CPU only, no Slurm, no pw.x), same results as at 501f117. DFT is switched ON in the campaign (user decision), still dry-run by default; the Lux QE launch recipe is validated on a small phosphorene case, the 128-atom W-alloy test is still pending, so no W-alloy DFT result exists yet.** Research and engineering use only.
 
-Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine pinned to `d48ea6a537765a624daec58fe8c83a4e21172b00` (`ORNL/matsim-agents` main after #166, which contains the named QE SCF-solver profile as #163; PR #83 is
-already merged). Earlier pins: `446a375b` (fork `feature/scf-profile-on-ornl-main`, ORNL main `2995ab16` plus the profile commits), `b87b4ff5`, `b09096cf`, `501f117`. Max's PR #50 branch is pinned to ORNL main `dac60a5d` (after #165); this branch pins `d48ea6a5` (dac60a5d plus #166, a CI fix), so the engine side of the stages that need ORNL #159-#165 (see "Engine pin" below) is present; they still wait for inputs or a qualified model. Site overlay
+Declared in Studio as `campaigns/w-alloy-lux/campaign.yaml`: engine pinned (INTERIM, 2026-12-08) to `966ea41bfa5bf6523cfad348391b7fd9f1975044` (fork `ashwinma/matsim-agents`, branch `feature/prepare-verb-and-overlay`: ORNL main `d48ea6a5` plus two open upstream PRs, sidecars/passthrough and the `dft prepare` verb with overlay; return to `ORNL/matsim-agents` when they merge). The previous pin was `d48ea6a537765a624daec58fe8c83a4e21172b00` (`ORNL/matsim-agents` main after #166, which contains the named QE SCF-solver profile as #163; PR #83 is
+already merged). Earlier pins: `d48ea6a5`, `446a375b` (fork `feature/scf-profile-on-ornl-main`, ORNL main `2995ab16` plus the profile commits), `b87b4ff5`, `b09096cf`, `501f117`. Max's PR #50 branch is pinned to ORNL main `dac60a5d` (after #165); this branch pins `d48ea6a5` (dac60a5d plus #166, a CI fix), so the engine side of the stages that need ORNL #159-#165 (see "Engine pin" below) is present; they still wait for inputs or a qualified model. Site overlay
 `sites/lux.yaml`, DFT stages enabled by `resources.dft.enabled: true` (2026-12-04). See `docs/campaign-layering.md`.
 Integrated 2026-12-06 (scripts only, nothing run on compute): QE checkpoint segments for the 1,024-atom SCF (opt-in with `QE_CHECKPOINT=1` since 2026-12-07; untested with our Lux launch stack), the `finetune` stage
 (node_sum, magnetic-moment inputs, `gate-magnetic.yaml` in mlip_qualification), and the exploratory `kinetics_sources` and
@@ -48,7 +48,7 @@ Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperat
 
 ## Engine pin and the PR #50 stages
 
-`engine.commit` is `d48ea6a5` (ORNL main after #166; bumped 2026-12-07 from `446a375b`, which was ORNL main `2995ab16` plus our SCF-profile commits; ORNL merged that profile as #163). Max's branch pins `dac60a5d` (after #165). Last checked at 446a375b
+`engine.commit` is `966ea41b` (INTERIM fork pin, bumped 2026-12-08 from `d48ea6a5` = ORNL main after #166; `d48ea6a5` is its ancestor, so everything said below about the `d48ea6a5` engine holds at `966ea41b`). `d48ea6a5` was bumped 2026-12-07 from `446a375b`, which was ORNL main `2995ab16` plus our SCF-profile commits; ORNL merged that profile as #163). Max's branch pins `dac60a5d` (after #165). Last checked at 446a375b
 (2026-12-07, stage scripts in plan mode, nothing submitted); the table now also gives the state at d48ea6a5 (engine capability checked by `--help` probes and file checks against a clean d48ea6a5 checkout; the stage scripts were not run):
 
 | Stage | At 446a375b | At d48ea6a5 |
@@ -61,6 +61,8 @@ Stages 3-7 of the follow-on plan (host_properties, alloy_sro_mc, finite_temperat
 | all other new stages | work in plan mode (the kinetics verbs `write-yields`, `build-sources`, `cluster-dynamics` and the `finetune` scripts exist at the pin) | same |
 
 The pin was moved to `d48ea6a5` on 2026-12-07 in a separate change (`tools/hpc/pin_bump_check.sh`: only the pin lines and the HEADER line of the input golden changed; the generated W-alloy inputs are byte-identical). New at this pin and not exercised on our side: QE FM-collapse detection and a spin-polarized SCF-mixing fallback (#160), which act on spin-polarized runs; our nonmagnetic k4 runs are expected to be unaffected (see the pin-2 smoke log). `require_engine_pin` in
+
+The pin was moved again on 2026-12-08, to the INTERIM fork commit `966ea41b` (`ashwinma/matsim-agents` `feature/prepare-verb-and-overlay`, stacked on `feature/sidecars-and-passthrough` `750b0cec`, on ORNL main `d48ea6a5`), in a separate change (`tools/hpc/pin_bump_check.sh`, S7 ancestry holds: `d48ea6a5` is an ancestor). Both matsim-agents PRs are open upstream and not merged; the pin returns to `ORNL/matsim-agents` when they are. At the new pin the generated `pw.in`, `structure.extxyz`/`initial`/`final` files and the manifests are byte-identical (the S5a listing hashes only `pw.in` and the structure files, and only its HEADER line changed); matsim-agents now also writes a `workload.json` next to each prepared calculation (a new file; the S5 golden does not list it). The S5b expected-delta file was re-keyed to the new pin (same four keys).
 `stages/_common.sh` reads `engine.commit` from `campaign.yaml`, so no second pin value exists.
 
 ## Blockers and Lux facts

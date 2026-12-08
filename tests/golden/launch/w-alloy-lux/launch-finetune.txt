@@ -1,3 +1,3 @@
-engine pin ok: d48ea6a537765a624daec58fe8c83a4e21172b00
+engine pin ok: 966ea41bfa5bf6523cfad348391b7fd9f1975044
 stage finetune is declared BLOCKED: 2026-12-07 (pin d48ea6a5, valstages dry run): no finished 4x4x4 / 180-2160 label round exists (FT_ROUNDS has no default; the script exits 1 without it, 3 for a round without labelled.extxyz), and the labelling is QE work that needs approval; the fine-tuned model comes from Max's own run meanwhile. Remove this field when label rounds exist
 [exit 5]
