@@ -3,13 +3,16 @@
 # Login node, CPU only (OpenMC transport ~15 s). Never builds or downloads anything and never runs SPECTRA-PKA itself (stage pka_spectra does).
 #
 #   1. SPECTRA-PKA tool check (engine `external spectra-pka check`).
-#   2. Neutron spectrum: NEUTRON_SPECTRUM_FILE if you supply one, else OpenMC fixed-source transport
-#      (`external openmc spectrum`, model: config/radiation-transport-lux.yaml, ILLUSTRATIVE and UNVALIDATED).
+#   2. Neutron spectrum: NEUTRON_SPECTRUM_FILE if you supply one, else the 3D EU-DEMO sector spectrum of stage
+#      demo_sector_transport (the campaign default, UNVALIDATED). The 1D slab (`external openmc spectrum`, model:
+#      config/radiation-transport-lux.yaml) runs only with RADIATION_SPECTRUM_MODEL=slab.
 #   3. SPECTRA-PKA campaign generated from the alloy composition, the TENDL matrices and that spectrum; `prepare`.
 # Exit 0: tool usable and either inputs staged or the pending pieces listed (read the "RADIATION INPUTS:" line).
 # Exit 5: SPECTRA-PKA tool unusable.  Exit 1: the OpenMC transport run or `spectra-pka prepare` failed.
+# Exit 3: no 3D sector spectrum (run demo_sector_transport first) and RADIATION_SPECTRUM_MODEL is not slab.
 # Env: SPECTRA_PKA_EXECUTABLE_PATH, PKA_DATA_DIRECTORY (TENDL matrices; fetch-data), OPENMC_ROOT
-#   (default: engine .hpc-build/lux/openmc), NEUTRON_SPECTRUM_FILE (optional override), RADIATION_TRANSPORT_CONFIG.
+#   (default: engine .hpc-build/lux/openmc), NEUTRON_SPECTRUM_FILE (optional override), RADIATION_TRANSPORT_CONFIG,
+#   RADIATION_SPECTRUM_MODEL (sector, the default, or slab).
 # PKA_SPECTRUM_FILE (optional): you supply the PKA spectrum itself; this stage then does nothing (see pka_spectra.sh).
 set -uo pipefail
 # shellcheck disable=SC1091
@@ -46,6 +49,9 @@ if [ -n "${SPECTRUM}" ]; then
 elif [ -f "${SECTOR_SPECTRUM}" ]; then
   SPECTRUM="${SECTOR_SPECTRUM}"
   echo "Neutron spectrum: 3D DEMO sector from stage demo_sector_transport (UNVALIDATED); 1D slab skipped"
+elif [ "${RADIATION_SPECTRUM_MODEL:-sector}" != slab ]; then
+  echo "FAIL: 3D sector spectrum not found: ${SECTOR_SPECTRUM}"
+  echo "      run stage demo_sector_transport first (or set RADIATION_SPECTRUM_MODEL=slab for the 1D slab)"; exit 3
 elif [ -f "${OPENMC_ROOT}/activate.sh" ] && [ -x "${OPENMC_ROOT}/src/build/bin/openmc" ]; then
   SPECTRUM="${RAD}/openmc-spectrum/neutron-spectrum.json"
   if [ -f "${SPECTRUM}" ]; then

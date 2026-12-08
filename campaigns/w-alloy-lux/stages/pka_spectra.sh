@@ -5,7 +5,7 @@
 #   2. `external spectra-pka run --execute` (run + parse + validate), then `status` and `import`.
 # Exit 0: PKA spectra produced.  Exit 3: radiation_inputs not run.  Exit 5: executable missing.  Exit 1: run/parse failed.
 # Env PKA_SPECTRUM_FILE (optional): a reaction-labelled engine PKASpectrum JSON; skips SPECTRA-PKA (exit 2: file unusable).
-# NOTE: results are NOT_VALIDATED; the neutron spectrum is the unvalidated OpenMC D-T first-wall model.
+# NOTE: results are NOT_VALIDATED; the neutron spectrum is the unvalidated OpenMC 3D EU-DEMO sector model (or the 1D slab).
 set -uo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"

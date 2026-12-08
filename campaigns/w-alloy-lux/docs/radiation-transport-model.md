@@ -1,7 +1,8 @@
 # Radiation transport model (D-T fusion first wall): design choices and sources
 
 **Status: unvalidated.** This documents `config/radiation-transport-lux.yaml`, the OpenMC model that produces the neutron
-spectrum for the `radiation_inputs` stage. It is a 1D estimate of the spectrum at a plasma-facing W-alloy armour layer, not a
+spectrum for the `radiation_inputs` stage when `RADIATION_SPECTRUM_MODEL=slab`. The campaign default is the 3D sector
+spectrum (last sections). The slab is a 1D estimate of the spectrum at a plasma-facing W-alloy armour layer, not a
 reactor design. Each choice below states its source and a confidence tag:
 
 - **Sourced**: the value was read in a cited document during this work.
@@ -129,9 +130,11 @@ https://scipub.euro-fusion.org/wp-content/uploads/eurofusion/WPBBPR18_21090_subm
 
 [12] IAEA Nuclear Data Section, FENDL-3.2c. https://nds.iaea.org/fendl/ (search-snippet).
 
-## Higher-fidelity option: transported 3D sector spectrum (engine `docs/external/fusion-neutronics-model.md`)
+## Campaign default: transported 3D sector spectrum (engine `docs/external/fusion-neutronics-model.md`)
 
-Instead of the layered slab above, `NEUTRON_SPECTRUM_FILE` can point at the spectrum of the generic EU-DEMO-class 22.5° sector
+`radiation_inputs` takes the spectrum of the generic EU-DEMO-class 22.5° sector from stage `demo_sector_transport`
+(`${OUTPUT_DIR}/radiation/demo-sector/neutron-spectrum.json`) and exits 3 if it is absent. `NEUTRON_SPECTRUM_FILE` still
+overrides it, and `RADIATION_SPECTRUM_MODEL=slab` selects the layered slab above. The sector model is
 (CadQuery -> DAGMC -> OpenMC, engine commit 59b2a0e1 or later (was f7041c8b before the squash merge of engine PR #137)). Same JSON schema; still `unvalidated`, still generic (HCPB internals
 are assumed, see the engine document's verified/assumed table). Run in the engine checkout, Lux, array of 32 seeds x 1M histories:
 

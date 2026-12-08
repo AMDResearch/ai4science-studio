@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage demo_sector_transport (optional, before radiation_inputs): 3D neutron spectrum from the engine's generic
+# Stage demo_sector_transport (before radiation_inputs, which requires it): 3D neutron spectrum from the engine's generic
 # EU-DEMO HCPB sector (CAD -> DAGMC -> OpenMC, scripts/neutronics). UNVALIDATED: layer thicknesses, breeder fractions
 # and the source profile are partly assumed (engine docs/external/fusion-neutronics-model.md).
 # Output: ${OUTPUT_DIR}/radiation/demo-sector/neutron-spectrum.json; radiation_inputs uses it when present

@@ -159,9 +159,11 @@ def test_demo_sector_stage_fails_with_exit_5_when_the_environments_are_missing(t
     assert r.returncode == 5 and "CAD/DAGMC environment missing" in r.stdout, (r.returncode, r.stdout, r.stderr[-300:])
 
 
-def test_radiation_inputs_prefers_the_3d_sector_spectrum_over_the_1d_slab():
+def test_radiation_inputs_requires_the_3d_sector_spectrum_unless_the_slab_is_requested():
     src = (CAMP / "stages" / "radiation_inputs.sh").read_text()
-    assert src.index('[ -n "${SPECTRUM}" ]') < src.index('[ -f "${SECTOR_SPECTRUM}" ]') < src.index('[ -f "${OPENMC_ROOT}/activate.sh" ]')
+    gate = '[ "${RADIATION_SPECTRUM_MODEL:-sector}" != slab ]'
+    assert src.index('[ -n "${SPECTRUM}" ]') < src.index('[ -f "${SECTOR_SPECTRUM}" ]') < src.index(gate) < src.index('[ -f "${OPENMC_ROOT}/activate.sh" ]')
+    assert "exit 3" in src[src.index(gate):src.index('[ -f "${OPENMC_ROOT}/activate.sh" ]')]
 
 
 def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
