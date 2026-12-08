@@ -85,6 +85,7 @@ else
   lux_srun_pw "${NODES}" "${NPOOL}" pw.in pw.out
   rc=$?
 fi
+lux_write_outcome "${CALC_DIR}" "${rc}"   # matsim-agents outcome.json beside pw.out; cross-checked by lux_converged, never decides
 if lux_pw_ok pw.out; then
   echo "[qe1024] OK (srun exit ${rc}; 134 is expected on Lux) $(date)"
   grep '^!' pw.out | tail -n 1

@@ -5,6 +5,7 @@ MODULE: load ucx/1.22.0
 MODULE: load ucc/1.8.0
 MODULE: load qe/develop_omp5_76omp-lux-tuned
 [qe1024] job=1 nodes=8 npool=4 calc=<SCRATCH>/calc <DATE>
+lux_write_outcome: MATSIM_PY/PROJECT_ROOT not usable; no outcome.json for <SCRATCH>/calc (the grep verdict stands)
 [qe1024] OK (srun exit 134; 134 is expected on Lux) <DATE>
 !    total energy              =   -1.0 Ry
 [exit 0]

@@ -148,7 +148,7 @@ Effort: S = a day or less, M = a few days, L = a week or more including review. 
 - Lands in: AI4S Studio (M). Engine: unify the two seams (S to M, optional).
 
 ### B8. Two parsers decide "the calculation succeeded"
-- `lux_pw_ok` (`lux-qe-env.sh:47-56`) and `check-pw-out.sh` decide science success (convergence achieved) in bash; the engine decides it in `parse_pw_stdout` (`qe_relax.py:673-748`). They can diverge after a pin bump.
+- `lux_pw_ok` (`lux-qe-env.sh:47-56`) and `check-pw-out.sh` decide science success (convergence achieved) in bash; the engine decides it in `parse_pw_stdout` (`qe_relax.py:673-748`). They can diverge after a pin bump. Status 2026-12-08 (X3, interim pin 966ea41b): the job scripts write matsim-agents' `outcome.json` (`dft write-outcome`) and `lux_converged` compares its `scf_converged` with the grep, logging `LUX-VERDICT-MISMATCH` on disagreement; the grep verdict still decides for this cycle.
 - Fix: split. AI4S Studio keeps process health (JOB DONE printed, no MPI/UCX failure marker, exit code 134 tolerated on Lux). Convergence comes from the engine parser; AI4S Studio calls it (or reads the engine's per-calc outcome file, section 4.4).
 - Lands in: AI4S Studio (S).
 

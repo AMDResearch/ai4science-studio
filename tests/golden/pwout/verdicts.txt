@@ -17,3 +17,9 @@ FAIL synthetic/conv-with-error-routine.pw.out rc=1 | FAIL  synthetic/conv-with-e
 FAIL synthetic/conv-with-not-achieved.pw.out rc=1 | FAIL  synthetic/conv-with-not-achieved.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
 FAIL synthetic/empty.pw.out rc=1 | FAIL  synthetic/empty.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
 FAIL synthetic/jobdone-no-conv.pw.out rc=1 | FAIL  synthetic/jobdone-no-conv.pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+PASS outcome/agree-converged/pw.out rc=0 | OK    agree-converged/pw.out  !    total energy              =  -82705.56319989 Ry
+FAIL outcome/agree-failed/pw.out rc=1 | FAIL  agree-failed/pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL outcome/agree-unconverged/pw.out rc=1 | FAIL  agree-unconverged/pw.out  (need 'convergence has been achieved' AND 'JOB DONE', no error marker)
+FAIL outcome/mismatch-outcome-says-converged/pw.out rc=1 | LUX-VERDICT-MISMATCH mismatch-outcome-says-converged/pw.out: pw.out grep says converged=no, outcome.json scf_converged=true; keeping the grep verdict (matsim-agents outcome.json is cross-checked only,
+PASS outcome/mismatch-outcome-says-unconverged/pw.out rc=0 | LUX-VERDICT-MISMATCH mismatch-outcome-says-unconverged/pw.out: pw.out grep says converged=yes, outcome.json scf_converged=false; keeping the grep verdict (matsim-agents outcome.json is cross-checked o
+PASS outcome/no-scf-field/pw.out rc=0 | OK    no-scf-field/pw.out  !    total energy              =  -82705.56319989 Ry

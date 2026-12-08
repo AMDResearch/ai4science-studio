@@ -6,7 +6,7 @@
 # feature/lux-qe-preset). Every module name is overridable; confirm with `module avail`
 # before the first submission (see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md, "Checklist").
 #
-# Provides: lux_load_qe_modules, lux_resolve_pw_bin, lux_job_ok, lux_converged, lux_pw_ok, lux_srun_pw
+# Provides: lux_load_qe_modules, lux_resolve_pw_bin, lux_job_ok, lux_converged, lux_pw_ok, lux_write_outcome, lux_srun_pw
 #
 # Site values (A8). When LUX_SITE_VALUES points at a readable file rendered by
 #   python -m ai4s_validate.campaign_render <campaign.yaml> site-launch --out <file>
@@ -103,13 +103,50 @@ lux_job_ok() {
   return 0
 }
 
-lux_converged() {
+# matsim-agents writes outcome.json next to pw.out (`matsim-agents dft write-outcome <calc_dir>`, pin 966ea41b; see lux_write_outcome).
+# lux_converged READS it when it sits beside the file it is given and compares its `scf_converged` with the grep verdict:
+#   absent (or no scf_converged field): the grep verdict, silently;   present and equal: the grep verdict;
+#   present and different: ONE LINE `LUX-VERDICT-MISMATCH ...` on stderr, and the grep verdict STILL stands (X3, one cycle: logged, never failing).
+# AI4S_OUTCOME_CROSSCHECK=0 turns the comparison off. No Python on the compute node: the field is read with sed.
+_lux_outcome_scf_converged() {  # prints true|false, or nothing when the file or the field is missing
+  [[ -r "$1" ]] || return 0
+  sed -n 's/^[[:space:]]*"scf_converged"[[:space:]]*:[[:space:]]*\(true\|false\)[[:space:]]*,\{0,1\}[[:space:]]*$/\1/p' "$1" | head -n 1
+}
+_lux_converged_grep() {
   local f="$1"
   [[ -s "${f}" ]] || return 1
   grep -q 'convergence has been achieved' "${f}" || return 1
   if grep -q 'convergence NOT achieved' "${f}"; then
     return 1
   fi
+  return 0
+}
+lux_converged() {
+  local f="$1" legacy=0 oc eng
+  _lux_converged_grep "${f}" || legacy=1
+  if [[ "${AI4S_OUTCOME_CROSSCHECK:-1}" != 0 ]]; then
+    oc="$(dirname -- "${f}")/outcome.json"
+    eng="$(_lux_outcome_scf_converged "${oc}")"
+    if [[ -n "${eng}" ]] && { { [[ "${eng}" == true ]] && (( legacy == 1 )); } || { [[ "${eng}" == false ]] && (( legacy == 0 )); }; }; then
+      echo "LUX-VERDICT-MISMATCH ${f}: pw.out grep says converged=$( (( legacy == 0 )) && echo yes || echo no), outcome.json scf_converged=${eng}; keeping the grep verdict (matsim-agents outcome.json is cross-checked only, X3)" >&2
+    fi
+  fi
+  return "${legacy}"
+}
+
+# lux_write_outcome <calc_dir> [<srun exit code>]: after the job, ask matsim-agents to write outcome.json next to pw.out
+# (`matsim-agents dft write-outcome`, pin 966ea41b). Needs MATSIM_PY and PROJECT_ROOT (the engine checkout); always returns 0: a missing
+# python, an engine without the command or any failure only prints a line, and the grep verdict stands. AI4S_WRITE_OUTCOME=0 skips it.
+lux_write_outcome() {
+  local d="$1" rc="${2:-}" py="${MATSIM_PY:-}" root="${PROJECT_ROOT:-}"
+  [[ "${AI4S_WRITE_OUTCOME:-1}" != 0 ]] || return 0
+  if [[ -z "${py}" || ! -x "${py}" || -z "${root}" ]]; then
+    echo "lux_write_outcome: MATSIM_PY/PROJECT_ROOT not usable; no outcome.json for ${d} (the grep verdict stands)" >&2
+    return 0
+  fi
+  PYTHONPATH="${root}/src${PYTHONPATH:+:${PYTHONPATH}}" "${py}" -c 'from matsim_agents.cli import app; app()' \
+    dft write-outcome "${d}" ${rc:+--return-code "${rc}"} >/dev/null 2>&1 \
+    || echo "lux_write_outcome: dft write-outcome failed for ${d} (tolerated; the grep verdict stands)" >&2
   return 0
 }
 

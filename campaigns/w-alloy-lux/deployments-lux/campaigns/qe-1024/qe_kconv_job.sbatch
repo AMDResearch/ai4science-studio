@@ -70,6 +70,7 @@ for mesh in ${MESHES}; do
   lux_srun_pw "${NODES}" "${NPOOL}" pw.in pw.out
   rc=$?
   ai4s_telemetry_mark "kconv_k${mesh}" end "rc=${rc}"
+  lux_write_outcome "${d}" "${rc}"   # matsim-agents outcome.json beside pw.out; cross-checked by lux_converged, never decides
   if lux_pw_ok pw.out; then
     echo "[kconv] mesh ${mesh} OK (srun exit ${rc}; 134 is expected on Lux) $(date)"
     grep '^!' pw.out | tail -n 1

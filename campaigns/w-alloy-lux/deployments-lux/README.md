@@ -9,7 +9,7 @@ and `material_science/models/matsim-agents/recipes/w-alloy-lux/adaptation.md` (e
 
 | Path | Purpose |
 | --- | --- |
-| `setup/lux-qe-env.sh` | Sourced helper: module chain, `PW_BIN` resolution, `lux_srun_pw`, `lux_pw_ok` (output-based success test) |
+| `setup/lux-qe-env.sh` | Sourced helper: module chain, `PW_BIN` resolution, `lux_srun_pw`, `lux_pw_ok` (output-based success test; `lux_converged` also cross-checks matsim-agents' `outcome.json` beside pw.out and only LOGS a `LUX-VERDICT-MISMATCH`, the grep verdict stands) and `lux_write_outcome` (runs `matsim-agents dft write-outcome` after the job; failure tolerated; `AI4S_WRITE_OUTCOME=0` / `AI4S_OUTCOME_CROSSCHECK=0` switch them off) |
 | `setup/check-lux-readiness.sh` | Read-only login-node report: modules, pw.x, pseudopotentials, sinfo/sacctmgr, script rules |
 | `setup/stage-pseudopotentials-lux.sh` | Login-node download of the pslibrary 1.0.0 PAW set into `MATSIM_PSEUDO_DIR` |
 | `setup/build-openmc-lux.sh`, `setup/build-spectra-pka-lux.sh` | Delegators to the engine's Lux builders: SPECTRA-PKA (works) and OpenMC (the engine builder installs a serial HDF5, matsim-agents #117; `OPENMC_USE_DAGMC=1` adds DAGMC) |

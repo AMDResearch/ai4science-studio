@@ -10,6 +10,8 @@ regress_parse_args pwout "$@"
 CHECK="${REGRESS_ROOT}/campaigns/w-alloy-lux/deployments-lux/launchers/check-pw-out.sh"
 FIX="${REGRESS_ROOT}/tests/fixtures/pwout"
 [ -d "${FIX}" ] || FIX="${REGRESS_HOME_TREE}/tests/fixtures/pwout"
+FIX_OC="${REGRESS_ROOT}/tests/fixtures/pwout-outcome"   # X3: pw.out beside a matsim-agents outcome.json (cross-check; the grep verdict decides)
+[ -d "${FIX_OC}" ] || FIX_OC="${REGRESS_HOME_TREE}/tests/fixtures/pwout-outcome"
 mkdir -p "${SCRATCH}/out"
 bad=0
 : > "${SCRATCH}/out/verdicts.txt"
@@ -22,5 +24,14 @@ for f in $(cd "${FIX}" && find . -name '*.pw.out' | sort); do
   case "${f}" in ./ok/*) [ "${verdict}" = PASS ] || { echo "S6: real converged run no longer passes: ${f}" >&2; bad=1; } ;;
                  ./fail/*) [ "${verdict}" = FAIL ] || { echo "S6: real failed run now passes: ${f}" >&2; bad=1; } ;; esac
 done
+# Fixtures with outcome.json: the verdict is still the grep one; a disagreeing outcome.json adds a LUX-VERDICT-MISMATCH line (first line below).
+if [ -d "${FIX_OC}" ]; then
+  for d in $(cd "${FIX_OC}" && find . -name pw.out | sort); do
+    rc=0
+    msg="$(env -i PATH=/usr/bin:/bin bash "${CHECK}" "${FIX_OC}/${d#./}" 2>&1)" || rc=$?
+    verdict=PASS; [ "${rc}" -eq 0 ] || verdict=FAIL
+    printf '%s %s rc=%s | %s\n' "${verdict}" "outcome/${d#./}" "${rc}" "$(printf '%s' "${msg}" | head -n 1 | sed -e "s#${FIX_OC}/##" -e "s#${REGRESS_ROOT}#<root>#g" | cut -c1-200)" >> "${SCRATCH}/out/verdicts.txt"
+  done
+fi
 regress_finish "S6 pwout_verdict ($(wc -l < "${SCRATCH}/out/verdicts.txt") fixtures)" || bad=1
 exit "${bad}"
