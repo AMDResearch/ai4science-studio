@@ -89,15 +89,24 @@ class Store:
         rec["failed"] = rec["failed"] or check["fails"]
         return self._write(rec)
 
-    def gate(self, digest: str, output_dir: Path) -> tuple[int, str]:
-        """Exit code for the next AL cycle: 0 run, 3 not checked yet (retry after `uq calibrate`), 5 failed (owner decides).
+    def gate(self, digest: str, output_dir: Path, agent=None) -> tuple[int, str]:
+        """Exit code for the next AL cycle: 0 run, 3 not checked yet (retry after `uq calibrate`), 5 failed (owner decides),
+        6 AL stopped by the AL agent (the workflow moves on with the best qualified MLIP).
 
-        A failed ensemble runs one cycle only with a signed override, agents/approvals/uq-<hash>.yaml, used once."""
+        With an AL agent, a failed check is the agent's decision: grow (run with the bigger budget) or stop.
+        Without one, a failed ensemble runs one cycle only with a signed override, agents/approvals/uq-<hash>.yaml."""
+        if agent is not None and agent.stopped():
+            last = agent.history()[-1]
+            return 6, f"AL stopped by the AL agent (cycle {last['cycle']}: {last['reason']}); continue with the best MLIP"
         if not self.path(digest).is_file():
             return 3, f"ensemble {digest} is not checked: run `uq calibrate` on held-out labels first"
         rec = self.load(digest)
         if not rec["failed"]:
             return 0, f"ensemble {digest}: fixed AL_MIN_UNC {FIXED_MIN_UNC} eV/A passes the check"
+        if agent is not None and agent.history() and agent.history()[-1]["decision"] == "grow":
+            b = agent.current()
+            return 0, (f"ensemble {digest}: check failed; AL agent decision: collect more DFT "
+                       f"(AL_N_SELECT={b['n_select']}, AL_MAX_DFT={b['max_dft']}, next-cycle.env)")
         failing = [c for c in [rec["calibration"]["fixed_threshold_check"], *rec["checks"]] if c["fails"]][-1]
         numbers = (f"{failing['n_missed']} of {failing['n_above_target']} frames with force error above "
                    f"{rec['target_force_err_eV_per_A']} eV/A had disagreement below {FIXED_MIN_UNC} "

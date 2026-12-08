@@ -4,7 +4,8 @@
   tick     CAMPAIGN.yaml [--plan-only]        advance every ready stage once
   hpo      CAMPAIGN.yaml plan|submit|collect|best|reruns  [--data DIR --init DIR] [--llm] [--dry-run]
   scf      CAMPAIGN.yaml GROUP plan|submit|collect|best   [--llm] [--dry-run]
-  uq       CAMPAIGN.yaml calibrate|check|gate --models DIR... [--labels FILE]   (checks the FIXED AL_MIN_UNC 0.02)
+  uq       CAMPAIGN.yaml calibrate|check|gate --models DIR... [--labels FILE] [--dft-used N]
+           (checks the FIXED AL_MIN_UNC 0.02; after `check` the AL agent decides grow / continue / stop)
 
 OUTPUT_DIR (env, or --output-dir) is the campaign run directory, as for the stage scripts.
 """
@@ -16,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import coordinator, graph, hpo, scf_tuning, uq_calibration
+from . import al_agent, coordinator, graph, hpo, scf_tuning, uq_calibration
 
 
 def _table(rows) -> None:
@@ -58,6 +59,7 @@ def main(argv=None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--data"); ap.add_argument("--init"); ap.add_argument("--labels")
     ap.add_argument("--models", nargs="+")
+    ap.add_argument("--dft-used", default=0, help="uq check: DFT labels this cycle bought")
     a = ap.parse_args(argv)
     if not a.output_dir:
         ap.error("set OUTPUT_DIR or --output-dir")
@@ -114,7 +116,7 @@ def main(argv=None) -> int:
         digest, members = uq_calibration.ensemble_hash(models, os.environ.get("AL_CHECKPOINT", "ft_model.pk"))
         target = uq_calibration.target_from(cdir / "config" / "al.yaml")
         if action == "gate":
-            rc, msg = store.gate(digest, out)
+            rc, msg = store.gate(digest, out, agent=al_agent.ALAgent(cdir, out))
             print(msg)
             return rc
         if not a.labels:
@@ -127,8 +129,10 @@ def main(argv=None) -> int:
             return 3 if rec["failed"] else 0
         elif action == "check":
             rec = store.add_check(digest, uq_calibration.missed(scores, errors, target=target))
-            print(json.dumps(rec["checks"][-1]))
-            return 3 if rec["failed"] else 0
+            check = rec["checks"][-1]
+            row = al_agent.ALAgent(cdir, out).decide(check, dft_used=int(a.dft_used), ensemble=digest)
+            print(json.dumps({"check": check, "decision": row}, sort_keys=True))
+            return 0
     return 0
 
 

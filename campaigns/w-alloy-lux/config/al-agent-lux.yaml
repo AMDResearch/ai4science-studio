@@ -1,0 +1,17 @@
+# Decision policy of the AL agent (tools/campaign_agents/al_agent.py), owner rules 2026-12-08.
+# When the ensemble fails the uncertainty check of the fixed AL_MIN_UNC (0.02 eV/A, never changed), the agent decides:
+#   (1) collect more DFT: raise AL_MAX_DFT (and AL_N_SELECT with it) for the next cycle, and repeat until the check passes;
+#   (2) stop AL and move on with the best MLIP so far (the one that passed mlip_qualification).
+# The agent chooses (2) only when a limit below is reached or more labels stop helping.
+start:
+  n_select: 12            # AL_N_SELECT of the first cycle (engine default)
+  max_dft: 24             # AL_MAX_DFT of the first cycle (2 labels per frame)
+grow:
+  factor: 2.0             # next cycle: AL_MAX_DFT x factor after a failed check
+  labels_per_frame: 2     # AL_N_SELECT = AL_MAX_DFT / labels_per_frame
+  max_dft_ceiling: 384    # never above this per cycle
+stop:
+  max_failed_cycles: 6            # failed checks in a row before stopping
+  min_improvement: 0.02           # missed fraction must drop by at least this per grown cycle ...
+  patience: 2                     # ... within this many cycles, else more labels are not helping
+  total_dft_cap: 2000             # DFT labels over all cycles of the campaign

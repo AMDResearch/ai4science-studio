@@ -23,8 +23,8 @@
 # PSEUDO_DIR.
 vars:
   AL_KPTS: "[6, 6, 6]"
-  AL_N_SELECT: "12"        # frames selected per run; each frame gets 2 labels
-  AL_MAX_DFT: "24"         # 2 x AL_N_SELECT
+  AL_N_SELECT: "12"        # frames selected per run; each frame gets 2 labels. Tunable: the AL agent sets it per cycle
+  AL_MAX_DFT: "24"         # 2 x AL_N_SELECT. Tunable: the AL agent raises it after a failed check (al-agent-lux.yaml)
   AL_MD_STEPS: "5000"
   AL_SAMPLE_EVERY: "250"   # fs: about 1.5 phonon periods, so frames are decorrelated
   AL_T_K: "1000"           # 300, 1000, 1500, 2000

@@ -44,8 +44,13 @@ if [[ -f "${ENS_ENV}" ]]; then
     rc=0
     PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents uq \
       "${STAGE_DIR}/../campaign.yaml" gate --output-dir "${OUTPUT_DIR}" --models "${models[@]}" || rc=$?
-    # 3: not checked yet (the coordinator retries); 5: the check failed (the coordinator halts, the owner decides).
+    # 0: run (the AL agent's budget is in next-cycle.env); 3: not checked yet (retry); 6: the AL agent stopped AL.
+    if [[ "${rc}" == 6 ]]; then
+      echo "active_learning: AL stopped by the AL agent; the workflow continues with the best qualified MLIP"; exit 0
+    fi
     [[ "${rc}" == 0 ]] || { echo "BLOCKED: uncertainty check of the fixed AL_MIN_UNC 0.02 (see the message above)" >&2; exit "${rc}"; }
+    NEXT="${OUTPUT_DIR}/agents/al-agent/next-cycle.env"
+    [[ -f "${NEXT}" ]] && echo "AL budget for this cycle (AL agent): source ${NEXT} before the AL run ($(grep -h '^export AL_' "${NEXT}" | tr '\n' ' '))"
   fi
 fi
 echo "active_learning (prepare only) done: ${AL_DIR}; the AL loop was not started"

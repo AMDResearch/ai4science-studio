@@ -287,6 +287,77 @@ class UQCalibrationTest(unittest.TestCase):
             uq_calibration.calibrate(err, err, target=0.02, partition="test")
 
 
+class ALAgentTest(unittest.TestCase):
+    FAIL = {"fails": True, "n_above_target": 50}
+
+    def _agent(self, out):
+        from campaign_agents import al_agent
+        return al_agent.ALAgent(CAMP, out)
+
+    def test_grow_until_the_check_passes(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = self._agent(out)
+            self.assertEqual(agent.current(), {"n_select": 12, "max_dft": 24})
+            r = agent.decide({**self.FAIL, "missed_fraction": 0.30}, dft_used=24, ensemble="e1")
+            self.assertEqual((r["decision"], r["next_max_dft"], r["next_n_select"]), ("grow", 48, 24))
+            env = (out / "agents" / "al-agent" / "next-cycle.env").read_text()
+            self.assertIn("AL_MAX_DFT=48", env)
+            r = agent.decide({**self.FAIL, "missed_fraction": 0.20}, dft_used=48, ensemble="e2")
+            self.assertEqual((r["decision"], r["next_max_dft"]), ("grow", 96))
+            r = agent.decide({"fails": False, "missed_fraction": 0.05}, dft_used=96, ensemble="e3")
+            self.assertEqual((r["decision"], r["next_max_dft"]), ("continue", 24))
+
+    def test_stop_when_more_labels_stop_helping_and_gate_moves_on(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = self._agent(out)
+            agent.decide({**self.FAIL, "missed_fraction": 0.30}, dft_used=24, ensemble="e1")
+            agent.decide({**self.FAIL, "missed_fraction": 0.29}, dft_used=48, ensemble="e2")
+            r = agent.decide({**self.FAIL, "missed_fraction": 0.295}, dft_used=96, ensemble="e3")
+            self.assertEqual(r["decision"], "stop")
+            self.assertIn("stopped helping", r["reason"])
+            self.assertIn("AL_DECISION=stop", (out / "agents" / "al-agent" / "next-cycle.env").read_text())
+            rc, msg = uq_calibration.Store(out).gate("e3", out, agent=agent)
+            self.assertEqual(rc, 6)
+            with self.assertRaises(RuntimeError):
+                agent.decide({**self.FAIL, "missed_fraction": 0.2}, dft_used=1, ensemble="e4")
+
+    def test_stop_at_ceiling_and_total_cap(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = self._agent(out)
+            agent.cfg["stop"]["min_improvement"] = 0.0
+            agent.cfg["stop"]["max_failed_cycles"] = 99
+            decisions = []
+            for i in range(8):
+                decisions.append(agent.decide({**self.FAIL, "missed_fraction": 0.5 - 0.05 * i}, dft_used=10,
+                                              ensemble=f"e{i}"))
+                if decisions[-1]["decision"] == "stop":
+                    break
+            self.assertEqual([r["next_max_dft"] for r in decisions[:4]], [48, 96, 192, 384])
+            self.assertEqual(decisions[-1]["decision"], "stop")
+            self.assertIn("ceiling", decisions[-1]["reason"])
+        with tempfile.TemporaryDirectory() as d:
+            agent = self._agent(Path(d))
+            r = agent.decide({"fails": False, "missed_fraction": 0.0}, dft_used=2000, ensemble="e")
+            self.assertEqual(r["decision"], "stop")
+
+    def test_gate_follows_a_grow_decision(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = self._agent(out)
+            store = uq_calibration.Store(out)
+            bad = uq_calibration.missed([0.005, 0.01, 0.05], [0.03, 0.04, 0.04], target=0.02)
+            store.save("abc", [], 0.02, {"fixed_threshold_check": bad})
+            self.assertEqual(store.gate("abc", out, agent=agent)[0], 5)  # no agent decision yet
+            agent.decide(bad, dft_used=24, ensemble="abc")
+            rc, msg = store.gate("abc", out, agent=agent)
+            self.assertEqual(rc, 0)
+            self.assertIn("AL_MAX_DFT=48", msg)
+            self.assertEqual(store.load("abc")["min_unc_eV_per_A"], 0.02)
+
+
 class PolicyTest(unittest.TestCase):
     def test_exit_codes(self):
         self.assertEqual(policy.state_for(0, mode="plan", optional=False), "planned")

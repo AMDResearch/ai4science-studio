@@ -1,0 +1,106 @@
+"""AL agent: decides what happens after each AL cycle's uncertainty check (owner rules, 2026-12-08).
+
+AL_MIN_UNC stays 0.02 eV/A. After a check (uq calibrate / uq check) the agent records the cycle and decides:
+  continue  the check passed: next cycle with the start budget (AL_N_SELECT, AL_MAX_DFT of al-agent-lux.yaml);
+  grow      the check failed: next cycle with AL_MAX_DFT x grow.factor (AL_N_SELECT with it), repeated until it passes;
+  stop      a limit is reached (failed cycles in a row, ceiling, total DFT cap, or more labels stop lowering the
+            missed fraction): AL ends and the workflow moves on with the best qualified MLIP so far.
+The decision is written to OUTPUT_DIR/agents/al-agent/next-cycle.env (exported AL_N_SELECT, AL_MAX_DFT, AL_DECISION)
+and decisions.jsonl. Plain code: no LLM decides, and no physics or threshold setting is touched.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import math
+from pathlib import Path
+
+import yaml
+
+
+class ALAgent:
+    def __init__(self, campaign_dir: Path, output_dir: Path):
+        self.cfg = yaml.safe_load((Path(campaign_dir) / "config" / "al-agent-lux.yaml").read_text())
+        self.root = Path(output_dir) / "agents" / "al-agent"
+        self.log = self.root / "decisions.jsonl"
+        self.output_dir = Path(output_dir)
+
+    def history(self) -> list[dict]:
+        if not self.log.is_file():
+            return []
+        return [json.loads(line) for line in self.log.read_text().splitlines() if line.strip()]
+
+    def current(self) -> dict:
+        """Budget of the next cycle: the last decision, or the start values."""
+        h = self.history()
+        if h and h[-1]["decision"] in ("continue", "grow"):
+            return {"n_select": h[-1]["next_n_select"], "max_dft": h[-1]["next_max_dft"]}
+        return {"n_select": int(self.cfg["start"]["n_select"]), "max_dft": int(self.cfg["start"]["max_dft"])}
+
+    def stopped(self) -> bool:
+        h = self.history()
+        return bool(h) and h[-1]["decision"] == "stop"
+
+    def decide(self, check: dict, *, dft_used: int, ensemble: str) -> dict:
+        """check: the uq check of this cycle (missed_fraction, fails, ...); dft_used: DFT labels this cycle bought."""
+        if self.stopped():
+            raise RuntimeError("AL is stopped; the workflow has moved on")
+        g, s = self.cfg["grow"], self.cfg["stop"]
+        h = self.history()
+        budget = self.current()
+        total = sum(r["dft_used"] for r in h) + int(dft_used)
+        failed_streak = 1 + _streak(h) if check["fails"] else 0
+        reason, decision = "", "continue"
+        nxt = {"n_select": int(self.cfg["start"]["n_select"]), "max_dft": int(self.cfg["start"]["max_dft"])}
+        if check["fails"]:
+            decision = "grow"
+            max_dft = min(int(g["max_dft_ceiling"]), int(math.ceil(budget["max_dft"] * float(g["factor"]))))
+            nxt = {"max_dft": max_dft, "n_select": max(1, max_dft // int(g["labels_per_frame"]))}
+            reason = f"check failed ({check['missed_fraction']:.0%} missed): collect more DFT"
+            fails = [r for r in h if r["check_fails"]][-int(s["patience"]):]
+            if failed_streak >= int(s["max_failed_cycles"]):
+                decision, reason = "stop", f"{failed_streak} failed checks in a row (limit {s['max_failed_cycles']})"
+            elif budget["max_dft"] >= int(g["max_dft_ceiling"]):
+                decision, reason = "stop", f"AL_MAX_DFT already at the ceiling {g['max_dft_ceiling']}"
+            elif total >= int(s["total_dft_cap"]):
+                decision, reason = "stop", f"total DFT labels {total} reached the cap {s['total_dft_cap']}"
+            elif len(fails) >= int(s["patience"]) and (
+                    fails[0]["missed_fraction"] - check["missed_fraction"] < float(s["min_improvement"])):
+                decision = "stop"
+                reason = (f"more labels stopped helping: missed fraction {fails[0]['missed_fraction']:.0%} -> "
+                          f"{check['missed_fraction']:.0%} over {len(fails)} grown cycles")
+        elif total >= int(s["total_dft_cap"]):
+            decision, reason = "stop", f"total DFT labels {total} reached the cap {s['total_dft_cap']}"
+        else:
+            reason = "check passed"
+        row = {
+            "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "cycle": len(h) + 1,
+            "ensemble": ensemble, "check_fails": bool(check["fails"]), "missed_fraction": check["missed_fraction"],
+            "n_above_target": check.get("n_above_target"), "dft_used": int(dft_used), "dft_total": total,
+            "budget": budget, "decision": decision, "reason": reason,
+            "next_n_select": nxt["n_select"] if decision != "stop" else None,
+            "next_max_dft": nxt["max_dft"] if decision != "stop" else None,
+        }
+        self.root.mkdir(parents=True, exist_ok=True)
+        with self.log.open("a") as fh:
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
+        self._write_env(row)
+        return row
+
+    def _write_env(self, row: dict) -> None:
+        lines = [f"# Written by the AL agent, cycle {row['cycle']}: {row['decision']} ({row['reason']}).",
+                 f"export AL_DECISION={row['decision']}"]
+        if row["decision"] != "stop":
+            lines += [f"export AL_N_SELECT={row['next_n_select']}", f"export AL_MAX_DFT={row['next_max_dft']}"]
+        else:
+            lines += ["# AL stopped: the workflow continues with the best qualified MLIP (OUTPUT_DIR/current-model.env)."]
+        (self.root / "next-cycle.env").write_text("\n".join(lines) + "\n")
+
+
+def _streak(history: list[dict]) -> int:
+    n = 0
+    for r in reversed(history):
+        if not r["check_fails"]:
+            break
+        n += 1
+    return n
