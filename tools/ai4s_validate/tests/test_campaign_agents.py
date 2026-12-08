@@ -252,6 +252,52 @@ class HPOTest(unittest.TestCase):
             self.assertIn("FT_LR=1e-05", (out / "finetune-hpo" / "best.env").read_text())
 
 
+def _trainer_log(vals, terms_at, best, serialized=False):
+    """A trainer log: per-epoch val losses, per-term RMSE lines at the given epochs, and the best-epoch line."""
+    lines = ["srun: Job 1 step creation temporarily disabled, retrying (Requested nodes are busy)"] if serialized else []
+    for e, v in enumerate(vals, start=1):
+        lines.append(f"INFO t: Epoch {e}/{len(vals)}: train={v} val={v}")
+        if e in terms_at:
+            en, f, s, m = terms_at[e]
+            lines.append(f"INFO t: Epoch {e}/{len(vals)} terms: val energy=1 (rmse {en} meV/atom) forces=1 "
+                         f"(rmse {f} eV/A) stress=1 (rmse {s} GPa) moments=1 (rmse {m} muB)")
+    lines.append(f"INFO t: Best epoch {best}/{len(vals)}: val={vals[best - 1]} (restored for save)")
+    return "\n".join(lines) + "\n"
+
+
+class HPOAssessTest(unittest.TestCase):
+    def test_score_is_per_term_and_independent_of_the_loss_weights(self):
+        start, end = (100.0, 0.6, 5.0, 0.25), (10.0, 0.3, 1.0, 0.05)
+        # Same per-term errors, totals on different scales (weights 1 and 10): same score.
+        a = hpo.assess(_trainer_log([3.0, 1.0, 0.5], {1: start, 3: end}, 3))
+        b = hpo.assess(_trainer_log([30.0, 10.0, 5.0], {1: start, 3: end}, 3))
+        self.assertEqual((a[0], b[0]), ("done", "done"))
+        self.assertAlmostEqual(a[1]["score"], (0.1 + 0.5 + 0.2 + 0.2) / 4)
+        self.assertAlmostEqual(a[1]["score"], b[1]["score"])
+        self.assertEqual(a[1]["val_rmse_forces"], 0.3)
+
+    def test_diverged_unstable_and_serialized_runs_are_not_results(self):
+        terms = {1: (100.0, 0.6, 5.0, 0.25)}
+        self.assertEqual(hpo.assess(_trainer_log([2.6, 3.4, 20.0, 3.3], terms, 1))[0], "diverged")
+        status, m = hpo.assess(_trainer_log([3.0, 0.2, 9.0, 0.9], terms, 2))
+        self.assertEqual((status, m["spikes"]), ("unstable", 1))
+        self.assertEqual(hpo.assess(_trainer_log([3.0, 1.0, 0.5], terms, 3, serialized=True))[0], "serialized")
+
+    def test_rejected_trials_do_not_win(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = hpo.HPO(CAMP, out, out / "data", out / "init")
+            base, cand = agent.space.default(), dict(agent.space.default(), lr=1e-4)
+            agent.trials.add({"trial": 0, "config": base, "seed": 0, "status": "done", "metrics": {"best_val_loss": 0.1}})
+            agent.trials.add({"trial": 1, "config": cand, "seed": 0, "status": "submitted", "reason": "t"})
+            log = out / "finetune-hpo" / "models" / "train-t1.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(_trainer_log([2.6, 3.4, 3.3], {1: (100.0, 0.6, 5.0, 0.25)}, 1))
+            self.assertEqual(agent.collect(), 1)
+            self.assertEqual({r["trial"]: r["status"] for r in agent.trials.all()}, {0: "done", 1: "diverged"})
+            self.assertEqual(agent.best()["winner"]["config"], base)
+
+
 class UQCalibrationTest(unittest.TestCase):
     def test_threshold_and_target_are_fixed_in_al_yaml(self):
         v = uq_calibration.al_vars(CAMP / "config" / "al.yaml")
@@ -365,7 +411,8 @@ class ALAgentTest(unittest.TestCase):
                                               ensemble=f"e{i}"))
                 if decisions[-1]["decision"] == "stop":
                     break
-            self.assertEqual([r["next_max_dft"] for r in decisions[:3]], [400, 800, 1600])
+            self.assertEqual([r["next_max_dft"] for r in decisions[:3]], [400, 800, 1000])
+            self.assertTrue(all((r["next_max_dft"] or 0) <= 1000 for r in decisions))
             self.assertTrue(all(r["next_n_select"] >= 100 for r in decisions if r["next_n_select"] is not None))
             self.assertEqual(decisions[-1]["decision"], "stop")
             self.assertIn("ceiling", decisions[-1]["reason"])

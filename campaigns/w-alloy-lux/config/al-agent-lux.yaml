@@ -10,7 +10,7 @@ start:
 grow:
   factor: 2.0             # next cycle: AL_MAX_DFT x factor after a failed check
   labels_per_frame: 2     # AL_N_SELECT = AL_MAX_DFT / labels_per_frame
-  max_dft_ceiling: 1600   # never above this per cycle (three doublings of the start)
+  max_dft_ceiling: 1000   # owner decision 2026-12-08: at most 1,000 DFT labels per cycle (200 -> 400 -> 800 -> 1000)
 stop:
   max_failed_cycles: 6            # failed checks in a row before stopping
   min_improvement: 0.02           # missed fraction must drop by at least this per grown cycle ...
