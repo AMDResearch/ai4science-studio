@@ -6,6 +6,7 @@ AMSC_TOKEN). Keys are read from the environment and never logged. The reply is p
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -56,13 +57,38 @@ def chat_model(campaign_data: dict, role: str):
     )
 
 
-def propose_json(campaign_data: dict, role: str, system: str, user: str) -> dict:
-    """Ask the role's model for one JSON object. Raises ValueError if the reply holds none."""
-    reply = chat_model(campaign_data, role).invoke([("system", system), ("user", user)])
+def pillars(campaign_dir: Path, role: str | None = None) -> tuple[str, str]:
+    """The base prompt of the campaign for one role: goal, pillars P*, the scientific pillars S* for "all" and for
+    the role, and the reply rule; plus the file's sha256. Missing file: no LLM call."""
+    path = Path(campaign_dir) / "config" / "agent-pillars.yaml"
+    if not path.is_file():
+        raise RuntimeError(f"{path} is missing: agents never call an LLM without the campaign pillars")
+    raw = path.read_bytes()
+    data = yaml.safe_load(raw)
+    science = {k: v["text"] for k, v in (data.get("science") or {}).items()
+               if "all" in v["roles"] or (role is not None and role in v["roles"])}
+    text = (f"CAMPAIGN GOAL: {data['goal'].strip()}\n\nPILLARS (always hold; cite their ids):\n"
+            + "".join(f"{k}: {v}\n" for k, v in data["pillars"].items())
+            + ("\nSCIENTIFIC PILLARS (always hold; cite their ids):\n" + "".join(f"{k}: {v}\n" for k, v in science.items())
+               if science else "")
+            + f"\nREPLY RULE: {data['reply_rule']}\n")
+    return text, hashlib.sha256(raw).hexdigest()
+
+
+def propose_json(campaign_data: dict, role: str, system: str, user: str, *, campaign_dir: Path | None = None) -> dict:
+    """Ask the role's model for one JSON object, the campaign pillars always first in the system prompt.
+
+    Raises ValueError if the reply holds no JSON object or cites no pillar."""
+    base, digest = pillars(campaign_dir or Path(campaign_data["_campaign_dir"]), role)
+    reply = chat_model(campaign_data, role).invoke([("system", base + "\nTASK:\n" + system), ("user", user)])
     text = getattr(reply, "content", reply)
     if isinstance(text, list):
         text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in text)
     match = re.search(r"\{.*\}", text, re.S)
     if not match:
         raise ValueError(f"{role}: the model returned no JSON object")
-    return json.loads(match.group(0))
+    out = json.loads(match.group(0))
+    if not out.get("pillars"):
+        raise ValueError(f"{role}: the reply cites no pillar (agent-pillars.yaml reply rule)")
+    out["_pillars_sha256"] = digest
+    return out

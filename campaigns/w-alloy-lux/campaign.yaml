@@ -185,6 +185,7 @@ stages:
     uses: [dft]   # QE pw.x on GPUs through the dft pool
     compute: true
     needs_approval: true
+    outside_envelope: true
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
     mode: wrapper
   - id: defect_migration
@@ -197,6 +198,7 @@ stages:
     uses: [dft]   # relaxed endpoints and NEB are QE (neb.x/pw.x); no MLIP in the guide path
     compute: true
     needs_approval: true
+    outside_envelope: true
   - id: active_learning
     kind: task
     ref: "matsim-agents:w-alloy-lux-active-learning"
@@ -208,6 +210,7 @@ stages:
     mlip_backend: hydragnn          # init-campaign --mlip-config examples/mlip/hydragnn-gfm.yaml (stages/active_learning.sh)
     compute: true
     needs_approval: true
+    node_hours: 400
   - id: finetune
     kind: task
     ref: "matsim-agents:w-alloy-lux-finetune"
@@ -217,6 +220,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
+    node_hours: 4
     script: campaigns/w-alloy-lux/stages/finetune.sh
     mode: login
   - id: finetune_ensemble
@@ -228,6 +232,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
+    node_hours: 8
     script: campaigns/w-alloy-lux/stages/finetune_ensemble.sh
     mode: login
   - id: mlip_qualification
@@ -259,6 +264,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
+    node_hours: 2
     script: campaigns/w-alloy-lux/stages/md_thermal_expansion.sh
     mode: login
   - id: ood_committee
@@ -281,6 +287,7 @@ stages:
     uses: [dft]
     compute: true
     needs_approval: true
+    node_hours: 8
   - id: host_properties
     kind: task
     ref: "matsim-agents:w-alloy-lux-host-properties"
@@ -290,6 +297,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
+    node_hours: 6
     script: campaigns/w-alloy-lux/stages/host_properties.sh
     mode: login
   - id: alloy_sro_mc
@@ -301,6 +309,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
+    node_hours: 2
     script: campaigns/w-alloy-lux/stages/alloy_sro_mc.sh
     mode: login
   - id: finite_temperature
@@ -321,6 +330,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
+    node_hours: 2
     script: campaigns/w-alloy-lux/stages/alloy_elastic.sh
     mode: login
   - id: cascades
@@ -332,6 +342,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
+    node_hours: 8
     script: campaigns/w-alloy-lux/stages/cascades.sh
     mode: login
   - id: competing_phases
@@ -343,6 +354,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
+    node_hours: 4
     script: campaigns/w-alloy-lux/stages/competing_phases.sh
     mode: login
   - id: transmutation_timeline
@@ -372,6 +384,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
+    node_hours: 4
     script: campaigns/w-alloy-lux/stages/defect_neb_mlip.sh
     mode: login
   - id: kmc

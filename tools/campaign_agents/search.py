@@ -121,11 +121,24 @@ class Trials:
         return any(json.dumps(r["config"], sort_keys=True) == key for r in self.all())
 
 
+def trial_table(trials: Trials) -> list[dict]:
+    """What the model sees of earlier trials: settings, status and numeric measurements only.
+
+    No earlier LLM reasoning, no free text (P1, P3): the model judges measurements, not its own past arguments."""
+    rows = []
+    for r in trials.all():
+        metrics = {k: v for k, v in (r.get("metrics") or {}).items()
+                   if isinstance(v, (int, float, bool)) and not isinstance(v, str)}
+        rows.append({"trial": r.get("trial"), "config": r.get("config"), "seed": r.get("seed", 0),
+                     "status": r.get("status"), "metrics": metrics})
+    return rows
+
+
 def llm_batch(space: Space, trials: Trials, *, campaign_data: dict, role: str, objective: str, n: int) -> list[dict]:
     """Ask the role's model for up to n configs; every one is validated. Returns (config, reason) dicts."""
     from . import llm
 
-    table = [{k: r.get(k) for k in ("trial", "config", "status", "metrics")} for r in trials.all()]
+    table = trial_table(trials)
     system = (
         "You propose the next batch of a bounded search. Reply with one JSON object "
         '{"proposals": [{"config": {...}, "reason": "..."}]}. Use only the knobs listed, inside their bounds. '
@@ -139,8 +152,9 @@ def llm_batch(space: Space, trials: Trials, *, campaign_data: dict, role: str, o
         try:
             cfg = space.validate(p.get("config", {}))
         except ValueError as exc:
-            out.append({"rejected": str(exc), "reason": p.get("reason", "")})
+            out.append({"rejected": f"{exc} (P2: fixed settings never change)", "reason": p.get("reason", "")})
             continue
         if not trials.seen(cfg) and cfg not in [o.get("config") for o in out]:
-            out.append({"config": cfg, "reason": str(p.get("reason", ""))[:500]})
+            out.append({"config": cfg, "reason": str(p.get("reason", ""))[:500],
+                        "pillars": reply.get("pillars"), "pillars_sha256": reply.get("_pillars_sha256")})
     return out

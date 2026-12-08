@@ -179,9 +179,15 @@ def report(output_dir: Path, campaign, cycle: int) -> Path:
             last = json.loads((cycles[-1] / "log.jsonl").read_text().splitlines()[-1])
             latest.append(f"- {agent_dir.name} ({cycles[-1].name}): {last['decision']} - {last['reason']}")
     out = Path(output_dir) / "agents" / "report.md"
+    from .approvals import Authority
+    env = Authority(output_dir).status()
+    env_text = ("## Budget envelope\n" + (
+        f"- approved by {env['approved_by']}, expires {env['expires']}\n- node-hours: {env['used_or_reserved']} used or "
+        f"reserved of {env['total']}, {env['remaining']} remaining\n- caps: {env['caps']}\n" if env else
+        "- none signed: only stages with their own approval run\n") + "\n")
     out.write_text(
         f"# Campaign status: {campaign.name}\n\nGenerated {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC, "
-        f"reporter cycle {cycle}.\n\n" + ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) + "\n\n"
+        f"reporter cycle {cycle}.\n\n" + ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) + "\n\n" + env_text +
         "| Stage | State | Review | Notes |\n|---|---|---|---|\n" + "\n".join(rows) + "\n\n## Latest agent decisions\n"
         + ("\n".join(latest) or "- none yet") + "\n")
     AgentLog(output_dir, "reporter", REPORTER_MONITORS).write(

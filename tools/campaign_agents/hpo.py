@@ -86,8 +86,8 @@ class HPO:
         return [{"config": c, "reason": "space-filling (no LLM proposal)"} for c in fresh[:n]]
 
     def submit(self, batch: list[dict], *, dry_run: bool) -> list[str]:
-        appr = approvals.load(self.output_dir, SCOPE)
-        ledger = approvals.Ledger(self.output_dir)
+        auth = approvals.Authority(self.output_dir)
+        appr = auth.resolve(SCOPE)
         jobs = []
         for start in range(0, len(batch), TRIALS_PER_JOB):
             chunk = batch[start:start + TRIALS_PER_JOB]
@@ -108,12 +108,12 @@ class HPO:
                        "ALL", f"PROJECT_ROOT={self.engine_root}", f"FT_DATA={self.data_dir}", f"FT_INIT={self.init}",
                        f"FT_OUT={self.root / 'models'}", f"FT_VARIANT_ENV_DIR={envs}", "FT_SKIP_EVAL=1",
                        f"FT_VARIANTS={variants}", "FT_MAGNETIC_ELEMENTS=Cr", "FT_READOUT=node_sum",
-                       f"MATSIM_MAX_NODE_HOURS={appr.max_node_hours:g}",
+                       f"MATSIM_MAX_NODE_HOURS={NODE_HOURS_PER_JOB:g}",
                    ]), str(self.job)]
             if dry_run:
                 print("would run:", " ".join(shlex.quote(c) for c in cmd))
                 continue
-            ledger.reserve(appr, f"hpo-{first}", NODE_HOURS_PER_JOB)
+            auth.reserve(SCOPE, f"hpo-{first}", NODE_HOURS_PER_JOB)
             job_id = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip().split(";")[0]
             for tid, item in zip(ids, chunk):
                 self.trials.add({"trial": tid, "config": item["config"], "seed": int(item.get("seed", 0)),

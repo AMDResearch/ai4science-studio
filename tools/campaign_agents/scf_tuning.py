@@ -120,8 +120,8 @@ class SCFTuning:
         return [{"config": c, "reason": "space-filling (no LLM proposal)"} for c in fresh[:n]]
 
     def submit(self, group: str, batch: list[dict], *, dry_run: bool, engine_root: Path) -> list[str]:
-        appr = approvals.load(self.output_dir, SCOPE)
-        ledger = approvals.Ledger(self.output_dir)
+        auth = approvals.Authority(self.output_dir)
+        appr = auth.resolve(SCOPE)
         g = self.cfg["groups"][group]
         hours = _hours(g["walltime"]) * int(g["nodes"])
         trials = self.trials(group)
@@ -142,7 +142,7 @@ class SCFTuning:
             if dry_run:
                 print("would run:", " ".join(shlex.quote(c) for c in cmd))
                 continue
-            ledger.reserve(appr, f"scf-{group}-{tid}", hours)
+            auth.reserve(SCOPE, f"scf-{group}-{tid}", hours)
             job_id = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip().split(";")[0]
             trials.add({"trial": tid, "config": item["config"], "reason": item["reason"], "status": "submitted", "job": job_id})
             jobs.append(job_id)

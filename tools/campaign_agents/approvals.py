@@ -1,6 +1,6 @@
-"""Signed approval files: the only way an agent may spend compute.
+"""Signed compute authority: a per-scope approval, or the campaign budget envelope.
 
-OUTPUT_DIR/agents/approvals/<scope>.yaml, written by a person, never by an agent:
+Per-scope approval, OUTPUT_DIR/agents/approvals/<scope>.yaml, written by a person, never by an agent:
 
     scope: finetune_hpo          # a stage id, or an agent scope (finetune_hpo, scf_tuning, ...)
     approved_by: <name>
@@ -8,20 +8,37 @@ OUTPUT_DIR/agents/approvals/<scope>.yaml, written by a person, never by an agent
     expires: 2026-12-15
     account: lrn130
     max_node_hours: 20
-    note: first HPO pass
 
-The coordinator passes max_node_hours to the engine as MATSIM_MAX_NODE_HOURS and stops when the ledger reaches it.
+Budget envelope, OUTPUT_DIR/agents/approvals/envelope.yaml, signed once for a whole multi-cycle campaign:
+
+    scope: envelope
+    approved_by: <name>
+    approved_on: 2026-12-08
+    expires: 2027-01-31
+    account: lrn130
+    reservation: null            # optional
+    max_node_hours: 5000         # total over the envelope
+    caps:
+      per_day: 400               # node-hours reserved per UTC day
+      per_job: 200               # largest single job
+      per_scope: {finetune_hpo: 200, scf_tuning: 100, active_learning: 3000}   # optional, any scope
+    max_failed_fraction: 0.2     # stop when more than this fraction of the last 20 recorded jobs failed
+
+Inside the envelope agents submit without asking. A job that would break any cap is refused, never trimmed. Stages
+marked outside_envelope in campaign.yaml (single runs of hundreds of node-hours) still need their own approval.
+The coordinator passes the job's node-hours to the engine as MATSIM_MAX_NODE_HOURS.
 """
 from __future__ import annotations
 
 import datetime as dt
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 
 REQUIRED = ("scope", "approved_by", "approved_on", "expires", "account", "max_node_hours")
+ENVELOPE = "envelope"
 
 
 @dataclass
@@ -33,6 +50,9 @@ class Approval:
     account: str
     max_node_hours: float
     path: Path
+    caps: dict = field(default_factory=dict)
+    reservation: str | None = None
+    max_failed_fraction: float | None = None
 
 
 class ApprovalError(Exception):
@@ -57,6 +77,9 @@ def load(output_dir: Path, scope: str, *, today: dt.date | None = None) -> Appro
         account=str(data["account"]),
         max_node_hours=float(data["max_node_hours"]),
         path=path,
+        caps=dict(data.get("caps") or {}),
+        reservation=data.get("reservation"),
+        max_failed_fraction=data.get("max_failed_fraction"),
     )
     if approval.max_node_hours <= 0:
         raise ApprovalError(f"{path}: max_node_hours must be positive")
@@ -101,8 +124,80 @@ class Ledger:
     def consume(self, scope: str, job: str, node_hours: float) -> None:
         self._append({"scope": scope, "kind": "consumed", "job": job, "node_hours": node_hours})
 
+    def outcome(self, scope: str, job: str, ok: bool) -> None:
+        """Record a finished job's result; the envelope stops when too many recent jobs failed."""
+        self._append({"scope": scope, "kind": "outcome", "job": job, "ok": bool(ok), "node_hours": 0.0})
+
+    def _rows(self) -> list[dict]:
+        if not self.path.is_file():
+            return []
+        return [json.loads(line) for line in self.path.read_text().splitlines() if line.strip()]
+
     def _append(self, row: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         row["at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         with self.path.open("a") as fh:
             fh.write(json.dumps(row, sort_keys=True) + "\n")
+
+
+class Authority:
+    """Who may spend for a scope: its own signed approval, else the envelope (unless outside_envelope)."""
+
+    def __init__(self, output_dir: Path, *, today: dt.date | None = None):
+        self.output_dir = Path(output_dir)
+        self.ledger = Ledger(output_dir)
+        self.today = today
+
+    def resolve(self, scope: str, *, outside_envelope: bool = False) -> Approval:
+        try:
+            return load(self.output_dir, scope, today=self.today)
+        except ApprovalError as own:
+            if outside_envelope:
+                raise ApprovalError(f"{scope} is outside the envelope and needs its own approval: {own}") from None
+            try:
+                return load(self.output_dir, ENVELOPE, today=self.today)
+            except ApprovalError as env:
+                raise ApprovalError(f"no approval for {scope} and no usable envelope ({env})") from None
+
+    def reserve(self, scope: str, job: str, node_hours: float, *, outside_envelope: bool = False) -> Approval:
+        """Check every cap, then reserve under the authority's scope. Refuses; never trims a job to fit."""
+        appr = self.resolve(scope, outside_envelope=outside_envelope)
+        if appr.scope != ENVELOPE:
+            self.ledger.reserve(appr, job, node_hours)
+            return appr
+        caps, rows = appr.caps, self.ledger._rows()
+        env_rows = [r for r in rows if r.get("authority") == ENVELOPE]
+        problems = []
+        if self.ledger.used(ENVELOPE) + node_hours > appr.max_node_hours + 1e-9:
+            problems.append(f"envelope total {appr.max_node_hours} (used or reserved {self.ledger.used(ENVELOPE):.1f})")
+        if caps.get("per_job") is not None and node_hours > float(caps["per_job"]) + 1e-9:
+            problems.append(f"per_job cap {caps['per_job']}")
+        day = dt.datetime.now(dt.timezone.utc).date().isoformat()
+        today_used = sum(r["node_hours"] for r in env_rows if r["kind"] == "reserved" and r["at"].startswith(day))
+        if caps.get("per_day") is not None and today_used + node_hours > float(caps["per_day"]) + 1e-9:
+            problems.append(f"per_day cap {caps['per_day']} (today {today_used:.1f})")
+        per_scope = caps.get("per_scope") or {}
+        if scope in per_scope:
+            used = sum(r["node_hours"] for r in env_rows if r["kind"] == "reserved" and r.get("for") == scope)
+            if used + node_hours > float(per_scope[scope]) + 1e-9:
+                problems.append(f"per_scope cap {scope}={per_scope[scope]} (used {used:.1f})")
+        recent = [r for r in rows if r["kind"] == "outcome"][-20:]
+        if appr.max_failed_fraction is not None and len(recent) >= 5:
+            failed = sum(not r["ok"] for r in recent) / len(recent)
+            if failed > float(appr.max_failed_fraction):
+                problems.append(f"{failed:.0%} of the last {len(recent)} jobs failed "
+                                f"(limit {float(appr.max_failed_fraction):.0%}): stopped until a person looks")
+        if problems:
+            raise ApprovalError(f"{scope}: {node_hours} node-hours refused by the envelope: " + "; ".join(problems))
+        self.ledger._append({"scope": ENVELOPE, "authority": ENVELOPE, "for": scope, "kind": "reserved",
+                             "job": job, "node_hours": node_hours})
+        return appr
+
+    def status(self) -> dict | None:
+        try:
+            appr = load(self.output_dir, ENVELOPE, today=self.today)
+        except ApprovalError:
+            return None
+        used = self.ledger.used(ENVELOPE)
+        return {"approved_by": appr.approved_by, "expires": str(appr.expires), "total": appr.max_node_hours,
+                "used_or_reserved": round(used, 2), "remaining": round(appr.max_node_hours - used, 2), "caps": appr.caps}

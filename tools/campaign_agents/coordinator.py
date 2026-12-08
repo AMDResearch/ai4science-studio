@@ -6,6 +6,7 @@ upstream output are retried on the next tick; stages that need a person stop and
 """
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 from . import approvals, graph, launch, policy, stage_agents
@@ -85,16 +86,31 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
         return False, {}, ""
     if not (st.needs_approval or st.compute):
         return False, {}, ""
-    # Plan first, then execute on a later tick once a person has signed the approval.
+    # Plan first, then execute on a later tick under a stage approval or the campaign envelope.
     if current not in ("awaiting_approval", "planned"):
         return False, {}, ""
+    auth = approvals.Authority(output_dir)
     try:
-        appr = approvals.load(output_dir, st.id)
+        own = approvals.load(output_dir, st.id)
+    except approvals.ApprovalError:
+        own = None
+    if own is not None:
+        if auth.ledger.used(st.id) >= own.max_node_hours:
+            return False, {}, f"approval budget of {own.max_node_hours} node-hours is used"
+        return True, {"MATSIM_MAX_NODE_HOURS": f"{own.max_node_hours:g}", "ACCOUNT": own.account}, \
+            f"approved by {own.approved_by}"
+    if st.outside_envelope:
+        return False, {}, f"{st.id} is outside the envelope: it needs agents/approvals/{st.id}.yaml"
+    if st.node_hours is None:
+        return False, {}, f"{st.id} declares no node_hours in campaign.yaml, so the envelope cannot cover it"
+    try:
+        env = auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", st.node_hours)
     except approvals.ApprovalError as exc:
         return False, {}, str(exc)
-    if approvals.Ledger(output_dir).used(st.id) >= appr.max_node_hours:
-        return False, {}, f"approval budget of {appr.max_node_hours} node-hours is used"
-    return True, {"MATSIM_MAX_NODE_HOURS": f"{appr.max_node_hours:g}", "ACCOUNT": appr.account}, f"approved by {appr.approved_by}"
+    extra = {"MATSIM_MAX_NODE_HOURS": f"{st.node_hours:g}", "ACCOUNT": env.account}
+    if env.reservation:
+        extra["RESERVATION"] = str(env.reservation)
+    return True, extra, f"approved by {env.approved_by} (envelope, {st.node_hours:g} node-hours reserved)"
 
 
 def status(campaign_yaml: Path, output_dir: Path) -> list[tuple[str, str, str]]:

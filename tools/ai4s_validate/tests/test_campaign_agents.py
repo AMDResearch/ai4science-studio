@@ -454,6 +454,119 @@ class AgentLogTest(unittest.TestCase):
             self.assertTrue((logs / "uq" / "cycle-001" / "log.jsonl").is_file())
 
 
+class EnvelopeTest(unittest.TestCase):
+    def _envelope(self, out: Path, **caps):
+        ap = out / "agents" / "approvals"
+        ap.mkdir(parents=True, exist_ok=True)
+        import yaml as _y
+        (ap / "envelope.yaml").write_text(_y.safe_dump({
+            "scope": "envelope", "approved_by": "owner", "approved_on": str(dt.date.today()),
+            "expires": str(dt.date.today() + dt.timedelta(days=30)), "account": "lrn130",
+            "max_node_hours": caps.pop("total", 100), "max_failed_fraction": caps.pop("failed", 0.2), "caps": caps}))
+
+    def test_spends_inside_caps_and_refuses_at_each_cap(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out, total=100, per_day=30, per_job=20, per_scope={"finetune_hpo": 12})
+            auth = approvals.Authority(out)
+            self.assertEqual(auth.reserve("finetune_hpo", "j1", 8).scope, "envelope")
+            with self.assertRaisesRegex(approvals.ApprovalError, "per_scope"):
+                auth.reserve("finetune_hpo", "j2", 8)
+            with self.assertRaisesRegex(approvals.ApprovalError, "per_job"):
+                auth.reserve("scf_tuning", "j3", 25)
+            auth.reserve("scf_tuning", "j4", 20)
+            with self.assertRaisesRegex(approvals.ApprovalError, "per_day"):
+                auth.reserve("scf_tuning", "j5", 5)
+            self.assertEqual(auth.status()["used_or_reserved"], 28)
+
+    def test_total_failures_expiry_and_outside_envelope(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out, total=10)
+            auth = approvals.Authority(out)
+            with self.assertRaisesRegex(approvals.ApprovalError, "envelope total"):
+                auth.reserve("x", "j", 11)
+            with self.assertRaisesRegex(approvals.ApprovalError, "outside the envelope"):
+                auth.reserve("dft_1024_scf", "j", 1, outside_envelope=True)
+            for i in range(5):
+                auth.ledger.outcome("x", f"f{i}", ok=i == 0)
+            with self.assertRaisesRegex(approvals.ApprovalError, "jobs failed"):
+                auth.reserve("x", "j", 1)
+            with self.assertRaises(approvals.ApprovalError):
+                approvals.Authority(out, today=dt.date.today() + dt.timedelta(days=60)).reserve("y", "j", 1)
+
+    def test_own_approval_wins_and_campaign_marks_the_dft_stages_outside(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out, total=100)
+            (out / "agents" / "approvals" / "finetune_hpo.yaml").write_text(
+                f"scope: finetune_hpo\napproved_by: pi\napproved_on: {dt.date.today()}\n"
+                f"expires: {dt.date.today() + dt.timedelta(days=1)}\naccount: csc709\nmax_node_hours: 4\n")
+            appr = approvals.Authority(out).reserve("finetune_hpo", "j", 4)
+            self.assertEqual((appr.scope, appr.account), ("finetune_hpo", "csc709"))
+        c = graph.load(CAMP / "campaign.yaml")
+        self.assertTrue(c.stages["dft_1024_scf"].outside_envelope and c.stages["defect_migration"].outside_envelope)
+        for sid, st in c.stages.items():
+            if st.needs_approval and not st.outside_envelope:
+                self.assertIsNotNone(st.node_hours, sid)
+
+
+class PillarsTest(unittest.TestCase):
+    def test_every_llm_call_gets_the_pillars_and_must_cite_them(self):
+        from campaign_agents import llm
+        text, digest = llm.pillars(CAMP)
+        for pid in [f"P{i}" for i in range(1, 11)]:
+            self.assertIn(f"{pid}:", text)
+        self.assertIn("CAMPAIGN GOAL", text)
+        self.assertEqual(len(digest), 64)
+        seen = {}
+
+        class Fake:
+            def __init__(self, reply):
+                self.reply = reply
+
+            def invoke(self, msgs):
+                seen["system"] = msgs[0][1]
+                return type("R", (), {"content": self.reply})()
+
+        orig = llm.chat_model
+        try:
+            llm.chat_model = lambda data, role: Fake('{"proposals": [], "pillars": ["P2"]}')
+            data = graph.load(CAMP / "campaign.yaml").data
+            out = llm.propose_json(data, "hpo", "task text", "{}")
+            self.assertTrue(seen["system"].startswith("CAMPAIGN GOAL"))
+            self.assertIn("TASK:\ntask text", seen["system"])
+            self.assertEqual(out["_pillars_sha256"], digest)
+            llm.chat_model = lambda data, role: Fake('{"proposals": []}')
+            with self.assertRaisesRegex(ValueError, "cites no pillar"):
+                llm.propose_json(data, "hpo", "t", "{}")
+        finally:
+            llm.chat_model = orig
+        with tempfile.TemporaryDirectory() as d, self.assertRaisesRegex(RuntimeError, "pillars"):
+            llm.pillars(Path(d))
+
+    def test_scientific_pillars_go_to_all_or_to_the_listed_roles(self):
+        import yaml as _y
+        from campaign_agents import llm
+        data = _y.safe_load((CAMP / "config" / "agent-pillars.yaml").read_text())
+        self.assertEqual(sorted(data["science"], key=lambda k: int(k[1:])), [f"S{i}" for i in range(1, 13)])
+        common = {"S1", "S2", "S3", "S4", "S5", "S6", "S12"}
+        for role, extra in {"kinetics": {"S8", "S9"}, "physics": {"S7", "S9"}, "dft": {"S11"},
+                            "radiation": {"S10"}, "hpo": {"S7"}, "scf_tuning": {"S11"}}.items():
+            text, _ = llm.pillars(CAMP, role)
+            got = {k for k in data["science"] if f"{k}: " in text}
+            self.assertEqual(got, common | extra, role)
+
+    def test_no_earlier_llm_reasoning_reaches_the_next_prompt(self):
+        with tempfile.TemporaryDirectory() as d:
+            tr = search.Trials(Path(d) / "t.jsonl")
+            tr.add({"trial": 0, "config": {"lr": 1e-4}, "status": "done", "reason": "LLM SAID TRY HIGHER LR",
+                    "metrics": {"best_val_loss": 0.1, "error": "free text"}})
+            table = search.trial_table(tr)
+            self.assertEqual(table[0]["metrics"], {"best_val_loss": 0.1})
+            self.assertNotIn("LLM SAID", json.dumps(table))
+
+
 class PolicyTest(unittest.TestCase):
     def test_exit_codes(self):
         self.assertEqual(policy.state_for(0, mode="plan", optional=False), "planned")

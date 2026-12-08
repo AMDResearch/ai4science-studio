@@ -20,6 +20,8 @@ class Stage:
     uses: list[str]
     requires_flag: str | None
     blocked: str | None
+    outside_envelope: bool = False
+    node_hours: float | None = None
     prereqs: set[str] = field(default_factory=set)
     raw: dict = field(default_factory=dict)
 
@@ -42,6 +44,7 @@ class Campaign:
 def load(path: str | Path) -> Campaign:
     path = Path(path)
     data = yaml.safe_load(path.read_text())
+    data["_campaign_dir"] = str(path.resolve().parent)  # llm.propose_json reads the campaign pillars from here
     stages: dict[str, Stage] = {}
     order = []
     for s in data.get("stages", []):
@@ -54,6 +57,8 @@ def load(path: str | Path) -> Campaign:
             uses=list(s.get("uses") or []),
             requires_flag=s.get("requires_flag"),
             blocked=s.get("blocked"),
+            outside_envelope=bool(s.get("outside_envelope", False)),
+            node_hours=float(s["node_hours"]) if s.get("node_hours") is not None else None,
             raw=s,
         )
         order.append(s["id"])
