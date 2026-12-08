@@ -19,7 +19,7 @@ flowchart LR
 ## Stage 8 `dft_1024_scf`
 
 - Prerequisites: `generate_inputs` done (15 SCF inputs plus 3 NEB, nothing blocked); pseudopotentials verified (pslibrary 1.0.0 PBE PAW); `PW_BIN` set to the Lux GPU `pw.x`; `resources.dft.enabled: true`.
-- Settings (frozen, `config/campaign-lux.yaml`): 180/2160 Ry, k 3x3x3, `mv` 0.010 Ry, `conv_thr` 1e-9; solver profile `hard-metal-conservative`.
+- Settings (frozen: the engine file `examples/fusion_bcc_1024/campaign.yaml` at the pin plus the overlay in `prepare-walloy-lux.sh`): 180/2160 Ry, k 3x3x3, `mv` 0.010 Ry, `conv_thr` 1e-9; solver profile `hard-metal-conservative`.
 - Cost: see Decision 1. Start with the 5a probe.
 - Run (prints only without `SUBMIT=1`):
   ```bash

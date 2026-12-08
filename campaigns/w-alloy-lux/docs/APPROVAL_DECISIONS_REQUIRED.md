@@ -6,8 +6,8 @@ Updated 2026-12-07. Pin: engine `d48ea6a5`. Nothing in this campaign has been di
 
 | Item | Value | Where it is set |
 |------|-------|-----------------|
-| QE cutoffs, k-mesh | 180/2160 Ry; 3x3x3 on the 1,024-site cell, 6x6x6 on 54 sites | `config/campaign-lux.yaml` (owner, 2026-12-05) |
-| Smearing, `conv_thr` | `mv` 0.010 Ry; 1e-9 Ry | `config/campaign-lux.yaml` (owner, 2026-12-06) |
+| QE cutoffs, k-mesh | 180/2160 Ry; 3x3x3 on the 1,024-site cell, 6x6x6 on 54 sites | the engine file at the pin (`examples/fusion_bcc_1024/campaign.yaml`; owner, 2026-12-05) |
+| Smearing, `conv_thr` | `mv` 0.010 Ry; 1e-9 Ry | `qe.conv_thr_ry` overlay in `prepare-walloy-lux.sh` (`AI4S_QE_CONV_THR_RY`, default 1.0e-9; owner, 2026-12-06); `mv` 0.010 Ry is the engine file's |
 | SCF solver | engine profile `hard-metal-conservative` (mixing_beta 0.1, mixing_ndim 12); Studio does not patch `pw.in` | `campaign.yaml` `engine.scf_profile` |
 | MLIP | HydraGNN branch-7 (OMat24) only, spin 1.0 | `campaign.yaml` |
 | Fine-tune | stress weight 1.0; variants `mag` (moment head, `magnetic=2`) and `ctl` (`magnetic=0`) | `stages/finetune.sh` defaults (owner, 2026-12-06) |

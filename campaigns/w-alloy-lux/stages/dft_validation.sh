@@ -5,7 +5,7 @@
 #   1. magnetism: Cr AFM vs NM energy and moment                         (qe_protocol_check.py magnetism-*)
 #   2. validation sets: mixing, defects, close-range collisions          (validation_sets.py build/compare)
 # The cutoff is not checked here: 180/2160 Ry is the owner's decision of 2026-12-05 for every campaign
-# calculation (config/campaign-lux.yaml). The former 80/960 vs 100/1200 Ry cutoff check
+# calculation (the engine campaign file at the pin plus the prepare overlay). The former 80/960 vs 100/1200 Ry cutoff check
 # (qe_protocol_check.py cutoff-*) compared two retired settings and was removed.
 # Label with a QE config at 180/2160 Ry and the sets' k-spacing (0.22 1/A, 2pi included). The
 # campaign's fixed meshes (54-atom 6x6x6, 1,024-atom 3x3x3) apply to cells of those sizes.

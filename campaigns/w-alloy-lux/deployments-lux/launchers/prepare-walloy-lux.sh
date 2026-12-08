@@ -16,12 +16,14 @@
 #   AI4S_PREP_CAMPAIGN_ID    campaign_id (default: the engine file's campaign_id + "-<site>")
 #   AI4S_QE_CONV_THR_RY      qe.conv_thr_ry, default 1.0e-9 (Max, 2026-12-06; the engine file says 1.0e-7). The ONE physics-kind
 #                            override; it was carried by the deleted config copy.
+#   AI4S_PREPARE_SET         extra overlay entries, space-separated KEY=VALUE (allow-listed by matsim-agents, e.g. "qe.ecutwfc_ry=160 qe.ecutrho_ry=1920"
+#                            for a cutoff variant); an entry for a key above replaces that default
 #   AI4S_ENGINE_WORKFLOW_CONFIG  the engine file (default: ${PROJECT_ROOT}/<campaign.yaml engine.workflow_config>)
 # SCF-solver settings: the engine's NAMED SCF profile in AI4S_SCF_PROFILE (campaign.yaml engine.scf_profile, exported by
 # tools/hpc/campaign_launch.sh) is passed to the engine (--scf-profile). The engine writes the values;
 # this script never edits a generated input. Empty/unset = the engine default.
 # FALLBACK: AI4S_PREPARE_LEGACY=1 uses the previous path (scripts/qe_kpoint_convergence.py prepare / prepare_campaign on the file
-# CAMPAIGN, default the deployment copy campaign-lux.yaml; the overlay is not used). It needs that file (git history of this repo has it).
+# CAMPAIGN (required; the deployment copy campaign-lux.yaml was deleted, git history has it); the overlay is not used.
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns/w-alloy-lux/deployments-lux
@@ -53,7 +55,7 @@ export PYTHONPATH="${PROJECT_ROOT}/src${PYTHONPATH:+:${PYTHONPATH}}"
 SCF_PROFILE="${AI4S_SCF_PROFILE:-}"
 export SCF_PROFILE
 STUDIO_CAMPAIGN="${LUX_DIR}/../campaign.yaml"
-CAMPAIGN="${CAMPAIGN:-${LUX_DIR}/../config/campaign-lux.yaml}"   # legacy path only (AI4S_PREPARE_LEGACY=1)
+CAMPAIGN="${CAMPAIGN:-}"   # legacy path only (AI4S_PREPARE_LEGACY=1): the campaign file to prepare
 
 engine_field() {  # engine_field KEY: a key of the campaign.yaml `engine:` block (plain text read; the validator owns the schema)
   awk '/^engine:/{f=1; next} /^[^ #]/{f=0} f' "${STUDIO_CAMPAIGN}" | sed -n "s/^  $1: *\([^ #]\+\).*/\1/p" | head -1
@@ -85,6 +87,7 @@ PYEOF
 
 if [[ "${AI4S_PREPARE_LEGACY:-0}" == "1" ]]; then
   echo "AI4S_PREPARE_LEGACY=1: previous generation path on ${CAMPAIGN} (no overlay, no manifest)" >&2
+  [[ -f "${CAMPAIGN:-/nonexistent}" ]] || { echo "legacy path needs a campaign file: set CAMPAIGN=<file>. The deployment copy campaign-lux.yaml was deleted from this repo (find it with: git log --diff-filter=D --oneline -- "*campaign-lux.yaml"; restore with git show <that commit>^:<path>)" >&2; exit 2; }
   case "${MODE}" in
     kconv)
       PROFILE_ARGS=()
@@ -120,13 +123,15 @@ else
               "${STUDIO_CAMPAIGN}" get scheduler.account.default 2>/dev/null)" || ACCT=""
   fi
   SET_ARGS=()
-  add_set() { [[ -z "${2}" ]] || SET_ARGS+=(--set "${1}=${2}"); }
+  EXTRA_SET=" ${AI4S_PREPARE_SET:-} "
+  add_set() { [[ -z "${2}" ]] || [[ "${EXTRA_SET}" == *" ${1}="* ]] || SET_ARGS+=(--set "${1}=${2}"); }
   add_set campaign_id "${CAMPAIGN_ID}"
   add_set slurm.account "${ACCT}"
   add_set slurm.qos "${QOS:-normal}"
   add_set slurm.walltime "${WALLTIME:-${PLAN_WALLTIME:-12:00:00}}"
   add_set slurm.job_name "${AI4S_PREP_JOB_NAME:-qe-1024-lux}"
   add_set qe.conv_thr_ry "${AI4S_QE_CONV_THR_RY:-1.0e-9}"
+  for kv in ${AI4S_PREPARE_SET:-}; do SET_ARGS+=(--set "${kv}"); done
   PROFILE_ARGS=()
   [[ -z "${SCF_PROFILE}" ]] || PROFILE_ARGS=(--scf-profile "${SCF_PROFILE}")
   case "${MODE}" in

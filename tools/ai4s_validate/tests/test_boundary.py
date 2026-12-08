@@ -43,11 +43,8 @@ class Ratchet(unittest.TestCase):
         self.assertIn("boundary-new-hit", self.codes("error", strict=True))
 
     def test_new_physics_key_in_config_fails(self) -> None:
-        cfg = self.tmp / "campaigns/w-alloy-lux/config/campaign-lux.yaml"
-        data = yaml.safe_load(cfg.read_text())
-        data["qe"]["ecutrho_ry"] = 1300.0
-        data["extra"] = {"kpoints": [1, 1, 1]}
-        cfg.write_text(yaml.safe_dump(data))
+        cfg = self.tmp / "campaigns/w-alloy-lux/config/new-physics-copy.yaml"   # a NEW config file carrying physics keys
+        cfg.write_text(yaml.safe_dump({"qe": {"ecutrho_ry": 1300.0}, "extra": {"kpoints": [1, 1, 1]}}))
         self.assertIn("boundary-new-hit", self.codes("error", strict=True))
 
     def test_removed_hit_requires_baseline_shrink(self) -> None:

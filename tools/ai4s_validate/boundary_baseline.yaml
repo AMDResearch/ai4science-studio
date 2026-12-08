@@ -13,14 +13,6 @@ entries:
   match: ven136
   count: 1
 - rule: boundary-account-literal-any
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: csc709
-  count: 1
-- rule: boundary-account-literal-any
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: ven136
-  count: 1
-- rule: boundary-account-literal-any
   file: campaigns/w-alloy-lux/deployments-lux/README.md
   match: csc709
   count: 1
@@ -221,66 +213,6 @@ entries:
   match: magnetism
   count: 1
 - rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/application-lux.yaml
-  match: target.composition
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/application-lux.yaml
-  match: target.supercell
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: magnetism
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: parent_supercell.composition
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: parent_supercell.lattice_parameter
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe.conv_thr_ry
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe.degauss_ry
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe.ecutrho_ry
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe.ecutwfc_ry
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe.kpts
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe.neb_images
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe.pseudo_dir
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe.pseudopotentials
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/campaign-lux.yaml
-  match: qe.smearing
-  count: 1
-- rule: boundary-physics-file
   file: campaigns/w-alloy-lux/config/defect-catalog-lux.yaml
   match: catalog.supercell
   count: 1
@@ -457,10 +389,6 @@ entries:
   match: config/qe-checkpoint-lux.yaml
   count: 1
 - rule: campaign-declared-config
-  file: campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh
-  match: config/campaign-lux.yaml
-  count: 1
-- rule: campaign-declared-config
   file: campaigns/w-alloy-lux/stages/active_learning.sh
   match: config/al.yaml
   count: 1
@@ -501,24 +429,12 @@ entries:
   match: config/defect-catalog-lux.yaml
   count: 1
 - rule: campaign-declared-config
-  file: campaigns/w-alloy-lux/stages/defect_migration.sh
-  match: config/campaign-lux.yaml
-  count: 1
-- rule: campaign-declared-config
   file: campaigns/w-alloy-lux/stages/defect_neb_mlip.sh
   match: config/defect-neb-mlip-lux.yaml
   count: 1
 - rule: campaign-declared-config
   file: campaigns/w-alloy-lux/stages/dft_validation.sh
-  match: config/campaign-lux.yaml
-  count: 1
-- rule: campaign-declared-config
-  file: campaigns/w-alloy-lux/stages/dft_validation.sh
   match: config/qe-checkpoint-lux.yaml
-  count: 1
-- rule: campaign-declared-config
-  file: campaigns/w-alloy-lux/stages/import_pka_spectrum.py
-  match: config/application-lux.yaml
   count: 1
 - rule: campaign-declared-config
   file: campaigns/w-alloy-lux/stages/kinetics_sources.sh
@@ -539,14 +455,6 @@ entries:
 - rule: campaign-declared-config
   file: campaigns/w-alloy-lux/stages/material_classification.sh
   match: config/alloy-sro-six-element-lux.yaml
-  count: 1
-- rule: campaign-declared-config
-  file: campaigns/w-alloy-lux/stages/material_classification.sh
-  match: config/application-lux.yaml
-  count: 1
-- rule: campaign-declared-config
-  file: campaigns/w-alloy-lux/stages/radiation_inputs.sh
-  match: config/application-lux.yaml
   count: 1
 - rule: campaign-declared-config
   file: campaigns/w-alloy-lux/stages/radiation_inputs.sh

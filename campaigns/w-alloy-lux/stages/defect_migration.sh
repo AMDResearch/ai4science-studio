@@ -2,7 +2,7 @@
 # Stage defect_migration (guide step 6), PREPARE ONLY: build and validate vacancy-hop NEB workflows. Login node, CPU.
 # Generates endpoints and QE inputs for a 16-atom W-Ta-Cr-V-Hf-Mo proxy cell, one path per magnetic state: nonmagnetic,
 # ferromagnetic and two-sublattice antiferromagnetic (engine `neb prepare --magnetic-state`, same Cr survey as
-# config/campaign-lux.yaml). Each state gives its own barrier; the lowest converged path is the reference, DFT decides the
+# the engine campaign file at the pin plus the prepare overlay). Each state gives its own barrier; the lowest converged path is the reference, DFT decides the
 # final moments. Relaxation/NEB energies need QE (resources.dft.enabled) and are dispatched separately after approval
 # (neb prepare --dispatch is never run here). Needs MATSIM_PSEUDO_DIR.
 # Proxy seed 2: its two Cr atoms sit on different BCC sublattices; with seed 1 both share one sublattice and no AFM exists.

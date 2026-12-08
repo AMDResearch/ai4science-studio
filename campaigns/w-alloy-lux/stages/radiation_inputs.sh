@@ -82,7 +82,7 @@ ex, out, spec, data, exe, rad = sys.argv[1:]
 d = yaml.safe_load(open(ex))
 t = d["external_tools"]["spectra_pka"]
 t.update(executable=exe, nuclear_data_root=data, workdir=f"{rad}/spectra-pka")
-n = {"W": 640, "Ta": 128, "Cr": 64, "V": 96, "Hf": 32, "Mo": 64}   # 1,024-site cell (config/application-lux.yaml)
+n = {"W": 640, "Ta": 128, "Cr": 64, "V": 96, "Hf": 32, "Mo": 64}   # 1,024-site cell (engine examples/fusion_bcc_1024/application.yaml)
 tot = sum(n.values())
 c = d["campaign"]
 c.update(scenario_id="w-ta-cr-v-hf-mo-illustrative", parent_alloy_id="W640Ta128Cr64V96Hf32Mo64",

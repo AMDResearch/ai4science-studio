@@ -33,7 +33,7 @@ case "${mode}" in plan|validate|dispatch|run) ;; *) echo "ERROR: unknown RUN_MOD
 
 D="${OUTPUT_DIR}/material-classification"; mkdir -p "${D}/inputs" "${OUTPUT_DIR}/logs"
 HOST="$("${MATSIM_PY}" -I -c 'import sys,yaml
-print(yaml.safe_load(open(sys.argv[1]))["parameters"]["transmutation"]["host"])' "${STAGE_DIR}/../config/application-lux.yaml")"
+print(yaml.safe_load(open(sys.argv[1]))["parameters"]["transmutation"]["host"])' "${PROJECT_ROOT:-${MATSIM_AGENTS_REPO}}/examples/fusion_bcc_1024/application.yaml")"
 rc=0; "${MATSIM_PY}" -I "${STAGE_DIR}/classification_inputs.py" "${OUTPUT_DIR}" "${D}/inputs" --host "${HOST}" || rc=$?
 [[ ${rc} -eq 0 ]] || exit "${rc}"
 

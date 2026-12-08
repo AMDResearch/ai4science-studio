@@ -15,7 +15,7 @@ from pathlib import Path
 
 from export_pka_spectrum import write_cascade_spectrum
 
-CAMPAIGN_ELEMENTS = {"W", "Ta", "Cr", "V", "Hf", "Mo"}  # config/application-lux.yaml
+CAMPAIGN_ELEMENTS = {"W", "Ta", "Cr", "V", "Hf", "Mo"}  # engine examples/fusion_bcc_1024/application.yaml
 
 
 def main(supplied: str, outdir: str) -> int:

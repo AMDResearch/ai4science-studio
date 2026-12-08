@@ -94,7 +94,7 @@ The pin was moved again on 2026-12-08, to the INTERIM fork commit `966ea41b` (`a
 - 2026-12-04: DFT turned ON (`dft.enabled: true`) after the Lux QE GPU build in matsim-agents (#107-#115) was validated.
 - 2026-12-04 (later): DFT paused (`dft.enabled: false`) while an optimized QE GPU build was developed, then turned ON again the same day.
 - 2026-12-05 (owner, recorded on Max's PR #50 branch): 180/2160 Ry and the k floor (6x6x6 on 54 sites) for every campaign calculation, the 1,024-site
-  production included, with the 128-atom k-point test dropped. Cutoffs 180/2160 Ry APPLIED 2026-12-07 (`config/campaign-lux.yaml`, consistent with `config/al.yaml` and `STAGE_EXECUTION_CONTROL.yaml`; unvalidated on our side). NOT applied yet: the k floor and the dropping of `dft_128atom_test` (it and `submit-qe-kconv-lux.sh` stay). When applied, the 1,024-atom job default changes to pools of 4 nodes (Max's sizing: about 4.1 TB per pool).
+  production included, with the 128-atom k-point test dropped. Cutoffs 180/2160 Ry APPLIED 2026-12-07 (the engine file at the pin; before 2026-12-08 the deployment copy campaign-lux.yaml; consistent with `config/al.yaml` and `STAGE_EXECUTION_CONTROL.yaml`; unvalidated on our side). NOT applied yet: the k floor and the dropping of `dft_128atom_test` (it and `submit-qe-kconv-lux.sh` stay). When applied, the 1,024-atom job default changes to pools of 4 nodes (Max's sizing: about 4.1 TB per pool).
 - 2026-12-06 (Max): conv_thr 1e-9.
 - 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
   non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).

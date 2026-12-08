@@ -58,7 +58,7 @@ Reference for stage 8 sizing: the E3 pilot allocation was 8 nodes x 8 GPUs for 6
 
 ## Stage 0: preparation done in this branch
 
-Files under `campaigns/w-alloy-lux/deployments-lux/`, `examples/fusion_bcc_1024/campaign-lux.yaml`, these docs. Nothing run.
+Files under `campaigns/w-alloy-lux/deployments-lux/`, the deployment copy `campaign-lux.yaml` (since deleted), these docs. Nothing run.
 
 ## Stage 1: setup (login node, no allocation)
 
@@ -76,7 +76,7 @@ Checklist before leaving stage 1: pw.x executable; `pw.x` resolvable (`lux-gpu-b
 ## Stage 2: offline checks (login node)
 
 Run the guide's `validate` and `plan` commands and its pytest list exactly as in the guide, with `campaign.yaml`
-replaced by `campaign-lux.yaml` where a path is given. These need no GPU. (They were NOT run while preparing this
+replaced by the engine's `examples/fusion_bcc_1024/campaign.yaml` (plus the overlay of `prepare-walloy-lux.sh`) where a path is given. These need no GPU. (They were NOT run while preparing this
 branch.) The Frontier statement "`capabilities check` shows `dft qe missing`" is expected until the Lux step wrapper
 is wired; the sbatch route below does not need it.
 
@@ -118,8 +118,8 @@ check the starting magnetization and the pseudopotential list first.
 
 ## Stage 4b: cutoff convergence (not in the upstream guide; recommended)
 
-Copy `campaign-lux.yaml` to a variant with `ecutwfc_ry` and `ecutrho_ry` changed (for example 160/1920 Ry, 120/1440 Ry or 100/1200 Ry for the
-cheaper side), run `CAMPAIGN=<variant> prepare-walloy-lux.sh kconv <other dir>` and run only `MESHES="4"`. Compare energy, forces
+Generate a variant with `ecutwfc_ry` and `ecutrho_ry` changed through the overlay (for example 160/1920 Ry, 120/1440 Ry or 100/1200 Ry for the
+cheaper side), run `AI4S_PREPARE_SET="qe.ecutwfc_ry=160 qe.ecutrho_ry=1920" prepare-walloy-lux.sh kconv <other dir>` and run only `MESHES="4"`. Compare energy, forces
 and stress with the 180/2160 k4 result (the 2026-12-04 k4 results are at 100/1200 and below). Add a Re/Os/H/He check (the Os header suggests 53.8 Ry wfc; this is below 100 Ry). Keep the two cutoff sets in separate output
 directories; never mix labels.
 
