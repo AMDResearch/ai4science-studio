@@ -298,15 +298,15 @@ class ALAgentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
             agent = self._agent(out)
-            self.assertEqual(agent.current(), {"n_select": 12, "max_dft": 24})
-            r = agent.decide({**self.FAIL, "missed_fraction": 0.30}, dft_used=24, ensemble="e1")
-            self.assertEqual((r["decision"], r["next_max_dft"], r["next_n_select"]), ("grow", 48, 24))
+            self.assertEqual(agent.current(), {"n_select": 100, "max_dft": 200})
+            r = agent.decide({**self.FAIL, "missed_fraction": 0.30}, dft_used=200, ensemble="e1")
+            self.assertEqual((r["decision"], r["next_max_dft"], r["next_n_select"]), ("grow", 400, 200))
             env = (out / "agents" / "al-agent" / "next-cycle.env").read_text()
-            self.assertIn("AL_MAX_DFT=48", env)
-            r = agent.decide({**self.FAIL, "missed_fraction": 0.20}, dft_used=48, ensemble="e2")
-            self.assertEqual((r["decision"], r["next_max_dft"]), ("grow", 96))
-            r = agent.decide({"fails": False, "missed_fraction": 0.05}, dft_used=96, ensemble="e3")
-            self.assertEqual((r["decision"], r["next_max_dft"]), ("continue", 24))
+            self.assertIn("AL_MAX_DFT=400", env)
+            r = agent.decide({**self.FAIL, "missed_fraction": 0.20}, dft_used=400, ensemble="e2")
+            self.assertEqual((r["decision"], r["next_max_dft"]), ("grow", 800))
+            r = agent.decide({"fails": False, "missed_fraction": 0.05}, dft_used=800, ensemble="e3")
+            self.assertEqual((r["decision"], r["next_max_dft"], r["next_n_select"]), ("continue", 200, 100))
 
     def test_stop_when_more_labels_stop_helping_and_gate_moves_on(self):
         with tempfile.TemporaryDirectory() as d:
@@ -335,13 +335,24 @@ class ALAgentTest(unittest.TestCase):
                                               ensemble=f"e{i}"))
                 if decisions[-1]["decision"] == "stop":
                     break
-            self.assertEqual([r["next_max_dft"] for r in decisions[:4]], [48, 96, 192, 384])
+            self.assertEqual([r["next_max_dft"] for r in decisions[:3]], [400, 800, 1600])
+            self.assertTrue(all(r["next_n_select"] >= 100 for r in decisions if r["next_n_select"] is not None))
             self.assertEqual(decisions[-1]["decision"], "stop")
             self.assertIn("ceiling", decisions[-1]["reason"])
         with tempfile.TemporaryDirectory() as d:
             agent = self._agent(Path(d))
-            r = agent.decide({"fails": False, "missed_fraction": 0.0}, dft_used=2000, ensemble="e")
+            r = agent.decide({"fails": False, "missed_fraction": 0.0}, dft_used=10000, ensemble="e")
             self.assertEqual(r["decision"], "stop")
+
+    def test_start_budget_below_the_100_frame_floor_is_refused(self):
+        from campaign_agents import al_agent
+        with tempfile.TemporaryDirectory() as d:
+            camp = Path(d) / "camp"
+            (camp / "config").mkdir(parents=True)
+            text = (CAMP / "config" / "al-agent-lux.yaml").read_text().replace("n_select: 100", "n_select: 12")
+            (camp / "config" / "al-agent-lux.yaml").write_text(text)
+            with self.assertRaises(ValueError):
+                al_agent.ALAgent(camp, Path(d) / "out")
 
     def test_gate_follows_a_grow_decision(self):
         with tempfile.TemporaryDirectory() as d:
@@ -351,10 +362,10 @@ class ALAgentTest(unittest.TestCase):
             bad = uq_calibration.missed([0.005, 0.01, 0.05], [0.03, 0.04, 0.04], target=0.02)
             store.save("abc", [], 0.02, {"fixed_threshold_check": bad})
             self.assertEqual(store.gate("abc", out, agent=agent)[0], 5)  # no agent decision yet
-            agent.decide(bad, dft_used=24, ensemble="abc")
+            agent.decide(bad, dft_used=200, ensemble="abc")
             rc, msg = store.gate("abc", out, agent=agent)
             self.assertEqual(rc, 0)
-            self.assertIn("AL_MAX_DFT=48", msg)
+            self.assertIn("AL_MAX_DFT=400", msg)
             self.assertEqual(store.load("abc")["min_unc_eV_per_A"], 0.02)
 
 

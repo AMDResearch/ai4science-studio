@@ -47,7 +47,7 @@ Prerequisites, none yet met: 10 fine-tuned ensemble members (`AL_MODEL_0..9`, st
 Choose for the first cycle:
 - [ ] Tier(s): ______ (default 54)
 - [ ] Temperature(s): ______ K (default 1,000)
-- [ ] Labels per run: ______ (default 24 DFT labels)
+- [ ] Labels per run: ______ (default 200 DFT labels: at least 100 frames per cycle, owner 2026-12-08)
 - [ ] Budget for the cycle: ______ node-hours
 
 ## Decision 3: MLIP stages that follow qualification

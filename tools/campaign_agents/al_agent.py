@@ -21,6 +21,13 @@ import yaml
 class ALAgent:
     def __init__(self, campaign_dir: Path, output_dir: Path):
         self.cfg = yaml.safe_load((Path(campaign_dir) / "config" / "al-agent-lux.yaml").read_text())
+        floor, lpf = int(self.cfg["min_frames_per_cycle"]), int(self.cfg["grow"]["labels_per_frame"])
+        start = self.cfg["start"]
+        if int(start["n_select"]) < floor or int(start["max_dft"]) < floor * lpf:
+            raise ValueError(f"al-agent-lux.yaml: start budget is below min_frames_per_cycle {floor} "
+                             f"(needs n_select >= {floor} and max_dft >= {floor * lpf})")
+        if int(self.cfg["grow"]["max_dft_ceiling"]) < int(start["max_dft"]):
+            raise ValueError("al-agent-lux.yaml: max_dft_ceiling is below the start max_dft")
         self.root = Path(output_dir) / "agents" / "al-agent"
         self.log = self.root / "decisions.jsonl"
         self.output_dir = Path(output_dir)
@@ -55,7 +62,8 @@ class ALAgent:
         if check["fails"]:
             decision = "grow"
             max_dft = min(int(g["max_dft_ceiling"]), int(math.ceil(budget["max_dft"] * float(g["factor"]))))
-            nxt = {"max_dft": max_dft, "n_select": max(1, max_dft // int(g["labels_per_frame"]))}
+            nxt = {"max_dft": max_dft, "n_select": max(int(self.cfg["min_frames_per_cycle"]),
+                                                       max_dft // int(g["labels_per_frame"]))}
             reason = f"check failed ({check['missed_fraction']:.0%} missed): collect more DFT"
             fails = [r for r in h if r["check_fails"]][-int(s["patience"]):]
             if failed_streak >= int(s["max_failed_cycles"]):
