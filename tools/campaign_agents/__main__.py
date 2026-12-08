@@ -1,0 +1,137 @@
+"""Command line: python -m campaign_agents (run with PYTHONPATH=<studio>/tools and the engine Python, MATSIM_PY).
+
+  status   CAMPAIGN.yaml                      stage table
+  tick     CAMPAIGN.yaml [--plan-only]        advance every ready stage once
+  hpo      CAMPAIGN.yaml plan|submit|collect|best|reruns  [--data DIR --init DIR] [--llm] [--dry-run]
+  scf      CAMPAIGN.yaml GROUP plan|submit|collect|best   [--llm] [--dry-run]
+  uq       CAMPAIGN.yaml calibrate|check|gate --models DIR... [--labels FILE]
+
+OUTPUT_DIR (env, or --output-dir) is the campaign run directory, as for the stage scripts.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import coordinator, graph, hpo, scf_tuning, uq_calibration
+
+
+def _table(rows) -> None:
+    width = max((len(r[0]) for r in rows), default=10)
+    for sid, state, note in rows:
+        print(f"{sid:<{width}}  {state:<22}  {note}")
+
+
+def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path):
+    """Ensemble disagreement and primary-model force MAE on labelled frames (engine scorer, as AL acquisition)."""
+    import numpy as np
+    import yaml
+    from ase.io import read
+    from matsim_agents.backends.mlip.calculator import build_ensemble
+    from matsim_agents.workflows.active_learning.candidates import Candidate
+    from matsim_agents.workflows.active_learning.uncertainty import _forces_from, score_ensemble
+
+    al = campaign.path.parent / "config" / "al.yaml"
+    raw = yaml.safe_load(al.read_text())["mlip"]
+    block = {k: v for k, v in raw.items() if k not in ("logdir", "ensemble_models", "checkpoint", "hydragnn_root")}
+    block.update(logdir=str(models[0]), ensemble_models=[str(m) for m in models[1:]],
+                 checkpoint=os.environ.get("AL_CHECKPOINT", "ft_model.pk"), hydragnn_root=os.environ["HYDRAGNN_DIR"])
+    calcs = build_ensemble(block)
+    frames = read(labels, index=":")
+    cands = [Candidate(candidate_id=str(i), atoms=a, seed_path="", md_step=0) for i, a in enumerate(frames)]
+    scores = score_ensemble(cands, calcs)
+    errors = [float(np.mean(np.abs(_forces_from(calcs[0], a) - a.arrays.get("forces", a.get_forces())))) for a in frames]
+    return list(map(float, scores)), errors
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="campaign_agents", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq"])
+    ap.add_argument("campaign")
+    ap.add_argument("args", nargs="*")
+    ap.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR"))
+    ap.add_argument("--plan-only", action="store_true")
+    ap.add_argument("--llm", action="store_true", help="let the role's LLM propose the next batch")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--data"); ap.add_argument("--init"); ap.add_argument("--labels")
+    ap.add_argument("--models", nargs="+")
+    a = ap.parse_args(argv)
+    if not a.output_dir:
+        ap.error("set OUTPUT_DIR or --output-dir")
+    out = Path(a.output_dir).resolve()
+    campaign_yaml = Path(a.campaign).resolve()
+    campaign = graph.load(campaign_yaml)
+    cdir = campaign_yaml.parent
+
+    if a.command == "status":
+        _table(coordinator.status(campaign_yaml, out))
+    elif a.command == "tick":
+        _table(coordinator.tick(campaign_yaml, out, plan_only=a.plan_only))
+    elif a.command == "hpo":
+        action = (a.args or ["plan"])[0]
+        agent = hpo.HPO(cdir, out, Path(a.data or out / "finetune" / "data"),
+                        Path(a.init or os.environ.get("MATSIM_HYDRAGNN_LOGDIR", "")))
+        if action in ("plan", "submit"):
+            batch = agent.next_batch(campaign_data=campaign.data, use_llm=a.llm)
+            for b in batch:
+                print(json.dumps(b, sort_keys=True))
+            if action == "submit":
+                print("submitted:", agent.submit(batch, dry_run=a.dry_run))
+        elif action == "reruns":
+            batch = agent.reruns()
+            print("\n".join(json.dumps(b, sort_keys=True) for b in batch) or "no re-runs needed")
+            if batch and not a.dry_run:
+                print("submitted:", agent.submit(batch, dry_run=False))
+        elif action == "collect":
+            print(f"collected {agent.collect()} trials")
+        elif action == "best":
+            print(json.dumps(agent.best(), indent=2, sort_keys=True))
+    elif a.command == "scf":
+        if len(a.args) < 2:
+            ap.error("scf needs GROUP and an action")
+        group, action = a.args[:2]
+        agent = scf_tuning.SCFTuning(cdir, out)
+        if action in ("plan", "submit"):
+            batch = agent.next_batch(group, campaign_data=campaign.data, use_llm=a.llm)
+            for b in batch:
+                print(json.dumps(b, sort_keys=True))
+            if action == "submit":
+                print("submitted:", agent.submit(group, batch, dry_run=a.dry_run,
+                                                 engine_root=Path(os.environ["MATSIM_AGENTS_REPO"])))
+        elif action == "collect":
+            print(f"collected {agent.collect(group)} trials")
+        elif action == "best":
+            print(json.dumps(agent.best(group), indent=2, sort_keys=True))
+    elif a.command == "uq":
+        action = (a.args or ["gate"])[0]
+        if not a.models or len(a.models) < 2:
+            ap.error("uq needs --models (primary first, at least 2)")
+        models = [Path(m) for m in a.models]
+        store = uq_calibration.Store(out)
+        digest, members = uq_calibration.ensemble_hash(models, os.environ.get("AL_CHECKPOINT", "ft_model.pk"))
+        target = uq_calibration.target_from(cdir / "config" / "al.yaml")
+        if action == "gate":
+            ok, msg = store.gate(digest)
+            print(msg)
+            return 0 if ok else 3
+        if not a.labels:
+            ap.error(f"uq {action} needs --labels (held-out labelled extxyz)")
+        scores, errors = _uq_scores_errors(campaign, models, Path(a.labels))
+        if action == "calibrate":
+            rec = store.save(digest, members, target, uq_calibration.calibrate(scores, errors, target=target,
+                                                                                partition="validation"))
+            print(json.dumps({k: rec[k] for k in ("ensemble_hash", "target_force_err_eV_per_A", "min_unc_eV_per_A")}))
+        elif action == "check":
+            rec = store.load(digest)
+            check = uq_calibration.under_predicts(scores, errors, target=target, threshold=rec["min_unc_eV_per_A"])
+            rec = store.add_check(digest, check)
+            print(json.dumps(check))
+            return 3 if rec["stale"] else 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

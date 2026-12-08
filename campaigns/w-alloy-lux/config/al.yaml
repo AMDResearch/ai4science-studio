@@ -30,8 +30,12 @@ vars:
   AL_T_K: "1000"           # 300, 1000, 1500, 2000
   AL_DLM_FS: "5.0"         # null at 300 K (ordered NM + AFM labels instead)
   AL_MAG_STATES: "[nonmagnetic]"   # 300 K: [nonmagnetic, antiferromagnetic]
-  AL_MIN_UNC: "0.02"       # eV/A, force RMS disagreement of the ensemble; owner decision 2026-12-08: fixed at 0.02 for
-                           # every cycle and ensemble size, never recalibrated or loosened
+  AL_TARGET_FORCE_ERR: "0.02"  # eV/A, per-frame force MAE above which a frame must be labelled. Owner decision
+                               # 2026-12-08: fixed accuracy target, never changed to save DFT.
+  AL_MIN_UNC: "0.02"       # eV/A, ensemble force disagreement that corresponds to the target. Starting value (= target)
+                           # for an uncalibrated ensemble only: `campaign_agents uq calibrate` derives it per ensemble
+                           # from held-out labels (ensemble-uq.env, recorded with the model hashes); `uq check` re-tests
+                           # it on every cycle's new labels and blocks the next cycle if it under-predicts the error.
   AL_SEED: "0"
 
 random_seed: ${AL_SEED}

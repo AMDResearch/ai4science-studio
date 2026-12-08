@@ -1,0 +1,280 @@
+"""Campaign agents: coordinator, approvals, search spaces, HPO, SCF tuning and UQ calibration (no LLM, no Slurm)."""
+import datetime as dt
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools"))
+CAMP = ROOT / "campaigns" / "w-alloy-lux"
+
+from campaign_agents import approvals, coordinator, graph, hpo, policy, scf_tuning, search, uq_calibration  # noqa: E402
+
+
+class GraphTest(unittest.TestCase):
+    def test_w_alloy_graph_loads_and_mlip_stages_wait_for_the_gate(self):
+        c = graph.load(CAMP / "campaign.yaml")
+        self.assertIn("finetune_ensemble", c.stages)
+        for sid in ("host_properties", "cascades", "defect_neb_mlip", "alloy_elastic", "competing_phases"):
+            self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)
+        self.assertNotIn("mlip_qualification", c.stages["finetune"].prereqs)
+        self.assertIn("generate_inputs", c.stages["dft_1024_scf"].prereqs)
+
+
+class CoordinatorTest(unittest.TestCase):
+    def _campaign(self, tmp: Path, scripts: dict[str, int], extra=None) -> Path:
+        lines = ["schema_version: '2'", "name: t", "site: lux", "stages:"]
+        for sid, (rc, nxt, approval) in scripts.items():
+            s = tmp / f"{sid}.sh"
+            s.write_text(f"#!/bin/sh\nexit {rc}\n")
+            s.chmod(s.stat().st_mode | stat.S_IEXEC)
+            lines += [f"  - id: {sid}", f"    script: {s}", f"    required_for_next: {nxt}",
+                      f"    compute: {str(approval).lower()}", f"    needs_approval: {str(approval).lower()}", "    uses: []"]
+        p = tmp / "campaign.yaml"
+        p.write_text("\n".join(lines + (extra or [])) + "\n")
+        return p
+
+    def _fake_launch(self, campaign_yaml, sid, *, output_dir, execute, env_extra, log_dir):
+        script = graph.load(campaign_yaml).stages[sid].script
+        self.calls.append((sid, execute, dict(env_extra or {})))
+        log_dir.mkdir(parents=True, exist_ok=True)
+        rc = os.system(script) >> 8
+        return rc, log_dir / f"{sid}.log"
+
+    def setUp(self):
+        self.calls = []
+        self._orig = coordinator.launch.run_stage
+        coordinator.launch.run_stage = self._fake_launch
+
+    def tearDown(self):
+        coordinator.launch.run_stage = self._orig
+
+    def test_order_blocking_and_approval(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            camp = self._campaign(tmp, {"a": (0, "[b, c]", False), "b": (3, "[]", False), "c": (0, "[]", True)})
+            out = tmp / "out"
+            rows = dict((r[0], r[1]) for r in coordinator.tick(camp, out))
+            self.assertEqual(rows, {"a": "done", "b": "blocked_upstream", "c": "awaiting_approval"})
+            # No approval: c is planned again, never executed.
+            coordinator.tick(camp, out)
+            self.assertFalse(any(sid == "c" and ex for sid, ex, _ in self.calls))
+            ap = out / "agents" / "approvals"
+            ap.mkdir(parents=True)
+            (ap / "c.yaml").write_text(f"scope: c\napproved_by: owner\napproved_on: {dt.date.today()}\n"
+                                       f"expires: {dt.date.today() + dt.timedelta(days=1)}\naccount: lrn130\nmax_node_hours: 5\n")
+            coordinator.tick(camp, out)
+            sid, ex, env = self.calls[-1]
+            self.assertEqual((sid, ex, env["MATSIM_MAX_NODE_HOURS"], env["ACCOUNT"]), ("c", True, "5", "lrn130"))
+
+    def test_failed_stage_halts_and_dependents_wait(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            camp = self._campaign(tmp, {"a": (5, "[b]", False), "b": (0, "[]", False)})
+            rows = dict((r[0], r[1]) for r in coordinator.tick(camp, tmp / "out"))
+            self.assertEqual(rows, {"a": "blocked_decision", "b": "waiting"})
+
+
+class ApprovalTest(unittest.TestCase):
+    def test_expired_wrong_scope_and_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            ap = out / "agents" / "approvals"
+            ap.mkdir(parents=True)
+            (ap / "x.yaml").write_text("scope: y\napproved_by: o\napproved_on: 2026-12-01\nexpires: 2099-01-01\naccount: a\nmax_node_hours: 8\n")
+            with self.assertRaises(approvals.ApprovalError):
+                approvals.load(out, "x")
+            (ap / "x.yaml").write_text("scope: x\napproved_by: o\napproved_on: 2026-12-01\nexpires: 2026-12-02\naccount: a\nmax_node_hours: 8\n")
+            with self.assertRaises(approvals.ApprovalError):
+                approvals.load(out, "x", today=dt.date(2026, 12, 8))
+            (ap / "x.yaml").write_text("scope: x\napproved_by: o\napproved_on: 2026-12-01\nexpires: 2099-01-01\naccount: a\nmax_node_hours: 8\n")
+            appr = approvals.load(out, "x")
+            led = approvals.Ledger(out)
+            led.reserve(appr, "j1", 4)
+            led.reserve(appr, "j2", 4)
+            with self.assertRaises(approvals.ApprovalError):
+                led.reserve(appr, "j3", 1)
+            led.consume("x", "j1", 1.5)
+            self.assertAlmostEqual(led.used("x"), 5.5)
+            led.reserve(appr, "j3", 2)
+
+
+class SearchTest(unittest.TestCase):
+    def test_spaces_load_and_fixed_settings_are_rejected(self):
+        hp = search.load_space(CAMP / "config" / "finetune-hpo-lux.yaml")
+        self.assertIn("stress_weight", hp.knobs)
+        self.assertEqual(hp.default()["stress_weight"], 1.0)
+        with self.assertRaises(ValueError):
+            hp.validate({"conv_thr": 1e-6})
+        with self.assertRaises(ValueError):
+            hp.validate({"AL_MIN_UNC": 0.05})
+        self.assertEqual(hp.validate({"lr": 5.0})["lr"], 1e-3)  # clamped to the bound
+        pts = hp.space_filling(8, seed=1)
+        self.assertEqual(len(pts), 8)
+        for p in pts:
+            hp.validate(p)
+        scf = search.load_space(CAMP / "config" / "scf-tuning-lux.yaml")
+        self.assertEqual(set(scf.knobs), {"mixing_beta", "mixing_ndim"})
+        self.assertEqual(scf.default(), {"mixing_beta": 0.1, "mixing_ndim": 12})
+
+    def test_forbidden_key_in_a_space_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.yaml"
+            p.write_text("search:\n  conv_thr: {kind: log, low: 1e-10, high: 1e-6}\n")
+            with self.assertRaises(ValueError):
+                search.load_space(p)
+
+
+PW_IN = """&CONTROL
+  calculation = 'scf'
+/
+&SYSTEM
+  ecutwfc = 180
+/
+&ELECTRONS
+  conv_thr = 1.0d-9
+  mixing_beta = 0.1
+  electron_maxstep = 200
+/
+ATOMIC_SPECIES
+"""
+
+
+def _pw_out(energy, iters, wall, converged=True, force=0.001):
+    tail = (f"     convergence has been achieved in {iters:5d} iterations\n" if converged else
+            "     convergence NOT achieved after 300 iterations: stopping\n")
+    return (f"     number of atoms/cell      =            2\n!    total energy              =   {energy:.8f} Ry\n{tail}"
+            f"     atom    1 type  1   force =     {force:.8f}    0.00000000    0.00000000\n"
+            f"     atom    2 type  1   force =    -{force:.8f}    0.00000000    0.00000000\n"
+            f"     PWSCF        :   1m10.00s CPU   {wall}s WALL\n\n   JOB DONE.\n")
+
+
+class SCFTuningTest(unittest.TestCase):
+    def test_trial_input_keeps_conv_thr_and_changes_only_mixing(self):
+        out = scf_tuning.render_trial(PW_IN, {"mixing_beta": 0.2, "mixing_ndim": 10}, 400)
+        self.assertIn("conv_thr = 1.0d-9", out)
+        self.assertIn("mixing_beta = 0.2", out)
+        self.assertIn("mixing_ndim = 10", out)
+        self.assertIn("electron_maxstep = 400", out)
+        self.assertNotIn("electron_maxstep = 200", out)
+        self.assertIn("ecutwfc = 180", out)
+        with self.assertRaises(ValueError):
+            scf_tuning.render_trial(PW_IN.replace("1.0d-9", "1.0d-6"), {"mixing_beta": 0.2, "mixing_ndim": 10}, 400)
+
+    def test_best_rejects_non_converged_and_different_state_and_needs_speedup(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = scf_tuning.SCFTuning(CAMP, out)
+            agent.cfg["groups"]["t054"]["frames"] = ["f0"]
+            tr = agent.trials("t054")
+            cases = [
+                ({"mixing_beta": 0.1, "mixing_ndim": 12}, _pw_out(-100.0, 40, 100.0)),    # baseline
+                ({"mixing_beta": 0.2, "mixing_ndim": 12}, _pw_out(-100.0, 25, 60.0)),     # faster, same state
+                ({"mixing_beta": 0.3, "mixing_ndim": 12}, _pw_out(-100.0, 20, 40.0, converged=False)),
+                ({"mixing_beta": 0.25, "mixing_ndim": 12}, _pw_out(-100.01, 20, 30.0)),   # different SCF state
+            ]
+            for tid, (cfg, text) in enumerate(cases):
+                f = out / "scf-tuning" / "t054" / f"trial-{tid}" / "frame-0"
+                f.mkdir(parents=True)
+                (f / "pw.out").write_text(text)
+                tr.add({"trial": tid, "config": cfg, "status": "submitted", "reason": "t"})
+            self.assertEqual(agent.collect("t054"), 4)
+            rec = agent.best("t054")
+            self.assertTrue(rec["adopt"])
+            self.assertEqual(rec["recommended"]["mixing_beta"], 0.2)
+            self.assertEqual(rec["recommended"]["electron_maxstep"], 100)  # max(floor 100, ceil(1.3 * 25))
+            why = {r["config"]["mixing_beta"]: r["rejected_because"] for r in rec["trials"]}
+            self.assertIn("a frame did not converge", why[0.3])
+            self.assertTrue(any("energy differs" in w for w in why[0.25]))
+            self.assertEqual(rec["conv_thr"], 1e-9)
+
+
+class HPOTest(unittest.TestCase):
+    def test_first_batch_has_baseline_and_winner_needs_seeds_and_margin(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = hpo.HPO(CAMP, out, out / "data", out / "init")
+            batch = agent.next_batch(campaign_data=None, use_llm=False)
+            self.assertEqual(len(batch), 8)
+            self.assertEqual(batch[0]["config"], agent.space.default())
+            base, cand = agent.space.default(), dict(agent.space.default(), lr=3e-5)
+            rows = [(base, 0, 0.100), (cand, 0, 0.080)]
+            for tid, (cfg, seed, val) in enumerate(rows):
+                agent.trials.add({"trial": tid, "config": cfg, "seed": seed, "status": "submitted", "reason": "t"})
+                log = out / "finetune-hpo" / "models" / f"member-{tid}" / "train.log"
+                log.parent.mkdir(parents=True)
+                log.write_text(f"INFO x: Best epoch 50/60: val={val} (restored for save)\n")
+            self.assertEqual(agent.collect(), 2)
+            rec = agent.best()
+            self.assertFalse(rec["confirmed"])  # one seed only
+            self.assertFalse((out / "finetune-hpo" / "best.env").exists())
+            self.assertEqual({(json.dumps(r["config"], sort_keys=True), r["seed"]) for r in agent.reruns()} >=
+                             {(json.dumps(cand, sort_keys=True), 1), (json.dumps(cand, sort_keys=True), 2)}, True)
+            for tid, (seed, val) in enumerate([(1, 0.082), (2, 0.081)], start=2):
+                agent.trials.add({"trial": tid, "config": cand, "seed": seed, "status": "done",
+                                  "metrics": {"best_val_loss": val}})
+            rec = agent.best()
+            self.assertTrue(rec["confirmed"])
+            self.assertIn("FT_LR=3e-05", (out / "finetune-hpo" / "best.env").read_text())
+
+
+class UQCalibrationTest(unittest.TestCase):
+    def test_target_is_fixed_in_al_yaml(self):
+        self.assertEqual(uq_calibration.target_from(CAMP / "config" / "al.yaml"), 0.02)
+
+    def test_store_gate_and_cycle_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            store = uq_calibration.Store(out)
+            ok, msg = store.gate("abc")
+            self.assertFalse(ok)
+            report = {"min_unc_for_target": 0.015, "screening": {"score_threshold": 0.015}}
+            store.save("abc", [{"logdir": "m0", "checkpoint_sha256": "00"}], 0.02, report)
+            self.assertTrue(store.gate("abc")[0])
+            self.assertIn("AL_MIN_UNC=0.015", (out / "agents" / "uq-calibration" / "ensemble-uq.env").read_text())
+            good = uq_calibration.under_predicts([0.03, 0.01, 0.05], [0.03, 0.01, 0.04], target=0.02, threshold=0.015)
+            self.assertFalse(store.add_check("abc", good)["stale"])
+            bad = uq_calibration.under_predicts([0.005, 0.01, 0.05], [0.03, 0.04, 0.04], target=0.02, threshold=0.015)
+            self.assertTrue(bad["under_predicts"])
+            store.add_check("abc", bad)
+            ok, msg = store.gate("abc")
+            self.assertFalse(ok)
+            self.assertIn("recalibrate", msg)
+
+    def test_engine_calibration_when_importable(self):
+        try:
+            import numpy as np  # noqa: F401
+            from matsim_agents.workflows.active_learning.uncertainty import calibrate_uncertainty  # noqa: F401
+        except ImportError:
+            self.skipTest("matsim_agents not importable")
+        import numpy as np
+        rng = np.random.default_rng(0)
+        err = rng.uniform(0.0, 0.06, 200)
+        scores = err * 0.8 + rng.normal(0, 0.002, 200)
+        rep = uq_calibration.calibrate(scores, err, target=0.02, partition="validation")
+        self.assertGreater(rep["spearman_score_vs_error"], 0.9)
+        # scores ~ 0.8 x error: the level that catches 90 % of frames above 0.02 lies just above 0.8 x 0.02.
+        self.assertTrue(0.015 < rep["min_unc_for_target"] < 0.022, rep["min_unc_for_target"])
+        check = uq_calibration.under_predicts(scores, err, target=0.02, threshold=rep["min_unc_for_target"])
+        self.assertFalse(check["under_predicts"])
+        self.assertIsNone(uq_calibration.calibrate(scores[:20], err[:20] * 0.1, target=0.02,
+                                                   partition="validation")["min_unc_for_target"])
+        with self.assertRaises(ValueError):
+            uq_calibration.calibrate(scores, err, target=0.02, partition="test")
+
+
+class PolicyTest(unittest.TestCase):
+    def test_exit_codes(self):
+        self.assertEqual(policy.state_for(0, mode="plan", optional=False), "planned")
+        self.assertEqual(policy.state_for(3, mode="plan", optional=False), "blocked_upstream")
+        self.assertEqual(policy.state_for(5, mode="plan", optional=True), "skipped")
+        self.assertEqual(policy.state_for(75, mode="execute", optional=False), "awaiting_approval")
+        self.assertEqual(policy.state_for(42, mode="plan", optional=False), "failed")
+
+
+if __name__ == "__main__":
+    unittest.main()

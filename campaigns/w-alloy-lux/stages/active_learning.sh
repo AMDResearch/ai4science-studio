@@ -33,4 +33,20 @@ if [[ -f "${NEB_SUMMARY}" ]]; then
 else
   echo "NEB active learning: ${NEB_SUMMARY} not found (defect_neb_mlip has not run); MD sampling only"
 fi
+# Uncertainty calibration gate (owner rules 2026-12-08): an AL cycle with a retrained ensemble needs a calibration of
+# that ensemble (model hashes) that has not been invalidated by a cycle check. The first cycle of the campaign (no
+# ensemble.env yet) runs with the al.yaml starting value AL_MIN_UNC = AL_TARGET_FORCE_ERR.
+ENS_ENV="${OUTPUT_DIR}/finetune-ensemble/ensemble.env"
+if [[ -f "${ENS_ENV}" ]]; then
+  # shellcheck disable=SC1090
+  source "${ENS_ENV}"
+  models=(); for ((m = 0; ; m++)); do v="AL_MODEL_${m}"; [[ -n "${!v:-}" ]] || break; models+=("${!v}"); done
+  if [[ -f "${models[0]}/${AL_CHECKPOINT:-ft_model.pk}" ]]; then
+    rc=0
+    PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents uq \
+      "${STAGE_DIR}/../campaign.yaml" gate --output-dir "${OUTPUT_DIR}" --models "${models[@]}" || rc=$?
+    [[ "${rc}" == 0 ]] || { echo "BLOCKED: calibrate the ensemble (campaign_agents uq calibrate) before this AL cycle" >&2; exit 3; }
+    echo "AL_MIN_UNC for this ensemble: source ${OUTPUT_DIR}/agents/uq-calibration/ensemble-uq.env before the AL run"
+  fi
+fi
 echo "active_learning (prepare only) done: ${AL_DIR}; the AL loop was not started"

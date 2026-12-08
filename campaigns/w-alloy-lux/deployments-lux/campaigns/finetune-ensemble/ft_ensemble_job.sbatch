@@ -30,6 +30,7 @@ for m in "${MEMBERS[@]}"; do
   for f in train.extxyz train.extxyz.manifest.json references/manifest.json summary.json; do
     [[ -e "${d}/${f}" ]] || { echo "missing ${d}/${f}" >&2; exit 2; }
   done
+  [[ "${FT_PER_MEMBER_ENV:-0}" != 1 || -f "${d}/trial.env" ]] || { echo "missing ${d}/trial.env" >&2; exit 2; }
   grep -q '"moment_head": true' "${d}/summary.json" || { echo "${d}: not built with --moment-head" >&2; exit 2; }
 done
 mkdir -p "${OUT}"
@@ -53,6 +54,16 @@ optional=()
 member() {
   local m=$1 d="${SETS}/member-$1" model="${OUT}/member-$1/model-mag" extra=()
   mkdir -p "${OUT}/member-${m}"
+  # HPO trials (FT_PER_MEMBER_ENV=1): each member's settings come from its own trial.env, in a subshell.
+  if [[ "${FT_PER_MEMBER_ENV:-0}" == 1 ]]; then
+    # shellcheck disable=SC1091
+    source "${d}/trial.env"
+    optional=()
+    [[ -n "${FT_ENERGY_WEIGHT:-}" ]] && optional+=(--energy-weight "${FT_ENERGY_WEIGHT}")
+    [[ -n "${FT_FORCE_WEIGHT:-}" ]] && optional+=(--force-weight "${FT_FORCE_WEIGHT}")
+    [[ -n "${FT_WARMUP_FRAC:-}" ]] && optional+=(--warmup-frac "${FT_WARMUP_FRAC}")
+    [[ "${FT_DRY_RUN:-0}" == 1 ]] && optional+=(--dry-run)
+  fi
   [[ -f "${d}/validation.extxyz" ]] && extra+=(--validation-dataset "${d}/validation.extxyz")
   srun -N 1 -n 1 -c 8 --gpus-per-task=1 --exact \
     "${PY}" -m matsim_agents.backends.mlip.training.finetune_hydragnn_newhead \
@@ -61,7 +72,7 @@ member() {
       --max-neighbours "${FT_MAX_NEIGHBOURS:-80}" \
       --head-activation "${FT_HEAD_ACTIVATION:-silu}" --backbone-activation "${FT_BACKBONE_ACTIVATION:-silu}" \
       --gfm-logdir "${INIT}" --output-dir "${model}" \
-      --epochs "${FT_EPOCHS:-60}" --lr "${FT_LR:-1e-4}" --batch-size "${FT_BATCH:-8}" --seed "${m}" \
+      --epochs "${FT_EPOCHS:-60}" --lr "${FT_LR:-1e-4}" --batch-size "${FT_BATCH:-8}" --seed "${FT_SEED:-${m}}" \
       --stress-weight "${FT_STRESS_WEIGHT:-1.0}" \
       --magnetic-cutoff "${FT_MAGNETIC_CUTOFF:-4.5}" --magnetic-elements "${MAG_ELEMENTS[@]}" \
       --magnetic-moment-head --magnetic-induced-moments \
@@ -70,7 +81,7 @@ member() {
 }
 
 echo "[W-alloy ensemble fine-tune] $(date) job ${SLURM_JOB_ID:-N/A}: members ${MEMBERS[*]} from ${SETS}"
-declare -A PIDS=()
+declare -A PIDS=()( member "${m}" )
 for m in "${MEMBERS[@]}"; do member "${m}" & PIDS[${m}]=$!; done
 status=0
 for m in "${!PIDS[@]}"; do
