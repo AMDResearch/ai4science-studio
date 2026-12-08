@@ -156,7 +156,7 @@
         "id": "finetune",
         "kind": "task",
         "ref": "matsim-agents:w-alloy-lux-finetune",
-        "description": "Engine protocol section 4: HydraGNN fine-tune on the collected 4x4x4 label rounds (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build --moment-head (CPU). The 1-node, 4 h training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, moment-size-head variant magnetic=2 and its control 0; owner rule 2026-12-06) is printed, never submitted: it needs approval. Needs FT_STRESS_WEIGHT (no documented value). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate.",
+        "description": "Engine protocol section 4: HydraGNN fine-tune on the collected QE label rounds (180/2160 Ry) (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build --moment-head (CPU). The 1-node, 4 h training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, moment-size-head variant magnetic=2 and its control 0; owner rule 2026-12-06) is printed, never submitted: it needs approval. Needs FT_STRESS_WEIGHT (no documented value). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate.",
         "required_for_next": [
             "mlip_qualification"
         ],
@@ -174,7 +174,7 @@
         "id": "mlip_qualification",
         "kind": "task",
         "ref": "matsim-agents:w-alloy-lux-mlip-qualification",
-        "description": "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main).",
+        "description": "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify; a model that passes is written to current-model.env and becomes the model of every later stage. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main).",
         "required_for_next": [
             "cascade_tde",
             "host_properties",

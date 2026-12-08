@@ -76,6 +76,34 @@ entries:
   file: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
   match: ven136
   count: 5
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/APPROVAL_CHECKLIST_2026-12-06.md
+  match: csc709
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/APPROVAL_DECISIONS_REQUIRED.md
+  match: csc709
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/APPROVAL_DECISIONS_REQUIRED.md
+  match: lrn130
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/APPROVAL_DECISIONS_REQUIRED.md
+  match: ven136
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
+  match: csc709
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
+  match: lrn130
+  count: 1
+- rule: boundary-account-literal-any
+  file: campaigns/w-alloy-lux/docs/READY_TO_ACTIVATE.md
+  match: ven136
+  count: 1
 - rule: boundary-engine-import
   file: campaigns/w-alloy-lux/deployments-lux/campaigns/qe-1024/qe_segments.py
   match: from matsim_agents.backends.dft import qe_checkpoint as qc
@@ -147,30 +175,6 @@ entries:
 - rule: boundary-module-literal
   file: campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh
   match: 'module load "${!name:-${dflt}}" # the environment variable named in sites/lux.yaml still overrides the default'
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/STAGE_EXECUTION_CONTROL.yaml
-  match: configuration_status.stage_7_dft_1024_scf.physics.conv_thr
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/STAGE_EXECUTION_CONTROL.yaml
-  match: configuration_status.stage_7_dft_1024_scf.physics.ecutrho
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/STAGE_EXECUTION_CONTROL.yaml
-  match: configuration_status.stage_7_dft_1024_scf.physics.ecutwfc
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/STAGE_EXECUTION_CONTROL.yaml
-  match: configuration_status.stage_7_dft_1024_scf.physics.kpts
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/STAGE_EXECUTION_CONTROL.yaml
-  match: configuration_status.stage_7_dft_1024_scf.physics.mixing_beta
-  count: 1
-- rule: boundary-physics-file
-  file: campaigns/w-alloy-lux/config/STAGE_EXECUTION_CONTROL.yaml
-  match: configuration_status.stage_8_defect_migration.physics.neb_images
   count: 1
 - rule: boundary-physics-file
   file: campaigns/w-alloy-lux/config/al.yaml

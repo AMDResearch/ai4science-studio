@@ -130,9 +130,8 @@ mobilities:
 Defect-defect interactions:
 ```yaml
 bimolecular_reactions:
-  - reaction_id: frenkel_recombination
-    state_a: v                           # vacancy
-    state_b: i                           # interstitial
+  - mechanism: frenkel_recombination
+    reactants: [v, i]                    # vacancy + interstitial; no product (both annihilate)
     capture_radius_m: 1e-10              # interaction range
     evidence_ref: NEB or literature      # justification
 ```

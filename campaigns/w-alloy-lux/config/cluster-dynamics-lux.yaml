@@ -30,9 +30,8 @@ mobilities:
     evidence_ref: "W crowdion: Zinkle & Busby, NIM B 141:548-560 (1998). Provisional; replace with MLIP NEB output."
 
 bimolecular_reactions:
-  - reaction_id: frenkel_recombination
-    state_a: v
-    state_b: i
+  - mechanism: frenkel_recombination
+    reactants: [v, i]             # product omitted: v + i annihilate, no state remains
     capture_radius_m: 1.0e-9
     evidence_ref: "W bulk: Zinkle & Busby, NIM B 141:548-560 (1998). Frenkel recombination (v + i -> perfect)."
 

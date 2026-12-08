@@ -29,9 +29,9 @@ class WAlloyCutoffs(unittest.TestCase):
 
     def test_stage_control_documents_the_same(self) -> None:
         text = (CFG / "STAGE_EXECUTION_CONTROL.yaml").read_text()
-        self.assertRegex(text, r"ecutwfc: 180 Ry")
-        self.assertRegex(text, r"ecutrho: 2160 Ry")
-        self.assertRegex(text, r"conv_thr: 1\.0e-9 Ry")
+        # Max's compact stage_notes.dft_1024_scf.settings string: "180/2160 Ry, ..., conv_thr 1e-9, ..."
+        self.assertRegex(text, r"180/2160 Ry")
+        self.assertRegex(text, r"conv_thr 1e-9")
 
     def test_defect_migration_stage_template(self) -> None:
         text = (CFG.parent / "stages/defect_migration.sh").read_text()

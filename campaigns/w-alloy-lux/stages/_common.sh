@@ -39,6 +39,17 @@ OUTPUT_DIR="${OUTPUT_DIR:-$PWD/walloy-run-$(date +%Y%m%d)}"
 STAGE_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${STAGE_DIR}/../deployments-lux" && pwd -P)"
 export LUX_DIR OUTPUT_DIR
+# The campaign's one MLIP model: mlip_qualification writes ${OUTPUT_DIR}/current-model.env when a model passes, and it wins over
+# any exported MATSIM_HYDRAGNN_* so every stage runs the qualified model. Only mlip_qualification (a candidate) opts out.
+CURRENT_MODEL_ENV="${OUTPUT_DIR}/current-model.env"
+if [[ -f "${CURRENT_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; then
+  _prev_logdir="${MATSIM_HYDRAGNN_LOGDIR:-}"
+  unset MATSIM_HYDRAGNN_NEWHEAD MATSIM_HYDRAGNN_MAX_NEIGHBOURS MATSIM_FT_DATA MATSIM_MLIP_MAGNETIC_MOMENTS
+  # shellcheck disable=SC1090
+  source "${CURRENT_MODEL_ENV}"
+  [[ -z "${_prev_logdir}" || "${_prev_logdir}" == "${MATSIM_HYDRAGNN_LOGDIR}" ]] \
+    || echo "NOTE: MATSIM_HYDRAGNN_LOGDIR=${_prev_logdir} ignored; using the qualified model of ${CURRENT_MODEL_ENV}" >&2
+fi
 cd "${PROJECT_ROOT}" || exit 2
 # The engine installs a `matsim-agents` entry point (matsim_agents.cli:app) but has no __main__; call the app directly.
 matsim_agents() { "${MATSIM_PY}" -c 'from matsim_agents.cli import app; app()' "$@"; }
@@ -88,6 +99,15 @@ campaign_model_is_magnetic() {
   "${MATSIM_PY}" "${STAGE_DIR}/apply_mlip_model.py" --describe | "${MATSIM_PY}" -I -c 'import json,sys;print(int(json.load(sys.stdin).get("magnetic",False)))'
 }
 
+# eval_mlip_config FILE: the mlip block of the current model that mlip_qualification qualifies and
+# require_qualified_model verifies, built one way for both.
+eval_mlip_config() {
+  printf 'mlip:\n  backend: hydragnn\n  logdir: %s\n  device: cpu\n  precision: fp64\n  max_neighbours: %s\n  spin: 1.0\n' \
+    "${MATSIM_HYDRAGNN_LOGDIR:-/unset-for-plan}" "${MATSIM_HYDRAGNN_MAX_NEIGHBOURS:-80}" > "$1"
+  if [[ -n "${MATSIM_HYDRAGNN_CHECKPOINT:-}" ]]; then printf '  checkpoint: %s\n' "${MATSIM_HYDRAGNN_CHECKPOINT}" >> "$1"; fi
+  use_campaign_model "$1" mlip
+}
+
 # require_qualified_model: in run/dispatch mode (RUN=1 or DISPATCH=1) refuse to use the model unless the
 # record written by mlip_qualification.sh (engine mlip_qualify.py) passed for exactly these model files.
 # No skip switch: requalify after any change to the checkpoint. Plan mode (default) does not call the model.
@@ -100,4 +120,10 @@ require_qualified_model() {
     || { echo "FAIL: no model record in ${dest}; run mlip_qualification with RUN=1 MATSIM_HYDRAGNN_GATE=1 first" >&2; exit 8; }
   "${MATSIM_PY}" "${q}" verify --mlip-config "${dest}/mlip-eval.yaml" --record "${dest}/model-qualification.json" \
     || { echo "FAIL: model not qualified (see above)" >&2; exit 8; }
+  # The model this stage will run (current-model.env or the environment) must be the qualified one too.
+  local cur; cur="$(mktemp "${TMPDIR:-/tmp}/mlip-current.XXXXXX.yaml")"
+  eval_mlip_config "${cur}"
+  "${MATSIM_PY}" "${q}" verify --mlip-config "${cur}" --record "${dest}/model-qualification.json" \
+    || { rm -f "${cur}"; echo "FAIL: the model this stage would run is not the qualified one; rerun mlip_qualification" >&2; exit 8; }
+  rm -f "${cur}"
 }

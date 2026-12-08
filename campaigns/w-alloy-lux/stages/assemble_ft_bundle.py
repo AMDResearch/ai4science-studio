@@ -24,10 +24,11 @@ for el in ("W", "Ta", "Cr", "V", "Hf", "Mo"):
     freqs = [f * THZ for f in ph.get("frequencies_THz", []) if f > 1e-3]     # drops acoustic zeros and imaginary modes
     if not freqs or not eq.get("converged", False):
         skipped.append(f"{el}: no real phonon modes or E(V) not converged ({ph.get('n_imaginary')} imaginary)"); continue
-    for t in temps:
-        entries.append({"phase_id": f"{el}-bcc", "formula": el, "method_signature": "hydragnn-branch7-omat24:harmonic",
-                        "temperature_K": t, "static_energy_eV_per_atom": eq["bulk_energy_eV_atom"],
-                        "n_atoms": ph["n_atoms"], "vibrational_frequencies_hz": freqs})
+    # One entry per element: the engine re-evaluates entries that are not temperature-sampled at every requested
+    # temperature (static energy + harmonic free energy), and refuses duplicate phase IDs at one temperature.
+    entries.append({"phase_id": f"{el}-bcc", "formula": el, "method_signature": "hydragnn-branch7-omat24:harmonic",
+                    "temperature_K": temps[0], "static_energy_eV_per_atom": eq["bulk_energy_eV_atom"],
+                    "n_atoms": ph["n_atoms"], "vibrational_frequencies_hz": freqs})
 alloy = root / "alloy" / "out" / "alloy.json"
 if alloy.exists():
     for e in json.loads(alloy.read_text()).get("finite_temperature_entries", []):

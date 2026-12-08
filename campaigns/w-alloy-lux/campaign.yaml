@@ -7,7 +7,8 @@ name: w-alloy-lux
 description: >
   W-alloy first test on OLCF Lux: BCC W640Ta128Cr64V96Hf32Mo64, 1,024 sites,
   from ORNL/matsim-agents examples/fusion_bcc_1024 (upstream PR #83, on main).
-  Cutoffs are 180/2160 Ry (owner decision; unvalidated on our side: our cutoff study stopped at 160/1920) and k 3x3x3 is provisional and unconverged. The
+  Cutoffs are 180/2160 Ry (owner decision; unvalidated on our side: our cutoff study stopped at 160/1920) and k 3x3x3 is provisional and unconverged. k-points are fixed by cell
+  size (Max's rule): 54-atom (9.48 A) 6x6x6, n*L 56.9 A; 1,024-atom (25.28 A) 3x3x3, n*L 75.8 A. The
   100K-agent orchestration is a north star, not a current requirement.
   Status 2026-12-04 (details: recipes/w-alloy-lux/README.md and PINBUMP-2026-12-04):
   pinned to the fork branch feature/w-alloy-lux-engine-fixes (upstream main b09096cf plus two non-physics fixes); offline checks pass (18 prepared entries:
@@ -247,7 +248,7 @@ stages:
   - id: finetune
     kind: task
     ref: "matsim-agents:w-alloy-lux-finetune"
-    description: "Engine protocol section 4: HydraGNN fine-tune on the collected 4x4x4 label rounds (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build --moment-head (CPU). The 1-node, 4 h training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, moment-size-head variant magnetic=2 and its control 0; owner rule 2026-12-06) is printed, never submitted: it needs approval. Needs FT_STRESS_WEIGHT (no documented value). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate."
+    description: "Engine protocol section 4: HydraGNN fine-tune on the collected QE label rounds (180/2160 Ry) (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build --moment-head (CPU). The 1-node, 4 h training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, moment-size-head variant magnetic=2 and its control 0; owner rule 2026-12-06) is printed, never submitted: it needs approval. Needs FT_STRESS_WEIGHT (no documented value). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate."
     required_for_next: [mlip_qualification]
     uses: [train]
     mlip_backend: hydragnn
@@ -259,7 +260,7 @@ stages:
   - id: mlip_qualification
     kind: task
     ref: "matsim-agents:w-alloy-lux-mlip-qualification"
-    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
+    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify; a model that passes is written to current-model.env and becomes the model of every later stage. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
     required_for_next: [cascade_tde, host_properties, alloy_sro_mc, cascades, defect_neb_mlip]
     uses: [mlip]
     mlip_backend: hydragnn

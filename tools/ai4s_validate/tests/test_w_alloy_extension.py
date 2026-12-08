@@ -177,7 +177,8 @@ def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
     subprocess.run([sys.executable, str(CAMP / "stages" / "assemble_ft_bundle.py"), str(tmp_path), str(out), "300,600"], check=True)
     b = json.loads(out.read_text())
     assert b["schema"] == "matsim_agents.finite_temperature_bundle.v1"
-    assert len(b["entries"]) == 2 and all(e["vibrational_frequencies_hz"] == [3e12, 5e12] for e in b["entries"])
+    assert len(b["entries"]) == 1 and b["entries"][0]["vibrational_frequencies_hz"] == [3e12, 5e12]
+    assert b["entries"][0]["temperature_K"] == 300.0   # one entry per element; the engine re-evaluates it at 300 and 600
 
 
 def test_every_mlip_stage_requires_the_qualified_model():
@@ -189,6 +190,53 @@ def test_every_mlip_stage_requires_the_qualified_model():
         assert "\nrequire_qualified_model" in text, stage
     helper = (CAMP / "stages" / "_common.sh").read_text().split("require_qualified_model()")[1]
     assert "SKIP" not in helper.upper().replace("SKIPPED", "")
+
+
+def _model_gate_run(tmp_path, body, env_extra=None, current=None):
+    """Run `body` after sourcing _common.sh against a stub engine whose verify accepts only a logdir named good."""
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True, exist_ok=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    diag = repo / "scripts" / "diagnostics"
+    diag.mkdir(parents=True, exist_ok=True)
+    (diag / "mlip_qualify.py").write_text(
+        "import sys, yaml\n"
+        "cfg = yaml.safe_load(open(sys.argv[sys.argv.index('--mlip-config') + 1]))\n"
+        "sys.exit(0 if cfg['mlip']['logdir'].endswith('/good') else 1)\n")
+    for n in ("good", "other"):
+        (tmp_path / "models" / n).mkdir(parents=True, exist_ok=True)
+    out = tmp_path / "out"
+    (out / "mlip-qualification").mkdir(parents=True, exist_ok=True)
+    (out / "mlip-qualification" / "model-qualification.json").write_text("{}")
+    (out / "mlip-qualification" / "mlip-eval.yaml").write_text(f"mlip:\n  logdir: {tmp_path}/models/good\n")
+    if current:
+        (out / "current-model.env").write_text(f"export MATSIM_HYDRAGNN_LOGDIR={tmp_path}/models/{current}\nexport MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MATSIM_")}
+    env.update({"MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable, "OUTPUT_DIR": str(out), **(env_extra or {})})
+    return subprocess.run(["bash", "-c", f"source {CAMP}/stages/_common.sh; {body}"], capture_output=True, text=True, env=env, cwd=tmp_path)
+
+
+def test_current_model_env_overrides_the_environment_unless_qualifying_a_candidate(tmp_path):
+    other = {"MATSIM_HYDRAGNN_LOGDIR": str(tmp_path / "models" / "other")}
+    r = _model_gate_run(tmp_path, 'echo "LOGDIR=${MATSIM_HYDRAGNN_LOGDIR}"', other, current="good")
+    assert f"LOGDIR={tmp_path}/models/good" in r.stdout and "ignored; using the qualified model" in r.stderr
+    r = _model_gate_run(tmp_path, 'echo "LOGDIR=${MATSIM_HYDRAGNN_LOGDIR}"', {**other, "MATSIM_QUALIFYING_CANDIDATE": "1"}, current="good")
+    assert f"LOGDIR={tmp_path}/models/other" in r.stdout and "ignored" not in r.stderr
+
+
+def test_stages_run_the_model_that_was_qualified_not_a_stale_one(tmp_path):
+    run = {"RUN": "1"}
+    assert _model_gate_run(tmp_path, "require_qualified_model", run, current="good").returncode == 0
+    r = _model_gate_run(tmp_path, "require_qualified_model", run, current="other")
+    assert r.returncode == 8 and "not the qualified one" in r.stderr
+    r = _model_gate_run(tmp_path, "require_qualified_model", {**run, "MATSIM_HYDRAGNN_LOGDIR": str(tmp_path / "models" / "other")})
+    assert r.returncode == 8
+
+
+def test_qualification_publishes_current_model_only_after_the_record_passes():
+    text = (CAMP / "stages" / "mlip_qualification.sh").read_text()
+    assert "MATSIM_QUALIFYING_CANDIDATE=1" in text
+    assert text.index('"${record_cmd[@]}" 2>&1') < text.index("${CURRENT_MODEL_ENV}.tmp")
 
 
 def test_relaxed_defect_catalog_requires_the_qualified_model():

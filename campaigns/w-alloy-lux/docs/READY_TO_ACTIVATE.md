@@ -1,264 +1,51 @@
-# ✅ W-ALLOY CAMPAIGN: FULLY PRE-CONFIGURED & READY TO ACTIVATE
+# w-alloy-lux: activation state (2026-12-07)
 
-> Note (merge of Max's PR #50 branch, 2026-12-07): this document is Max's text. In this branch the engine pin is d48ea6a5 (ORNL main after #166, which contains #159-#165; the 2026-12-07 pin bump from 446a375b: the engine now has material_classification, alloy_elastic, competing_phases, transmutation_timeline, QE FM-collapse detection and the production AL template; those stages are still not runnable here for missing inputs or a missing qualified model, see recipes/w-alloy-lux/README.md), the QE cutoffs are 180/2160 Ry (the owner decision, applied 2026-12-07; unvalidated on our side; dft_128atom_test is kept), and the launch stack is `lux_srun_pw` / `lux-gpu-bind.sh` with `-npool`. See recipes/w-alloy-lux/README.md.
+> Merge note (Max's w-alloy-lux-dft-off-spectra-fix tip 9e165ff, 2026-12-07): this document is Max's text. Where it differs from this branch, this branch wins: launch stack `lux_srun_pw` with `-npool` (OMP 16, `--cpu-bind=cores`); `QE_CHECKPOINT` default is 0 (opt-in, untested with our launch stack); `dft_128atom_test` is kept; `dft_1024_scf` is deferred and `blocked:` in campaign.yaml (not a prerequisite; the 5a probe and 5b budget are optional); the declared `blocked:` fields on finetune, ood_committee, transmutation_timeline, material_classification and dft_1024_scf are ours. See recipes/w-alloy-lux/README.md.
 
-**Status**: 2026-12-06  
-**Stages**: 7 (dft_1024_scf), 8 (defect_migration), 10 (active_learning), 11 (finetune)  
-**Mode**: Currently in **PLAN** (dry-run) — no stages running  
-**To Activate**: Change **one value** in YAML or **one env var**
+Nothing is dispatched. The campaign has no single activation switch: each costly stage is launched by hand from its own script, and the stages with `needs_approval` in [campaign.yaml](../campaign.yaml) wait for an owner decision. There is no `resume stage` command in this repo.
 
----
+## What is decided
 
-## 🎯 Single Point of Control
+Physics settings are fixed in the configs (owner decisions 2026-12-05 to 2026-12-07):
 
-All 4 stages are pre-configured and can be activated with **one value change**:
+| Item | Value |
+| --- | --- |
+| Cutoffs | 180 / 2160 Ry |
+| k-points | 3x3x3 (1,024 sites), 6x6x6 (54 sites) |
+| Smearing | `mv`, degauss 0.010 Ry |
+| `conv_thr` | 1e-9 Ry |
+| SCF profile | `hard-metal-conservative` (mixing_beta 0.1, mixing_ndim 12) |
+| Fine-tune | `FT_STRESS_WEIGHT` 1.0; magnetic 2 (moment-size head) plus control 0; node_sum readout |
+| MLIP | HydraGNN branch-7 (OMat24) only |
+| Engine pin | `engine.commit` in campaign.yaml |
 
-### Option A: Edit YAML File (Persistent)
+## What is open
 
-**File**: `campaigns/w-alloy-lux/config/STAGE_EXECUTION_CONTROL.yaml`
+See [APPROVAL_DECISIONS_REQUIRED.md](./APPROVAL_DECISIONS_REQUIRED.md) for the three open decisions (5a probe versus 5b budget with account and QoS; first AL cycle tier, temperature, labels and budget; which MLIP stages to approve after qualification). Per-stage detail and an approval record are in [APPROVAL_CHECKLIST_2026-12-06.md](./APPROVAL_CHECKLIST_2026-12-06.md).
 
-```yaml
-# Change this line:
-RUN_MODE: plan
+## Gated stages and how each is launched
 
-# To this:
-RUN_MODE: dispatch
-```
+| Stage | Name | Launcher | Cost (runbook) |
+| --- | --- | --- | --- |
+| 8 | `dft_1024_scf` | `deployments-lux/launchers/submit-qe-1024-lux.sh` (prints; `SUBMIT=1` submits; accounts csc709, ven136, lrn130) | 5a probe up to 16 node-hours; one 1,024-atom SCF 190-1,440 node-hours (24-180 h wall, chained jobs by checkpoint exit 75) |
+| 9 | `defect_migration` | `stages/defect_migration.sh` (prepare only: 16-atom proxy NEB inputs on the login node; the NEB energies are dispatched separately after approval) | preparation is CPU; NEB cost 10^3-10^5 node-hours, very low confidence (runbook) |
+| 10 | `active_learning` | `stages/active_learning.sh` (`AL_*` variables per run) | not estimated; one run per (tier, temperature) |
+| 11 | `finetune` | `stages/finetune.sh` (`FT_ROUNDS` required; `BUILD=1` builds the set; the training sbatch is printed, never submitted) | 1 node, about 4 h per job |
+| 16 | `dft_validation` | `stages/dft_validation.sh` (prepare only; labelling is manual) | small QE validation sets, never training data |
+| 14, 17, 18, 20, 21, 22, 25 | MLIP stages: `md_thermal_expansion`, `host_properties`, `alloy_sro_mc`, `alloy_elastic`, `cascades`, `competing_phases`, `defect_neb_mlip` | their scripts in `stages/` | per stage header; approve after qualification |
 
-Then dispatch stages normally:
-```bash
-cd campaigns/w-alloy-lux
-resume stage dft_1024_scf --dispatch
-resume stage active_learning --dispatch  # parallel
-# (stages 8 and 11 auto-run when ready)
-```
+Stage numbers are positions in `campaign.yaml`. `material_classification` is stage 29 there (CPU, no approval); its script and the `stage_16_material_classification` key in `STAGE_EXECUTION_CONTROL.yaml` use an older numbering.
 
-### Option B: Environment Variable (One-Time)
+Stages 8 and 11 do not run automatically after their predecessors. Stage 9 needs stage 8's relaxed endpoints; stage 11 needs finished rounds with `labelled.extxyz`.
 
-```bash
-export RUN_MODE=dispatch
-resume stage dft_1024_scf --dispatch
-resume stage active_learning --dispatch
-```
+## Environment
 
-(The former option C, pre-made plan and dispatch env files, was never committed (gitignored `.env.*`); removed 2026-12-07.)
+Every stage script needs `MATSIM_AGENTS_REPO` and `MATSIM_PY` (or `MATSIM_CONTAINER=1` with `MATSIM_SIF`). `OUTPUT_DIR` defaults to `walloy-run-<date>` in the current directory. The engine pin is checked unless `ENGINE_PIN_CHECK=skip`.
 
----
+## RUN_MODE
 
-## 📋 What's Pre-Configured
+[config/STAGE_EXECUTION_CONTROL.yaml](../config/STAGE_EXECUTION_CONTROL.yaml) holds `RUN_MODE: plan`. Only `stages/material_classification.sh` reads it (environment, then `stage_16_material_classification.run_mode`, then the top-level `RUN_MODE`). Changing it does not start any other stage.
 
-| Stage | Config File | Decisions Baked In | Status |
-|-------|-------------|-------------------|--------|
-| **7: dft_1024_scf** | `config/campaign-lux.yaml` | Cutoffs (180/2160 Ry), k-points (3×3×3), mixing_beta=0.1, engine `scf_profile: hard-metal-conservative` (campaign.yaml) | Set in config |
-| **8: defect_migration** | (inherits from stage 7) | NEB settings, climbing-image method | Set in config |
-| **10: active_learning** | `config/al.yaml` (engine production template, PR #165) | Four-seed ensemble, 5000-step MD, per-run `AL_*` variables, trainer off | Template; set `AL_*` per run |
-| **11: finetune** | `stages/finetune.sh` | FT_STRESS_WEIGHT (1.0), variants magnetic 2 + control 0 | Defaults in the script |
+## Round 0 (finished or running, outside the gated stages)
 
-The physics values are written into config files. Stages 10 and 11 still need per-run variables (`AL_*`, `FT_ROUNDS`), and `ood_committee` and `transmutation_timeline` need `COMMITTEE_*` and `INVENTORY_JSON`.
-
----
-
-## 🔧 If You Want to Change Physics Settings
-
-### Change the AL temperature or trajectory length
-
-Export the variable for that run (defaults are in the `vars:` block of `campaigns/w-alloy-lux/config/al.yaml`):
-```bash
-AL_T_K=1500 AL_MD_STEPS=5000 AL_SAMPLE_EVERY=250
-```
-
-### Change the fine-tuning stress weight or variants
-
-Set them for `stages/finetune.sh` (defaults: weight 1.0, variants `mag:<w>:2 ctl:<w>:0`):
-```bash
-FT_STRESS_WEIGHT=1.0
-```
-
-**All changes are** `resume`-safe — you can re-run stages with different settings.
-
----
-
-## 📂 New Configuration Files Created
-
-1. **`config/al.yaml`** (6.4 KB)
-   - Copy of the engine production AL config (PR #165): four-seed ensemble, one tier and temperature per run
-   - Needs the `AL_*` variables named in its header before it validates
-   - Fine-tuning is not in this file: see `stages/finetune.sh`
-
-2. **`config/STAGE_EXECUTION_CONTROL.yaml`** (7 KB)
-   - Master control file: `RUN_MODE: plan | dispatch`
-   - Per-stage overrides (optional)
-   - Configuration status of all 4 stages
-   - Quick reference for what each stage does
-
----
-
-## 🚀 Activation Timeline (When Ready)
-
-### Immediate (Now)
-- ✅ All stages pre-configured
-- ✅ Stage 7 and 8 configs set (stage 10 and 11 take per-run variables)
-- ✅ Nothing running
-
-### When You're Ready to Run
-1. Change `RUN_MODE: plan → dispatch` in `STAGE_EXECUTION_CONTROL.yaml`
-   (or set `export RUN_MODE=dispatch`)
-
-2. Submit stages in order:
-   ```bash
-   cd campaigns/w-alloy-lux
-   
-   # Stage 7 (DFT 1,024-atom, 180-360 node-hours, ~24 h wall)
-   resume stage dft_1024_scf --dispatch
-   
-   # Stage 10 (Active Learning, 4 rounds, 5-7 days, parallel with stage 7)
-   resume stage active_learning --dispatch
-   
-   # Stage 8 (Auto after stage 7: defect NEB, 10-20 node-hours)
-   # Stage 11 (Auto after AL round 3: fine-tuning, 2-3 h)
-   ```
-
-3. Monitor progress:
-   ```bash
-   squeue -u $USER
-   tail -f qe-1024-lux-job.log  # or AL logdir
-   ```
-
-4. All 4 stages complete in ~1 week (stages 7 & 10 run in parallel)
-
----
-
-## 📊 Resource Budget
-
-```
-Stage 7:  180-360 node-hours    (12-24 h per job × 15 jobs)
-Stage 8:  10-20 node-hours      (after stage 7)
-Stage 10: 200+ node-hours       (all 4 AL rounds)
-Stage 11: <1 node-hour          (after AL round 3)
-─────────────────────────────
-TOTAL:    ~450 node-hours       (~1 week wall time)
-```
-
-**Verify allocation before dispatch**:
-```bash
-sacctmgr show association user=$USER format=Account,GrpTRESMins
-# Need: 300+ GPU-hours available
-```
-
----
-
-## ✅ Verification Checklist (Before Dispatch)
-
-- [ ] `RUN_MODE` changed to `dispatch` (or env var set)
-- [ ] GPU allocation verified (300+ node-hours available)
-- [ ] Lux QE build ready (`PW_BIN` environment set)
-- [ ] Pseudo-potentials in place (`MATSIM_PSEUDO_DIR` verified)
-- [ ] matsim-agents checkout at correct commit (matches `engine.commit` in campaign.yaml)
-- [ ] Ready to consume GPU resources and storage
-
----
-
-## 🎓 What Happens When Dispatched
-
-### Stage 7: dft_1024_scf (days 1-2)
-- Submits 15 QE relaxation jobs (1,024-atom parent + defects)
-- Runs: 1 node per job, 8 jobs concurrent, 24 h wall total
-- Outputs: relaxed structures, converged energies, ionic positions
-
-### Stage 8: defect_migration (after stage 7, day 2-3)
-- Submits 3 NEB chains (3 migration paths)
-- Runs: 10 replicas per chain, parallelizable, 6 h wall total
-- Outputs: activation barriers, defect formation energies
-
-### Stage 10: active_learning (days 1-7, parallel with stage 7)
-- Round 0: MLIP MD on driver node (collect 16 structures)
-- Rounds 1-3: QE label (DFT pool) + fine-tune (1 GPU) + validate
-- Outputs: 64 labeled frames, fine-tuned HydraGNN model
-
-### Stage 11: finetune (after AL round 3, day 7)
-- Runs: HydraGNN training on 64 accumulated frames (1 GPU)
-- Outputs: fine-tuned model checkpoint, qualification gate check
-- If gate fails: ⚠️ all downstream MLIP stages blocked (fix needed)
-
-### mlip_qualification (auto after finetune)
-- Phonons, elastic constants, QHA validation (CPU)
-- Magnetic moment checks (if magnetic=2 variant)
-- If fails: downstream blocked; check model and re-fine-tune
-
----
-
-## 📚 Documentation
-
-| File | Purpose |
-|------|---------|
-| [KINETICS_CONFIGURATION_2026-12-06.md](./docs/KINETICS_CONFIGURATION_2026-12-06.md) | Rationale for the kinetics configuration |
-| [STAGE_EXECUTION_CONTROL.yaml](./config/STAGE_EXECUTION_CONTROL.yaml) | Master control file (RUN_MODE) |
-| [al.yaml](./config/al.yaml) | Engine production AL template (`AL_*` variables per run) |
-| [campaign-lux.yaml](./config/campaign-lux.yaml) | DFT settings (stage 7, 8) |
-
----
-
-## 🛑 If Something Goes Wrong
-
-### Model fails mlip_qualification gate
-- Check: `mlip_qualification_logdir/qualification_report.json`
-- Fix: Adjust FT_STRESS_WEIGHT or FT_VARIANTS for `stages/finetune.sh`
-- Re-run: `resume stage finetune --dispatch` (uses latest AL data)
-
-### Stage 7 (dft_1024_scf) times out or crashes
-- Check: SCF convergence (`relaxed_logdir/*.out`)
-- Likely: mixing_beta too aggressive for specific structure
-- Fix: Reduce mixing_beta in `campaign-lux.yaml` and re-run
-
-### Stage 10 (active_learning) produces strange structures
-- Check: `acquisition` in `al.yaml` (ensemble, min_uncertainty_eV_per_A)
-- Likely: uncertainty threshold too low or MLIP model not trained
-- Fix: Increase min_uncertainty_eV_per_A or adjust strategy
-
----
-
-## 💡 Advanced: Override Individual Stages
-
-If you want some stages in `plan` and others in `dispatch`:
-
-Edit `config/STAGE_EXECUTION_CONTROL.yaml`:
-```yaml
-RUN_MODE: plan  # Global default
-
-stage_7_dft_1024_scf:
-  run_mode: dispatch  # Override: run stage 7
-
-stage_10_active_learning:
-  run_mode: plan      # Override: dry-run stage 10 only
-```
-
-Then:
-```bash
-resume stage dft_1024_scf --dispatch  # Runs (override)
-resume stage active_learning --plan   # Validates only (override)
-```
-
----
-
-## 🎯 Bottom Line
-
-✅ **Everything is ready.**  
-✅ **Physics values for stages 7-8 are set in config files; stages 10-11 take per-run variables.**  
-✅ **Change one value to activate all 4 stages.**  
-✅ **Stages will run in sequence (1-2 and 3 in parallel).**  
-✅ **Results in ~1 week.**  
-
-**When ready:**
-```bash
-# Option A
-sed -i 's/RUN_MODE: plan/RUN_MODE: dispatch/' campaigns/w-alloy-lux/config/STAGE_EXECUTION_CONTROL.yaml
-cd campaigns/w-alloy-lux
-resume stage dft_1024_scf --dispatch
-
-# Option B
-export RUN_MODE=dispatch
-cd campaigns/w-alloy-lux
-resume stage dft_1024_scf --dispatch
-```
-
-That's it. 🚀
+Round-0 labels are the 54-site cell (2,270 frames) at 180 / 2160 Ry. Use finished round directories as `FT_ROUNDS`; a round still labelling has no `labelled.extxyz` and is refused with exit 3.
