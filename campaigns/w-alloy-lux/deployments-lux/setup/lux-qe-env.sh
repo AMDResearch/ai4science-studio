@@ -135,7 +135,7 @@ lux_converged() {
 }
 
 # lux_write_outcome <calc_dir> [<srun exit code>]: after the job, ask matsim-agents to write outcome.json next to pw.out
-# (`matsim-agents dft write-outcome`, pin 966ea41b). Needs MATSIM_PY and PROJECT_ROOT (the engine checkout); always returns 0: a missing
+# (`matsim-agents dft write-outcome`, pin 966ea41b). Needs MATSIM_PY (a python the COMPUTE node can run: a shared-filesystem venv, not a login-node /tmp one) and PROJECT_ROOT (the engine checkout); always returns 0: a missing
 # python, an engine without the command or any failure only prints a line, and the grep verdict stands. AI4S_WRITE_OUTCOME=0 skips it.
 lux_write_outcome() {
   local d="$1" rc="${2:-}" py="${MATSIM_PY:-}" root="${PROJECT_ROOT:-}"
@@ -144,7 +144,7 @@ lux_write_outcome() {
     echo "lux_write_outcome: MATSIM_PY/PROJECT_ROOT not usable; no outcome.json for ${d} (the grep verdict stands)" >&2
     return 0
   fi
-  PYTHONPATH="${root}/src${PYTHONPATH:+:${PYTHONPATH}}" "${py}" -c 'from matsim_agents.cli import app; app()' \
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="${root}/src${PYTHONPATH:+:${PYTHONPATH}}" "${py}" -c 'from matsim_agents.cli import app; app()' \
     dft write-outcome "${d}" ${rc:+--return-code "${rc}"} >/dev/null 2>&1 \
     || echo "lux_write_outcome: dft write-outcome failed for ${d} (tolerated; the grep verdict stands)" >&2
   return 0
