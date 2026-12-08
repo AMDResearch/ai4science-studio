@@ -86,7 +86,7 @@ is wired; the sbatch route below does not need it.
 bash campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh full runs/campaigns/wtacrvhfmo-1024-lux
 ```
 
-Expect the guide's table on origin/main (501f117 and b09096cf): 18 entries (15 SCF in nonmagnetic, ferromagnetic and antiferromagnetic
+Since the pin 966ea41b the launcher runs `matsim-agents dft prepare campaign` on the engine's own `examples/fusion_bcc_1024/campaign.yaml` with the site overlay (`--set campaign_id/slurm.*/qe.conv_thr_ry`, `--scf-profile`) and writes `prepared_manifest.json` and a `workload.json` per calculation (paths relative to the output directory); `AI4S_PREPARE_LEGACY=1` restores the previous path. Expect the guide's table on origin/main (501f117 and b09096cf): 18 entries (15 SCF in nonmagnetic, ferromagnetic and antiferromagnetic
 states, 3 NEB), all PREPARED, with 1022-1025 atoms. Verified offline on Lux (see OFFLINE-CHECKS.md).
 `INPUT_BLOCKED: missing pseudopotentials` means `MATSIM_PSEUDO_DIR` is wrong. The override step patches `pw.in` of the
 fifteen SCF directories (every `*/pw.in` except `neb_*`) (beta 0.1, ndim 12, maxstep 200 since pin 446a375b; 150 before) and writes `pw.in.overrides.json`. Do not patch NEB endpoint inputs.

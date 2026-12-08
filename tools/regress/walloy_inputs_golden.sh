@@ -3,7 +3,7 @@
 #   (a) HASH MANIFEST + readable headers of the CURRENT generated inputs: kconv k4/k6/k8 (128 atoms) and the full set
 #       (18 entries: 15 SCF + 3 NEB) via the real AI4Science Studio path campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh
 #       with AI4S_SCF_PROFILE from campaign.yaml, PREP_LOCAL=1 (node-local pseudo copy, then path rewritten) and the AI4Science Studio
-#       config copy. Goldens: tests/golden/walloy-inputs/{sha256.txt,kconv/*,full/*,manifests/*}.
+#       config copy (since 2026-12-08 the verb `dft prepare` with the site overlay, matsim-agents pin 966ea41b). Goldens: tests/golden/walloy-inputs/{sha256.txt,sidecars.txt,kconv/*,full/*,manifests/*}.
 #   (b) numeric, namelist-normalised comparison with the previous validated run's inputs (tools/regress/pwin_compare.py) under
 #       /lustre/orion/csc709/scratch/ashwinaji/walloy-run-2026-12-04/{kconv-lux,campaign-inputs}. Not a golden file: a
 #       pass/fail. Only pseudo_dir (a path) is ignored; conv_thr is NOT ignored (see EXPECTED DELTA).
@@ -62,7 +62,7 @@ PREP="${REGRESS_ROOT}/campaigns/w-alloy-lux/deployments-lux/launchers/prepare-wa
 GEN="${SCRATCH}/gen"; mkdir -p "${GEN}" "${SCRATCH}/out/manifests" "${SCRATCH}/out/kconv" "${SCRATCH}/out/full"
 gen_env=(env -i PATH=/usr/bin:/bin HOME="${HOME:-/nonexistent}" LANG=C LC_ALL=C TMPDIR="${SCRATCH}" PYTHONDONTWRITEBYTECODE=1
          MATSIM_PY="${MATSIM_PY}" MATSIM_AGENTS_REPO="${MATSIM_AGENTS_REPO}" MATSIM_PSEUDO_DIR="${PSEUDO}"
-         AI4S_SCF_PROFILE="${PROFILE}" PREP_LOCAL=1)
+         AI4S_SCF_PROFILE="${PROFILE}" PREP_LOCAL=1 AI4S_PYTHON="${AI4S_PYTHON}")
 for mode in kconv full; do
   "${gen_env[@]}" "${PREP}" "${mode}" "${GEN}/${mode}" > "${SCRATCH}/gen-${mode}.log" 2>&1 \
     || { echo "S5: prepare-walloy-lux.sh ${mode} failed:" >&2; tail -20 "${SCRATCH}/gen-${mode}.log" >&2; exit 1; }
@@ -84,6 +84,8 @@ sha() { sed "s#${PSEUDO}#<PSEUDO_DIR>#g" "$1" | sha256sum | cut -d' ' -f1; }   #
 } | sed -e 's#  kconv_x/#  kconv/#' -e 's#  full_x/#  full/#' | LC_ALL=C sort -k2 > "${OUT}/sha256.txt"
 for f in "${GEN}"/kconv_x/k*/pw.in; do k="$(basename "$(dirname "$f")")"; "${AI4S_PYTHON}" "${REGRESS_HOME_TREE}/tools/regress/pwin_compare.py" --header "$f" > "${OUT}/kconv/${k}.header.txt"; done
 for f in "${GEN}"/full_x/*/pw.in; do c="$(basename "$(dirname "$f")")"; "${AI4S_PYTHON}" "${REGRESS_HOME_TREE}/tools/regress/pwin_compare.py" --header "$f" | sed "s#${PSEUDO}#<PSEUDO_DIR>#g" > "${OUT}/full/${c}.header.txt"; done
+# sidecars the matsim-agents verb adds next to the inputs (names only: their content carries the engine commit and paths)
+{ (cd "${GEN}" && find kconv_x full_x \( -name workload.json -o -name prepared_manifest.json \) -print) | sed -e 's#^kconv_x/#kconv/#' -e 's#^full_x/#full/#' | LC_ALL=C sort; } > "${OUT}/sidecars.txt"
 sed -e "s#${PSEUDO}#<PSEUDO_DIR>#g" "${GEN}/kconv_x/manifest.json" > "${OUT}/manifests/kconv-manifest.json"
 "${AI4S_PYTHON}" "${REGRESS_HOME_TREE}/tools/regress/normalise_manifest.py" "${GEN}/full_x/campaign_manifest.json" > "${OUT}/manifests/campaign-manifest.normalised.json"
 

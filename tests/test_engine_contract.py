@@ -5,7 +5,9 @@ matsim_agents deps). Run: `make regress-engine`. Nothing here runs pw.x, Slurm o
 tests/test_studio_contract.py on a matsim-agents branch) is a separate step; keep both lists in sync.
 
 Surfaces (campaigns/w-alloy-lux stages and deployments-lux launchers use these):
-  - scripts/qe_kpoint_convergence.py prepare --campaign --out --scf-profile     (prepare-walloy-lux.sh kconv)
+  - `dft prepare kconv|campaign --workflow-config --output-dir --scf-profile --set` (prepare-walloy-lux.sh; matsim-agents PR, pin 966ea41b)
+  - `dft write-outcome CALC_DIR` and the workload.json / outcome.json sidecars      (lux_converged cross-check, X3)
+  - scripts/qe_kpoint_convergence.py prepare --campaign --out --scf-profile     (prepare-walloy-lux.sh kconv, AI4S_PREPARE_LEGACY=1)
   - FullSupercellCampaign.from_yaml / .with_scf_profile(name)                    (prepare-walloy-lux.sh full)
   - prepare_campaign(cfg, root, *, git_revision=)                                (prepare-walloy-lux.sh full)
   - matsim_agents.cli:app                                                        (stages/_common.sh `matsim_agents` helper)
@@ -58,6 +60,21 @@ class EnginePython(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-500:])
         for opt in ("--campaign", "--out", "--scf-profile"):
             self.assertIn(opt, r.stdout, f"`prepare --help` lost {opt}")
+
+    def _cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": f"{ENGINE}/src", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.environ.get("HOME", "/")}
+        return subprocess.run([MATSIM_PY, "-c", "from matsim_agents.cli import app; app()", *args], env=env, capture_output=True, text=True, timeout=300)
+
+    def test_dft_prepare_verbs_and_write_outcome_exist(self) -> None:
+        for verb in ("kconv", "campaign"):
+            r = self._cli("dft", "prepare", verb, "--help")
+            self.assertEqual(r.returncode, 0, r.stderr[-500:])
+            for opt in ("--workflow-config", "--output-dir", "--scf-profile", "--set"):
+                self.assertIn(opt, r.stdout, f"`dft prepare {verb} --help` lost {opt}")
+        r = self._cli("dft", "write-outcome", "--help")
+        self.assertEqual(r.returncode, 0, r.stderr[-500:])
+        self.assertIn("calc_dir", r.stdout)
+        self.assertIn("--return-code", r.stdout)
 
     def test_with_scf_profile_and_prepare_campaign_signatures(self) -> None:
         r = _py(

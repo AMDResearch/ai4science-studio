@@ -14,7 +14,7 @@ and `material_science/models/matsim-agents/recipes/w-alloy-lux/adaptation.md` (e
 | `setup/stage-pseudopotentials-lux.sh` | Login-node download of the pslibrary 1.0.0 PAW set into `MATSIM_PSEUDO_DIR` |
 | `setup/build-openmc-lux.sh`, `setup/build-spectra-pka-lux.sh` | Delegators to the engine's Lux builders: SPECTRA-PKA (works) and OpenMC (the engine builder installs a serial HDF5, matsim-agents #117; `OPENMC_USE_DAGMC=1` adds DAGMC) |
 | `setup/build-cad-dagmc-lux.sh` | Login-node conda build of the CAD-to-DAGMC environment for stage `demo_sector_transport` (needs internet) |
-| `launchers/prepare-walloy-lux.sh` | Login-node input generation (`kconv` or `full`); passes the campaign's engine SCF profile name (`AI4S_SCF_PROFILE`) to the engine |
+| `launchers/prepare-walloy-lux.sh` | Login-node input generation (`kconv` or `full`); calls `matsim-agents dft prepare kconv|campaign` on the engine's own campaign file with a site overlay (`--set`: campaign_id, Slurm metadata, `qe.conv_thr_ry`) and passes the campaign's engine SCF profile name (`AI4S_SCF_PROFILE`); `AI4S_PREPARE_LEGACY=1` restores the previous call |
 | `launchers/submit-qe-kconv-lux.sh`, `launchers/submit-qe-1024-lux.sh` | Print (default) or submit (`SUBMIT=1`) the two jobs; account from `ACCOUNT=` (default `csc709`; `ven136` also allowed) |
 | `launchers/check-pw-out.sh` | Pass/fail for any set of `pw.out` files, whole-file, ignoring the exit code |
 | `campaigns/qe-1024/qe_kconv_job.sbatch`, `qe_1024_job.sbatch` | The job scripts (8 ranks per node, 1 OpenMP thread, GPU bound by `setup/lux-gpu-bind.sh`) |

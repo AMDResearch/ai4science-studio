@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stage generate_inputs (guide step 3): 18 prepared entries (15 SCF + 3 NEB). Login node, nothing submitted.
 # Generates under node-local /tmp and writes a tarball (Lustre small-file latency); pw.in embeds MATSIM_PSEUDO_DIR.
+# Generation = `matsim-agents dft prepare campaign` on the engine file plus the site overlay (prepare-walloy-lux.sh; AI4S_PREPARE_LEGACY=1 = old path).
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"

@@ -2,7 +2,7 @@ S5: golden of the W-alloy QE inputs the pinned matsim-agents generates (login CP
   (a) HASH MANIFEST + readable headers of the CURRENT generated inputs: kconv k4/k6/k8 (128 atoms) and the full set
       (18 entries: 15 SCF + 3 NEB) via the real AI4Science Studio path campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh
       with AI4S_SCF_PROFILE from campaign.yaml, PREP_LOCAL=1 (node-local pseudo copy, then path rewritten) and the AI4Science Studio
-      config copy. Goldens: tests/golden/walloy-inputs/{sha256.txt,kconv/*,full/*,manifests/*}.
+      config copy (since 2026-12-08 the verb `dft prepare` with the site overlay, matsim-agents pin 966ea41b). Goldens: tests/golden/walloy-inputs/{sha256.txt,sidecars.txt,kconv/*,full/*,manifests/*}.
   (b) numeric, namelist-normalised comparison with the previous validated run's inputs (tools/regress/pwin_compare.py) under
       /lustre/orion/csc709/scratch/ashwinaji/walloy-run-2026-12-04/{kconv-lux,campaign-inputs}. Not a golden file: a
       pass/fail. Only pseudo_dir (a path) is ignored; conv_thr is NOT ignored (see EXPECTED DELTA).

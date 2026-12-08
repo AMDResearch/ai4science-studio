@@ -163,7 +163,7 @@ stages:
   - id: generate_inputs
     kind: task
     ref: "matsim-agents:w-alloy-lux-generate-inputs"
-    description: "Guide step 3: prepare_campaign writes the 1,024-atom QE inputs; nothing is submitted."
+    description: "Guide step 3: `matsim-agents dft prepare campaign` (the engine prepare_campaign) writes the 1,024-atom QE inputs; nothing is submitted."
     required_for_next: [radiation_inputs, higher_level_dry_runs, dft_128atom_test]
     uses: []   # CPU only: builds the 1,024-site parent and writes QE inputs; no MLIP
     compute: false
