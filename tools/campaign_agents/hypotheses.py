@@ -126,17 +126,13 @@ def tick_branches(campaign_yaml: Path, root: Path, cycle: int, *, max_concurrent
     """Advance every branch of a cycle by one coordinator pass, concurrently, each with its own composition."""
     branches = sorted(p for p in cycle_dir(root, cycle).glob("H*") if (p / "hypothesis.json").is_file())
 
-    al = coordinator.graph.load(campaign_yaml).data.get("active_learning", {})
-    full = int(al.get("full_al_branches", len(branches) or 1))
-    source = cycle_dir(root, cycle) / str(al.get("label_source", "H00")) / "run"
+    source = branches[0] / "run" if branches else None
 
     def one(branch: Path):
         h = json.loads((branch / "hypothesis.json").read_text())
         os.environ.setdefault("ALLOY_COMPOSITION_JSON", "")
         env = {"ALLOY_COMPOSITION_JSON": json.dumps(h["composition"], sort_keys=True), "ALLOY_ID": h["hypothesis_id"]}
-        # Branches past full_al_branches reuse the label source's AL labels instead of running their own pilots.
-        if int(h["hypothesis_id"][1:]) >= full and branch / "run" != source:
-            env["AL_LABEL_SOURCE"] = str(source)
+        # Only composition-independent setup is shared (cycle_shared_stages); every branch runs its own AL and models.
         if branch / "run" != source:
             env["CYCLE_SHARED_SOURCE"] = str(source)
         rows = coordinator.tick(campaign_yaml, branch / "run", use_llm=use_llm, env_extra=env)

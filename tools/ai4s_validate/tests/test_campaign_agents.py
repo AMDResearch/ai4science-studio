@@ -1312,18 +1312,28 @@ class OpsTest(unittest.TestCase):
     def test_cycle_shared_stage_links_the_source_outputs(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            src = self._branch(root, "H00", {"finetune": "done"})
+            src = self._branch(root, "H00", {"generate_inputs": "done"})
             dst = self._branch(root, "H05")
-            (src / "finetune" / "models" / "model-mag").mkdir(parents=True)
-            (src / "finetune" / "handoff.env").write_text("export X=1\n")
-            new, note = coordinator._link_shared_stage(CAMP / "campaign.yaml", src, dst, "finetune")
+            (src / "generated-inputs").mkdir()
+            new, note = coordinator._link_shared_stage(CAMP / "campaign.yaml", src, dst, "generate_inputs")
             self.assertEqual(new, "done", note)
-            self.assertTrue((dst / "finetune").is_symlink())
-            self.assertTrue((dst / "finetune" / "handoff.env").is_file())
             other = self._branch(root, "H06")
-            self.assertEqual(coordinator._link_shared_stage(CAMP / "campaign.yaml", src, other, "hpo")[0],
+            self.assertEqual(coordinator._link_shared_stage(CAMP / "campaign.yaml", src, other, "offline_checks")[0],
                              "waiting_shared")
-        self.assertIn("finetune", graph.load(CAMP / "campaign.yaml").data["agents"]["cycle_shared_stages"])
+        shared = set(graph.load(CAMP / "campaign.yaml").data["agents"]["cycle_shared_stages"])
+        self.assertTrue({"finetune", "finetune_ensemble", "hpo", "mlip_qualification"}.isdisjoint(shared))
+
+    def test_history_gives_earlier_cycles_of_all_branches_and_only_own_rows_this_cycle(self):
+        from campaign_agents import lessons
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            runs = {(c, b): root / "hypotheses" / f"cycle-{c:03d}" / b / "run" for c in (1, 2) for b in ("H00", "H01")}
+            for run in runs.values():
+                run.mkdir(parents=True)
+                lessons.record(run, "hpo", "trial", outcome="done")
+            rows = lessons.context(runs[(2, "H00")], "hpo")["lessons"]
+            seen = {(r["cycle"], r["branch"]) for r in rows}
+            self.assertEqual(seen, {(1, "H00"), (1, "H01"), (2, "H00")})
 
     def test_batched_sacct_serves_every_poll(self):
         with tempfile.TemporaryDirectory() as d:

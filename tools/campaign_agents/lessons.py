@@ -1,4 +1,4 @@
-"""What each LLM role learnt in earlier cycles and in sibling branches, given to it with every request.
+"""What each LLM role learnt in earlier cycles (all branches) and in its own branch this cycle, given to it with every request.
 
 agents/lessons/<role>.jsonl at the campaign root holds compact numeric outcomes, written by plain code when a
 decision's result is known (never the model's own reasoning: P1, P3). context(role) returns a bounded block for the
@@ -49,11 +49,13 @@ def _aggregate(rows: list[dict]) -> dict:
 def context(output_dir: Path, role: str) -> dict:
     """The history block for one role's prompt (bounded); its sha256 is recorded with the decision."""
     root = campaign_root(output_dir)
-    rows = read_jsonl(path(output_dir, role))
     here = _where(output_dir)
+    # Equal footing: every branch's earlier cycles, but within the current cycle only this branch's own rows.
+    rows = [r for r in read_jsonl(path(output_dir, role))
+            if r.get("cycle", 0) < here.get("cycle", 0) or r.get("branch") == here.get("branch")]
     block = {"role": role, "current": here, "lessons_total": len(rows), "aggregate": _aggregate(rows),
              "lessons": rows[-MAX_ROWS:],
-             "note": "Earlier cycles may have another composition: rows carry cycle and branch."}
+             "note": "Rows of earlier cycles come from every branch (other compositions); this cycle's rows are this branch's only."}
     digest = root / "ops-digest.json"
     if digest.is_file():
         try:

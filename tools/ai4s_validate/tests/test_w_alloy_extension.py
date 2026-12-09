@@ -569,13 +569,13 @@ def test_pilot_pools_match_the_active_learning_reservation():
     import active_learning_fanout as fanout
 
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    pools = fanout.pilot_pools(campaign, 552)
-    assert sum(p * n * h for _, p, n, h in pools) == 552
+    pools = fanout.pilot_pools(campaign, 276)
+    assert sum(p * n * h for _, p, n, h in pools) == 276
     assert all(h <= 24 for *_, h in pools)
     try:
-        fanout.pilot_pools(campaign, 551)
+        fanout.pilot_pools(campaign, 275)
     except ValueError as exc:
-        assert "only 551" in str(exc)
+        assert "only 275" in str(exc)
     else:
         raise AssertionError("a pool larger than the reservation was accepted")
     bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
@@ -583,22 +583,20 @@ def test_pilot_pools_match_the_active_learning_reservation():
     try:
         fanout.pilot_pools(bad, 10000)
     except ValueError as exc:
-        assert "declares 552" in str(exc)
+        assert "declares 276" in str(exc)
     else:
         raise AssertionError("pools that disagree with the stage node_hours were accepted")
 
 
-def test_campaign_fits_the_budget_with_shared_labels():
+def test_campaign_fits_the_budget_with_every_branch_running_its_own_al():
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
     al = campaign["active_learning"]
     stages = {s["id"]: s for s in campaign["stages"]}
+    assert "full_al_branches" not in al and "label_source" not in al
     per_branch = sum(float(s.get("node_hours") or 0) for s in stages.values() if not s.get("outside_envelope"))
-    al_hours = float(stages["active_learning"]["node_hours"])
     branches, cycles = int(al["hypotheses_per_cycle"]), int(al["max_hypothesis_cycles"])
-    full = int(al["full_al_branches"])
-    total = cycles * (branches * (per_branch - al_hours) + full * al_hours)
-    assert total <= float(campaign["budget"]["max_node_hours"]), total
-    assert full * al_hours * cycles <= 9600  # envelope per_scope cap for active_learning
+    assert cycles * branches * per_branch <= float(campaign["budget"]["max_node_hours"])
+    assert cycles * branches * float(stages["active_learning"]["node_hours"]) <= 9600  # envelope per_scope cap
 
 
 def test_coordinator_execute_flags_reach_the_fanout_and_hpo():
@@ -766,6 +764,8 @@ def test_campaign_checks_are_cycle_shared_and_jobs_carry_the_campaign_prefix():
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
     shared = set(campaign["agents"]["cycle_shared_stages"])
     assert {"offline_checks", "generate_inputs", "stage_pseudopotentials"} <= shared
+    assert shared.isdisjoint({"finetune", "finetune_ensemble", "hpo", "mlip_qualification", "host_properties",
+                              "active_learning"})
     for rel in ("stages/active_learning_fanout.sh", "stages/finetune.sh", "stages/finetune_ensemble.sh"):
         assert "${SLURM_JOB_PREFIX:-walloy}" in (CAMP / rel).read_text(), rel
     fan = (CAMP / "stages" / "active_learning_fanout.sh").read_text()

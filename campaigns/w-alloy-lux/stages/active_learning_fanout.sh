@@ -28,15 +28,6 @@ case "${MODE}" in
     exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
     ;;
   submit)
-    # A reuse branch takes the labels of the cycle's label source and submits nothing.
-    if [[ -n "${AL_LABEL_SOURCE:-}" ]]; then
-      src="${AL_LABEL_SOURCE}/al-labels"
-      [[ -f "${src}/labelled.extxyz" && -f "${src}/manifest.json" ]] || {
-        echo "waiting: label source ${AL_LABEL_SOURCE} has no collected labels yet" >&2; exit 3; }
-      mkdir -p "${OUTPUT_DIR}/al-labels"
-      cp -f "${src}/labelled.extxyz" "${src}/manifest.json" "${OUTPUT_DIR}/al-labels/"
-      echo "reused AL labels of ${AL_LABEL_SOURCE}"; exit 0
-    fi
     [[ -f "${FANOUT}/fanout-plan.json" ]] || "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
     PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents al-shards \
       "${CAMPAIGN}" "${AL_CYCLE:-1}" --output-dir "${OUTPUT_DIR}" --data "${FANOUT}"
@@ -62,7 +53,6 @@ case "${MODE}" in
     ;;
   collect)
     # After the pilots: merge every shard's labelled frames into one round for the fine-tune stages.
-    [[ -n "${AL_LABEL_SOURCE:-}" ]] && exec env -u AL_FANOUT_MODE AL_RUN=1 "${BASH_SOURCE[0]}"
     exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --collect "${OUTPUT_DIR}/al-labels"
     ;;
   pilot)
