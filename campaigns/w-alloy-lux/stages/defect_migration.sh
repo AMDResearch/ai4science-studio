@@ -68,7 +68,7 @@ for state in "${MAGNETIC_STATES[@]}"; do
       "matsim_agents neb prepare ${CFG} --out ${NEB_ROOT}/${state} --magnetic-state ${state} --dispatch" \
       > "${NEB_ROOT}/${state}/submit-neb.sh"
     chmod +x "${NEB_ROOT}/${state}/submit-neb.sh"
-    job_id="$(sbatch --parsable -A "${ACCOUNT}" -N "${NEB_NODES}" --gpus-per-node="${GPUS_PER_NODE:-8}" -t "${NEB_WALLTIME}" \
+    job_id="$(sbatch --parsable -A "${ACCOUNT}" -p "${PARTITION:-batch}" -N "${NEB_NODES}" --gpus-per-node="${GPUS_PER_NODE:-8}" -t "${NEB_WALLTIME}" \
       --export="ALL,MATSIM_MAX_NODE_HOURS=$((BUDGET_NODE_HOURS / ${#MAGNETIC_STATES[@]}))" "${NEB_ROOT}/${state}/submit-neb.sh")"
     echo "submitted job ${job_id} for ${state}"
   else

@@ -153,6 +153,10 @@ def run_group_and_review(output_dir: Path, campaign_dir: Path, cycle: int, sid: 
         actions=["dependents held until the stage passes review"] if holds else [], pillars=["P6", "P10"])
     review.update(group=group, cycle=cycle, at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
     Reviews(output_dir).put(review)
+    from .events import emit
+    sa = review.get("scientific_assessments") or {}
+    emit(output_dir, "review", stage=sid, verdict=review.get("verdict"), mode=mode,
+         assessment=(sa.get("reviewer") or {}).get("assessment"), problems=review.get("problems") or None)
     return review
 
 

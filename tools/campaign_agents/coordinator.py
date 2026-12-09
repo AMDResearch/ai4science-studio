@@ -11,7 +11,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from . import approvals, graph, launch, policy, stage_agents
+from . import approvals, events, graph, launch, policy, stage_agents
 from .agent_log import AgentLog
 from .state import Lock, State
 
@@ -77,6 +77,12 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             jobs_path = output_dir / "agents" / "jobs.json"
             job_row = json.loads(jobs_path.read_text()).get(sid, {}) if jobs_path.is_file() else {}
             reservations = job_row.get("reservation_keys", [])
+            if status in ("failed", "completed"):
+                events.job_record(output_dir, sid, job_row.get("job_ids", []), end_state=status,
+                                  reserved=float(env_reserved) if (env_reserved := job_row.get("node_hours")) else None,
+                                  declared=st.node_hours, resubmits=int(job_row.get("resubmits", 0)))
+                if status == "failed":
+                    events.emit(output_dir, "job_failed", stage=sid, why=why[:300], signature=events.signature(why))
             if status == "failed" and _resubmittable(campaign, output_dir, sid, why):
                 state.record(sid, state="planned", note=f"transient Slurm end, resubmitting: {why}")
                 report.append((sid, "planned", f"resubmit after {why}"))
@@ -177,6 +183,8 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             # Nothing reached Slurm: free the node-hours, and fail the stage instead of retrying it every tick.
             if not _submitted_job_ids(log_text):
                 approvals.Ledger(output_dir).release(reservation, f"{sid}: submission failed (exit {rc})")
+                events.emit(output_dir, "submission_refused", stage=sid, exit_code=rc, log=str(log),
+                            signature=events.signature(log_text))
                 if rc == 0 or new in policy.RETRY_STATES:
                     new = "failed"
                 note = f"{note}; submission failed, reservation {reservation} released (see {log})"
@@ -185,9 +193,18 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             if job_ids:
                 new = "submitted"
                 note = f"submitted Slurm jobs {job_ids}; downstream stages wait for collection"
+                events.emit(output_dir, "submitted", stage=sid, job_ids=job_ids,
+                            node_hours=env_extra.get("BUDGET_NODE_HOURS"), reservation=reservation or None)
                 _record_job(output_dir, sid, job_ids, note,
                             env_extra.get("BUDGET_RESERVATION_ID", ""),
-                            nodes=int(env_extra.get("STAGE_JOB_NODES") or st.raw.get("nodes") or 1))
+                            nodes=int(env_extra.get("STAGE_JOB_NODES") or st.raw.get("nodes") or 1),
+                            node_hours=float(env_extra["BUDGET_NODE_HOURS"]) if env_extra.get("BUDGET_NODE_HOURS") else None)
+            elif reservation:
+                # Ran on the login node or only prepared inputs: nothing to hold against the envelope.
+                approvals.Ledger(output_dir).release(reservation, f"{sid}: finished without a Slurm job")
+        if new in policy.HALT_STATES or new == "failed":
+            events.emit(output_dir, "stage_failed", stage=sid, exit_code=rc, log=str(log),
+                        signature=events.signature(log_text))
         if new == "planned" and st.needs_approval:
             new = "awaiting_approval"
         if sid == "active_learning" and not execute:
@@ -230,20 +247,23 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
 
 def _submitted_job_ids(log_text: str) -> list[str]:
     import re
-    matches = re.findall(r"(?:submitted(?: job)?|\bjob(?: id)?)\s*[:=]?\s*(?:\[?)(\d{5,})(?:\]?)", log_text,
+    matches = re.findall(r"(?:submitted(?: job)?|\bjob(?: id)?)\s*[:=]?\s*(?:\[?['\"]?)(\d{5,})", log_text,
                          re.IGNORECASE)
+    # HPO/SCF agents print their submitted ids as a Python list: take every id in it.
+    for group in re.findall(r"submitted:\s*\[([^\]]*)\]", log_text, re.IGNORECASE):
+        matches += re.findall(r"\d{5,}", group)
     return list(dict.fromkeys(matches))
 
 
 def _record_job(output_dir: Path, sid: str, job_ids: list[str], note: str = "",
-                reservation_id: str = "", nodes: int = 1) -> None:
+                reservation_id: str = "", nodes: int = 1, node_hours: float | None = None) -> None:
     import json
     path = Path(output_dir) / "agents" / "jobs.json"
     rows = json.loads(path.read_text()) if path.is_file() else {}
     prev = rows.get(sid, {})
     rows[sid] = {"job_ids": job_ids, "reservation_keys": [reservation_id] if reservation_id else [],
                  "status": "submitted", "note": note, "resubmits": int(prev.get("resubmits", 0)),
-                 "nodes": int(nodes)}
+                 "nodes": int(nodes), "node_hours": node_hours}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
 

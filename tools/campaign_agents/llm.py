@@ -123,9 +123,21 @@ def _invoke_bounded(campaign_data: dict, role: str, messages, *, attempts: int =
     fallback = (campaign_data.get("llm") or {}).get("fallback")
     if fallback:
         with _llm_slot(campaign_data):
-            return chat_model({**campaign_data, "llm": {**campaign_data["llm"], "roles": {}, "default": fallback}},
+            reply = chat_model({**campaign_data, "llm": {**campaign_data["llm"], "roles": {}, "default": fallback}},
                               role).invoke(messages)
+            try:
+                reply._fallback = True
+            except AttributeError:
+                pass
+            return reply
     raise last
+
+
+def _llm_event(role: str, started: float, **fields) -> None:
+    root = os.environ.get("CAMPAIGN_ROOT") or os.environ.get("OUTPUT_DIR")
+    if root:
+        from .events import emit
+        emit(Path(root), "llm_call", role=role, seconds=round(time.monotonic() - started, 2), **fields)
 
 
 def pillars(campaign_dir: Path, role: str | None = None) -> tuple[str, str]:
@@ -152,7 +164,13 @@ def propose_json(campaign_data: dict, role: str, system: str, user: str, *, camp
     Raises ValueError if the reply holds no JSON object or cites no pillar."""
     base, digest = pillars(campaign_dir or Path(campaign_data["_campaign_dir"]), role)
     messages = [("system", base + "\nTASK:\n" + system), ("user", user)]
-    reply = _invoke_bounded(campaign_data, role, messages)
+    started = time.monotonic()
+    try:
+        reply = _invoke_bounded(campaign_data, role, messages)
+    except Exception as exc:
+        _llm_event(role, started, ok=False, error=type(exc).__name__)
+        raise
+    _llm_event(role, started, ok=True, fallback=bool(getattr(reply, "_fallback", False)))
     text = getattr(reply, "content", reply)
     if isinstance(text, list):
         text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in text)

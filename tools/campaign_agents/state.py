@@ -75,7 +75,13 @@ class State:
         return self.data["stages"].get(sid, {"state": "pending"})
 
     def record(self, sid: str, **fields) -> dict:
+        before = self.stage(sid).get("state")
         entry = {**self.stage(sid), **fields, "updated": _now()}
+        if entry.get("state") != before:
+            from .events import emit
+            emit(self.root.parent, "stage_state", stage=sid, state=entry.get("state"), previous=before,
+                 note=str(entry.get("note") or "")[:300] or None, exit_code=entry.get("exit_code"),
+                 mode=entry.get("mode"), log=entry.get("log"))
         self.data["stages"][sid] = entry
         self.results.mkdir(parents=True, exist_ok=True)
         _atomic_write(self.results / f"{sid}.json", json.dumps({"stage": sid, **entry}, indent=2, sort_keys=True))

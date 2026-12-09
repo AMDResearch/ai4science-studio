@@ -85,6 +85,8 @@ def record(root, repo, engine, run_id: str, python: str) -> int:
         (root / "logs" / "env-drift.diff").write_text("\n".join(diff) + "\n")
         row["env_drift"] = True
     _append(root, row)
+    from .events import emit
+    emit(root, "env_check", drift=drift, pip_freeze_sha256=row["pip_freeze_sha256"][:16], run_id=run_id)
     return 3 if drift else 0
 
 

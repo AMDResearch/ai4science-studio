@@ -250,7 +250,7 @@ if [ "${submit}" -eq 1 ]; then
   source "${REPO_ROOT}/tools/hpc/load_llm_key.sh"
   if [ -n "${OUTPUT_DIR:-}" ] && [ -n "${stage}" ]; then
     stage_hours="$(field node_hours)"
-    if [ -n "${stage_hours}" ] && [ "${mode}" != "wrapper" ]; then
+    if [ -n "${stage_hours}" ] && [ "${mode}" != "wrapper" ] && [ "${BUDGET_RESERVED:-0}" != 1 ]; then
       reserve_py="${AI4S_PYTHON:-${REPO_ROOT}/.venv/bin/python}"
       PYTHONPATH="${REPO_ROOT}/tools" "${reserve_py}" -m campaign_agents reserve "${campaign}" \
         --output-dir "${OUTPUT_DIR}" --scope "${stage}" --node-hours "${stage_hours}" \

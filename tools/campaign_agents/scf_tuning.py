@@ -136,7 +136,7 @@ class SCFTuning:
                 fdir = tdir / f"frame-{i}"
                 fdir.mkdir(parents=True, exist_ok=True)
                 (fdir / "pw.in").write_text(render_trial(frame.read_text(), item["config"], maxstep))
-            cmd = ["sbatch", "--parsable", "-A", appr.account, "-N", str(g["nodes"]), "-t", g["walltime"],
+            cmd = ["sbatch", "--parsable", "-A", appr.account, "-p", os.environ.get("PARTITION", "batch"), "-N", str(g["nodes"]), "-t", g["walltime"],
                    f"--gpus-per-node={os.environ.get('GPUS_PER_NODE', '8')}",
                    "-J", f"{os.environ.get('SLURM_JOB_PREFIX', 'walloy')}-scf-{group}-{tid}", "-o", str(tdir / "%x-%j.out"), "-e", str(tdir / "%x-%j.err"),
                    "--export", f"ALL,PROJECT_ROOT={engine_root},LUX_DIR={self.campaign_dir / 'deployments-lux'},"

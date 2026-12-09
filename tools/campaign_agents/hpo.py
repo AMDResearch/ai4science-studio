@@ -146,7 +146,7 @@ class HPO:
                     + "".join(f"export {ENV_OF[k]}={shlex.quote(str(v))}\n" for k, v in item["config"].items())
                 )
             variants = " ".join(f"t{tid}:{item['config'].get('stress_weight', 1.0)}:2" for tid, item in zip(ids, chunk))
-            cmd = ["sbatch", "--parsable", "-A", appr.account, "-N", "1", "-t", "04:00:00",
+            cmd = ["sbatch", "--parsable", "-A", appr.account, "-p", os.environ.get("PARTITION", "batch"), "-N", "1", "-t", "04:00:00",
                    f"--gpus-per-node={os.environ.get('GPUS_PER_NODE', '8')}", "-J", f"{os.environ.get('SLURM_JOB_PREFIX', 'walloy')}-hpo-{first}",
                    "-o", str(self.root / "%x-%j.out"), "-e", str(self.root / "%x-%j.err"),
                    "--export", ",".join([
@@ -158,7 +158,8 @@ class HPO:
             if dry_run:
                 print("would run:", " ".join(shlex.quote(c) for c in cmd))
                 continue
-            auth.reserve(SCOPE, f"hpo-{first}", NODE_HOURS_PER_JOB)
+            if os.environ.get("BUDGET_RESERVED") != "1":
+                auth.reserve(SCOPE, f"hpo-{first}", NODE_HOURS_PER_JOB)
             job_id = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip().split(";")[0]
             for tid, item in zip(ids, chunk):
                 self.trials.add({"trial": tid, "config": item["config"], "seed": int(item.get("seed", 0)),

@@ -54,7 +54,7 @@ def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="campaign_agents", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["status", "performance", "tick", "hpo", "scf", "uq", "reserve", "al-select", "al-shards",
-                                        "hypotheses", "hypotheses-status", "settle"])
+                                        "hypotheses", "hypotheses-status", "settle", "digest"])
     ap.add_argument("campaign")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR"))
@@ -103,6 +103,10 @@ def main(argv=None) -> int:
             campaign_yaml, out, campaign_data=campaign.data, count=int(al["hypotheses_per_cycle"]),
             max_concurrent=int(al["max_concurrent_hypotheses"]), use_llm=not a.no_llm, initial=initial),
             sort_keys=True, default=str))
+        return 0
+    if a.command == "digest":
+        from . import events
+        print(json.dumps(events.build_digest(out), indent=2, sort_keys=True, default=str))
         return 0
     if a.command == "settle":
         actual = coordinator.approvals.Authority(out).reconcile_job(a.scope, a.job, sacct_job=[a.slurm_job])

@@ -200,6 +200,9 @@ class Ledger:
     def _append(self, row: dict) -> None:
         row["at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         append_jsonl(self.path, row)
+        from .events import emit
+        emit(self.path.parent.parent, "ledger", ledger_kind=row.get("kind"), scope=row.get("scope"),
+             stage=row.get("for"), job=row.get("job"), node_hours=row.get("node_hours"), reason=row.get("reason"))
 
 
 class Authority:

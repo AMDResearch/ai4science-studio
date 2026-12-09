@@ -1481,6 +1481,120 @@ class RefusedSubmissionTest(unittest.TestCase):
         self.assertEqual(graph.load(CAMP / "campaign.yaml").stages["dft_validation"].raw["mode"], "login")
 
 
+
+class EvidenceTest(unittest.TestCase):
+    def _campaign(self, d):
+        root = Path(d)
+        run = root / "hypotheses" / "cycle-001" / "H03" / "run"
+        (run / "agents").mkdir(parents=True)
+        return root, run
+
+    def test_events_land_at_the_campaign_root_with_cycle_and_branch(self):
+        from campaign_agents import events
+        with tempfile.TemporaryDirectory() as d:
+            root, run = self._campaign(d)
+            st = state.State(run)
+            st.record("finetune", state="submitted", note="x")
+            st.record("finetune", state="submitted", note="same state: no event")
+            st.record("finetune", state="done")
+            rows = [json.loads(x) for x in (root / "agents" / "events.jsonl").read_text().splitlines()]
+            self.assertEqual([(r["kind"], r["state"], r["cycle"], r["branch"]) for r in rows],
+                             [("stage_state", "submitted", 1, "H03"), ("stage_state", "done", 1, "H03")])
+
+    def test_error_signatures_collapse_ids_paths_and_numbers(self):
+        from campaign_agents import events
+        a = events.signature("ok\nsbatch: error: Batch job 470901 submission failed for /lustre/a/b.sh (rc 1)\n")
+        b = events.signature("sbatch: error: Batch job 470955 submission failed for /lustre/x/y.sh (rc 2)")
+        self.assertEqual(a, b)
+        self.assertIsNone(events.signature("all fine\n35 passed\n"))
+
+    def test_job_record_compares_reserved_with_used(self):
+        from campaign_agents import events
+        with tempfile.TemporaryDirectory() as d:
+            root, run = self._campaign(d)
+            out = type("R", (), {"returncode": 0, "stderr": "",
+                                 "stdout": "4650001|COMPLETED|2026-12-09T10:00:00|2026-12-09T11:00:00|"
+                                           "2026-12-09T13:00:00|7200|1|04:00:00\n"})()
+            with patch("campaign_agents.events.subprocess.run", return_value=out):
+                rec = events.job_record(run, "finetune", ["4650001"], reserved=4.0, declared=4.0, end_state="completed")
+            self.assertEqual((rec["node_hours_used"], rec["queue_wait_h"], rec["run_h"]), (2.0, 1.0, 2.0))
+            self.assertTrue((root / "agents" / "job-records.jsonl").is_file())
+
+    def test_digest_is_bounded_and_aggregates_the_evidence(self):
+        from campaign_agents import events
+        with tempfile.TemporaryDirectory() as d:
+            root, run = self._campaign(d)
+            state.State(run).record("finetune", state="failed")
+            for i in range(400):
+                events.emit(run, "submission_refused", stage="finetune", signature="sbatch: missing GPU selection",
+                            log=f"/x/{i}.log")
+                events.emit(run, "decision", stage="finetune", reason="x" * 200)
+            events.append_jsonl(root / "agents" / "job-records.jsonl",
+                                {"stage": "finetune", "node_hours_used": 3.0, "node_hours_declared": 4.0,
+                                 "queue_wait_h": 0.5, "end_state": "completed"})
+            dg = events.build_digest(root)
+            self.assertLessEqual(len(json.dumps(dg, default=str).encode()), events.DIGEST_MAX_BYTES)
+            self.assertEqual(dg["errors"][0]["count"], 400)
+            self.assertEqual(dg["errors"][0]["branches"], ["H03"])
+            self.assertEqual(dg["stage_cost"]["finetune"]["used_median"], 3.0)
+            self.assertEqual(dg["branches"]["cycle-001/H03"]["states"], {"failed": 1})
+            self.assertTrue(dg["inputs_sha256"]["events"])
+
+    def test_evidence_never_breaks_the_campaign(self):
+        from campaign_agents import events
+        events.emit(Path("/proc/nonexistent/run"), "x")  # unwritable: silently skipped
+
+
+
+class SubmissionContractTest(unittest.TestCase):
+    def test_every_stage_sbatch_carries_the_flags_lux_requires(self):
+        import re
+        repo = Path(coordinator.__file__).resolve().parents[2]
+        files = sorted((CAMP / "stages").glob("*.sh")) + [repo / "tools" / "campaign_agents" / n
+                                                          for n in ("hpo.py", "scf_tuning.py")]
+        seen = 0
+        for f in files:
+            lines = f.read_text().splitlines()
+            for i, line in enumerate(lines):
+                if re.search(r'sbatch(["\']?,)? +(["\']?)--parsable', line) and not line.lstrip().startswith("#"):
+                    block = " ".join(lines[i:i + 5])
+                    seen += 1
+                    for flag in ("-A", "-p", "--gpus", "-t"):
+                        self.assertRegex(block, rf'(^|[\s"\'(]){re.escape(flag)}', f"{f.name}:{i + 1} lacks {flag}")
+        self.assertGreaterEqual(seen, 6)
+
+    def test_launcher_does_not_reserve_what_the_coordinator_reserved(self):
+        text = (Path(coordinator.__file__).resolve().parents[2] / "tools" / "hpc" / "campaign_launch.sh").read_text()
+        line = next(x for x in text.splitlines() if "stage_hours" in x and "if [" in x)
+        self.assertIn('BUDGET_RESERVED:-0}" != 1', line)
+
+    def test_job_ids_printed_as_a_python_list_are_found(self):
+        self.assertEqual(coordinator._submitted_job_ids("submitted: ['470999', '471000']"), ["470999", "471000"])
+
+    def test_a_stage_without_a_slurm_job_releases_its_reservation(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            (out / "agents" / "approvals").mkdir(parents=True)
+            (out / "agents" / "approvals" / "envelope.yaml").write_text(
+                f"scope: envelope\napproved_by: owner\napproved_on: {dt.date.today()}\n"
+                f"expires: {dt.date.today() + dt.timedelta(days=2)}\naccount: lrn130\nmax_node_hours: 100\n")
+            (out / "agents" / "state.json").write_text(json.dumps({"stages": {"finetune": {"state": "awaiting_approval"}}}))
+
+            def run_stage(campaign_yaml, sid, *, output_dir, execute, env_extra, log_dir):
+                log_dir.mkdir(parents=True, exist_ok=True)
+                log = log_dir / f"{sid}.log"
+                log.write_text("prepared inputs; nothing submitted\n")
+                return 0, log
+
+            with patch("campaign_agents.coordinator.launch.run_stage", side_effect=run_stage), \
+                    patch("campaign_agents.coordinator.stage_agents.report"):
+                coordinator.tick(CAMP / "campaign.yaml", out, use_llm=False)
+            led = approvals.Ledger(out)
+            self.assertEqual(led.used("envelope"), 0.0)
+            self.assertTrue(any(r["kind"] == "released" and "without a Slurm job" in r.get("reason", "")
+                                for r in led._rows()))
+
+
 if __name__ == "__main__":
     unittest.main()
 

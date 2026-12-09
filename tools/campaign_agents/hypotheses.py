@@ -169,6 +169,8 @@ def write_status(root: Path, cycle: int, tick: dict) -> None:
     out = {"cycle": cycle, "tick": tick, "branches": branches, "jobs_in_flight": jobs,
            "budget": Authority(root).status()}
     (Path(root) / "campaign-status.json").write_text(json.dumps(out, indent=2, sort_keys=True, default=str) + "\n")
+    from .events import write_digest
+    write_digest(root)
 
 
 def driver_status(root: Path, max_cycles: int) -> str:
