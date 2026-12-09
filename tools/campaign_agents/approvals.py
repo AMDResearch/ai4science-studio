@@ -31,8 +31,9 @@ The coordinator passes the job's node-hours to the engine as MATSIM_MAX_NODE_HOU
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
-import json
+import fcntl
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,8 +57,9 @@ class Approval:
     max_node_hours: float
     path: Path
     caps: dict = field(default_factory=dict)
-    reservation: str | None = None
+    reservation: str | None = None  # Slurm reservation name from the approval file
     max_failed_fraction: float | None = None
+    ledger_job: str | None = None  # ledger key of the reservation just made (BUDGET_RESERVATION_ID)
 
 
 class ApprovalError(Exception):
@@ -117,6 +119,17 @@ class Ledger:
                 total += consumed.get(r["job"], r["node_hours"])
         return total
 
+    @contextlib.contextmanager
+    def locked(self):
+        """Serialise check-then-append across concurrent agent processes (flock on a sibling lock file)."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path.with_name(self.path.name + ".lock"), "a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
     def reserve(self, approval: Approval, job: str, node_hours: float) -> None:
         if self.used(approval.scope) + node_hours > approval.max_node_hours + 1e-9:
             raise ApprovalError(
@@ -143,11 +156,15 @@ class Ledger:
             result = subprocess.run(
                 ["sacct", "-X", "-n", "-P", "-j", str(scheduler_id),
                  "--format=ElapsedRaw,AllocNodes"], check=True, capture_output=True, text=True)
-            line = next((value for value in result.stdout.splitlines() if value.strip()), "")
-            fields = line.split("|", 1)
-            if len(fields) != 2 or not fields[0].strip() or not fields[1].strip():
+            # One line per allocation: an array job has one per task, and every task's usage counts.
+            lines = [value for value in result.stdout.splitlines() if value.strip()]
+            if not lines:
                 raise ApprovalError(f"sacct returned no usage for {scope}/{job} (Slurm job {scheduler_id})")
-            actual += float(fields[0]) * float(fields[1]) / 3600.0
+            for line in lines:
+                fields = line.split("|", 1)
+                if len(fields) != 2 or not fields[0].strip() or not fields[1].strip():
+                    raise ApprovalError(f"sacct returned no usage for {scope}/{job} (Slurm job {scheduler_id})")
+                actual += float(fields[0]) * float(fields[1]) / 3600.0
         reserved = next((r["node_hours"] for r in self.entries(scope)
                          if r["kind"] == "reserved" and r["job"] == job), None)
         if reserved is None:
@@ -188,6 +205,10 @@ class Authority:
 
     def reserve(self, scope: str, job: str, node_hours: float, *, outside_envelope: bool = False) -> Approval:
         """Check every cap, then reserve under the authority's scope. Refuses; never trims a job to fit."""
+        with self.ledger.locked():
+            return self._reserve(scope, job, node_hours, outside_envelope=outside_envelope)
+
+    def _reserve(self, scope: str, job: str, node_hours: float, *, outside_envelope: bool) -> Approval:
         appr = self.resolve(scope, outside_envelope=outside_envelope)
         if appr.scope != ENVELOPE:
             try:
@@ -201,7 +222,7 @@ class Authority:
             if env is not None:
                 self.ledger._append({"scope": ENVELOPE, "authority": scope, "for": scope, "kind": "reserved",
                                      "job": job, "node_hours": node_hours})
-            appr.reservation = job
+            appr.ledger_job = job
             return appr
         caps, rows = appr.caps, self.ledger._rows()
         env_rows = [r for r in rows if r.get("authority") == ENVELOPE]
@@ -229,7 +250,7 @@ class Authority:
             raise ApprovalError(f"{scope}: {node_hours} node-hours refused by the envelope: " + "; ".join(problems))
         self.ledger._append({"scope": ENVELOPE, "authority": ENVELOPE, "for": scope, "kind": "reserved",
                              "job": job, "node_hours": node_hours})
-        appr.reservation = job
+        appr.ledger_job = job
         return appr
 
     def reconcile_job(self, scope: str, job: str, *, sacct_job: str | list[str] | None = None) -> float:

@@ -955,3 +955,71 @@ class PolicyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BudgetAccountingFixTest(unittest.TestCase):
+    def _envelope(self, out, extra=""):
+        (out / "agents" / "approvals").mkdir(parents=True, exist_ok=True)
+        (out / "agents" / "approvals" / "envelope.yaml").write_text(
+            f"scope: envelope\napproved_by: owner\napproved_on: {dt.date.today()}\n"
+            f"expires: {dt.date.today() + dt.timedelta(days=2)}\naccount: lrn130\nmax_node_hours: 100\n" + extra)
+
+    def test_ledger_key_does_not_overwrite_the_slurm_reservation(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out, "reservation: walloy-res\n")
+            appr = approvals.Authority(out).reserve("finetune", "stage-finetune-1", 4)
+            self.assertEqual((appr.reservation, appr.ledger_job), ("walloy-res", "stage-finetune-1"))
+
+    def test_array_job_usage_sums_every_task(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out)
+            auth = approvals.Authority(out)
+            auth.reserve("active_learning", "al-1", 10)
+            with patch("campaign_agents.approvals.subprocess.run") as run:
+                run.return_value = type("R", (), {"stdout": "3600|1\n3600|1\n7200|1\n", "returncode": 0})()
+                self.assertEqual(auth.reconcile_job("active_learning", "al-1", sacct_job=["123456"]), 4.0)
+
+    def test_failed_stage_job_is_charged_and_counted_as_a_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out)
+            approvals.Authority(out).reserve("finetune", "res-1", 4)
+            coordinator._record_job(out, "finetune", ["4650001"], reservation_id="res-1")
+            (out / "agents" / "state.json").write_text(json.dumps({"stages": {"finetune": {"state": "submitted"}}}))
+            poll = type("R", (), {"stdout": "FAILED\n", "returncode": 0, "stderr": ""})()
+            usage = type("R", (), {"stdout": "1800|1\n", "returncode": 0})()
+            with patch("campaign_agents.coordinator.subprocess.run", return_value=poll), \
+                    patch("campaign_agents.approvals.subprocess.run", return_value=usage), \
+                    patch("campaign_agents.coordinator.stage_agents.report"):
+                rows = dict((r[0], r[1]) for r in coordinator.tick(CAMP / "campaign.yaml", out, use_llm=False))
+            self.assertEqual(rows["finetune"], "failed")
+            auth = approvals.Authority(out)
+            rows = auth.ledger._rows()
+            self.assertEqual(auth.ledger.used("envelope"), 0.5)
+            self.assertEqual([r["ok"] for r in rows if r["kind"] == "outcome"], [False])
+
+    def test_job_ids_are_found_in_every_stage_submit_message(self):
+        text = "submitted job 4650001\nsubmitted tier 2: job 4650002 (4 nodes per task)\nSubmitted batch job 4650003\n"
+        self.assertEqual(coordinator._submitted_job_ids(text), ["4650001", "4650002", "4650003"])
+
+    def test_concurrent_reservations_never_exceed_the_envelope(self):
+        import multiprocessing as mp
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out)
+            ctx = mp.get_context("fork")
+            procs = [ctx.Process(target=_try_reserve, args=(out, i)) for i in range(12)]
+            for p in procs:
+                p.start()
+            for p in procs:
+                p.join()
+            self.assertLessEqual(approvals.Authority(out).ledger.used("envelope"), 100.0)
+
+
+def _try_reserve(out, i):
+    try:
+        approvals.Authority(out).reserve("active_learning", f"job-{i}", 10)
+    except approvals.ApprovalError:
+        pass

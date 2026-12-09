@@ -7,6 +7,7 @@ upstream output are retried on the next tick; stages that need a person stop and
 from __future__ import annotations
 
 import datetime as dt
+import json
 import subprocess
 from pathlib import Path
 
@@ -71,17 +72,26 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 state.record(sid, state=status, note=why)
                 report.append((sid, status, why))
                 continue
-            if status == "failed":
-                state.record(sid, state="failed", note=why)
-                report.append((sid, "failed", why))
-                continue
             jobs_path = output_dir / "agents" / "jobs.json"
             job_row = json.loads(jobs_path.read_text()).get(sid, {}) if jobs_path.is_file() else {}
             reservations = job_row.get("reservation_keys", [])
+            if status == "failed":
+                # Charge what Slurm used and count the failure toward the envelope's max_failed_fraction.
+                if reservations:
+                    auth = approvals.Authority(output_dir)
+                    try:
+                        auth.reconcile_job(sid, reservations[0], sacct_job=job_row.get("job_ids", []))
+                    except (approvals.ApprovalError, OSError, ValueError) as exc:
+                        why = f"{why}; accounting: {exc}"
+                    auth.ledger.outcome(sid, reservations[0], ok=False)
+                state.record(sid, state="failed", note=why)
+                report.append((sid, "failed", why))
+                continue
             try:
                 auth = approvals.Authority(output_dir)
                 if reservations:
                     auth.reconcile_job(sid, reservations[0], sacct_job=job_row.get("job_ids", []))
+                    auth.ledger.outcome(sid, reservations[0], ok=True)
             except (approvals.ApprovalError, OSError, ValueError) as exc:
                 state.record(sid, state="failed", note=f"Slurm accounting reconciliation failed: {exc}")
                 report.append((sid, "failed", f"Slurm accounting reconciliation failed: {exc}"))
@@ -173,7 +183,8 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
 
 def _submitted_job_ids(log_text: str) -> list[str]:
     import re
-    matches = re.findall(r"(?:submitted(?: job)?|job id)\s*[:=]?\s*(?:\[?)(\d{5,})(?:\]?)", log_text, re.IGNORECASE)
+    matches = re.findall(r"(?:submitted(?: job)?|\bjob(?: id)?)\s*[:=]?\s*(?:\[?)(\d{5,})(?:\]?)", log_text,
+                         re.IGNORECASE)
     return list(dict.fromkeys(matches))
 
 
@@ -205,7 +216,8 @@ def _poll_jobs(output_dir: Path, sid: str) -> tuple[str, str]:
         if not values:
             return "submitted", f"job {job} is not yet visible in sacct"
         states.extend(values)
-    active = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "SUSPENDED", "REQUEUED"}
+    active = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "SUSPENDED", "REQUEUED", "REQUEUE_HOLD",
+              "REQUEUE_FED", "RESIZING", "SIGNALING", "STAGE_OUT"}
     if any(item in active for item in states):
         return "running", f"Slurm jobs {jobs} states: {states}"
     if all(item == "COMPLETED" for item in states):
@@ -251,10 +263,12 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
             auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", left)
         except approvals.ApprovalError as exc:
             return False, {}, str(exc)
-        return True, {"MATSIM_MAX_NODE_HOURS": f"{left:g}", "ACCOUNT": own.account,
-                  "BUDGET_RESERVATION_ID": str(own.reservation or ""),
-                  "BUDGET_RESERVATION_ID": str(own.reservation or ""),
-                  "BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": f"{left:g}"}, \
+        extra = {"MATSIM_MAX_NODE_HOURS": f"{left:g}", "ACCOUNT": own.account,
+                 "BUDGET_RESERVATION_ID": str(own.ledger_job or ""),
+                 "BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": f"{left:g}"}
+        if own.reservation:
+            extra["RESERVATION"] = str(own.reservation)
+        return True, extra, \
             f"approved by {own.approved_by} ({left:g} node-hours reserved, counted in the envelope)"
     if st.outside_envelope:
         return False, {}, f"{st.id} is outside the envelope: it needs agents/approvals/{st.id}.yaml"
@@ -266,7 +280,7 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
         return False, {}, str(exc)
     extra = {"MATSIM_MAX_NODE_HOURS": f"{st.node_hours:g}", "ACCOUNT": env.account,
              "BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": f"{st.node_hours:g}",
-             "BUDGET_RESERVATION_ID": str(env.reservation or "")}
+             "BUDGET_RESERVATION_ID": str(env.ledger_job or "")}
     if env.reservation:
         extra["RESERVATION"] = str(env.reservation)
     return True, extra, f"approved by {env.approved_by} (envelope, {st.node_hours:g} node-hours reserved)"
