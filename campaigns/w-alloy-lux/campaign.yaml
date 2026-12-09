@@ -227,14 +227,15 @@ stages:
   - id: defect_migration
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-migration"
-    description: "Guide step 6: relaxed endpoints, NEB, defect formation energies from supplied energies."
+    description: "Prepare magnetic-state QE NEBs by default. Dispatch only under signed approval, with explicit resources and verified relaxed endpoints; engine writes neb-result.json for each state."
     required_for_next: []
     requires_flag: resources.dft.enabled
-    script: campaigns/w-alloy-lux/stages/defect_migration.sh   # prepare+validate only; QE dispatch stays manual
+    script: campaigns/w-alloy-lux/stages/defect_migration.sh
     uses: [dft]   # relaxed endpoints and NEB are QE (neb.x/pw.x); no MLIP in the guide path
     compute: true
     needs_approval: true
     outside_envelope: true
+    node_hours: 32
   - id: active_learning
     kind: task
     ref: "matsim-agents:w-alloy-lux-active-learning"
