@@ -418,6 +418,7 @@ stages:
     compute: true
     needs_approval: true
     node_hours: 8
+    mode: login   # prepares inputs only; labelling is submitted by hand
   - id: host_properties
     kind: task
     ref: "matsim-agents:w-alloy-lux-host-properties"

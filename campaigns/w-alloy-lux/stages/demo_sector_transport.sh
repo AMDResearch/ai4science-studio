@@ -29,8 +29,8 @@ fi
 
 SEEDS_DIR="${DEMO_SEEDS_DIR:-}"
 if [ -z "${SEEDS_DIR}" ]; then
-  CAD_ENV="${CAD_DAGMC_ENV:-${PROJECT_ROOT}/.hpc-build/lux/cad-dagmc}"
-  OMC_ENV="${OPENMC_DAGMC_ENV:-${PROJECT_ROOT}/.hpc-build/lux/openmc-dagmc}"
+  CAD_ENV="${CAD_DAGMC_ENV:-${HPC_BUILD_ROOT}/lux/cad-dagmc}"
+  OMC_ENV="${OPENMC_DAGMC_ENV:-${HPC_BUILD_ROOT}/lux/openmc-dagmc}"
   if [ ! -x "${CAD_ENV}/bin/python" ]; then
     echo "FAIL: CAD/DAGMC environment missing: ${CAD_ENV} (login node: bash campaigns/w-alloy-lux/deployments-lux/setup/build-cad-dagmc-lux.sh)"; exit 5
   fi

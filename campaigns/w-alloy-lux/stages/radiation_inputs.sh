@@ -59,9 +59,9 @@ print(f"RADIATION INPUTS: imported completed 3D transport and PKA artifacts from
 PY
   exit $?
 fi
-export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${PROJECT_ROOT}/.hpc-build/lux/SPECTRA-PKA/spectra-pka}"
+export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${HPC_BUILD_ROOT}/lux/SPECTRA-PKA/spectra-pka}"
 export PKA_DATA_DIRECTORY="${PKA_DATA_DIRECTORY:-${PROJECT_ROOT}/../spectra-pka-data/TENDL2023n-pka}"
-OPENMC_ROOT="${OPENMC_ROOT:-${PROJECT_ROOT}/.hpc-build/lux/openmc}"
+OPENMC_ROOT="${OPENMC_ROOT:-${HPC_BUILD_ROOT}/lux/openmc}"
 TRANSPORT_CFG="${RADIATION_TRANSPORT_CONFIG:-${STAGE_DIR}/../config/radiation-transport-lux.yaml}"
 EXAMPLE="examples/external/spectra-pka/campaign.yaml"
 

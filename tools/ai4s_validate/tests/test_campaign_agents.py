@@ -1449,6 +1449,38 @@ class ReviewLlmScopeTest(unittest.TestCase):
         self.assertEqual(review["scientific_assessments"]["reviewer"], reply)
 
 
+
+class RefusedSubmissionTest(unittest.TestCase):
+    def test_a_released_reservation_frees_the_envelope(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            (out / "agents" / "approvals").mkdir(parents=True)
+            (out / "agents" / "approvals" / "envelope.yaml").write_text(
+                f"scope: envelope\napproved_by: owner\napproved_on: {dt.date.today()}\n"
+                f"expires: {dt.date.today() + dt.timedelta(days=2)}\naccount: lrn130\nmax_node_hours: 10\n"
+                "caps:\n  per_day: 10\n")
+            auth = approvals.Authority(out)
+            auth.reserve("finetune", "res-1", 8)
+            with self.assertRaises(approvals.ApprovalError):
+                auth.reserve("finetune", "res-2", 8)
+            auth.ledger.release("res-1", "sbatch refused")
+            self.assertEqual(auth.ledger.used("envelope"), 0.0)
+            auth.reserve("finetune", "res-2", 8)  # per_day and the total are free again
+
+    def test_every_stage_sbatch_selects_gpus_and_hpc_builds_are_shared(self):
+        import re
+        for rel in ("stages/finetune.sh", "stages/finetune_ensemble.sh", "stages/defect_migration.sh"):
+            text = (CAMP / rel).read_text()
+            assert "--gpus-per-node" in text, rel
+        for rel in ("hpo.py", "scf_tuning.py"):
+            assert "--gpus-per-node" in (Path(coordinator.__file__).parent / rel).read_text(), rel
+        for rel in ("radiation_inputs.sh", "demo_sector_transport.sh", "pka_spectra.sh"):
+            text = (CAMP / "stages" / rel).read_text()
+            assert not re.search(r"PROJECT_ROOT\}/\.hpc-build", text), rel
+        assert "HPC_BUILD_ROOT" in (CAMP / "stages" / "_common.sh").read_text()
+        self.assertEqual(graph.load(CAMP / "campaign.yaml").stages["dft_validation"].raw["mode"], "login")
+
+
 if __name__ == "__main__":
     unittest.main()
 

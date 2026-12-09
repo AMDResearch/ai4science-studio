@@ -172,7 +172,15 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                                    env_extra=env_extra, log_dir=output_dir / "agents" / "stage-logs")
         log_text = log.read_text(errors="replace") if log.is_file() else ""
         new = policy.state_for(rc, mode="execute" if execute else "plan", optional=st.optional)
-        if execute and rc == 0:
+        reservation = env_extra.get("BUDGET_RESERVATION_ID", "")
+        if execute and reservation and (rc != 0 or "Batch job submission failed" in log_text):
+            # Nothing reached Slurm: free the node-hours, and fail the stage instead of retrying it every tick.
+            if not _submitted_job_ids(log_text):
+                approvals.Ledger(output_dir).release(reservation, f"{sid}: submission failed (exit {rc})")
+                if rc == 0 or new in policy.RETRY_STATES:
+                    new = "failed"
+                note = f"{note}; submission failed, reservation {reservation} released (see {log})"
+        if execute and rc == 0 and new != "failed":
             job_ids = _submitted_job_ids(log_text)
             if job_ids:
                 new = "submitted"

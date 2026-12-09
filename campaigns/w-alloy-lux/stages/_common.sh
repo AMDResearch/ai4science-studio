@@ -99,6 +99,10 @@ if [[ -f "${CURRENT_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; 
 fi
 cd "${PROJECT_ROOT}" || exit 2
 # The engine installs a `matsim-agents` entry point (matsim_agents.cli:app) but has no __main__; call the app directly.
+# HPC builds (OpenMC, CAD/DAGMC, SPECTRA-PKA) are not in git: a pinned engine worktree has none of them,
+# so they come from the shared engine checkout unless HPC_BUILD_ROOT says otherwise.
+export HPC_BUILD_ROOT="${HPC_BUILD_ROOT:-$(cd "${STAGE_DIR}/../../../.." && pwd)/matsim-agents/.hpc-build}"
+
 matsim_agents() { "${MATSIM_PY}" -c 'from matsim_agents.cli import app; app()' "$@"; }
 
 # require_start_model DIR: a fine-tune initializer named in STARTING_MODEL_SHA256 must match its recorded checksum,

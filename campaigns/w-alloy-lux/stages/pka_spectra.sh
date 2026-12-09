@@ -33,7 +33,7 @@ if [ -n "${PKA_SPECTRUM_FILE:-}" ]; then
   echo "PKA SPECTRA: SUPPLIED (${PKA_SPECTRUM_FILE}); SPECTRA-PKA was not run"
   exit 0
 fi
-export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${PROJECT_ROOT}/.hpc-build/lux/SPECTRA-PKA/spectra-pka}"
+export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${HPC_BUILD_ROOT}/lux/SPECTRA-PKA/spectra-pka}"
 
 if [ ! -f "${CFG}" ]; then
   echo "FAIL: ${CFG} not found; run the radiation_inputs stage first (it must end with 'RADIATION INPUTS: STAGED')"; exit 3

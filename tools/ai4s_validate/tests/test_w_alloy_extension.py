@@ -155,7 +155,8 @@ def test_demo_sector_stage_fails_with_exit_5_when_the_environments_are_missing(t
     (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
     _git(repo, "init", "-q")
     _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "a")
-    env = {**os.environ, "MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable, "ENGINE_COMMIT": _git(repo, "rev-parse", "HEAD"), "OUTPUT_DIR": str(tmp_path / "out")}
+    env = {**os.environ, "MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable, "ENGINE_COMMIT": _git(repo, "rev-parse", "HEAD"), "OUTPUT_DIR": str(tmp_path / "out"),
+           "HPC_BUILD_ROOT": str(tmp_path / "no-builds")}
     r = subprocess.run(["bash", str(CAMP / "stages" / "demo_sector_transport.sh")], capture_output=True, text=True, env=env, cwd=tmp_path)
     assert r.returncode == 5 and "CAD/DAGMC environment missing" in r.stdout, (r.returncode, r.stdout, r.stderr[-300:])
 

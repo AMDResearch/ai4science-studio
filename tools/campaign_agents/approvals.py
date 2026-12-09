@@ -115,9 +115,11 @@ class Ledger:
     def used(self, scope: str) -> float:
         """Reserved jobs count at their reservation until their consumption is recorded."""
         total = 0.0
-        consumed = {r["job"]: r["node_hours"] for r in self.entries(scope) if r["kind"] == "consumed"}
-        for r in self.entries(scope):
-            if r["kind"] == "reserved":
+        rows = self.entries(scope)
+        consumed = {r["job"]: r["node_hours"] for r in rows if r["kind"] == "consumed"}
+        released = {r["job"] for r in rows if r["kind"] == "released"}
+        for r in rows:
+            if r["kind"] == "reserved" and r["job"] not in released:
                 total += consumed.get(r["job"], r["node_hours"])
         return total
 
@@ -147,6 +149,12 @@ class Ledger:
                 f"({self.used(approval.scope):.2f} already used or reserved)"
             )
         self._append({"scope": approval.scope, "kind": "reserved", "job": job, "node_hours": node_hours})
+
+    def release(self, job: str, reason: str) -> None:
+        """A reservation whose job never reached Slurm (submission refused) frees its node-hours in every scope."""
+        with self.locked():
+            for scope in sorted({r["scope"] for r in self._rows() if r.get("job") == job and r["kind"] == "reserved"}):
+                self._append({"scope": scope, "kind": "released", "job": job, "node_hours": 0.0, "reason": reason})
 
     def consume(self, scope: str, job: str, node_hours: float) -> None:
         self._append({"scope": scope, "kind": "consumed", "job": job, "node_hours": node_hours})
@@ -244,6 +252,8 @@ class Authority:
         if caps.get("per_job") is not None and node_hours > float(caps["per_job"]) * max(1, jobs) + 1e-9:
             problems.append(f"per_job cap {caps['per_job']}")
         day = dt.datetime.now(dt.timezone.utc).date().isoformat()
+        released = {r["job"] for r in rows if r["kind"] == "released"}
+        env_rows = [r for r in env_rows if r.get("job") not in released]
         today_used = sum(r["node_hours"] for r in env_rows if r["kind"] == "reserved" and r["at"].startswith(day))
         if caps.get("per_day") is not None and today_used + node_hours > float(caps["per_day"]) + 1e-9:
             problems.append(f"per_day cap {caps['per_day']} (today {today_used:.1f})")
