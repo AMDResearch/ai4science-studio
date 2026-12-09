@@ -93,6 +93,9 @@ resources:
     gpus: 1                 # the built-in HydraGNN fine-tuner needs exactly 1 device
     shares_nodes_with: [mlip]
 
+budget:
+  max_node_hours: 15000
+
 inputs:
   MATSIM_AGENTS_REPO:
     type: path

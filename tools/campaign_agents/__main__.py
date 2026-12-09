@@ -50,7 +50,7 @@ def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="campaign_agents", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq"])
+    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq", "reserve"])
     ap.add_argument("campaign")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR"))
@@ -60,6 +60,8 @@ def main(argv=None) -> int:
     ap.add_argument("--data"); ap.add_argument("--init"); ap.add_argument("--labels")
     ap.add_argument("--models", nargs="+")
     ap.add_argument("--dft-used", default=0, help="uq check: DFT labels this cycle bought")
+    ap.add_argument("--scope")
+    ap.add_argument("--node-hours", type=float)
     a = ap.parse_args(argv)
     if not a.output_dir:
         ap.error("set OUTPUT_DIR or --output-dir")
@@ -67,6 +69,18 @@ def main(argv=None) -> int:
     campaign_yaml = Path(a.campaign).resolve()
     campaign = graph.load(campaign_yaml)
     cdir = campaign_yaml.parent
+    if a.command == "reserve":
+        if not a.scope or a.node_hours is None or a.node_hours <= 0:
+            ap.error("reserve needs --scope and a positive --node-hours")
+        try:
+            approval = coordinator.approvals.Authority(out).reserve(
+                a.scope, f"manual-{a.scope}-{os.getpid()}", a.node_hours)
+        except coordinator.approvals.ApprovalError as exc:
+            print(str(exc), file=sys.stderr)
+            return 6
+        print(json.dumps({"scope": a.scope, "node_hours": a.node_hours,
+                          "account": approval.account, "max_node_hours": approval.max_node_hours}))
+        return 0
 
     if a.command == "status":
         _table(coordinator.status(campaign_yaml, out))

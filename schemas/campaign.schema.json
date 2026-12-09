@@ -79,6 +79,14 @@
         }
       }
     },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_node_hours"],
+      "properties": {
+        "max_node_hours": {"const": 15000}
+      }
+    },
     "inputs": {
       "description": "Environment variables the run needs (names only, never values). Secrets are named here but only read from the environment.",
       "type": "object",

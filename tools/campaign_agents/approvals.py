@@ -42,6 +42,7 @@ from .jsonl import append_jsonl, read_jsonl
 
 REQUIRED = ("scope", "approved_by", "approved_on", "expires", "account", "max_node_hours")
 ENVELOPE = "envelope"
+MAX_CAMPAIGN_NODE_HOURS = 15000.0
 
 
 @dataclass
@@ -86,6 +87,8 @@ def load(output_dir: Path, scope: str, *, today: dt.date | None = None) -> Appro
     )
     if approval.max_node_hours <= 0:
         raise ApprovalError(f"{path}: max_node_hours must be positive")
+    if scope == ENVELOPE and approval.max_node_hours > MAX_CAMPAIGN_NODE_HOURS:
+        raise ApprovalError(f"{path}: max_node_hours exceeds the campaign ceiling {MAX_CAMPAIGN_NODE_HOURS:g}")
     if (today or dt.date.today()) > approval.expires:
         raise ApprovalError(f"{path}: expired on {approval.expires}")
     return approval

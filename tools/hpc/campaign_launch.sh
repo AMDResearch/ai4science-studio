@@ -248,6 +248,15 @@ if [ "${submit}" -eq 1 ]; then
   # A file-backed key (MATSIM_VLLM_KEY_FILE) becomes MATSIM_VLLM_API_KEY for the stage; never printed.
   # shellcheck disable=SC1091
   source "${REPO_ROOT}/tools/hpc/load_llm_key.sh"
+  if [ -n "${OUTPUT_DIR:-}" ] && [ -n "${stage}" ]; then
+    stage_hours="$(field node_hours)"
+    if [ -n "${stage_hours}" ]; then
+      reserve_py="${AI4S_PYTHON:-${REPO_ROOT}/.venv/bin/python}"
+      PYTHONPATH="${REPO_ROOT}/tools" "${reserve_py}" -m campaign_agents reserve "${campaign}" \
+        --output-dir "${OUTPUT_DIR}" --scope "${stage}" --node-hours "${stage_hours}" \
+        || { echo "refusing --submit: budget reservation failed" >&2; exit 6; }
+    fi
+  fi
   case "${mode}" in
     sbatch)
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }

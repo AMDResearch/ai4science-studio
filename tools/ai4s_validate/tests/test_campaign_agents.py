@@ -706,6 +706,13 @@ class EnvelopeTest(unittest.TestCase):
             with self.assertRaises(approvals.ApprovalError):
                 approvals.Authority(out, today=dt.date.today() + dt.timedelta(days=60)).reserve("y", "j", 1)
 
+    def test_envelope_cannot_exceed_campaign_ceiling(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out, total=15001)
+            with self.assertRaisesRegex(approvals.ApprovalError, "campaign ceiling 15000"):
+                approvals.load(out, "envelope")
+
     def test_own_approval_wins_and_campaign_marks_the_dft_stages_outside(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
