@@ -25,10 +25,17 @@ def ready(campaign: graph.Campaign, state: State, sid: str) -> tuple[bool, str]:
         return False, "no script (TODO in campaign.yaml)"
     if st.requires_flag and not campaign.flag(st.requires_flag):
         return False, f"{st.requires_flag} is false"
-    waiting = [p for p in sorted(st.prereqs) if state.stage(p)["state"] not in ("done", "skipped")]
+    allow_unqualified = campaign.data.get("execution_policy", {}).get("allow_unqualified_mlip", False)
+    exploratory_qualification = allow_unqualified and "mlip" in st.uses and "mlip_qualification" in st.prereqs
+    waiting = [p for p in sorted(st.prereqs)
+               if state.stage(p)["state"] not in ("done", "skipped")
+               and not (exploratory_qualification and p == "mlip_qualification"
+                        and state.stage(p)["state"] in policy.HALT_STATES)]
     if waiting:
         return False, "waits for " + ", ".join(waiting)
-    held = [p for p in sorted(st.prereqs) if (stage_agents.Reviews(state.root.parent).get(p) or {}).get("verdict") == "failed"]
+    held = [p for p in sorted(st.prereqs)
+            if (stage_agents.Reviews(state.root.parent).get(p) or {}).get("verdict") == "failed"
+            and not (exploratory_qualification and p == "mlip_qualification")]
     if held:
         return False, "held by the reviewer: " + ", ".join(held) + " failed review"
     return True, ""
@@ -57,6 +64,9 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             report.append((sid, "waiting", why))
             continue
         execute, env_extra, note = _execute_decision(st, output_dir, plan_only, current)
+        if (campaign.data.get("execution_policy", {}).get("allow_unqualified_mlip", False)
+                and "mlip" in st.uses and sid != "mlip_qualification"):
+            env_extra["ALLOW_UNQUALIFIED_MLIP"] = "1"
         rc, log = launch.run_stage(campaign_yaml, sid, output_dir=output_dir, execute=execute,
                                    env_extra=env_extra, log_dir=output_dir / "agents" / "stage-logs")
         new = policy.state_for(rc, mode="execute" if execute else "plan", optional=st.optional)

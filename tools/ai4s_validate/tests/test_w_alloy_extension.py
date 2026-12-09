@@ -221,7 +221,7 @@ def test_current_model_env_overrides_the_environment_unless_qualifying_a_candida
 
 
 def test_stages_run_the_model_that_was_qualified_not_a_stale_one(tmp_path):
-    run = {"RUN": "1"}
+    run = {"RUN": "1", "ALLOW_UNQUALIFIED_MLIP": "0"}
     assert _model_gate_run(tmp_path, "require_qualified_model", run, current="good").returncode == 0
     r = _model_gate_run(tmp_path, "require_qualified_model", run, current="other")
     assert r.returncode == 8 and "not the qualified one" in r.stderr

@@ -39,6 +39,9 @@ OUTPUT_DIR="${OUTPUT_DIR:-$PWD/walloy-run-$(date +%Y%m%d)}"
 STAGE_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${STAGE_DIR}/../deployments-lux" && pwd -P)"
 export LUX_DIR OUTPUT_DIR
+if [[ -z "${ALLOW_UNQUALIFIED_MLIP:-}" && "$("${MATSIM_PY}" -I -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])) or {}; print(int(bool((d.get("execution_policy") or {}).get("allow_unqualified_mlip",False))))' "${STAGE_DIR}/../campaign.yaml")" == 1 ]]; then
+  export ALLOW_UNQUALIFIED_MLIP=1
+fi
 # The campaign's one MLIP model: mlip_qualification writes ${OUTPUT_DIR}/current-model.env when a model passes, and it wins over
 # any exported MATSIM_HYDRAGNN_* so every stage runs the qualified model. Only mlip_qualification (a candidate) opts out.
 CURRENT_MODEL_ENV="${OUTPUT_DIR}/current-model.env"
@@ -134,16 +137,60 @@ require_qualified_model() {
   [[ "${RUN:-0}" == 1 || "${DISPATCH:-0}" == 1 ]] || return 0
   local dest="${OUTPUT_DIR}/mlip-qualification" q=scripts/diagnostics/mlip_qualify.py
   [[ -f "${q}" ]] || { echo "FAIL: engine checkout has no ${q}; the pin must include the model gate" >&2; exit 8; }
-  [[ -f "${dest}/mlip-eval.yaml" && -f "${dest}/model-qualification.json" ]] \
-    || { echo "FAIL: no model record in ${dest}; run mlip_qualification with RUN=1 MATSIM_HYDRAGNN_GATE=1 first" >&2; exit 8; }
+  if [[ ! -f "${dest}/mlip-eval.yaml" || ! -f "${dest}/model-qualification.json" ]]; then
+    if [[ "${ALLOW_UNQUALIFIED_MLIP:-0}" == 1 ]]; then
+      echo "WARNING: EXPLORATORY UNQUALIFIED MLIP run: no passing qualification record; result is not design-basis" >&2
+      write_unqualified_model_record "qualification record missing"
+      return 0
+    fi
+    echo "FAIL: no model record in ${dest}; run mlip_qualification with RUN=1 MATSIM_HYDRAGNN_GATE=1 first" >&2; exit 8
+  fi
   "${MATSIM_PY}" "${q}" verify --mlip-config "${dest}/mlip-eval.yaml" --record "${dest}/model-qualification.json" \
-    || { echo "FAIL: model not qualified (see above)" >&2; exit 8; }
+    || {
+      if [[ "${ALLOW_UNQUALIFIED_MLIP:-0}" == 1 ]]; then
+        echo "WARNING: EXPLORATORY UNQUALIFIED MLIP run: qualification failed; result is not design-basis" >&2
+        write_unqualified_model_record "qualification failed or model identity mismatch"
+        return 0
+      fi
+      echo "FAIL: model not qualified (see above)" >&2; exit 8;
+    }
   # The model this stage will run (current-model.env or the environment) must be the qualified one too.
   local cur; cur="$(mktemp "${TMPDIR:-/tmp}/mlip-current.XXXXXX.yaml")"
   eval_mlip_config "${cur}"
   "${MATSIM_PY}" "${q}" verify --mlip-config "${cur}" --record "${dest}/model-qualification.json" \
-    || { rm -f "${cur}"; echo "FAIL: the model this stage would run is not the qualified one; rerun mlip_qualification" >&2; exit 8; }
+    || {
+      rm -f "${cur}"
+      if [[ "${ALLOW_UNQUALIFIED_MLIP:-0}" == 1 ]]; then
+        echo "WARNING: EXPLORATORY UNQUALIFIED MLIP run: active model differs from qualification candidate; result is not design-basis" >&2
+        write_unqualified_model_record "active model differs from qualification candidate"
+        return 0
+      fi
+      echo "FAIL: the model this stage would run is not the qualified one; rerun mlip_qualification" >&2; exit 8;
+    }
   rm -f "${cur}"
+}
+
+write_unqualified_model_record() {
+  local reason="$1" stage_name
+  stage_name="$(basename "$0" .sh)"
+  REASON="${reason}" STAGE_NAME="${stage_name}" "${MATSIM_PY}" - <<'PY'
+import datetime, hashlib, json, os, pathlib
+dest = pathlib.Path(os.environ['OUTPUT_DIR'], 'exploratory-mlip', os.environ['STAGE_NAME'] + '.json')
+dest.parent.mkdir(parents=True, exist_ok=True)
+record = pathlib.Path(os.environ['OUTPUT_DIR'], 'mlip-qualification', 'model-qualification.json')
+files = {}
+for p in (pathlib.Path(os.environ.get('MATSIM_HYDRAGNN_LOGDIR', '')) / os.environ.get('MATSIM_HYDRAGNN_CHECKPOINT', 'ft_model.pk'),
+          pathlib.Path(os.environ.get('MATSIM_HYDRAGNN_LOGDIR', '')) / 'newhead.json'):
+    if p.is_file(): files[str(p)] = hashlib.sha256(p.read_bytes()).hexdigest()
+prior = json.loads(record.read_text()) if record.is_file() else None
+data = {'status': 'EXPLORATORY_UNQUALIFIED', 'reason': os.environ['REASON'],
+  'stage': os.environ['STAGE_NAME'],
+        'at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'model_files_sha256': files, 'qualification_record': prior}
+dest.write_text(json.dumps(data, indent=2, sort_keys=True) + '\n')
+PY
+  export EXPLORATORY_MLIP=1
+  echo "EXPLORATORY_MLIP=1 stage=${stage_name}; see ${OUTPUT_DIR}/exploratory-mlip/${stage_name}.json" >&2
 }
 
 # Restart helpers. step_done DIR: DIR/.complete exists (the step finished and is reused on a re-run).

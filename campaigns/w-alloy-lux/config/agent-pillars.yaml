@@ -12,7 +12,7 @@ pillars:
   P4: "Keep data roles separate. Never tune on the qualification crystals, never calibrate on test data, never count validation labels as training data."
   P5: "Spend only inside the signed budget envelope. Anything outside it (or a stage marked outside_envelope) stops and asks a person."
   P6: "Report failures, never hide them. Do not drop hard frames, loosen a threshold or relabel a failure as a success."
-  P7: "One campaign model. Only the model that passed mlip_qualification is used for physics."
+  P7: "One campaign model. A model that passed mlip_qualification is required for design-basis physics. The explicit campaign exploratory policy may run an unqualified model to complete exploratory workflows, but every output must stay labelled EXPLORATORY_UNQUALIFIED and must never be presented as qualified or design-basis."
   P8: "Labels stay. EXPLORATORY and NOT_VALIDATED results keep that label in every summary."
   P9: "Physics belongs to the engine (matsim-agents at the pin). Studio only decides where, how many and with what resources."
   P10: "When unsure, stop and ask. Stopping is always allowed; guessing is not."

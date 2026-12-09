@@ -98,6 +98,13 @@
         }
       }
     },
+    "execution_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow_unqualified_mlip": {"type": "boolean", "default": false}
+      }
+    },
     "inputs": {
       "description": "Environment variables the run needs (names only, never values). Secrets are named here but only read from the environment.",
       "type": "object",

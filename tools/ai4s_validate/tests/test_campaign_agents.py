@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
 CAMP = ROOT / "campaigns" / "w-alloy-lux"
 
-from campaign_agents import approvals, coordinator, graph, hpo, policy, scf_tuning, search, state, uq_calibration  # noqa: E402
+from campaign_agents import approvals, coordinator, graph, hpo, policy, scf_tuning, search, stage_agents, state, uq_calibration  # noqa: E402
 
 
 class GraphTest(unittest.TestCase):
@@ -96,6 +96,29 @@ class CoordinatorTest(unittest.TestCase):
             camp = self._campaign(tmp, {"a": (5, "[b]", False), "b": (0, "[]", False)})
             rows = dict((r[0], r[1]) for r in coordinator.tick(camp, tmp / "out"))
             self.assertEqual(rows, {"a": "blocked_decision", "b": "waiting"})
+
+    def test_exploratory_policy_bypasses_only_failed_qualification(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            camp = self._campaign(
+                tmp,
+                {"mlip_qualification": (1, "[physics]", False), "physics": (0, "[]", False)},
+                extra=["execution_policy:", "  allow_unqualified_mlip: true"],
+            )
+            text = camp.read_text()
+            text = text.replace("  - id: physics\n", "  - id: physics\n", 1)
+            position = text.index("  - id: physics\n")
+            text = text[:position] + text[position:].replace("    uses: []", "    uses: [mlip]", 1)
+            camp.write_text(text)
+            campaign = graph.load(camp)
+            out = tmp / "out"
+            state.State(out).record("mlip_qualification", state="failed", exit_code=1)
+            stage_agents.Reviews(out).put({"stage": "mlip_qualification", "verdict": "failed"})
+            self.assertEqual(coordinator.ready(campaign, state.State(out), "physics"), (True, ""))
+            campaign.data["execution_policy"]["allow_unqualified_mlip"] = False
+            ready, reason = coordinator.ready(campaign, state.State(out), "physics")
+            self.assertFalse(ready)
+            self.assertIn("mlip_qualification", reason)
 
     def test_reviewer_holds_dependents_clerk_drafts_and_reporter_writes(self):
         with tempfile.TemporaryDirectory() as d:

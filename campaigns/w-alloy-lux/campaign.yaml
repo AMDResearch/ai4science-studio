@@ -102,6 +102,9 @@ agents:
     scf_tuning: 1
     active_learning: 1
 
+execution_policy:
+  allow_unqualified_mlip: true
+
 inputs:
   MATSIM_AGENTS_REPO:
     type: path

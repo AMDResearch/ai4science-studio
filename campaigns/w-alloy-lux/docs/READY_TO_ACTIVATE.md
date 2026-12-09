@@ -36,6 +36,8 @@ These are real data or approval inputs, not work an agent may safely invent:
 
 The coordinator DAG now makes `pka_spectra` precede `cascades`, and makes every downstream MLIP stage wait for `mlip_qualification`. These edges prevent premature scheduling; they do not replace the external inputs or approvals above.
 
+`execution_policy.allow_unqualified_mlip: true` means a failed or missing MLIP qualification is reported but does not block exploratory downstream MLIP stages. Those stages still require their normal resource approvals, model files, and runtime inputs. `_common.sh` writes `OUTPUT_DIR/exploratory-mlip/<stage>.json`, emits an `EXPLORATORY_MLIP=1` warning, and records the qualification reason and model-file hashes. This does not pass the qualification gate: only a passing qualification record is design-basis, and intrinsic execution failures still stop the stage. Unvalidated radiation/PKA provenance likewise remains a warning and is carried into downstream provenance.
+
 ## Gated stages and how each is launched
 
 | Stage | Name | Launcher | Cost (runbook) |
