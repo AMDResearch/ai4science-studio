@@ -1416,6 +1416,17 @@ class EnvGuardTest(unittest.TestCase):
             self.assertTrue((root / "pip-freeze.baseline.txt").is_file())
 
 
+
+class LlmNetworkTest(unittest.TestCase):
+    def test_llm_client_resolves_ipv4_only(self):
+        import socket
+        from campaign_agents import llm  # noqa: F401 - importing installs the IPv4 preference
+        self.assertTrue(getattr(socket.getaddrinfo, "_ipv4_only", False))
+        rows = socket.getaddrinfo("localhost", 443)
+        self.assertTrue(rows)
+        self.assertTrue(all(r[0] == socket.AF_INET for r in rows))
+
+
 if __name__ == "__main__":
     unittest.main()
 

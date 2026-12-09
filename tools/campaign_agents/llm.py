@@ -20,6 +20,27 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 
 
+def _prefer_ipv4() -> None:
+    """Lux login nodes have no IPv6 route: every IPv6 connect to the LLM endpoint hangs until it times out."""
+    import socket
+    if os.environ.get("MATSIM_LLM_IPV6") == "1" or getattr(socket.getaddrinfo, "_ipv4_only", False):
+        return
+    original = socket.getaddrinfo
+
+    def getaddrinfo(host, port, family=0, *args, **kwargs):
+        if family == 0:
+            rows = original(host, port, socket.AF_INET, *args, **kwargs)
+            if rows:
+                return rows
+        return original(host, port, family, *args, **kwargs)
+
+    getaddrinfo._ipv4_only = True
+    socket.getaddrinfo = getaddrinfo
+
+
+_prefer_ipv4()
+
+
 def binding_for(campaign_data: dict, role: str) -> dict:
     llm = campaign_data.get("llm") or {}
     name = os.environ.get("MATSIM_LLM_BINDING") or (llm.get("roles") or {}).get(role) or llm.get("default")
