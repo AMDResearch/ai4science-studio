@@ -70,8 +70,13 @@ class ALAgent:
             try:
                 proposed = llm.propose_json(
                     campaign_data, "active_learning",
-                    "Select one allowed AL configuration. This is a scheduling choice only; do not change physics settings.",
-                    prompt, campaign_dir=self.campaign_dir)
+                    "Select one allowed AL configuration. This is a scheduling choice only; do not change physics settings. "
+                    "Follow pillar P11 and scientific pillar S14: choose tiers for representative coverage, not maximum "
+                    "DFT label throughput. Do not repeatedly choose small cells for convenience; include 1,024-atom "
+                    "structures in the campaign coverage. The recorded 40 Ry scaling is only a resource-planning "
+                    "reference; do not extrapolate it to production settings without measurements.",
+                    prompt + " Include a rationale for how this choice contributes to cell-size coverage.",
+                    campaign_dir=self.campaign_dir)
                 candidate = {"tier_sites": int(proposed["tier_sites"]),
                              "temperature_K": int(proposed["temperature_K"]),
                              "reason": str(proposed.get("reason", "LLM selection")),

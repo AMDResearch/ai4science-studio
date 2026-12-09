@@ -119,7 +119,7 @@ data["loop"]["max_dft_calculations"]=int(sys.argv[3])
 root=pathlib.Path(sys.argv[4])
 selection=json.loads(pathlib.Path(sys.argv[5]).read_text())
 data["vars"]["AL_T_K"]=str(selection["temperature_K"])
-data["vars"]["AL_KPTS"]={54:"[6, 6, 6]",128:"[5, 5, 5]",250:"[4, 4, 4]",432:"[3, 3, 3]"}[int(selection["tier_sites"])]
+data["vars"]["AL_KPTS"]={54:"[6, 6, 6]",128:"[5, 5, 5]",250:"[4, 4, 4]",432:"[3, 3, 3]",1024:"[3, 3, 3]"}[int(selection["tier_sites"])]
 data["vars"]["AL_SEED_FILES"]=sys.argv[6]
 completed=[]
 for state_path in root.glob("iteration_*/state.json"):

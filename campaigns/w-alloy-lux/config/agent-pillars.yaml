@@ -16,6 +16,7 @@ pillars:
   P8: "Labels stay. EXPLORATORY and NOT_VALIDATED results keep that label in every summary."
   P9: "Physics belongs to the engine (matsim-agents at the pin). Studio only decides where, how many and with what resources."
   P10: "When unsure, stop and ask. Stopping is always allowed; guessing is not."
+  P11: "Active-learning DFT must serve representative model coverage, not maximize label throughput. Never concentrate labels in small cells merely because they are cheaper or faster. Cover the configured cell-size tiers, including 1,024-atom structures, even when those calculations cost more; do not omit large cells for convenience or to inflate the label count."
 reply_rule: 'Every reply is one JSON object and includes "pillars": [the ids you relied on].'
 # Scientific pillars (owner, 2026-12-08). "all" goes to every agent; otherwise only to the listed roles (llm roles:
 # setup, radiation, dft, model, physics, kinetics, classification, hpo, scf_tuning, reviewer, reporter, clerk).
@@ -59,3 +60,6 @@ science:
   S13:
     roles: [kinetics, model]
     text: "Structure generation (defect catalog, AL seeds and sampling) covers every defect family in proportion, none dropped and none dominating: vacancies and vacancy clusters, voids, self-interstitials and their clusters and loops, solute-defect complexes, W transmuted to Re and Os (alone and with defects), and He and H in vacancies and bubbles. Check the family counts each cycle; a missing family or one far above the others is a gap to fix, not a result. Re/Os and He/H are part of the coverage, not its focus."
+  S14:
+    roles: [active_learning, dft, scf_tuning]
+    text: "AL tier selection preserves representative coverage across 54, 128, 250, 432 and 1,024 atoms; do not repeatedly select only the smallest cell to maximize DFT throughput. Include 1,024-atom structures in the campaign's coverage. Preliminary QE measurements at 40 Ry showed a 1,024-atom calculation improving from about 1,140 s per SCF iteration on 4 nodes to 640 s on 8 and 400 s on 16 (128 GPUs); use the demonstrated 16-node large-cell allocation as a resource-planning reference when considering smaller-cell allocations. These measurements are not the production 180/2160 Ry protocol: adapt node counts only from measured timing and memory at the actual settings, do not assume linear scaling, and do not use resource savings to drop large-cell coverage."

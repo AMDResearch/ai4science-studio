@@ -6,7 +6,7 @@
 min_frames_per_cycle: 100   # owner decision 2026-12-08: no cycle selects fewer than 100 frames (AL_N_SELECT >= 100)
 node_hours_per_cycle: 1300
 cycle_selection:
-  allowed_tiers: [54, 128, 250, 432]
+  allowed_tiers: [54, 128, 250, 432, 1024]
   allowed_temperatures_K: [300, 1000, 1500, 2000]
   fallback: {tier_sites: 54, temperature_K: 1000}
   seed_count: 3

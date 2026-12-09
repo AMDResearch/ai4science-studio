@@ -21,7 +21,7 @@ def main() -> int:
     tier, temperature = int(selection["tier_sites"]), int(selection["temperature_K"])
     config = campaign_dir / "config" / "alloy-sro-six-element-lux.yaml"
     data = yaml.safe_load(config.read_text())
-    size_counts = {54: (3, 3, 3), 128: (4, 4, 4), 250: (5, 5, 5), 432: (6, 6, 6)}
+    size_counts = {54: (3, 3, 3), 128: (4, 4, 4), 250: (5, 5, 5), 432: (6, 6, 6), 1024: (8, 8, 8)}
     if tier not in size_counts:
         raise SystemExit(f"unsupported AL tier {tier}; configured tiers: {sorted(size_counts)}")
     repeats = size_counts[tier]
