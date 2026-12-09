@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def main() -> int:
     selection_path = Path(sys.argv[3])
     selection = json.loads(selection_path.read_text())
     tier, temperature = int(selection["tier_sites"]), int(selection["temperature_K"])
-    config = campaign_dir / "config" / "alloy-sro-six-element-lux.yaml"
+    config = Path(os.environ.get("ALLOY_CONFIG", campaign_dir / "config" / "alloy-sro-six-element-lux.yaml"))
     data = yaml.safe_load(config.read_text())
     size_counts = {54: (3, 3, 3), 128: (4, 4, 4), 250: (5, 5, 5), 432: (6, 6, 6), 1024: (8, 8, 8)}
     if tier not in size_counts:

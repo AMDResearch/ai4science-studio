@@ -7,7 +7,7 @@ require_engine_pin
 FANOUT="${OUTPUT_DIR}/active-learning-fanout"
 PLANNER="${STAGE_DIR}/active_learning_fanout.py"
 CAMPAIGN="${STAGE_DIR}/../campaign.yaml"
-ALLOY="${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml"
+ALLOY="${ALLOY_CONFIG}"
 MODE="${AL_FANOUT_MODE:-plan}"
 [[ "${1:-}" == --worker ]] && MODE=worker
 DEMO="$(cd "${STAGE_DIR}/../../../.." && pwd)"

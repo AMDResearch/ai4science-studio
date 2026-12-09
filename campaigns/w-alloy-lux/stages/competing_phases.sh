@@ -27,7 +27,7 @@ if [[ -z "${LATTICE_A:-}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
   LATTICE_A="$("${MATSIM_PY}" -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["lattice_parameter_A"])' "${OUTPUT_DIR}/host/W/equilibrium.json")"
 fi
 A_ARG=(); [[ -n "${LATTICE_A:-}" ]] && A_ARG=(--a "${LATTICE_A}")
-"${MATSIM_PY}" "${STAGE_DIR}/build_competing_target.py" "${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml" \
+"${MATSIM_PY}" "${STAGE_DIR}/build_competing_target.py" "${ALLOY_CONFIG}" \
   "${D}/target.extxyz" --cells "${CELLS:-4}" "${A_ARG[@]}"
 CFG="${D}/competing-phases.yaml"
 cp "${STAGE_DIR}/../config/competing-phases-lux.yaml" "${CFG}"

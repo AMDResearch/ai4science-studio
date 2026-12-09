@@ -268,6 +268,26 @@ def test_al_seed_generator_makes_selected_tier_and_composition(tmp_path):
     assert record["temperature_K"] == 1000 and record["n_structures"] == 3
 
 
+def test_branch_composition_reaches_alloy_openmc_and_dft_configs(tmp_path):
+    comp = {"W": 0.594, "Ta": 0.125, "Cr": 0.094, "V": 0.094, "Hf": 0.031, "Mo": 0.062}
+    env = {**os.environ, "OUTPUT_DIR": str(tmp_path), "MATSIM_AGENTS_REPO": str(tmp_path), "MATSIM_PY": sys.executable,
+           "ALLOY_COMPOSITION_JSON": json.dumps(comp)}
+    env.pop("RADIATION_SPECTRUM_MODEL", None)
+    env.pop("CAMPAIGN", None)
+    r = subprocess.run(["bash", "-c", f"source {CAMP}/stages/_common.sh; echo \"$RADIATION_SPECTRUM_MODEL\""],
+                       capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().endswith("slab")
+    d = tmp_path / "alloy-config"
+    alloy = yaml.safe_load((d / "alloy-sro-six-element.yaml").read_text())
+    armour = yaml.safe_load((d / "radiation-transport.yaml").read_text())["model"]["layers"][0]["components"][0]["composition"]
+    parent = yaml.safe_load((d / "campaign-lux.yaml").read_text())["parent_supercell"]["composition"]
+    mc = dict(zip(alloy["species"], alloy["mc_composition"]))
+    assert sum(parent.values()) == 1024 and parent["Cr"] == 96
+    for e in alloy["species"]:
+        assert abs(mc[e] - armour[e]) < 1e-12 and abs(mc[e] - parent[e] / 1024) < 1e-12
+
+
 def test_active_learning_fanout_is_a_pyramid_and_rejects_inverted_splits():
     sys.path.insert(0, str(CAMP / "stages"))
     import active_learning_fanout as fanout

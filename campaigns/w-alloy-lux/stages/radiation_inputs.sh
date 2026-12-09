@@ -80,7 +80,7 @@ SPECTRUM="${NEUTRON_SPECTRUM_FILE:-}"
 SECTOR_SPECTRUM="${RAD}/demo-sector/neutron-spectrum.json"
 if [ -n "${SPECTRUM}" ]; then
   echo "Neutron spectrum: supplied (${SPECTRUM}); OpenMC transport skipped"
-elif [ -f "${SECTOR_SPECTRUM}" ]; then
+elif [ -f "${SECTOR_SPECTRUM}" ] && [ "${RADIATION_SPECTRUM_MODEL:-sector}" != slab ]; then
   SPECTRUM="${SECTOR_SPECTRUM}"
   echo "Neutron spectrum: 3D DEMO sector from stage demo_sector_transport (UNVALIDATED); 1D slab skipped"
 elif [ "${RADIATION_SPECTRUM_MODEL:-sector}" != slab ]; then

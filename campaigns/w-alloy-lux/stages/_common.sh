@@ -37,6 +37,48 @@ OUTPUT_DIR="${OUTPUT_DIR:-$PWD/walloy-run-$(date +%Y%m%d)}"
 # otherwise put a relative --output-dir (e.g. runs/demo) inside the engine repository.
 [[ "${OUTPUT_DIR}" = /* ]] || OUTPUT_DIR="${PWD}/${OUTPUT_DIR}"
 STAGE_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# The branch alloy config: the campaign alloy config with the hypothesis composition of this branch, if any.
+ALLOY_CONFIG="${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml"
+if [[ -n "${ALLOY_COMPOSITION_JSON:-}" ]]; then
+  mkdir -p "${OUTPUT_DIR:-.}/alloy-config"
+  _branch_alloy="${OUTPUT_DIR:-.}/alloy-config/alloy-sro-six-element.yaml"
+  "${MATSIM_PY:-python3}" -I - "${ALLOY_CONFIG}" "${_branch_alloy}" <<'PY' || exit 2
+import json, os, sys, yaml
+base, out = sys.argv[1:]
+c = yaml.safe_load(open(base))
+comp = json.loads(os.environ["ALLOY_COMPOSITION_JSON"])
+sites = 2 * c["mc_supercell"][0] ** 3
+# Snap to integer site counts on the MC supercell so every stage builds the same cell.
+raw = [float(comp[s]) * sites for s in c["species"]]
+n = [int(x) for x in raw]
+for i in sorted(range(len(raw)), key=lambda i: -(raw[i] - n[i]))[: sites - sum(n)]:
+    n[i] += 1
+c["mc_composition"] = [k / sites for k in n]
+c["training_compositions"][0] = list(c["mc_composition"])
+yaml.safe_dump(c, open(out, "w"), sort_keys=False)
+frac = dict(zip(c["species"], c["mc_composition"]))
+config = os.path.dirname(base)
+t = yaml.safe_load(open(os.path.join(config, "radiation-transport-lux.yaml")))
+for layer in t["model"]["layers"]:
+    if layer["name"] == t["model"]["tally_layer"]:
+        layer["components"][0]["composition"] = frac
+yaml.safe_dump(t, open(os.path.join(os.path.dirname(out), "radiation-transport.yaml"), "w"), sort_keys=False)
+q = yaml.safe_load(open(os.path.join(config, "campaign-lux.yaml")))
+parent = 2 * q["parent_supercell"]["conventional_repeats"][0] ** 3
+raw = [frac[s] * parent for s in c["species"]]
+m = [int(x) for x in raw]
+for i in sorted(range(len(raw)), key=lambda i: -(raw[i] - m[i]))[: parent - sum(m)]:
+    m[i] += 1
+q["parent_supercell"]["composition"] = dict(zip(c["species"], m))
+yaml.safe_dump(q, open(os.path.join(os.path.dirname(out), "campaign-lux.yaml"), "w"), sort_keys=False)
+PY
+  ALLOY_CONFIG="${_branch_alloy}"
+  # The engine's 3D DEMO sector armour is pure W; the slab armour is the branch alloy.
+  export RADIATION_TRANSPORT_CONFIG="${RADIATION_TRANSPORT_CONFIG:-${OUTPUT_DIR:-.}/alloy-config/radiation-transport.yaml}"
+  export RADIATION_SPECTRUM_MODEL="${RADIATION_SPECTRUM_MODEL:-slab}"
+  export CAMPAIGN="${CAMPAIGN:-${OUTPUT_DIR:-.}/alloy-config/campaign-lux.yaml}"
+fi
+export ALLOY_CONFIG
 LUX_DIR="$(CDPATH= cd -P -- "${STAGE_DIR}/../deployments-lux" && pwd -P)"
 export LUX_DIR OUTPUT_DIR
 if [[ -z "${ALLOW_UNQUALIFIED_MLIP:-}" && "$("${MATSIM_PY}" -I -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])) or {}; print(int(bool((d.get("execution_policy") or {}).get("allow_unqualified_mlip",False))))' "${STAGE_DIR}/../campaign.yaml")" == 1 ]]; then

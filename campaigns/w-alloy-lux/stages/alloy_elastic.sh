@@ -15,7 +15,7 @@ require_engine_pin
 require_qualified_model
 S=scripts/diagnostics/alloy_elastic.py
 [[ -f "${S}" ]] || { echo "BLOCKED (exit 6): engine checkout has no ${S}; the pin must include it"; exit 6; }
-CONF="${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml"
+CONF="${ALLOY_CONFIG}"
 DEST="${OUTPUT_DIR}/alloy-elastic"; mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 if [[ -z "${LATTICE_A:-}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
   LATTICE_A="$("${MATSIM_PY}" -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["lattice_parameter_A"])' "${OUTPUT_DIR}/host/W/equilibrium.json")"

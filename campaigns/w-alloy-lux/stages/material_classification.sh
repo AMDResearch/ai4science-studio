@@ -45,7 +45,7 @@ COMPOSITION="$("${MATSIM_PY}" -I -c 'import json,os,sys,yaml
 if os.environ.get("ALLOY_COMPOSITION_JSON"):
     print("".join(f"{s}{x:g}" for s, x in json.loads(os.environ["ALLOY_COMPOSITION_JSON"]).items())); sys.exit()
 c=yaml.safe_load(open(sys.argv[1])); print("".join(f"{s}{x:g}" for s, x in zip(c["species"], c["mc_composition"])))' \
-  "${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml")"
+  "${ALLOY_CONFIG}")"
 "${MATSIM_PY}" "${RUNNER}" --cascade-report "${D}/inputs/cascades.json" --kinetics-report "${D}/inputs/cluster_dynamics.json" \
   --ft-bundle "${D}/inputs/finite_temperature.json" --out-dir "${D}" --composition "${COMPOSITION}" \
   2>&1 | tee "${OUTPUT_DIR}/logs/material-classification.log"
