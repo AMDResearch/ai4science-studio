@@ -110,15 +110,20 @@ matsim_agents active-learning validate-config "${RUN_CFG}" 2>&1 | tee "${OUTPUT_
 matsim_agents active-learning run "${RUN_CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/al-run.log"
 LABELS="${AL_OUT}/dataset.extxyz"
 [[ -s "${LABELS}" ]] || { echo "BLOCKED: AL loop did not produce ${LABELS}" >&2; exit 3; }
-DFT_LABEL_COUNT="$(${MATSIM_PY} - "${AL_OUT}" <<'PY'
+CYCLE_LABELS="${AL_OUT}/cycle-labels.extxyz"
+DFT_LABEL_COUNT="$(${MATSIM_PY} - "${AL_OUT}" "${LABELS}" "${CYCLE_LABELS}" <<'PY'
 import json, pathlib, sys
-root=pathlib.Path(sys.argv[1])
+from ase.io import read, write
+root, dataset, out = map(pathlib.Path, sys.argv[1:])
 states=sorted(root.glob("iteration_*/state.json"))
-if not states:
-  raise SystemExit("no completed AL iteration state.json found")
+if not states: raise SystemExit("no completed AL iteration state.json found")
 state=json.loads(states[-1].read_text())
-if state.get("status") != "complete":
-  raise SystemExit(f"latest AL iteration is not complete: {state.get('status')}")
+if state.get("status") != "complete": raise SystemExit(f"latest AL iteration is not complete: {state.get('status')}")
+ids=set(state.get("selected_candidate_ids", []))
+frames=read(dataset, index=":")
+cycle=[a for a in frames if str(a.info.get("candidate_id", "")) in ids]
+if not cycle: raise SystemExit("latest AL iteration has no selected labelled frames in dataset.extxyz")
+write(out, cycle, format="extxyz")
 print(int(state.get("n_dft_converged", 0)))
 PY
 )"
@@ -126,6 +131,6 @@ PY
 MODELS=(); for ((m = 0; m < 10; m++)); do v="AL_MODEL_${m}"; MODELS+=("${!v}"); done
 PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents uq \
   "${STAGE_DIR}/../campaign.yaml" check --output-dir "${OUTPUT_DIR}" --models "${MODELS[@]}" \
-  --labels "${LABELS}" --dft-used "${DFT_LABEL_COUNT}" \
+  --labels "${CYCLE_LABELS}" --dft-used "${DFT_LABEL_COUNT}" \
   2>&1 | tee "${OUTPUT_DIR}/logs/al-uq-check.log"
 echo "active_learning cycle complete: ${AL_OUT}; next-cycle.env controls continuation"

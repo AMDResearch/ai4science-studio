@@ -133,7 +133,7 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             new = "done"  # a CPU stage without approval is complete after its default run
         if new == "planned" and st.needs_approval:
             new = "awaiting_approval"
-        if sid == "active_learning" and current == "planned" and not execute:
+        if sid == "active_learning" and not execute:
             next_cycle = output_dir / "agents" / "al-agent" / "next-cycle.env"
             if next_cycle.is_file() and "export AL_DECISION=stop" not in next_cycle.read_text():
                 new = "planned"
