@@ -14,10 +14,10 @@ log="${root}/logs/hypotheses-driver-login.out"
 tag="# walloy-driver-watchdog ${root}"
 case "${1:-run}" in
   install)
-    ( crontab -l 2>/dev/null | grep -vF "${tag}"; mkdir -p "${root}/logs"; echo "*/10 * * * * CAMPAIGN_ID=${campaign_id} ${here}/driver-watchdog.sh >> ${root}/logs/driver-watchdog.log 2>&1 ${tag}" ) | crontab -
+    ( crontab -l 2>/dev/null | { grep -vF "${tag}" || true; }; mkdir -p "${root}/logs"; echo "*/10 * * * * CAMPAIGN_ID=${campaign_id} ${here}/driver-watchdog.sh >> ${root}/logs/driver-watchdog.log 2>&1 ${tag}" ) | crontab -
     echo "installed on $(hostname -s): $(crontab -l | grep -F "${tag}")"; exit 0 ;;
   remove)
-    crontab -l 2>/dev/null | grep -vF "${tag}" | crontab -; echo "removed on $(hostname -s)"; exit 0 ;;
+    { crontab -l 2>/dev/null | { grep -vF "${tag}" || true; }; } | crontab -; echo "removed on $(hostname -s)"; exit 0 ;;
 esac
 [[ -e "${root}/STOP" ]] && exit 0
 mkdir -p "${root}/logs" "${root}/agents"
