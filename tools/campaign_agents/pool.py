@@ -86,7 +86,7 @@ def split_of(fid: str, row: dict) -> str:
 
 
 def training_rounds(root: Path, through_cycle: int, *, starting_labelled: Path, starting_manifest: Path,
-                    current_branch: str | None = None) -> list[str]:
+                    current_branch: str | None = None, view: str | None = None) -> list[str]:
     """Round views for the engine builder: the starting round, the frozen pool of earlier cycles (all branches) and,
     for a branch, only its own current-cycle labels. Test frames are never training data; they go to test.extxyz."""
     from ase.io import read, write
@@ -102,7 +102,8 @@ def training_rounds(root: Path, through_cycle: int, *, starting_labelled: Path, 
         current = root / "hypotheses" / f"cycle-{through_cycle:03d}" / current_branch / "run/al-labels"
         if (current / "labelled.extxyz").is_file() and (current / "manifest.json").is_file():
             sources.append((current / "labelled.extxyz", current / "manifest.json"))
-    out = root / "training-rounds" / f"through-cycle-{through_cycle:03d}" / (current_branch or "pooled")
+    # One view per consumer: branches tick concurrently and must never write the same files.
+    out = root / "training-rounds" / f"through-cycle-{through_cycle:03d}" / (view or current_branch or "pooled")
     out.mkdir(parents=True, exist_ok=True)
     rounds, test_ids = [], {}
     for index, (labelled, manifest) in enumerate(sources):
@@ -112,7 +113,10 @@ def training_rounds(root: Path, through_cycle: int, *, starting_labelled: Path, 
         round_dir.mkdir(parents=True, exist_ok=True)
         frame_path = round_dir / "labelled.extxyz"
         if not frame_path.is_symlink():
-            frame_path.symlink_to(labelled.resolve())
+            link = round_dir / f".labelled.{os.getpid()}"
+            link.unlink(missing_ok=True)
+            link.symlink_to(labelled.resolve())
+            os.replace(link, frame_path)
         data = json.loads(manifest.read_text())
         for fid, row in data["frames"].items():
             role = split_of(fid, row)
@@ -120,7 +124,7 @@ def training_rounds(root: Path, through_cycle: int, *, starting_labelled: Path, 
             if role == "pool-test":
                 row["training"] = False
                 test_ids[fid] = labelled
-        tmp = round_dir / "manifest.json.tmp"
+        tmp = round_dir / f"manifest.json.{os.getpid()}.tmp"
         tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
         os.replace(tmp, round_dir / "manifest.json")
         rounds.append(str(round_dir))
@@ -128,8 +132,9 @@ def training_rounds(root: Path, through_cycle: int, *, starting_labelled: Path, 
     test = [a for path in dict.fromkeys(test_ids.values())
             for a in read(path, index=":", format="extxyz") if a.info.get("frame_id") in keep]
     if test:
-        write(out / "test.extxyz.tmp", test, format="extxyz")
-        os.replace(out / "test.extxyz.tmp", out / "test.extxyz")
+        tmp = out / f"test.extxyz.{os.getpid()}.tmp"
+        write(tmp, test, format="extxyz")
+        os.replace(tmp, out / "test.extxyz")
     return rounds
 
 

@@ -92,7 +92,9 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
             # cycle-start: start + earlier cycles; branch_update: + own labels; pooled: + every branch this cycle
             through = cycle - 1 if sid == "finetune" else cycle
             branch = events._where(Path(output_dir)).get("branch") if sid == "branch_update" else None
-            env["FT_ROUNDS"] = " ".join(pool.training_rounds(root, max(0, through), current_branch=branch, **starting))
+            view = "pooled" if sid == "pooled_base_model" else f"{events._where(Path(output_dir)).get('branch', 'campaign')}-{sid}"
+            env["FT_ROUNDS"] = " ".join(pool.training_rounds(root, max(0, through), current_branch=branch,
+                                                             view=view, **starting))
             env["FT_QE_CONFIGS"] = campaign_input(campaign_yaml.parent, "MATSIM_QE_CONFIG")
             env["FT_VALIDATION_SETS"] = "pool-validation"
             env["FT_INIT"] = init or campaign_start_model(campaign_yaml.parent)
