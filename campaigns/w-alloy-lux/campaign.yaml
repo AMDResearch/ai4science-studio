@@ -137,7 +137,7 @@ inputs:
   MATSIM_VLLM_API_KEY:
     type: string
     required: false
-    description: Bearer key for the hosted LLM proxy (or set MATSIM_VLLM_KEY_FILE). Only its length is ever printed. No W-alloy stage uses an LLM today.
+    description: Bearer key for the hosted LLM proxy (or set MATSIM_VLLM_KEY_FILE). Only its length is ever printed. Stage calculations are scripts; optional role agents use an LLM only when explicitly enabled.
 
 stages:
   - id: stage_pseudopotentials
@@ -190,7 +190,7 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-pka-spectra"
     description: "Executes SPECTRA-PKA on the inputs staged by radiation_inputs, then parses and validates the PKA spectra (with PKA_SPECTRUM_FILE it instead validates and stages your own labelled spectrum, no SPECTRA-PKA; numerically NOT_VALIDATED; the neutron spectrum is the unvalidated OpenMC D-T model)."
-    required_for_next: []
+    required_for_next: [cascades]
     uses: []   # CPU: SPECTRA-PKA is a 1-node no-GPU job
     compute: false
     script: campaigns/w-alloy-lux/stages/pka_spectra.sh
@@ -267,7 +267,7 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-mlip-qualification"
     description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify; a model that passes is written to current-model.env and becomes the model of every later stage. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
-    required_for_next: [cascade_tde, host_properties, alloy_sro_mc, cascades, defect_neb_mlip]
+    required_for_next: [cascade_tde, md_thermal_expansion, ood_committee, host_properties, alloy_sro_mc, alloy_elastic, cascades, competing_phases, defect_neb_mlip]
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true

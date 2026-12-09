@@ -21,6 +21,9 @@ class GraphTest(unittest.TestCase):
         self.assertIn("finetune_ensemble", c.stages)
         for sid in ("host_properties", "cascades", "defect_neb_mlip", "alloy_elastic", "competing_phases"):
             self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)
+        for sid in ("md_thermal_expansion", "ood_committee"):
+            self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)
+        self.assertIn("pka_spectra", c.stages["cascades"].prereqs)
         self.assertNotIn("mlip_qualification", c.stages["finetune"].prereqs)
         self.assertIn("generate_inputs", c.stages["dft_1024_scf"].prereqs)
 
