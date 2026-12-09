@@ -1084,7 +1084,7 @@ class EnvelopeTest(unittest.TestCase):
     def test_envelope_cannot_exceed_campaign_ceiling(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self._envelope(out, total=15001)
+            self._envelope(out, total=approvals.MAX_CAMPAIGN_NODE_HOURS + 1)
             with self.assertRaisesRegex(approvals.ApprovalError, "campaign ceiling 20000"):
                 approvals.load(out, "envelope")
 
@@ -1229,10 +1229,11 @@ class BudgetAccountingFixTest(unittest.TestCase):
             approvals.Authority(out).reserve("finetune", "res-1", 4)
             coordinator._record_job(out, "finetune", ["4650001"], reservation_id="res-1")
             (out / "agents" / "state.json").write_text(json.dumps({"stages": {"finetune": {"state": "submitted"}}}))
-            poll = type("R", (), {"stdout": "FAILED\n", "returncode": 0, "stderr": ""})()
-            usage = type("R", (), {"stdout": "1800|1\n", "returncode": 0})()
-            with patch("campaign_agents.coordinator.subprocess.run", return_value=poll), \
-                    patch("campaign_agents.approvals.subprocess.run", return_value=usage), \
+            def sacct(cmd, **kw):  # coordinator and approvals patch the same subprocess.run
+                out_ = "FAILED|1800|1\n" if "--format=State,ElapsedRaw,AllocNodes" in cmd else "1800|1\n"
+                return type("R", (), {"stdout": out_, "returncode": 0, "stderr": ""})()
+
+            with patch("campaign_agents.coordinator.subprocess.run", side_effect=sacct), \
                     patch("campaign_agents.coordinator.stage_agents.report"):
                 rows = dict((r[0], r[1]) for r in coordinator.tick(CAMP / "campaign.yaml", out, use_llm=False))
             self.assertEqual(rows["finetune"], "failed")
