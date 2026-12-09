@@ -18,6 +18,7 @@ from pathlib import Path
 import yaml
 
 from .agent_log import AgentLog
+from . import approvals
 from .jsonl import append_jsonl, read_jsonl
 
 MONITORS = ["uq check of the fixed AL_MIN_UNC 0.02 on the cycle's new labels (missed fraction)",
@@ -55,10 +56,18 @@ class ALAgent:
         h = self.history()
         return bool(h) and h[-1]["decision"] == "stop"
 
-    def decide(self, check: dict, *, dft_used: int, ensemble: str) -> dict:
+    def decide(self, check: dict, *, dft_used: int, ensemble: str, reserve: bool = False) -> dict:
         """check: the uq check of this cycle (missed_fraction, fails, ...); dft_used: DFT labels this cycle bought."""
         if self.stopped():
             raise RuntimeError("AL is stopped; the workflow has moved on")
+        if reserve:
+            cycle_job = f"al-cycle-{len(self.history()) + 1}"
+            try:
+                approvals.Authority(self.output_dir).reserve(
+                    "active_learning", cycle_job, float(self.cfg["node_hours_per_cycle"])
+                )
+            except approvals.ApprovalError as exc:
+                raise RuntimeError(f"AL cycle refused by budget envelope: {exc}") from exc
         g, s = self.cfg["grow"], self.cfg["stop"]
         h = self.history()
         budget = self.current()
@@ -93,6 +102,7 @@ class ALAgent:
             "ensemble": ensemble, "check_fails": bool(check["fails"]), "missed_fraction": check["missed_fraction"],
             "n_above_target": check.get("n_above_target"), "dft_used": int(dft_used), "dft_total": total,
             "budget": budget, "decision": decision, "reason": reason,
+            "node_hours_reserved": float(self.cfg["node_hours_per_cycle"]),
             "next_n_select": nxt["n_select"] if decision != "stop" else None,
             "next_max_dft": nxt["max_dft"] if decision != "stop" else None,
         }

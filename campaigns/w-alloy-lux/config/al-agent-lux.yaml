@@ -4,6 +4,7 @@
 #   (2) stop AL and move on with the best MLIP so far (the one that passed mlip_qualification).
 # The agent chooses (2) only when a limit below is reached or more labels stop helping.
 min_frames_per_cycle: 100   # owner decision 2026-12-08: no cycle selects fewer than 100 frames (AL_N_SELECT >= 100)
+node_hours_per_cycle: 1300
 start:
   n_select: 100           # AL_N_SELECT of the first cycle and of every cycle after a passed check
   max_dft: 200            # AL_MAX_DFT = 2 labels per frame

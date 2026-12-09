@@ -144,7 +144,7 @@ def main(argv=None) -> int:
         elif action == "check":
             rec = store.add_check(digest, uq_calibration.missed(scores, errors, target=target))
             check = rec["checks"][-1]
-            row = al_agent.ALAgent(cdir, out).decide(check, dft_used=int(a.dft_used), ensemble=digest)
+            row = al_agent.ALAgent(cdir, out).decide(check, dft_used=int(a.dft_used), ensemble=digest, reserve=True)
             print(json.dumps({"check": check, "decision": row}, sort_keys=True))
             return 0
     return 0

@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -130,6 +131,32 @@ class Ledger:
     def outcome(self, scope: str, job: str, ok: bool) -> None:
         """Record a finished job's result; the envelope stops when too many recent jobs failed."""
         self._append({"scope": scope, "kind": "outcome", "job": job, "ok": bool(ok), "node_hours": 0.0})
+
+    def reconcile_sacct(self, scope: str, job: str, *, sacct_job: str | None = None) -> float:
+        """Replace a reservation with Slurm's elapsed node-hours and record overruns."""
+        result = subprocess.run(
+            ["sacct", "-X", "-n", "-P", "-j", sacct_job or job,
+             "--format=ElapsedRaw,AllocTRES"], check=True, capture_output=True, text=True)
+        line = next((value for value in result.stdout.splitlines() if value.strip()), "")
+        fields = line.split("|", 1)
+        if len(fields) != 2:
+            raise ApprovalError(f"sacct returned no usage for {scope}/{job}")
+        seconds = float(fields[0])
+        nodes = 1.0
+        for item in fields[1].split(","):
+            if item.startswith("node="):
+                nodes = float(item.split("=", 1)[1])
+        actual = seconds * nodes / 3600.0
+        reserved = next((r["node_hours"] for r in self.entries(scope)
+                         if r["kind"] == "reserved" and r["job"] == job), None)
+        if reserved is None:
+            raise ApprovalError(f"no reservation for {scope}/{job}")
+        self.consume(scope, job, actual)
+        if actual > reserved + 1e-9:
+            self._append({"scope": scope, "kind": "overrun", "job": job,
+                          "reserved": reserved, "actual": actual})
+            raise ApprovalError(f"{scope}/{job}: Slurm usage {actual:.2f} exceeds reservation {reserved:.2f}")
+        return actual
 
     def _rows(self) -> list[dict]:
         return read_jsonl(self.path)
