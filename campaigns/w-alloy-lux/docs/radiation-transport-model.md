@@ -146,6 +146,24 @@ Result of the first run (2026-12-04): 32 seeds, 0 lost particles, mean TBR 1.436
 about 5e14 n/cm2/s. Use with `NEUTRON_SPECTRUM_FILE=<DEMO_OUT>/neutron-spectrum.json bash stages/radiation_inputs.sh`; the
 spectrum SHA-256 is then recorded with the cascade provenance (`spectrum_sha256`).
 
+### Completed Lux artifact (2026-12-08)
+
+The geometry and 3D transport are already built and run; do not treat CAD/DAGMC setup or the 3D calculation as an open
+prerequisite. Durable artifacts are in `DarioDemo/walloy-run-pka/radiation/demo-sector/`:
+
+| Artifact | SHA-256 | Evidence |
+| --- | --- | --- |
+| `geometry/dagmc.h5m` | `8b3a7a30cc5c6fbec69a601d3e1e75752aca5319a75957d117048855d5c91985` | DAGMC geometry used by the transport. |
+| `geometry/geometry.json` | `d8973844d9b5e5bd941385ad2a04b1315594b9b81830ce91e85d74bcea39b182` | 22.5-degree sector; R0=9 m, a=2.903 m, HCPB layers; geometry/source metadata. |
+| `neutron-spectrum.json` | `60ac73e549ad104166d3b2349e3433ff0fbc4eeef055bec0034cf59e78e2f426` | OpenMC 0.15.3, ENDF/B-VIII.0, 32 merged seeds, 32,000,000 histories, 50 batches; includes geometry and statepoint hashes. |
+
+The downstream SPECTRA-PKA run is also present under `DarioDemo/walloy-run-pka/radiation/`: the reaction-labelled,
+cascade-ready and elastic PKA spectra were generated. The run record (`walloy-run-pka/logs/spectra-pka-run.json`) says
+`STRUCTURALLY_VALID` and `numerical_validation: NOT_VALIDATED`; the elastic spectrum notes also mark numerical validation
+as NOT_VALIDATED. These are completed workflow artifacts, not a claim that the generic facility model or PKA yields are
+experimentally validated. Reuse them with `NEUTRON_SPECTRUM_FILE` / `PKA_SPECTRUM_FILE`, or stage the radiation directory
+under the selected campaign `OUTPUT_DIR`; no geometry rebuild is needed.
+
 Cascade input (2026-12-04): `pka_spectra` now also writes `radiation/pka-spectrum.json` (+ `.notes.json`) via `stages/export_pka_spectrum.py`,
 the file the `cascades` stage reads. It keeps only recoils of the alloy's own elements (55 of 155 entries) with parent := species; Yb, Zr,
 Nb, Ti, ... transmutation daughters and H/He ions are dropped, and capture-product recoils of alloy elements count as displacements.
