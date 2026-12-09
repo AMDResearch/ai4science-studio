@@ -90,7 +90,8 @@ fi
 # any exported MATSIM_HYDRAGNN_* so every stage runs the qualified model. Only mlip_qualification (a candidate) opts out.
 CURRENT_MODEL_ENV="${OUTPUT_DIR}/current-model.env"
 CAMPAIGN_MODEL_ENV="${CAMPAIGN_ROOT:-}/models/current-model.env"
-if [[ -n "${CAMPAIGN_ROOT:-}" && -f "${CAMPAIGN_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; then
+# A branch runs its own qualified model; before it has one, the campaign's promoted model.
+if [[ ! -f "${CURRENT_MODEL_ENV}" && -n "${CAMPAIGN_ROOT:-}" && -f "${CAMPAIGN_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; then
   CURRENT_MODEL_ENV="${CAMPAIGN_MODEL_ENV}"
 fi
 if [[ -f "${CURRENT_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; then

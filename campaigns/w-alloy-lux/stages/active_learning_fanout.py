@@ -210,7 +210,9 @@ def prepare_tier(plan: dict, output: Path, composition_config: dict, shard_id: s
     (tier_dir / "seed-manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     config = run_dir / "al-run.yaml"
     cap = int(tier["max_dft_labels"])
-    if config.is_file():
+    if (run_dir / "cap.json").is_file():
+        cap = int(json.loads((run_dir / "cap.json").read_text())["max_dft"])
+    elif config.is_file():
         cap = int(yaml.safe_load(config.read_text())["loop"]["max_dft_calculations"])
     al_template = yaml.safe_load((Path(__file__).resolve().parent / "../config/al.yaml").resolve().read_text())
     al_template["md"]["seed_source"] = {"kind": "paths", "paths": seed_paths}
@@ -245,7 +247,16 @@ def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, i
     return pools
 
 
-def collect_labels(plan: dict, fanout: Path, out: Path) -> dict:
+def _label_prefix(fanout: Path) -> str:
+    """c001-H03- from .../cycle-001/H03/run/active-learning-fanout, so pooled rounds never share frame ids."""
+    parts = Path(fanout).resolve().parts
+    for k, p in enumerate(parts):
+        if p.startswith("cycle-") and k + 1 < len(parts):
+            return f"c{p.split('-')[1]}-{parts[k + 1]}-"
+    return ""
+
+
+def collect_labels(plan: dict, fanout: Path, out: Path, prefix: str = "") -> dict:
     """Merge the labelled frames of every shard (engine AL dataset.extxyz) into one round with a manifest."""
     import hashlib
 
@@ -258,7 +269,7 @@ def collect_labels(plan: dict, fanout: Path, out: Path) -> dict:
             if not dataset.is_file():
                 continue
             for i, atoms in enumerate(read(dataset, index=":", format="extxyz")):
-                atoms.info["frame_id"] = f"{shard['shard_id']}-t{tier['tier_sites']}-{i:05d}"
+                atoms.info["frame_id"] = f"{prefix}{shard['shard_id']}-t{tier['tier_sites']}-{i:05d}"
                 atoms.info["family"] = "active_learning"
                 frames.append(atoms)
             sources.append(str(dataset))
@@ -300,7 +311,7 @@ def main() -> None:
         return
     if args.collect is not None:
         print(json.dumps(collect_labels(json.loads((args.output / "fanout-plan.json").read_text()), args.output,
-                                        args.collect), sort_keys=True))
+                                        args.collect, prefix=_label_prefix(args.output)), sort_keys=True))
         return
     alloy = yaml.safe_load(args.alloy_config.read_text())
     if args.prepare:

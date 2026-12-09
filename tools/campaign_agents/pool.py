@@ -74,9 +74,23 @@ def builder_args(path: Path) -> list[str]:
     return args
 
 
+TEST_MAX_FRAMES = 400
+
+
+def split_of(fid: str, row: dict) -> str:
+    """Deterministic role of a frame: elemental reference frames always train; else 10% validation, 10% test."""
+    if row.get("family") == "el" or row.get("training") is False:
+        return "pool-train"
+    bucket = int(hashlib.sha256(fid.encode()).hexdigest()[:8], 16) % 10
+    return {0: "pool-validation", 1: "pool-test"}.get(bucket, "pool-train")
+
+
 def training_rounds(root: Path, through_cycle: int, *, starting_labelled: Path, starting_manifest: Path,
                     current_branch: str | None = None) -> list[str]:
-    """Materialize immutable-source round views with one deterministic shared validation split."""
+    """Round views for the engine builder: the starting round, the frozen pool of earlier cycles (all branches) and,
+    for a branch, only its own current-cycle labels. Test frames are never training data; they go to test.extxyz."""
+    from ase.io import read, write
+
     root = Path(root)
     sources = [(Path(starting_labelled), Path(starting_manifest))]
     frozen_cycle = through_cycle if current_branch is None else through_cycle - 1
@@ -88,26 +102,36 @@ def training_rounds(root: Path, through_cycle: int, *, starting_labelled: Path, 
         current = root / "hypotheses" / f"cycle-{through_cycle:03d}" / current_branch / "run/al-labels"
         if (current / "labelled.extxyz").is_file() and (current / "manifest.json").is_file():
             sources.append((current / "labelled.extxyz", current / "manifest.json"))
-    out = root / "hypotheses" / f"cycle-{through_cycle:03d}" / "training-rounds" / (current_branch or "pooled")
+    out = root / "training-rounds" / f"through-cycle-{through_cycle:03d}" / (current_branch or "pooled")
     out.mkdir(parents=True, exist_ok=True)
-    rounds = []
+    rounds, test_ids = [], {}
     for index, (labelled, manifest) in enumerate(sources):
         if not labelled.is_file() or not manifest.is_file():
             raise ValueError(f"training round missing: {labelled} or {manifest}")
         round_dir = out / f"round-{index:03d}"
         round_dir.mkdir(parents=True, exist_ok=True)
         frame_path = round_dir / "labelled.extxyz"
-        manifest_path = round_dir / "manifest.json"
-        if not frame_path.exists():
+        if not frame_path.is_symlink():
             frame_path.symlink_to(labelled.resolve())
         data = json.loads(manifest.read_text())
         for fid, row in data["frames"].items():
-            row["set"] = "pool-validation" if int(hashlib.sha256((row.get("family", "") + ":" + fid).encode()).hexdigest()[:8], 16) % 10 == 0 else "pool-train"
-        data["frames"] = data["frames"]
-        tmp = manifest_path.with_suffix(".tmp")
+            role = split_of(fid, row)
+            row["set"] = role
+            if role == "pool-test":
+                row["training"] = False
+                test_ids[fid] = labelled
+        tmp = round_dir / "manifest.json.tmp"
         tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
-        os.replace(tmp, manifest_path)
+        os.replace(tmp, round_dir / "manifest.json")
         rounds.append(str(round_dir))
-    if not rounds:
-        raise ValueError("no labelled training rounds available")
+    keep = set(sorted(test_ids, key=lambda f: hashlib.sha256(f.encode()).hexdigest())[:TEST_MAX_FRAMES])
+    test = [a for path in dict.fromkeys(test_ids.values())
+            for a in read(path, index=":", format="extxyz") if a.info.get("frame_id") in keep]
+    if test:
+        write(out / "test.extxyz.tmp", test, format="extxyz")
+        os.replace(out / "test.extxyz.tmp", out / "test.extxyz")
     return rounds
+
+
+def test_frames(root: Path, through_cycle: int) -> Path:
+    return Path(root) / "training-rounds" / f"through-cycle-{through_cycle:03d}" / "pooled" / "test.extxyz"

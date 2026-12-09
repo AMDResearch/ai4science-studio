@@ -112,7 +112,9 @@ def main(argv=None) -> int:
         from .models import promote
         if not a.data or not a.labels:
             ap.error("promote-model needs --data CANDIDATE_ENV and --labels QUALIFICATION_RECORD")
-        print(json.dumps(promote(out, Path(a.data), Path(a.labels)), sort_keys=True))
+        print(json.dumps(promote(out, Path(a.data), Path(a.labels),
+                                 comparison_frames=Path(a.args[0]) if a.args else None,
+                                 baseline=Path(a.init) if a.init else None), sort_keys=True, default=str))
         return 0
     if a.command == "settle":
         actual = coordinator.approvals.Authority(out).reconcile_job(a.scope, a.job, sacct_job=[a.slurm_job])

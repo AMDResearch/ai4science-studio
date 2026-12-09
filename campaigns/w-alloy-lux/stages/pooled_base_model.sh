@@ -8,5 +8,4 @@ export FT_INIT="${MATSIM_HYDRAGNN_LOGDIR:-${FT_INIT:-}}"
 export FT_ROUNDS="${FT_ROUNDS:?coordinator must provide the frozen pooled rounds}"
 export FT_VALIDATION_SETS=pool-validation
 export FT_QE_CONFIGS="${FT_QE_CONFIGS:?coordinator must provide round-0 QE config}"
-export BUILD=1 SUBMIT_TRAINING=1
 exec "${STAGE_DIR}/finetune.sh"

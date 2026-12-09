@@ -220,7 +220,9 @@ def advance(campaign_yaml: Path, root: Path, *, campaign_data: dict, count: int,
             state_path = cycle_dir(root, cycle) / "H00" / "run" / "agents" / "state.json"
             states = json.loads(state_path.read_text()).get("stages", {}) if state_path.is_file() else {}
             pooled_state = states.get("pooled_qualification", {}).get("state", "pending")
-            if pooled_state not in {"done", "failed", "blocked_engine", "blocked_pin", "blocked_decision"}:
+            from .policy import HALT_STATES
+            base_state = states.get("pooled_base_model", {}).get("state", "pending")
+            if pooled_state != "done" and pooled_state not in HALT_STATES and base_state not in HALT_STATES:
                 status["waiting_for_pooled_model"] = pooled_state
                 return status
             from . import pool

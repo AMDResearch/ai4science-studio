@@ -390,6 +390,7 @@ stages:
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true
+    node_hours: 4     # mlip_stage_job: 1 node x 4 h
     script: campaigns/w-alloy-lux/stages/mlip_qualification.sh
     mode: login
   - id: cascade_tde
@@ -400,6 +401,7 @@ stages:
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true
+    node_hours: 4     # mlip_stage_job: 1 node x 4 h
     script: campaigns/w-alloy-lux/stages/cascade_tde.sh
     mode: login
   - id: md_thermal_expansion
@@ -422,6 +424,7 @@ stages:
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true
+    node_hours: 4     # mlip_stage_job: 1 node x 4 h
     script: campaigns/w-alloy-lux/stages/ood_committee.sh
     mode: login
   - id: dft_validation
@@ -604,6 +607,7 @@ stages:
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true
+    node_hours: 4     # mlip_stage_job: 1 node x 4 h
     needs_approval: false
     script: campaigns/w-alloy-lux/stages/pooled_qualification.sh
     mode: login

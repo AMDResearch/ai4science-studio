@@ -153,11 +153,15 @@ def apply(plan: dict, fanout: Path, output_dir: Path, cycle: int) -> dict:
                 stop.write_text(f"cycle {cycle}\n")
                 continue
             stop.unlink(missing_ok=True)
-            cfg = yaml.safe_load(path.read_text())
             cap = int(labels[str(tier["tier_sites"])])
-            cfg["loop"]["max_dft_calculations"] = cap
-            cfg["vars"]["AL_MAX_DFT"] = str(cap)
-            path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Pilots write al-run.yaml when they prepare the tier; the cap file is read there.
+            path.with_name("cap.json").write_text(json.dumps({"cycle": cycle, "max_dft": cap}) + "\n")
+            if path.is_file():
+                cfg = yaml.safe_load(path.read_text())
+                cfg["loop"]["max_dft_calculations"] = cap
+                cfg["vars"]["AL_MAX_DFT"] = str(cap)
+                path.write_text(yaml.safe_dump(cfg, sort_keys=False))
         applied += decision != "stop"
         stopped += decision == "stop"
     return {"cycle": cycle, "applied": applied, "stopped": stopped}

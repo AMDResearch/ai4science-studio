@@ -606,34 +606,61 @@ class OperationsAndModelRegistryTest(unittest.TestCase):
                 row = operations.review({}, root, CAMP)
             self.assertEqual(row["action"], "continue")
 
-    def test_model_promotion_requires_pass_and_archives_replaced_model(self):
+    def _model(self, root, name, payload):
+        model = root / name / "models" / "model-mag"
+        model.mkdir(parents=True)
+        (model / "ft_model.pk").write_bytes(payload)
+        (model.parent / "model-ctl").mkdir()
+        (model.parent / "model-ctl" / "ft_model.pk").write_bytes(b"ctl-" + payload)
+        env = root / name / "candidate.env"
+        env.write_text(f"export MATSIM_HYDRAGNN_LOGDIR={model}\nexport MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk\n")
+        return model, env
+
+    def test_promotion_compares_on_the_same_frames_and_keeps_every_replaced_model(self):
         from campaign_agents import models
         with tempfile.TemporaryDirectory() as d:
             root = Path(d) / "run"
             run = root / "hypotheses/cycle-001/H00/run"
             run.mkdir(parents=True)
-            model = run / "finetune/models/model-mag"
-            model.mkdir(parents=True)
-            (model / "ft_model.pk").write_bytes(b"checkpoint")
-            (model.parent / "train-mag.log").write_text("Best epoch 2/150: val=0.05 (restored for save)\n")
-            env = run / "candidate.env"
-            env.write_text(f"export MATSIM_HYDRAGNN_LOGDIR={model}\nexport MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk\n")
+            frames = run / "test.extxyz"
+            frames.write_text("x")
             qual = run / "qualification.json"
             qual.write_text('{"verdict":{"passed":true},"model_sha256":"abc"}')
-            first = models.promote(run, env, qual)
-            self.assertTrue(first["promoted"])
-            self.assertTrue((root / "models/current-model.env").is_file())
-            (model.parent / "train-mag.log").write_text("Best epoch 3/150: val=0.06 (restored for save)\n")
-            self.assertFalse(models.promote(run, env, qual)["promoted"])
-            (model.parent / "train-mag.log").write_text("Best epoch 4/150: val=0.04 (restored for save)\n")
-            second = models.promote(run, env, qual)
+            start, _ = self._model(Path(d), "start", b"start")
+            rmse = {"start": (10.0, 0.20), "a": (8.0, 0.15), "b": (9.0, 0.30), "c": (6.0, 0.10)}
+            seen = []
+
+            def fake(model, _ckpt, path):
+                seen.append(path)
+                key = archived_key[0] if "archive" in str(model) else Path(model).parents[1].name
+                e, f = rmse[key]
+                return {"frames": 3, "energy_rmse_meV_per_atom": e, "force_rmse_eV_per_A": f}
+
+            archived_key = [None]
+            _, env_a = self._model(Path(d), "a", b"a")
+            first = models.promote(run, env_a, qual, comparison_frames=frames, baseline=start, evaluator=fake)
+            self.assertTrue(first["promoted"], first)
+            archived_key[0] = "a"
+            pointer = (root / "models/current-model.env").read_text()
+            self.assertIn(str(root / "models/archive"), pointer)
+            self.assertTrue((Path(first["archived_model"]).parent / "model-ctl/ft_model.pk").is_file())
+            _, env_b = self._model(Path(d), "b", b"b")
+            rejected = models.promote(run, env_b, qual, comparison_frames=frames, evaluator=fake)
+            self.assertFalse(rejected["promoted"])
+            _, env_c = self._model(Path(d), "c", b"c")
+            second = models.promote(run, env_c, qual, comparison_frames=frames, evaluator=fake)
             self.assertTrue(second["promoted"])
-            archive = root / "models/archive"
-            self.assertEqual(len(list(archive.glob("*-previous-model.env"))), 1)
-            self.assertEqual(len(list(archive.glob("*-previous-qualification.json"))), 1)
+            self.assertTrue(set(seen) == {frames})
+            archive = [p for p in (root / "models/archive").iterdir() if p.is_dir()]
+            self.assertEqual(len(archive), 2)  # a (replaced, retained) and c (current)
+            self.assertTrue(Path(first["archived_model"], "ft_model.pk").is_file())
+            history = [json.loads(x) for x in (root / "models/history.jsonl").read_text().splitlines()]
+            self.assertEqual([h["promoted"] for h in history], [True, False, True])
+            with self.assertRaisesRegex(ValueError, "comparison_frames"):
+                models.promote(run, env_c, qual, evaluator=fake)
             qual.write_text('{"verdict":{"passed":false}}')
             with self.assertRaisesRegex(ValueError, "did not pass"):
-                models.promote(run, env, qual)
+                models.promote(run, env_c, qual, comparison_frames=frames, evaluator=fake)
 
     def test_label_pool_is_frozen_and_verifies_source_hashes(self):
         from campaign_agents import pool
@@ -652,6 +679,54 @@ class OperationsAndModelRegistryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed after freeze"):
                 labelled.write_text("changed")
                 pool.verify(root / "hypotheses/cycle-001/pooled-labels/pool.json")
+
+    def test_rounds_follow_the_cycle_rule_and_test_frames_never_train(self):
+        from ase import Atoms
+        from ase.calculators.singlepoint import SinglePointCalculator
+        from ase.io import write as ase_write
+        from campaign_agents import pool
+
+        def round_(path, prefix, n):
+            path.mkdir(parents=True)
+            frames, rows = [], {}
+            for i in range(n):
+                a = Atoms("W", cell=[3, 3, 3], pbc=True)
+                a.calc = SinglePointCalculator(a, energy=-1.0, forces=[[0, 0, 0]])
+                a.info["frame_id"] = f"{prefix}-{i:03d}"
+                frames.append(a)
+                rows[a.info["frame_id"]] = {"training": True, "family": "active_learning"}
+            ase_write(path / "labelled.extxyz", frames, format="extxyz")
+            (path / "manifest.json").write_text(json.dumps({"frames": rows}))
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            round_(root / "start", "r0", 30)
+            for c in (1, 2):
+                for b in ("H00", "H01"):
+                    (root / f"hypotheses/cycle-{c:03d}/{b}").mkdir(parents=True)
+                    round_(root / f"hypotheses/cycle-{c:03d}/{b}/run/al-labels", f"c{c}{b}", 40)
+            pool.freeze(root, 1)
+            kw = dict(starting_labelled=root / "start/labelled.extxyz", starting_manifest=root / "start/manifest.json")
+
+            def ids(rounds):
+                return {f for r in rounds for f in json.loads((Path(r) / "manifest.json").read_text())["frames"]}
+
+            own = ids(pool.training_rounds(root, 2, current_branch="H00", **kw))
+            self.assertTrue(any(f.startswith("c1H01") for f in own))     # every branch's earlier cycle
+            self.assertTrue(any(f.startswith("c2H00") for f in own))     # its own current cycle
+            self.assertFalse(any(f.startswith("c2H01") for f in own))    # never a sibling's current cycle
+            start = ids(pool.training_rounds(root, 0, **kw))
+            self.assertEqual({f[:2] for f in start}, {"r0"})
+            pool.freeze(root, 2)
+            rounds = pool.training_rounds(root, 2, **kw)
+            self.assertTrue(any(f.startswith("c2H01") for f in ids(rounds)))  # pooled: every branch
+            roles = {f: r for rd in rounds for f, r in json.loads((Path(rd) / "manifest.json").read_text())["frames"].items()}
+            tests = {f for f, r in roles.items() if r["set"] == "pool-test"}
+            self.assertTrue(tests and all(roles[f]["training"] is False for f in tests))
+            from ase.io import read
+            held = {a.info["frame_id"] for a in read(pool.test_frames(root, 2), index=":")}
+            self.assertEqual(held, tests)
+
 
 class HPOAssessTest(unittest.TestCase):
     def test_score_is_per_term_and_independent_of_the_loss_weights(self):

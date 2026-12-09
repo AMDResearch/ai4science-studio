@@ -15,6 +15,8 @@ EXECUTE_FLAGS = {
     "dft_1024_scf": {},  # wrapper stage: the launcher adds SUBMIT=1 with --submit
     "finetune": {"BUILD": "1", "SUBMIT_TRAINING": "1"},
     "finetune_ensemble": {"BUILD": "1", "SUBMIT_TRAINING": "1"},
+    "branch_update": {"BUILD": "1", "SUBMIT_TRAINING": "1"},
+    "pooled_base_model": {"BUILD": "1", "SUBMIT_TRAINING": "1"},
     "active_learning": {"AL_RUN": "1"},
     "mlip_qualification": {"RUN": "1", "MATSIM_HYDRAGNN_GATE": "1", "MATSIM_QUALIFYING_CANDIDATE": "1"},
     "defect_neb_mlip": {"DISPATCH": "1"},
@@ -24,6 +26,7 @@ EXECUTE_FLAGS = {
     "transmutation_timeline": {"WRITE_DEPLETION": "1"},
 }
 DEFAULT_EXECUTE = {"RUN": "1"}
+TRAINING_STAGES = {"finetune", "branch_update", "pooled_base_model"}
 
 HANDOFFS = {
     "mlip_qualification": None,
@@ -74,47 +77,35 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
     if execute and sid == "finetune_ensemble":
         env["BUDGET_RESERVED"] = "1"
         env["BUDGET_NODE_HOURS"] = "8"
-    if sid == "finetune":
+    if sid in TRAINING_STAGES | {"hpo", "mlip_qualification", "pooled_qualification"}:
         from . import events, pool
         root = events.campaign_root(Path(output_dir))
-        cycle = int(Path(output_dir).resolve().parts[-3].split("-")[1])
-        env["FT_ROUNDS"] = " ".join(pool.training_rounds(
-            root, max(0, cycle - 1),
-            starting_labelled=Path(campaign_input(campaign_yaml.parent, "MATSIM_ROUND0_LABELLED")),
-            starting_manifest=Path(campaign_input(campaign_yaml.parent, "MATSIM_ROUND0_MANIFEST"))))
-        env["FT_QE_CONFIGS"] = campaign_input(campaign_yaml.parent, "MATSIM_QE_CONFIG")
-        env["FT_VALIDATION_SETS"] = "pool-validation"
+        cycle = int(events._where(Path(output_dir)).get("cycle", 1))
         promoted = root / "models/current-model.env"
-        if promoted.is_file():
-            env.update(_load_handoff(promoted, env))
-        if execute:
-            env["BUDGET_RESERVED"] = "1"
-            env["BUDGET_NODE_HOURS"] = "4"
-    if sid in {"branch_update", "pooled_base_model"}:
-        from . import events, pool
-        cycle = int(output_dir.resolve().parts[-3].split("-")[1])
-        branch = output_dir.resolve().parts[-2] if sid == "branch_update" else None
-        root = events.campaign_root(Path(output_dir))
-        rounds = pool.training_rounds(root, cycle,
-                          starting_labelled=Path(campaign_input(campaign_yaml.parent, "MATSIM_ROUND0_LABELLED")),
-                          starting_manifest=Path(campaign_input(campaign_yaml.parent, "MATSIM_ROUND0_MANIFEST")),
-                                      current_branch=branch)
-        env["FT_ROUNDS"] = " ".join(rounds)
-        env["FT_QE_CONFIGS"] = campaign_input(campaign_yaml.parent, "MATSIM_QE_CONFIG")
-        promoted = root / "models/current-model.env"
-        if promoted.is_file():
-            env.update(_load_handoff(promoted, env))
-        env["FT_INIT"] = env.get("MATSIM_HYDRAGNN_LOGDIR", campaign_start_model(campaign_yaml.parent))
-    if sid in {"hpo", "mlip_qualification"} and (Path(output_dir) / "branch-update/finetune/handoff.env").is_file():
-        env.update(_load_handoff(Path(output_dir) / "branch-update/finetune/handoff.env", env))
-        env["FT_DATA"] = str(Path(output_dir) / "branch-update/finetune/data")
-        env["FT_INIT"] = env.get("MATSIM_HYDRAGNN_LOGDIR", "")
-    if sid == "pooled_qualification":
-        env.update(_load_handoff(Path(output_dir) / "pooled-base/finetune/handoff.env", env))
-    if sid in {"pooled_base_model", "pooled_qualification"}:
-        env["CAMPAIGN_ROOT"] = str(output_dir.resolve())
-        while env["CAMPAIGN_ROOT"] and not (Path(env["CAMPAIGN_ROOT"]) / "hypotheses").is_dir():
-            env["CAMPAIGN_ROOT"] = str(Path(env["CAMPAIGN_ROOT"]).parent)
+        init = _load_handoff(promoted, env).get("MATSIM_HYDRAGNN_LOGDIR") if promoted.is_file() else None
+        env["CAMPAIGN_ROOT"] = str(root)
+        starting = dict(starting_labelled=Path(campaign_input(campaign_yaml.parent, "MATSIM_ROUND0_LABELLED")),
+                        starting_manifest=Path(campaign_input(campaign_yaml.parent, "MATSIM_ROUND0_MANIFEST")))
+        if sid in TRAINING_STAGES:
+            # cycle-start: start + earlier cycles; branch_update: + own labels; pooled: + every branch this cycle
+            through = cycle - 1 if sid == "finetune" else cycle
+            branch = events._where(Path(output_dir)).get("branch") if sid == "branch_update" else None
+            env["FT_ROUNDS"] = " ".join(pool.training_rounds(root, max(0, through), current_branch=branch, **starting))
+            env["FT_QE_CONFIGS"] = campaign_input(campaign_yaml.parent, "MATSIM_QE_CONFIG")
+            env["FT_VALIDATION_SETS"] = "pool-validation"
+            env["FT_INIT"] = init or campaign_start_model(campaign_yaml.parent)
+            if execute:
+                env["BUDGET_RESERVED"] = "1"
+                env["BUDGET_NODE_HOURS"] = "4"
+        own = Path(output_dir) / "branch-update/finetune/handoff.env"
+        if sid in {"hpo", "mlip_qualification"} and own.is_file():
+            env.update(_load_handoff(own, env))
+            env["FT_DATA"] = str(Path(output_dir) / "branch-update/finetune/data")
+            env["FT_INIT"] = init or campaign_start_model(campaign_yaml.parent)
+        if sid == "pooled_qualification":
+            env.update(_load_handoff(Path(output_dir) / "pooled-base/finetune/handoff.env", env))
+            env["POOL_TEST_FRAMES"] = str(pool.test_frames(root, cycle))
+            env["POOL_BASELINE_MODEL"] = campaign_start_model(campaign_yaml.parent)
     cmd = [str(LAUNCHER), str(campaign_yaml), "--stage", sid]
     if execute:
         env.update(EXECUTE_FLAGS.get(sid, DEFAULT_EXECUTE))
