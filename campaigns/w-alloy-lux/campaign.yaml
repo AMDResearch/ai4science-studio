@@ -134,6 +134,8 @@ active_learning:
   max_dft_per_tier_run: 200
   max_concurrent_temperatures: 20
   hpo_agents: 10
+  max_concurrent_llm_agents: 32
+  large_tier_label_floor: 40
   execution: automatic
 
 execution_policy:

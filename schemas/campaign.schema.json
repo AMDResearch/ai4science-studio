@@ -101,7 +101,7 @@
     "active_learning": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["temperature_sweep", "agents_per_temperature", "structures_per_agent", "structure_tiers", "structures_per_tier_per_agent", "max_dft_per_tier_run", "max_concurrent_temperatures", "hpo_agents", "execution"],
+      "required": ["temperature_sweep", "agents_per_temperature", "structures_per_agent", "structure_tiers", "structures_per_tier_per_agent", "max_dft_per_tier_run", "max_concurrent_temperatures", "hpo_agents", "max_concurrent_llm_agents", "large_tier_label_floor", "execution"],
       "properties": {
         "temperature_sweep": {
           "type": "object",
@@ -120,6 +120,8 @@
         "max_dft_per_tier_run": {"type": "integer", "minimum": 1},
         "max_concurrent_temperatures": {"type": "integer", "minimum": 1},
         "hpo_agents": {"type": "integer", "minimum": 1},
+        "max_concurrent_llm_agents": {"type": "integer", "minimum": 1, "description": "Shard LLM agents in flight at once; cap it at the MAG rate limit."},
+        "large_tier_label_floor": {"type": "integer", "minimum": 0, "description": "Minimum 1,024-atom labels per shard per cycle (pillar P11)."},
         "execution": {"enum": ["automatic"]}
       }
     },

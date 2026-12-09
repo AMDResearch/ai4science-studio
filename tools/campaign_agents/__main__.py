@@ -50,7 +50,7 @@ def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="campaign_agents", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq", "reserve", "al-select"])
+    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq", "reserve", "al-select", "al-shards"])
     ap.add_argument("campaign")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR"))
@@ -84,6 +84,20 @@ def main(argv=None) -> int:
             return 6
         print(json.dumps({"scope": a.scope, "node_hours": a.node_hours,
                           "account": approval.account, "max_node_hours": approval.max_node_hours}))
+        return 0
+    if a.command == "al-shards":
+        from . import al_shard
+        al = campaign.data["active_learning"]
+        fanout = Path(a.data or out / "active-learning-fanout")
+        plan = json.loads((fanout / "fanout-plan.json").read_text())
+        obs_path = fanout / "observations.json"
+        observations = json.loads(obs_path.read_text()) if obs_path.is_file() else {}
+        cycle = int((a.args or ["1"])[0])
+        print(json.dumps(al_shard.run_cycle(
+            plan, observations, cycle=cycle, output_dir=out, campaign_dir=cdir, campaign_data=campaign.data,
+            budget=int(al["max_dft_per_tier_run"]) * len(al["structure_tiers"]),
+            floor=int(al["large_tier_label_floor"]), max_concurrent=int(al["max_concurrent_llm_agents"]),
+            use_llm=not a.no_llm), sort_keys=True))
         return 0
     if a.command == "al-select":
         choice = al_agent.ALAgent(cdir, out).select_cycle(campaign.data, use_llm=not a.no_llm)

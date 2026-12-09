@@ -96,16 +96,30 @@ class HPO:
             batch += [{"config": c, "reason": "space-filling start"} for c in self.space.space_filling(n - 1, seed)]
             return [b for b in batch if not self.trials.seen(b["config"])][:n]
         if use_llm and campaign_data is not None:
-            try:
-                proposals = search.llm_batch(self.space, self.trials, campaign_data=campaign_data, role="hpo",
-                                             objective=OBJECTIVE, n=n)
-                good = [p for p in proposals if "config" in p]
-                if good:
-                    return good
-            except Exception as exc:  # noqa: BLE001 - fall back to the seeded design, and say so
-                print(f"HPO: LLM proposal failed ({type(exc).__name__}: {exc}); using a space-filling batch")
+            good = self._agent_proposals(campaign_data, n)
+            if good:
+                return good
         fresh = [c for c in self.space.space_filling(4 * n, seed + len(done)) if not self.trials.seen(c)]
         return [{"config": c, "reason": "space-filling (no LLM proposal)"} for c in fresh[:n]]
+
+    def _agent_proposals(self, campaign_data: dict, n: int) -> list[dict]:
+        """Each HPO agent makes its own LLM call; agents see each other's picks and never duplicate them."""
+        count = int((campaign_data.get("active_learning") or {}).get("hpo_agents", 1))
+        knobs = list(self.space.knobs)
+        picks: list[dict] = []
+        per_agent = max(1, -(-n // count))
+        for i in range(count):
+            agent = {"agent_id": f"hpo-{i:02d}", "of": count,
+                     "focus": f"lead with knob {knobs[i % len(knobs)]!r}; vary others only to test it"}
+            try:
+                got = search.llm_batch(self.space, self.trials, campaign_data=campaign_data, role="hpo",
+                                       objective=OBJECTIVE, n=per_agent, agent=agent,
+                                       exclude=[p["config"] for p in picks])
+            except Exception as exc:  # noqa: BLE001 - one agent failing must not stop the others
+                print(f"HPO agent {agent['agent_id']}: LLM proposal failed ({type(exc).__name__}: {exc})")
+                continue
+            picks += [p for p in got if "config" in p]
+        return picks[:n]
 
     def _with_baseline(self, batch: list[dict]) -> list[dict]:
         """Put a baseline run (seed = next job index) first in the batch unless it already has one."""

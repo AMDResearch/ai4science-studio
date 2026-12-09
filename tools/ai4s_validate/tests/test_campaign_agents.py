@@ -383,6 +383,72 @@ def _trainer_log(vals, terms_at, best, serialized=False):
     return "\n".join(lines) + "\n"
 
 
+class ShardAgentTest(unittest.TestCase):
+    TIERS = [54, 128, 250, 432, 1024]
+
+    def _plan(self, n):
+        return {"shards": [{"shard_id": f"T{i // 10:02d}-A{i % 10:02d}", "temperature_K": 1273.15,
+                            "tiers": [{"tier_sites": t} for t in self.TIERS]} for i in range(n)]}
+
+    def test_bounds_reject_bad_replies(self):
+        from campaign_agents import al_shard
+        ok = {"decision": "continue", "labels_per_tier": {"54": 100, "128": 200, "250": 200, "432": 200, "1024": 300}}
+        self.assertEqual(sum(al_shard.validate(ok, self.TIERS, 1000, 40).values()), 1000)
+        self.assertEqual(al_shard.validate({"decision": "stop"}, self.TIERS, 1000, 40), {})
+        for bad, msg in [({**ok, "labels_per_tier": {**ok["labels_per_tier"], "1024": 10}}, "floor"),
+                         ({**ok, "labels_per_tier": {**ok["labels_per_tier"], "54": 900}}, "exceeds"),
+                         ({**ok, "labels_per_tier": {"54": 10}}, "cover exactly")]:
+            with self.assertRaisesRegex(ValueError, msg):
+                al_shard.validate(bad, self.TIERS, 1000, 40)
+
+    def test_two_hundred_shard_agents_run_concurrently_and_resume(self):
+        from campaign_agents import al_shard
+        calls = []
+
+        def fake(_data, role, _system, user, **_kw):
+            calls.append(json.loads(user)["shard"])
+            return {"decision": "continue", "pillars": ["P11"],
+                    "labels_per_tier": {"54": 160, "128": 200, "250": 200, "432": 200, "1024": 240}}
+
+        with tempfile.TemporaryDirectory() as d, patch("campaign_agents.llm.propose_json", side_effect=fake):
+            out = Path(d)
+            kw = dict(cycle=1, output_dir=out, campaign_dir=CAMP, campaign_data={}, budget=1000, floor=40,
+                      max_concurrent=16, use_llm=True)
+            r = al_shard.run_cycle(self._plan(200), {}, **kw)
+            self.assertEqual((r["ran_now"], r["decisions"]), (200, {"llm/continue": 200}))
+            self.assertEqual(len(set(calls)), 200)
+            self.assertEqual(al_shard.run_cycle(self._plan(200), {}, **kw)["ran_now"], 0)
+            self.assertTrue((out / "agents" / "al-shards.sqlite").is_file())
+
+    def test_rejected_reply_falls_back_to_even_split(self):
+        from campaign_agents import al_shard
+        bad = {"decision": "continue", "labels_per_tier": {"54": 1000, "128": 0, "250": 0, "432": 0, "1024": 0}}
+        with patch("campaign_agents.llm.propose_json", return_value=bad):
+            row = al_shard.decide(self._plan(1)["shards"][0], {}, budget=1000, floor=40, campaign_data={},
+                                  campaign_dir=CAMP, use_llm=True)
+        self.assertEqual(row["source"], "even split")
+        self.assertIn("floor", row["reason"])
+        self.assertEqual(row["labels_per_tier"]["1024"], 200)
+
+
+class HPOAgentsTest(unittest.TestCase):
+    def test_ten_hpo_agents_each_call_the_llm_without_duplicates(self):
+        seen = []
+
+        def fake(space, trials, *, agent, exclude, n, **_kw):
+            seen.append((agent["agent_id"], len(exclude)))
+            cfg = space.default() | {"lr": 1e-5 * (len(seen))}
+            return [{"config": space.validate(cfg), "reason": agent["focus"], "agent": agent["agent_id"]}]
+
+        with tempfile.TemporaryDirectory() as d, patch.object(search, "llm_batch", side_effect=fake):
+            agent = hpo.HPO(CAMP, Path(d), Path(d) / "data", Path(d) / "init")
+            picks = agent._agent_proposals({"active_learning": {"hpo_agents": 10}}, 8)
+        self.assertEqual([a for a, _ in seen], [f"hpo-{i:02d}" for i in range(10)])
+        self.assertEqual([n for _, n in seen], list(range(10)))
+        self.assertEqual(len(picks), 8)
+        self.assertEqual(len({json.dumps(p["config"], sort_keys=True) for p in picks}), 8)
+
+
 class HPOAssessTest(unittest.TestCase):
     def test_score_is_per_term_and_independent_of_the_loss_weights(self):
         start, end = (100.0, 0.6, 5.0, 0.25), (10.0, 0.3, 1.0, 0.05)

@@ -129,7 +129,8 @@ def trial_table(trials: Trials) -> list[dict]:
     return rows
 
 
-def llm_batch(space: Space, trials: Trials, *, campaign_data: dict, role: str, objective: str, n: int) -> list[dict]:
+def llm_batch(space: Space, trials: Trials, *, campaign_data: dict, role: str, objective: str, n: int,
+              agent: dict | None = None, exclude: list[dict] | None = None) -> list[dict]:
     """Ask the role's model for up to n configs; every one is validated. Returns (config, reason) dicts."""
     from . import llm
 
@@ -139,17 +140,23 @@ def llm_batch(space: Space, trials: Trials, *, campaign_data: dict, role: str, o
         '{"proposals": [{"config": {...}, "reason": "..."}]}. Use only the knobs listed, inside their bounds. '
         "Never propose fixed settings. Prefer configurations that test a clear hypothesis from the results."
     )
-    user = json.dumps({"objective": objective, "knobs": space.raw.get("search"), "fixed": space.fixed,
-                       "trials_so_far": table, "batch_size": n}, default=str)
+    payload = {"objective": objective, "knobs": space.raw.get("search"), "fixed": space.fixed,
+               "trials_so_far": table, "batch_size": n}
+    if agent:
+        payload["agent"] = agent
+        payload["already_proposed_by_other_agents"] = exclude or []
+    user = json.dumps(payload, default=str)
     reply = llm.propose_json(campaign_data, role, system, user)
     out = []
+    taken = [e for e in (exclude or [])]
     for p in reply.get("proposals", [])[:n]:
         try:
             cfg = space.validate(p.get("config", {}))
         except ValueError as exc:
             out.append({"rejected": f"{exc} (P2: fixed settings never change)", "reason": p.get("reason", "")})
             continue
-        if not trials.seen(cfg) and cfg not in [o.get("config") for o in out]:
+        if not trials.seen(cfg) and cfg not in [o.get("config") for o in out] and cfg not in taken:
             out.append({"config": cfg, "reason": str(p.get("reason", ""))[:500],
+                        "agent": (agent or {}).get("agent_id"),
                         "pillars": reply.get("pillars"), "pillars_sha256": reply.get("_pillars_sha256")})
     return out

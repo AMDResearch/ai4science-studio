@@ -20,6 +20,8 @@ case "${MODE}" in
     ;;
   submit)
     "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate --llm --hypotheses 10
+    PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents al-shards \
+      "${CAMPAIGN}" "${AL_CYCLE:-1}" --output-dir "${OUTPUT_DIR}" --data "${FANOUT}"
     : "${ACCOUNT:?set ACCOUNT in the site environment}"
     : "${BUDGET_RESERVED:?coordinator must reserve node-hours before execute}"
     [[ "${BUDGET_RESERVED}" == 1 ]] || { echo "BLOCKED: coordinator did not reserve the campaign node-hour budget" >&2; exit 5; }

@@ -13,7 +13,7 @@ export PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}"
 CMD=("${MATSIM_PY}" -m campaign_agents hpo "${STAGE_DIR}/../campaign.yaml" --output-dir "${OUTPUT_DIR}" --data "${DATA}" --init "${INIT}")
 case "${HPO_MODE:-submit}" in
   plan) exec "${CMD[@]}" plan ;;
-  submit) exec "${CMD[@]}" submit --llm ;;
+  submit) exec "${CMD[@]}" submit ;;
   collect) exec "${CMD[@]}" collect ;;
   best) exec "${CMD[@]}" best ;;
   *) echo "FAIL: HPO_MODE must be plan, submit, collect, or best" >&2; exit 2 ;;
