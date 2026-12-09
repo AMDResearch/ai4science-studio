@@ -612,6 +612,7 @@ def test_driver_stops_instead_of_requeueing_forever():
     drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
     assert "hypotheses-status" in drv and "DRIVER_MAX_REQUEUES" in drv and "DRIVER_IDLE_TICKS" in drv
     assert "matsim-agents-pin-" in drv and 'rev-parse HEAD' in drv
+    assert "--no-llm" in drv and "SLURM_JOB_ID:-" in drv  # login-node driver; no LLM from compute nodes
     assert "== 10" not in drv and "latest == 3" not in drv
 
 
