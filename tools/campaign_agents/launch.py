@@ -83,6 +83,8 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
         cycle = int(events._where(Path(output_dir)).get("cycle", 1))
         promoted = root / "models/current-model.env"
         init = _load_handoff(promoted, env).get("MATSIM_HYDRAGNN_LOGDIR") if promoted.is_file() else None
+        if init and (Path(init).parent / "model-ctl").is_dir():
+            env["FT_CONTROL_INIT"] = str(Path(init).parent / "model-ctl")
         env["CAMPAIGN_ROOT"] = str(root)
         starting = dict(starting_labelled=Path(campaign_input(campaign_yaml.parent, "MATSIM_ROUND0_LABELLED")),
                         starting_manifest=Path(campaign_input(campaign_yaml.parent, "MATSIM_ROUND0_MANIFEST")))
