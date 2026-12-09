@@ -11,6 +11,7 @@ separately; the 1,024-atom cell is never searched (one check run, under its own 
 from __future__ import annotations
 
 import json
+import os
 import math
 import re
 import shlex
@@ -136,7 +137,7 @@ class SCFTuning:
                 fdir.mkdir(parents=True, exist_ok=True)
                 (fdir / "pw.in").write_text(render_trial(frame.read_text(), item["config"], maxstep))
             cmd = ["sbatch", "--parsable", "-A", appr.account, "-N", str(g["nodes"]), "-t", g["walltime"],
-                   "-J", f"walloy-scf-{group}-{tid}", "-o", str(tdir / "%x-%j.out"), "-e", str(tdir / "%x-%j.err"),
+                   "-J", f"{os.environ.get('SLURM_JOB_PREFIX', 'walloy')}-scf-{group}-{tid}", "-o", str(tdir / "%x-%j.out"), "-e", str(tdir / "%x-%j.err"),
                    "--export", f"ALL,PROJECT_ROOT={engine_root},LUX_DIR={self.campaign_dir / 'deployments-lux'},"
                                f"TRIAL_DIR={tdir},NPOOL={g['npool']}", str(job)]
             if dry_run:

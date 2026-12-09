@@ -129,7 +129,8 @@ agents:
     max_llm_calls: 6         # concurrent LLM requests over all branches and agents (MAG rate limit)
   # Stages whose inputs do not depend on the branch composition run once per cycle, in label_source's branch;
   # the other branches link its outputs.
-  cycle_shared_stages: [finetune, finetune_ensemble, hpo, mlip_qualification, host_properties]
+  cycle_shared_stages: [stage_pseudopotentials, offline_checks, generate_inputs, finetune, finetune_ensemble, hpo,
+                        mlip_qualification, host_properties]
   # Transient Slurm ends are resubmitted (per stage, per cycle) before the stage is marked failed.
   resubmit_states: [NODE_FAIL, PREEMPTED, BOOT_FAIL]
   max_resubmits: 2

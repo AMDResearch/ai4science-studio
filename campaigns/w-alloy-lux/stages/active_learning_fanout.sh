@@ -53,9 +53,9 @@ case "${MODE}" in
         --job "al-t${tier}-$(date -u +%Y%m%dT%H%M%S)" --node-hours "$((pilots * nodes * hours))" || exit 5
       job="$(sbatch --parsable --array="0-$(( pilots - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
-        -t "${hours}:00:00" --time-min="${AL_TIME_MIN_H:-${hours}}:00:00" -J "walloy-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
+        -t "${hours}:00:00" --time-min="${AL_TIME_MIN_H:-${hours}}:00:00" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
-        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot,AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1}" "${STAGE_DIR}/active_learning_fanout.sh")"
+        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1}" "${STAGE_DIR}/active_learning_fanout.sh")"
       printf '%s %s\n' "${tier}" "${job}" >> "${FANOUT}/submitted-jobs.txt"
       echo "submitted tier ${tier}: job ${job} (${pilots} pilots x ${nodes} nodes, ${hours} h)"
     done <<< "${pools}"
@@ -70,6 +70,7 @@ case "${MODE}" in
     shards="$("${MATSIM_PY}" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["shards"]))' "${AL_FANOUT_DIR}/fanout-plan.json")"
     stale_s="${AL_CLAIM_STALE_S:-1800}" retries="${AL_SHARD_RETRIES:-1}"
     for ((index = 0; index < shards; index++)); do
+      [[ -e "${CAMPAIGN_ROOT:-/nonexistent}/STOP" ]] && { echo "STOP file: pilot exits after its current shard" >&2; break; }
       claim="${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}"
       [[ -f "${claim}/done" ]] && continue
       if ! mkdir "${claim}" 2>/dev/null; then

@@ -146,7 +146,7 @@ class HPO:
                     + "".join(f"export {ENV_OF[k]}={shlex.quote(str(v))}\n" for k, v in item["config"].items())
                 )
             variants = " ".join(f"t{tid}:{item['config'].get('stress_weight', 1.0)}:2" for tid, item in zip(ids, chunk))
-            cmd = ["sbatch", "--parsable", "-A", appr.account, "-J", f"walloy-hpo-{first}",
+            cmd = ["sbatch", "--parsable", "-A", appr.account, "-J", f"{os.environ.get('SLURM_JOB_PREFIX', 'walloy')}-hpo-{first}",
                    "-o", str(self.root / "%x-%j.out"), "-e", str(self.root / "%x-%j.err"),
                    "--export", ",".join([
                        "ALL", f"PROJECT_ROOT={self.engine_root}", f"FT_DATA={self.data_dir}", f"FT_INIT={self.init}",

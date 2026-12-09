@@ -707,3 +707,72 @@ def test_session_claims_block_other_owners(tmp_path):
     assert "agent-a" in run("check", str(target)).stdout
     assert run("release", "agent-a", str(target)).returncode == 0
     assert run("check", str(target)).returncode == 0
+
+
+def _sh(*args, env=None):
+    import subprocess
+    return subprocess.run(["bash", *map(str, args)], capture_output=True, text=True, timeout=60,
+                          env={"PATH": "/usr/bin:/bin", **(env or {})})
+
+
+def test_session_claim_expires_and_never_reports_a_missing_claim(tmp_path):
+    sh = Path(__file__).resolve().parents[3] / "tools" / "hpc" / "session_claim.sh"
+    env = {"SESSION_CLAIMS_DIR": str(tmp_path / "claims")}
+    target = tmp_path / "wt"
+    assert _sh(sh, "check", target, env=env).returncode == 0
+    assert _sh(sh, "claim", "driver-1", target, "--hours", "0", env=env).returncode == 0
+    assert _sh(sh, "claim", "driver-2", target, env=env).returncode == 0  # expired claim is replaced
+    r = _sh(sh, "claim", "driver-3", target, env=env)
+    assert r.returncode == 1 and "driver-2" in r.stderr
+
+
+def test_driver_is_single_instance_stoppable_and_records_a_manifest():
+    drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
+    assert 'flock -n 9' in drv and "driver.lock" in drv
+    assert '"${root}/STOP"' in drv and "driver.heartbeat" in drv and "run-manifest.jsonl" in drv
+    assert "sendmail" in drv and "SLURM_JOB_PREFIX" in drv
+    assert '"${engine}/.venv/bin/python"' in drv
+
+
+def test_watchdog_restarts_only_when_no_driver_holds_the_lock(tmp_path):
+    import fcntl
+    import subprocess
+
+    wd = CAMP / "deployments-lux" / "driver-watchdog.sh"
+    text = wd.read_text()
+    assert "install)" in text and "*/10 * * * *" in text and "flock -n 8" in text
+    root = tmp_path / "run"
+    (root / "agents").mkdir(parents=True)
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "tmux").write_text('#!/bin/sh\necho "$@" >> "$TMUX_CALLS"\n')
+    (fake / "tmux").chmod(0o755)
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "DRIVER_ROOT": str(root), "TMUX_CALLS": str(tmp_path / "calls"),
+           "DRIVER_MAIL_TO": ""}
+    with open(root / "agents" / "driver.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        subprocess.run(["bash", str(wd)], env=env, capture_output=True, timeout=30)
+    assert not (tmp_path / "calls").exists()
+    subprocess.run(["bash", str(wd)], env=env, capture_output=True, timeout=30)
+    assert "new -d -s walloy-driver" in (tmp_path / "calls").read_text()
+    (root / "STOP").touch()
+    (tmp_path / "calls").unlink()
+    subprocess.run(["bash", str(wd)], env=env, capture_output=True, timeout=30)
+    assert not (tmp_path / "calls").exists()
+
+
+def test_campaign_checks_are_cycle_shared_and_jobs_carry_the_campaign_prefix():
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    shared = set(campaign["agents"]["cycle_shared_stages"])
+    assert {"offline_checks", "generate_inputs", "stage_pseudopotentials"} <= shared
+    for rel in ("stages/active_learning_fanout.sh", "stages/finetune.sh", "stages/finetune_ensemble.sh"):
+        assert "${SLURM_JOB_PREFIX:-walloy}" in (CAMP / rel).read_text(), rel
+    fan = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
+    assert 'CAMPAIGN_ROOT:-/nonexistent}/STOP' in fan
+
+
+def test_agent_instructions_carry_the_session_rules():
+    repo = Path(__file__).resolve().parents[3]
+    for md in ("AGENTS.md", "CLAUDE.md"):
+        text = (repo / md).read_text()
+        assert "session_claim.sh check" in text and "STOP" in text, md

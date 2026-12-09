@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Keep exactly one hypothesis driver alive on the Lux login nodes.
+#   driver-watchdog.sh install   add the cron entry (every 10 min) on this login node
+#   driver-watchdog.sh remove    remove it
+#   driver-watchdog.sh           (cron) start the driver in tmux if no driver holds the campaign lock and STOP is absent
+# The driver's flock (RUN_ROOT/agents/driver.lock) makes a copy started on another login node exit at once, so the
+# entry can be installed on several login nodes for failover. Rotates the driver log above 50 MB.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd -P)"
+repo="$(cd "${here}/../../.." && pwd -P)"
+root="${DRIVER_ROOT:-$(dirname "${repo}")/runs/walloy-full-campaign-20261208}"
+log="${root}/logs/hypotheses-driver-login.out"
+tag="# walloy-driver-watchdog ${root}"
+case "${1:-run}" in
+  install)
+    ( crontab -l 2>/dev/null | grep -vF "${tag}"; echo "*/10 * * * * ${here}/driver-watchdog.sh >> ${root}/logs/driver-watchdog.log 2>&1 ${tag}" ) | crontab -
+    echo "installed on $(hostname -s): $(crontab -l | grep -F "${tag}")"; exit 0 ;;
+  remove)
+    crontab -l 2>/dev/null | grep -vF "${tag}" | crontab -; echo "removed on $(hostname -s)"; exit 0 ;;
+esac
+[[ -e "${root}/STOP" ]] && exit 0
+mkdir -p "${root}/logs" "${root}/agents"
+exec 8> "${root}/agents/driver.lock"
+if ! flock -n 8; then
+  exit 0  # a driver (here or on another login node) holds the campaign
+fi
+flock -u 8; exec 8>&-
+if [[ -f "${log}" ]] && (( $(stat -c %s "${log}") > 52428800 )); then
+  mv "${log}" "${log}.$(date -u +%Y%m%dT%H%M%S)"; ls -1t "${log}".* 2>/dev/null | tail -n +6 | xargs -r rm -f
+fi
+tmux="$(command -v tmux || echo /sw/lux/spack/envs/env_1/opt/gcc-11.5.0/tmux-3.6a-bhkl4ujbs5xg7mmgmqt42wtjacbtv7gs/bin/tmux)"
+"${tmux}" kill-session -t walloy-driver 2>/dev/null || true
+"${tmux}" new -d -s walloy-driver "cd ${repo} && env -u MATSIM_AGENTS_REPO ${here}/run-hypotheses-driver.sh >> ${log} 2>&1"
+echo "$(date -u +%FT%TZ) $(hostname -s): driver (re)started"
+if [[ -f "${root}/agents/driver.heartbeat" ]]; then
+  to="${DRIVER_MAIL_TO:-$(git -C "${repo}" config user.email 2>/dev/null)}"
+  [[ -z "${to}" ]] || printf 'Subject: [%s] driver restarted on %s\n\nlast heartbeat %s\n' "$(basename "${root}")" \
+    "$(hostname -s)" "$(cat "${root}/agents/driver.heartbeat")" | /usr/sbin/sendmail -t "${to}" 2>/dev/null || true
+fi

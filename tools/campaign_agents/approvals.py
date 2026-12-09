@@ -34,6 +34,8 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import fcntl
+import os
+import time
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -124,7 +126,15 @@ class Ledger:
         """Serialise check-then-append across concurrent agent processes (flock on a sibling lock file)."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.path.with_name(self.path.name + ".lock"), "a") as fh:
-            fcntl.flock(fh, fcntl.LOCK_EX)
+            deadline = time.monotonic() + float(os.environ.get("LEDGER_LOCK_TIMEOUT_S", "300"))
+            while True:
+                try:
+                    fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() > deadline:
+                        raise ApprovalError(f"ledger lock {fh.name} held for more than the timeout") from None
+                    time.sleep(0.2)
             try:
                 yield
             finally:

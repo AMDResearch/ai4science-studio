@@ -269,7 +269,7 @@ if [ "${submit}" -eq 1 ]; then
         [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
         sb=(sbatch --parsable -A "${account}" -p "${partition}" -N "${STAGE_JOB_NODES:-1}" "--gpus-per-node=${gpus}"
             --exclusive -t "${STAGE_JOB_WALLTIME:-04:00:00}" "--time-min=${STAGE_JOB_TIME_MIN:-${STAGE_JOB_WALLTIME:-04:00:00}}"
-            -J "walloy-${stage}" -o "${OUTPUT_DIR}/logs/${stage}-%j.out" -e "${OUTPUT_DIR}/logs/${stage}-%j.err"
+            -J "${SLURM_JOB_PREFIX:-walloy}-${stage}" -o "${OUTPUT_DIR}/logs/${stage}-%j.out" -e "${OUTPUT_DIR}/logs/${stage}-%j.err"
             "--export=ALL,OUTPUT_DIR=${OUTPUT_DIR}")
         [ -z "${SLURM_DEPENDENCY:-}" ] || sb+=("--dependency=${SLURM_DEPENDENCY}" --kill-on-invalid-dep=yes)
         mkdir -p "${OUTPUT_DIR}/logs"

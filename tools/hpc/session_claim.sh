@@ -14,11 +14,16 @@ while (($#)); do case "$1" in --hours) hours="$2"; shift 2 ;; *) paths+=("$(real
 now="$(date +%s)"; rc=0
 for p in "${paths[@]}"; do
   f="${dir}/$(printf '%s' "${p}" | sha1sum | cut -c1-16).json"
-  held=""; [[ -f "${f}" ]] && held="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d["owner"] if d["expires"]>int(sys.argv[2]) else "")' "${f}" "${now}")"
+  held=""
+  if [[ -f "${f}" ]]; then
+    exp="$(sed -n 's/.*"expires": *\([0-9]*\).*/\1/p' "${f}")"; who="$(sed -n 's/.*"owner": *"\([^"]*\)".*/\1/p' "${f}")"
+    (( ${exp:-0} > now )) && held="${who}" || rm -f "${f}"  # an expired claim is removed
+  fi
   case "${cmd}" in
     check) [[ -z "${held}" ]] || { echo "claimed by ${held}: ${p}"; rc=1; } ;;
     claim) [[ -z "${held}" || "${held}" == "${owner}" ]] || { echo "refused: ${p} claimed by ${held}" >&2; rc=1; continue; }
-           printf '{"owner": "%s", "path": "%s", "expires": %d}\n' "${owner}" "${p}" "$((now + hours * 3600))" > "${f}" ;;
+           printf '{"owner": "%s", "path": "%s", "expires": %d}\n' "${owner}" "${p}" "$((now + hours * 3600))" > "${f}.$$"
+           mv -f "${f}.$$" "${f}" ;;
     release) [[ "${held}" != "${owner}" ]] || rm -f "${f}" ;;
   esac
 done
