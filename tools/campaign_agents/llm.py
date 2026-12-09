@@ -6,10 +6,13 @@ AMSC_TOKEN). Keys are read from the environment and never logged. The reply is p
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 import yaml
@@ -57,6 +60,53 @@ def chat_model(campaign_data: dict, role: str):
     )
 
 
+@contextlib.contextmanager
+def _llm_slot(campaign_data: dict):
+    """One of agents.admission.max_llm_calls flock slots shared by every process of the campaign."""
+    limit = int(((campaign_data.get("agents") or {}).get("admission") or {}).get("max_llm_calls") or 0)
+    root = os.environ.get("CAMPAIGN_ROOT") or os.environ.get("OUTPUT_DIR")
+    if limit < 1 or not root:
+        yield
+        return
+    slots = Path(root) / "agents" / "llm-slots"
+    slots.mkdir(parents=True, exist_ok=True)
+    while True:
+        for i in range(limit):
+            fh = open(slots / f"{i}.lock", "a")
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                fh.close()
+                continue
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+                fh.close()
+            return
+        time.sleep(2)
+
+
+def _invoke_bounded(campaign_data: dict, role: str, messages, *, attempts: int = 4):
+    """Bounded concurrency, retries with exponential backoff, then llm.fallback (if declared) once."""
+    delay, last = 5.0, None
+    for i in range(attempts):
+        try:
+            with _llm_slot(campaign_data):
+                return chat_model(campaign_data, role).invoke(messages)
+        except Exception as exc:  # noqa: BLE001 - provider errors (rate limit, timeout) are retried
+            last = exc
+            if i < attempts - 1:
+                time.sleep(delay)
+                delay *= 2
+    fallback = (campaign_data.get("llm") or {}).get("fallback")
+    if fallback:
+        with _llm_slot(campaign_data):
+            return chat_model({**campaign_data, "llm": {**campaign_data["llm"], "roles": {}, "default": fallback}},
+                              role).invoke(messages)
+    raise last
+
+
 def pillars(campaign_dir: Path, role: str | None = None) -> tuple[str, str]:
     """The base prompt of the campaign for one role: goal, pillars P*, the scientific pillars S* for "all" and for
     the role, and the reply rule; plus the file's sha256. Missing file: no LLM call."""
@@ -80,7 +130,8 @@ def propose_json(campaign_data: dict, role: str, system: str, user: str, *, camp
 
     Raises ValueError if the reply holds no JSON object or cites no pillar."""
     base, digest = pillars(campaign_dir or Path(campaign_data["_campaign_dir"]), role)
-    reply = chat_model(campaign_data, role).invoke([("system", base + "\nTASK:\n" + system), ("user", user)])
+    messages = [("system", base + "\nTASK:\n" + system), ("user", user)]
+    reply = _invoke_bounded(campaign_data, role, messages)
     text = getattr(reply, "content", reply)
     if isinstance(text, list):
         text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in text)

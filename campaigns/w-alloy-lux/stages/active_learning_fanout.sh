@@ -53,9 +53,9 @@ case "${MODE}" in
         --job "al-t${tier}-$(date -u +%Y%m%dT%H%M%S)" --node-hours "$((pilots * nodes * hours))" || exit 5
       job="$(sbatch --parsable --array="0-$(( pilots - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
-        -t "${hours}:00:00" -J "walloy-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
+        -t "${hours}:00:00" --time-min="${AL_TIME_MIN_H:-${hours}}:00:00" -J "walloy-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
-        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot" "${STAGE_DIR}/active_learning_fanout.sh")"
+        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot,AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1}" "${STAGE_DIR}/active_learning_fanout.sh")"
       printf '%s %s\n' "${tier}" "${job}" >> "${FANOUT}/submitted-jobs.txt"
       echo "submitted tier ${tier}: job ${job} (${pilots} pilots x ${nodes} nodes, ${hours} h)"
     done <<< "${pools}"
@@ -68,8 +68,21 @@ case "${MODE}" in
   pilot)
     : "${AL_TIER:?pilot mode requires AL_TIER}"
     shards="$("${MATSIM_PY}" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["shards"]))' "${AL_FANOUT_DIR}/fanout-plan.json")"
+    stale_s="${AL_CLAIM_STALE_S:-1800}" retries="${AL_SHARD_RETRIES:-1}"
     for ((index = 0; index < shards; index++)); do
-      mkdir "${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}" 2>/dev/null || continue
+      claim="${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}"
+      [[ -f "${claim}/done" ]] && continue
+      if ! mkdir "${claim}" 2>/dev/null; then
+        # Re-claim only a shard whose owner stopped heartbeating (pilot killed, node lost) and has retries left.
+        beat="$(stat -c %Y "${claim}/heartbeat" 2>/dev/null || stat -c %Y "${claim}")"
+        tries="$(cat "${claim}/attempts" 2>/dev/null || echo 1)"
+        (( $(date +%s) - beat > stale_s && tries <= retries )) || continue
+        echo "re-claiming stale shard t${AL_TIER}-${index} (owner $(cat "${claim}/owner" 2>/dev/null))" >&2
+      fi
+      echo "${SLURM_ARRAY_JOB_ID:-manual}_${SLURM_ARRAY_TASK_ID:-0}@$(hostname)" > "${claim}/owner"
+      echo $(( $(cat "${claim}/attempts" 2>/dev/null || echo 0) + 1 )) > "${claim}/attempts"
+      touch "${claim}/heartbeat"
+      ( exec >/dev/null 2>&1; while sleep 300; do touch "${claim}/heartbeat"; done ) & beat_pid=$!
       printf -v temp_key 'T%02d' "$((index / 10))"
       printf -v agent_key 'A%02d' "$((index % 10))"
       shard_logs="${AL_FANOUT_DIR}/temperatures/${temp_key}/agents/${agent_key}/tier-${AL_TIER}/logs"
@@ -78,11 +91,15 @@ case "${MODE}" in
       started="$(date +%s)"
       if AL_FANOUT_MODE=worker SLURM_ARRAY_TASK_ID="${index}" "${BASH_SOURCE[0]}" > "${log}" 2>&1; then
         printf '%s %s %s %s\n' "${started}" "$(date +%s)" "0" "${log}" > "${log%.log}.timing"
+        touch "${claim}/done"
         echo "shard ${temp_key}-${agent_key} tier ${AL_TIER}: ${log}"
       else
         printf '%s %s %s %s\n' "${started}" "$(date +%s)" "1" "${log}" > "${log%.log}.timing"
-        echo "shard ${temp_key}-${agent_key} tier ${AL_TIER} failed (see ${log}); continuing" >&2
+        # A failed shard is released for one retry by another pilot (attempts counts it).
+        rm -f "${claim}/heartbeat"; touch -d '@0' "${claim}" 2>/dev/null || true
+        echo "shard ${temp_key}-${agent_key} tier ${AL_TIER} failed (see ${log}); released for retry" >&2
       fi
+      kill "${beat_pid}" 2>/dev/null || true; wait "${beat_pid}" 2>/dev/null || true
     done
     ;;
   worker)

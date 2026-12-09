@@ -86,6 +86,7 @@ site: lux
 # Deterministic validators still enforce output contracts, budgets and approvals.
 llm:
   default: claude-opus-amazon
+  fallback: claude-haiku-amazon
   roles:
     hypothesis: claude-opus-amazon
     reviewer: claude-opus-amazon
@@ -121,6 +122,19 @@ budget:
   max_node_hours: 20000
 
 agents:
+  # Campaign-wide admission over every branch: stages wait (waiting_capacity) rather than flood the queue.
+  admission:
+    max_jobs: 150            # lrn130 allows 200 submitted jobs; leaves room for manual work
+    max_nodes: 160
+    max_llm_calls: 6         # concurrent LLM requests over all branches and agents (MAG rate limit)
+  # Stages whose inputs do not depend on the branch composition run once per cycle, in label_source's branch;
+  # the other branches link its outputs.
+  cycle_shared_stages: [finetune, finetune_ensemble, hpo, mlip_qualification, host_properties]
+  # Transient Slurm ends are resubmitted (per stage, per cycle) before the stage is marked failed.
+  resubmit_states: [NODE_FAIL, PREEMPTED, BOOT_FAIL]
+  max_resubmits: 2
+  # MLIP stages without a wrapper run as their own 1-node jobs, not on the driver's GPU.
+  mlip_stage_job: {nodes: 1, walltime: "04:00:00", time_min: "01:00:00"}
   max_concurrent_per_task:
     hpo: 10
     scf_tuning: 1
@@ -149,6 +163,9 @@ active_learning:
   # ends). The pool size, not the ledger, bounds the spend: nodes x pilots x walltime_h per tier.
   pilots:
     walltime_h: 12
+    time_min_h: 4            # backfill: a pilot may start with as little as 4 h and claims shards while it lasts
+    claim_stale_s: 1800      # a claim without a heartbeat for 30 min is re-claimed (pilot died)
+    shard_retries: 1
     per_tier:
       "54": {pilots: 4, nodes: 1}
       "128": {pilots: 4, nodes: 1}

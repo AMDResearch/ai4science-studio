@@ -643,3 +643,66 @@ def test_collected_labels_are_accepted_by_the_engine_builder(tmp_path):
     spec.loader.exec_module(fts)
     frames = fts.load_rounds([(tmp_path / "al-labels" / "labelled.extxyz", tmp_path / "al-labels" / "manifest.json")])
     assert len(frames) == 2
+
+
+def _run_pilot_claims(tmp_path, stale_s, retries, prepare):
+    import subprocess
+
+    fan = tmp_path / "fanout"
+    (fan / "claims").mkdir(parents=True)
+    (fan / "fanout-plan.json").write_text(json.dumps({"shards": [{}, {}]}))
+    prepare(fan)
+    text = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
+    body = text.split("  pilot)\n", 1)[1].split("\n    ;;\n", 1)[0]
+    worker = tmp_path / "worker.sh"
+    worker.write_text("#!/usr/bin/env bash\nexit 0\n")
+    worker.chmod(0o755)
+    script = tmp_path / "pilot.sh"
+    script.write_text("#!/usr/bin/env bash\nset -uo pipefail\nBASH_SOURCE_OVERRIDE=1\n"
+                      + body.replace('"${BASH_SOURCE[0]}"', f'"{worker}"').replace("sleep 300", "sleep 3600") + "\n")
+    env = {"PATH": "/usr/bin:/bin", "AL_TIER": "54", "AL_FANOUT_DIR": str(fan), "MATSIM_PY": sys.executable,
+           "AL_CLAIM_STALE_S": str(stale_s), "AL_SHARD_RETRIES": str(retries)}
+    subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=60)
+    return fan
+
+
+def test_pilot_reclaims_stale_shards_and_marks_done(tmp_path):
+    def stale(fan):
+        claim = fan / "claims" / "t54-1"
+        claim.mkdir()
+        (claim / "heartbeat").touch()
+        os.utime(claim / "heartbeat", (0, 0))
+        (claim / "attempts").write_text("1\n")
+
+    fan = _run_pilot_claims(tmp_path, stale_s=60, retries=1, prepare=stale)
+    assert (fan / "claims" / "t54-0" / "done").is_file()
+    assert (fan / "claims" / "t54-1" / "done").is_file()
+
+
+def test_pilot_skips_live_claims_and_exhausted_retries(tmp_path):
+    def live(fan):
+        for i, attempts in ((0, "1"), (1, "2")):
+            claim = fan / "claims" / f"t54-{i}"
+            claim.mkdir()
+            (claim / "attempts").write_text(attempts + "\n")
+            (claim / "heartbeat").touch()
+            if i == 1:
+                os.utime(claim / "heartbeat", (0, 0))
+
+    fan = _run_pilot_claims(tmp_path, stale_s=60, retries=1, prepare=live)
+    assert not (fan / "claims" / "t54-0" / "done").exists()
+    assert not (fan / "claims" / "t54-1" / "done").exists()
+
+
+def test_session_claims_block_other_owners(tmp_path):
+    import subprocess
+
+    sh = Path(__file__).resolve().parents[3] / "tools" / "hpc" / "session_claim.sh"
+    env = {"PATH": "/usr/bin:/bin", "SESSION_CLAIMS_DIR": str(tmp_path / "claims")}
+    target = tmp_path / "file.yaml"
+    run = lambda *a: subprocess.run(["bash", str(sh), *a], env=env, capture_output=True, text=True)
+    assert run("claim", "agent-a", str(target)).returncode == 0
+    assert run("claim", "agent-b", str(target)).returncode == 1
+    assert "agent-a" in run("check", str(target)).stdout
+    assert run("release", "agent-a", str(target)).returncode == 0
+    assert run("check", str(target)).returncode == 0

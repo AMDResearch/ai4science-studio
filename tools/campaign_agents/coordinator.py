@@ -77,6 +77,10 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             jobs_path = output_dir / "agents" / "jobs.json"
             job_row = json.loads(jobs_path.read_text()).get(sid, {}) if jobs_path.is_file() else {}
             reservations = job_row.get("reservation_keys", [])
+            if status == "failed" and _resubmittable(campaign, output_dir, sid, why):
+                state.record(sid, state="planned", note=f"transient Slurm end, resubmitting: {why}")
+                report.append((sid, "planned", f"resubmit after {why}"))
+                continue
             if status == "failed":
                 # Charge what Slurm used and count the failure toward the envelope's max_failed_fraction.
                 if reservations:
@@ -132,6 +136,18 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
         if not ok:
             report.append((sid, "waiting", why))
             continue
+        shared_src = (branch_env or {}).get("CYCLE_SHARED_SOURCE")
+        if shared_src and sid in set(ops(campaign).get("cycle_shared_stages") or []):
+            new, note = _link_shared_stage(campaign_yaml, Path(shared_src), output_dir, sid)
+            state.record(sid, state=new, note=note)
+            report.append((sid, new, note))
+            continue
+        if not plan_only and (st.needs_approval or st.compute):
+            full, why_full = admission_full(campaign, output_dir)
+            if full:
+                state.record(sid, state="waiting_capacity", note=why_full)
+                report.append((sid, "waiting_capacity", why_full))
+                continue
         execute, env_extra, note = _execute_decision(st, output_dir, plan_only, current)
         if note.startswith(BUDGET_WAIT):
             # Out of budget: pause this stage, keep everything else (and the queue) going; retried next tick.
@@ -141,6 +157,14 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
         if not plan_only and not (st.needs_approval or st.compute):
             execute = True
         env_extra = {**(branch_env or {}), **env_extra}
+        if execute and "mlip" in st.uses and st.raw.get("mode", "login") == "login":
+            job = ops(campaign).get("mlip_stage_job") or {}
+            env_extra.update(STAGE_AS_JOB="1", STAGE_JOB_NODES=str(job.get("nodes", 1)),
+                             STAGE_JOB_WALLTIME=str(job.get("walltime", "04:00:00")),
+                             STAGE_JOB_TIME_MIN=str(job.get("time_min", job.get("walltime", "04:00:00"))))
+        deps = _dependency_jobs(output_dir, st)
+        if deps:
+            env_extra["SLURM_DEPENDENCY"] = "afterok:" + ":".join(deps)
         if (campaign.data.get("execution_policy", {}).get("allow_unqualified_mlip", False)
                 and "mlip" in st.uses and sid != "mlip_qualification"):
             env_extra["ALLOW_UNQUALIFIED_MLIP"] = "1"
@@ -154,7 +178,8 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 new = "submitted"
                 note = f"submitted Slurm jobs {job_ids}; downstream stages wait for collection"
                 _record_job(output_dir, sid, job_ids, note,
-                            env_extra.get("BUDGET_RESERVATION_ID", ""))
+                            env_extra.get("BUDGET_RESERVATION_ID", ""),
+                            nodes=int(env_extra.get("STAGE_JOB_NODES") or st.raw.get("nodes") or 1))
         if new == "planned" and st.needs_approval:
             new = "awaiting_approval"
         if sid == "active_learning" and not execute:
@@ -203,12 +228,14 @@ def _submitted_job_ids(log_text: str) -> list[str]:
 
 
 def _record_job(output_dir: Path, sid: str, job_ids: list[str], note: str = "",
-                reservation_id: str = "") -> None:
+                reservation_id: str = "", nodes: int = 1) -> None:
     import json
     path = Path(output_dir) / "agents" / "jobs.json"
     rows = json.loads(path.read_text()) if path.is_file() else {}
+    prev = rows.get(sid, {})
     rows[sid] = {"job_ids": job_ids, "reservation_keys": [reservation_id] if reservation_id else [],
-                 "status": "submitted", "note": note}
+                 "status": "submitted", "note": note, "resubmits": int(prev.get("resubmits", 0)),
+                 "nodes": int(nodes)}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
 
@@ -221,10 +248,14 @@ def _poll_jobs(output_dir: Path, sid: str) -> tuple[str, str]:
     if not jobs:
         return "failed", f"no Slurm job IDs recorded for submitted stage {sid}"
     states = []
+    cached = _SACCT_CACHE.get("rows")
     for job in jobs:
-        result = subprocess.run(["sacct", "-X", "-n", "-P", "-j", str(job),
-                                 "--format=State,ElapsedRaw,AllocNodes"],
-                                capture_output=True, text=True, check=False)
+        if cached is not None and str(job) in cached:
+            result = type("R", (), {"returncode": 0, "stdout": cached[str(job)], "stderr": ""})()
+        else:
+            result = subprocess.run(["sacct", "-X", "-n", "-P", "-j", str(job),
+                                     "--format=State,ElapsedRaw,AllocNodes"],
+                                    capture_output=True, text=True, check=False)
         if result.returncode:
             return "submitted", f"waiting for sacct job {job}: {result.stderr.strip()}"
         allocations = []
@@ -262,6 +293,104 @@ def _poll_jobs(output_dir: Path, sid: str) -> tuple[str, str]:
 
 
 BUDGET_WAIT = "waiting for budget: "
+_SACCT_CACHE: dict = {}
+
+
+def ops(campaign: graph.Campaign) -> dict:
+    return campaign.data.get("agents") or {}
+
+
+def prefetch_sacct(job_ids: list[str]) -> None:
+    """One sacct call for every job of every branch; _poll_jobs reads it instead of one call per job."""
+    _SACCT_CACHE.clear()
+    ids = sorted({str(j) for j in job_ids})
+    if not ids:
+        return
+    result = subprocess.run(["sacct", "-X", "-n", "-P", "-j", ",".join(ids),
+                             "--format=JobID,State,ElapsedRaw,AllocNodes"], capture_output=True, text=True, check=False)
+    if result.returncode:
+        return
+    rows: dict[str, str] = {}
+    for line in result.stdout.splitlines():
+        fields = line.strip().split("|")
+        if len(fields) == 4:
+            base = fields[0].split("_", 1)[0]
+            rows[base] = rows.get(base, "") + "|".join(fields[1:]) + "\n"
+    _SACCT_CACHE["rows"] = rows
+
+
+def _all_jobs_files(output_dir: Path) -> list[Path]:
+    root = Path(output_dir)
+    for parent in [root, *root.parents]:
+        if (parent / "hypotheses").is_dir():
+            return sorted(parent.glob("hypotheses/cycle-*/H*/run/agents/jobs.json")) + [parent / "agents" / "jobs.json"]
+    return [root / "agents" / "jobs.json"]
+
+
+def admission_full(campaign: graph.Campaign, output_dir: Path) -> tuple[bool, str]:
+    """Campaign-wide caps over every branch's submitted jobs (jobs.json rows not yet finished)."""
+    caps = ops(campaign).get("admission") or {}
+    if not caps:
+        return False, ""
+    jobs = nodes = 0
+    for path in _all_jobs_files(output_dir):
+        if not path.is_file():
+            continue
+        for row in json.loads(path.read_text()).values():
+            if row.get("status") == "submitted":
+                jobs += len(row.get("job_ids", []))
+                nodes += int(row.get("nodes", 1)) * len(row.get("job_ids", []))
+    if caps.get("max_jobs") and jobs >= int(caps["max_jobs"]):
+        return True, f"admission: {jobs} campaign jobs in flight (max {caps['max_jobs']})"
+    if caps.get("max_nodes") and nodes >= int(caps["max_nodes"]):
+        return True, f"admission: {nodes} campaign nodes in flight (max {caps['max_nodes']})"
+    return False, ""
+
+
+def _resubmittable(campaign: graph.Campaign, output_dir: Path, sid: str, why: str) -> bool:
+    cfg = ops(campaign)
+    transient = set(cfg.get("resubmit_states") or [])
+    if not transient or not any(s in why for s in transient):
+        return False
+    path = Path(output_dir) / "agents" / "jobs.json"
+    rows = json.loads(path.read_text()) if path.is_file() else {}
+    row = rows.get(sid, {})
+    if int(row.get("resubmits", 0)) >= int(cfg.get("max_resubmits", 0)):
+        return False
+    row["resubmits"] = int(row.get("resubmits", 0)) + 1
+    row["status"] = "resubmitting"
+    rows[sid] = row
+    path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+    return True
+
+
+def _dependency_jobs(output_dir: Path, st: graph.Stage) -> list[str]:
+    """Slurm jobs of prerequisites still in flight: the stage's jobs queue now with afterok instead of later."""
+    path = Path(output_dir) / "agents" / "jobs.json"
+    rows = json.loads(path.read_text()) if path.is_file() else {}
+    return [j for p in sorted(st.prereqs) if rows.get(p, {}).get("status") == "submitted"
+            for j in rows[p].get("job_ids", [])]
+
+
+def _link_shared_stage(campaign_yaml: Path, source: Path, output_dir: Path, sid: str) -> tuple[str, str]:
+    """A cycle-shared stage of a non-source branch: done once the source branch has it, by linking its outputs."""
+    src_state = State(source).stage(sid)["state"] if (source / "agents" / "state.json").is_file() else "pending"
+    if src_state != "done":
+        return "waiting_shared", f"cycle-shared: waits for {source.parent.name} ({sid} {src_state})"
+    spec = stage_agents.load_groups(campaign_yaml.parent)[1]["specs"].get(sid, {})
+    linked = []
+    for item in spec.get("outputs", []):
+        top = Path(item).parts[0]
+        dst, srcp = Path(output_dir) / top, source / top
+        if srcp.exists() and not dst.exists() and not dst.is_symlink():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.symlink_to(srcp)
+            linked.append(top)
+    for env_file in ("finetune/handoff.env", "finetune-ensemble/ensemble.env", "finetune-hpo/best.env"):
+        if (source / env_file).is_file() and not (Path(output_dir) / env_file).exists():
+            (Path(output_dir) / env_file).parent.mkdir(parents=True, exist_ok=True)
+            (Path(output_dir) / env_file).symlink_to(source / env_file)
+    return "done", f"cycle-shared: linked {sorted(set(linked)) or 'outputs'} from {source.parent.name}"
 
 
 def _topological_order(campaign: graph.Campaign) -> list[str]:

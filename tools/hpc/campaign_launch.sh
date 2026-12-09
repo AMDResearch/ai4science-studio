@@ -261,8 +261,23 @@ if [ "${submit}" -eq 1 ]; then
     sbatch)
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
       build_sbatch "${account}"
+      [ -z "${SLURM_DEPENDENCY:-}" ] || cmd+=("--dependency=${SLURM_DEPENDENCY}" --kill-on-invalid-dep=yes)
       exec "${cmd[@]}" "${REPO_ROOT}/${script}" ;;
-    login) exec "${REPO_ROOT}/${script}" ;;
+    login)
+      if [ "${STAGE_AS_JOB:-0}" = 1 ]; then
+        # An MLIP stage as its own small GPU job (not on the driver's node); the script runs inside it.
+        [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
+        sb=(sbatch --parsable -A "${account}" -p "${partition}" -N "${STAGE_JOB_NODES:-1}" "--gpus-per-node=${gpus}"
+            --exclusive -t "${STAGE_JOB_WALLTIME:-04:00:00}" "--time-min=${STAGE_JOB_TIME_MIN:-${STAGE_JOB_WALLTIME:-04:00:00}}"
+            -J "walloy-${stage}" -o "${OUTPUT_DIR}/logs/${stage}-%j.out" -e "${OUTPUT_DIR}/logs/${stage}-%j.err"
+            "--export=ALL,OUTPUT_DIR=${OUTPUT_DIR}")
+        [ -z "${SLURM_DEPENDENCY:-}" ] || sb+=("--dependency=${SLURM_DEPENDENCY}" --kill-on-invalid-dep=yes)
+        mkdir -p "${OUTPUT_DIR}/logs"
+        job="$("${sb[@]}" "${REPO_ROOT}/${script}")" || exit 1
+        echo "submitted job ${job}"
+        exit 0
+      fi
+      exec "${REPO_ROOT}/${script}" ;;
     wrapper)
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
       # The wrapper builds its own sbatch line from NODES and WALLTIME: forward what was resolved here.

@@ -1275,6 +1275,107 @@ class Fix4Test(unittest.TestCase):
         self.assertIn('"AL_FANOUT_MODE": "collect"', src)
 
 
+class OpsTest(unittest.TestCase):
+    def _branch(self, root, hid, stages=None):
+        run = root / "hypotheses" / "cycle-001" / hid / "run"
+        (run / "agents").mkdir(parents=True, exist_ok=True)
+        (run.parent / "hypothesis.json").write_text(json.dumps({"hypothesis_id": hid, "composition": {}}))
+        (run / "agents" / "state.json").write_text(json.dumps({"stages": {k: {"state": v} for k, v in (stages or {}).items()}}))
+        return run
+
+    def test_transient_slurm_end_is_resubmitted_then_fails(self):
+        camp = graph.load(CAMP / "campaign.yaml")
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            coordinator._record_job(out, "finetune", ["4650001"])
+            self.assertTrue(coordinator._resubmittable(camp, out, "finetune", "ended in states ['NODE_FAIL']"))
+            coordinator._record_job(out, "finetune", ["4650002"])
+            self.assertTrue(coordinator._resubmittable(camp, out, "finetune", "ended in states ['PREEMPTED']"))
+            coordinator._record_job(out, "finetune", ["4650003"])
+            self.assertFalse(coordinator._resubmittable(camp, out, "finetune", "ended in states ['NODE_FAIL']"))
+            self.assertFalse(coordinator._resubmittable(camp, out, "hpo", "ended in states ['FAILED']"))
+
+    def test_admission_counts_jobs_over_every_branch(self):
+        camp = graph.load(CAMP / "campaign.yaml")
+        limit = camp.data["agents"]["admission"]["max_jobs"]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "hypotheses").mkdir()
+            runs = [self._branch(root, f"H0{i}") for i in range(2)]
+            coordinator._record_job(runs[0], "a", [str(500000 + i) for i in range(limit - 1)])
+            self.assertFalse(coordinator.admission_full(camp, runs[1])[0])
+            coordinator._record_job(runs[1], "b", ["600000"])
+            full, why = coordinator.admission_full(camp, runs[1])
+            self.assertTrue(full, why)
+            self.assertIn("waiting_capacity", policy.RETRY_STATES)
+
+    def test_cycle_shared_stage_links_the_source_outputs(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = self._branch(root, "H00", {"finetune": "done"})
+            dst = self._branch(root, "H05")
+            (src / "finetune" / "models" / "model-mag").mkdir(parents=True)
+            (src / "finetune" / "handoff.env").write_text("export X=1\n")
+            new, note = coordinator._link_shared_stage(CAMP / "campaign.yaml", src, dst, "finetune")
+            self.assertEqual(new, "done", note)
+            self.assertTrue((dst / "finetune").is_symlink())
+            self.assertTrue((dst / "finetune" / "handoff.env").is_file())
+            other = self._branch(root, "H06")
+            self.assertEqual(coordinator._link_shared_stage(CAMP / "campaign.yaml", src, other, "hpo")[0],
+                             "waiting_shared")
+        self.assertIn("finetune", graph.load(CAMP / "campaign.yaml").data["agents"]["cycle_shared_stages"])
+
+    def test_batched_sacct_serves_every_poll(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            coordinator._record_job(out, "x", ["111", "222"])
+            reply = type("R", (), {"returncode": 0, "stdout": "111|COMPLETED|60|1\n222_0|COMPLETED|60|1\n", "stderr": ""})()
+            with patch("campaign_agents.coordinator.subprocess.run", return_value=reply) as run:
+                coordinator.prefetch_sacct(["111", "222"])
+                self.assertEqual(coordinator._poll_jobs(out, "x")[0], "completed")
+                self.assertEqual(run.call_count, 1)
+            coordinator._SACCT_CACHE.clear()
+
+    def test_dependency_on_prerequisite_jobs_in_flight(self):
+        camp = graph.load(CAMP / "campaign.yaml")
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            coordinator._record_job(out, "finetune", ["4650010"])
+            self.assertEqual(coordinator._dependency_jobs(out, camp.stages["finetune_ensemble"]), ["4650010"])
+
+    def test_llm_calls_retry_then_use_the_fallback_binding(self):
+        from campaign_agents import llm
+        calls = []
+
+        class Model:
+            def __init__(self, name):
+                self.name = name
+
+            def invoke(self, messages):
+                calls.append(self.name)
+                if self.name != "claude-haiku-amazon":
+                    raise RuntimeError("429 rate limited")
+                return type("R", (), {"content": '{"ok": 1}'})()
+
+        data = {"llm": {"default": "claude-opus-amazon", "fallback": "claude-haiku-amazon", "roles": {}}}
+        with patch.object(llm, "chat_model", lambda d, r: Model(d["llm"]["default"])), \
+                patch.object(llm.time, "sleep", lambda s: None):
+            reply = llm._invoke_bounded(data, "hpo", [], attempts=3)
+        self.assertEqual(calls, ["claude-opus-amazon"] * 3 + ["claude-haiku-amazon"])
+        self.assertEqual(reply.content, '{"ok": 1}')
+
+    def test_status_view_is_written_each_tick(self):
+        from campaign_agents import hypotheses
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            run = self._branch(root, "H00", {"finetune": "submitted"})
+            coordinator._record_job(run, "finetune", ["4650020"])
+            hypotheses.write_status(root, 1, {"cycle": 1})
+            view = json.loads((root / "campaign-status.json").read_text())
+            self.assertEqual(view["branches"]["H00"]["finetune"], "submitted")
+            self.assertEqual(view["jobs_in_flight"][0]["job_ids"], ["4650020"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -11,7 +11,8 @@ repo="$(cd "${SLURM_SUBMIT_DIR:?submit from the ai4science-studio checkout}" && 
 campaign="${repo}/campaigns/w-alloy-lux/campaign.yaml"
 pin="$(sed -n 's/^  commit: *\([0-9a-f]\{40\}\).*/\1/p' "${campaign}" | head -1)"
 # A dedicated engine worktree at the pin: other sessions switching branches in ../matsim-agents cannot change it.
-engine="${MATSIM_AGENTS_REPO:-${repo}/../matsim-agents-pin-${pin:0:8}}"
+# Only DRIVER_ENGINE overrides it: an inherited MATSIM_AGENTS_REPO from the submitting shell is ignored.
+engine="${DRIVER_ENGINE:-$(dirname "${repo}")/matsim-agents-pin-${pin:0:8}}"
 [[ "$(git -C "${engine}" rev-parse HEAD 2>/dev/null)" == "${pin}" ]] || {
   echo "FAIL: ${engine} is not a checkout of the pin ${pin}; create it with: git -C ../matsim-agents worktree add --detach ${engine} ${pin}" >&2; exit 7; }
 root="${DRIVER_ROOT:-${repo}/../runs/walloy-full-campaign-20261208}"
@@ -19,6 +20,17 @@ export MATSIM_AGENTS_REPO="${engine}" MATSIM_PY="${MATSIM_PY:-${repo}/../matsim-
 export AI4S_PYTHON="${repo}/../ci-venv/bin/python" ACCOUNT="${ACCOUNT:-lrn130}" XALT_EXECUTABLE_TRACKING=no
 export PYTHONPATH="${repo}/tools:${engine}/src${PYTHONPATH:+:${PYTHONPATH}}"
 cd "${repo}"
+# The worktree the driver runs from is read-only for agent sessions while it runs.
+"${repo}/tools/hpc/session_claim.sh" claim "driver-${SLURM_JOB_ID}" "${repo}" --hours 30 || true
+export CAMPAIGN_ROOT="${root}"
+# The driver's own node-hours go through the ledger like any stage (scope driver, settled at exit).
+drv_job="driver-${SLURM_JOB_ID}-r$(scontrol show job "${SLURM_JOB_ID}" | sed -n 's/.*Restarts=\([0-9]*\).*/\1/p')"
+"${MATSIM_PY}" -m campaign_agents reserve "${campaign}" --output-dir "${root}" --scope driver \
+  --job "${drv_job}" --node-hours "$(( (${DRIVER_WALL_S:-81000} + 3599) / 3600 ))" \
+  || { echo "driver: budget refused its own reservation; waiting is not possible without a node" >&2; exit 6; }
+settle() { "${MATSIM_PY}" -m campaign_agents settle "${campaign}" --output-dir "${root}" --scope driver \
+  --job "${drv_job}" --slurm-job "${SLURM_JOB_ID}" || true; }
+trap settle EXIT
 interval="${DRIVER_INTERVAL_S:-120}" idle_limit="${DRIVER_IDLE_TICKS:-30}" max_requeues="${DRIVER_MAX_REQUEUES:-6}"
 deadline=$((SECONDS + ${DRIVER_WALL_S:-81000}))
 idle=0 last=""

@@ -34,6 +34,7 @@
       "additionalProperties": false,
       "properties": {
         "default": {"$ref": "#/$defs/bindingName"},
+        "fallback": {"$ref": "#/$defs/bindingName", "description": "Binding used once when a role's model keeps failing."},
         "roles": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"}, "additionalProperties": {"$ref": "#/$defs/bindingName"}},
         "stages": {"type": "object", "propertyNames": {"$ref": "#/$defs/stageId"}, "additionalProperties": {"$ref": "#/$defs/bindingName"}}
       }
@@ -91,6 +92,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "admission": {"type": "object", "additionalProperties": false,
+          "properties": {"max_jobs": {"type": "integer", "minimum": 1}, "max_nodes": {"type": "integer", "minimum": 1},
+                         "max_llm_calls": {"type": "integer", "minimum": 1}}},
+        "cycle_shared_stages": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stageId"}},
+        "resubmit_states": {"type": "array", "items": {"type": "string"}},
+        "max_resubmits": {"type": "integer", "minimum": 0},
+        "mlip_stage_job": {"type": "object", "additionalProperties": false,
+          "properties": {"nodes": {"type": "integer", "minimum": 1}, "walltime": {"type": "string"}, "time_min": {"type": "string"}}},
         "max_concurrent_per_task": {
           "type": "object",
           "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
@@ -133,6 +142,9 @@
           "description": "AL pilot pools: per cell size, pilots x nodes for walltime_h; their node-hours must equal the active_learning stage node_hours.",
           "properties": {
             "walltime_h": {"type": "number", "exclusiveMinimum": 0, "maximum": 24},
+            "time_min_h": {"type": "number", "exclusiveMinimum": 0, "maximum": 24},
+            "claim_stale_s": {"type": "integer", "minimum": 60},
+            "shard_retries": {"type": "integer", "minimum": 0},
             "per_tier": {"type": "object", "propertyNames": {"enum": ["54", "128", "250", "432", "1024"]},
                          "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["pilots", "nodes"],
                                                   "properties": {"pilots": {"type": "integer", "minimum": 1}, "nodes": {"type": "integer", "minimum": 1}}}}

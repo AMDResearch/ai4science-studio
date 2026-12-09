@@ -137,12 +137,38 @@ def tick_branches(campaign_yaml: Path, root: Path, cycle: int, *, max_concurrent
         # Branches past full_al_branches reuse the label source's AL labels instead of running their own pilots.
         if int(h["hypothesis_id"][1:]) >= full and branch / "run" != source:
             env["AL_LABEL_SOURCE"] = str(source)
+        if branch / "run" != source:
+            env["CYCLE_SHARED_SOURCE"] = str(source)
         rows = coordinator.tick(campaign_yaml, branch / "run", use_llm=use_llm, env_extra=env)
         return branch.name, {state: sum(1 for r in rows if r[1] == state) for state in {r[1] for r in rows}}
 
+    job_ids = []
+    for jobs_file in cycle_dir(root, cycle).glob("H*/run/agents/jobs.json"):
+        job_ids += [j for row in json.loads(jobs_file.read_text()).values()
+                    if row.get("status") == "submitted" for j in row.get("job_ids", [])]
+    coordinator.prefetch_sacct(job_ids)
     with ThreadPoolExecutor(max_workers=max(1, max_concurrent)) as pool:
         results = dict(pool.map(one, branches))
-    return {"cycle": cycle, "branches": results, "scored": sorted(scores(root, cycle))}
+    status = {"cycle": cycle, "branches": results, "scored": sorted(scores(root, cycle))}
+    write_status(root, cycle, status)
+    return status
+
+
+def write_status(root: Path, cycle: int, tick: dict) -> None:
+    """One campaign view per tick: every branch's stage states, jobs in flight and the shared budget."""
+    from .approvals import Authority
+    branches = {}
+    for path in sorted(cycle_dir(root, cycle).glob("H*/run/agents/state.json")):
+        stages = json.loads(path.read_text()).get("stages", {})
+        branches[path.parts[-4]] = {k: v.get("state") for k, v in stages.items()}
+    jobs = []
+    for path in sorted(cycle_dir(root, cycle).glob("H*/run/agents/jobs.json")):
+        for sid, row in json.loads(path.read_text()).items():
+            if row.get("status") == "submitted":
+                jobs.append({"branch": path.parts[-4], "stage": sid, "job_ids": row.get("job_ids", [])})
+    out = {"cycle": cycle, "tick": tick, "branches": branches, "jobs_in_flight": jobs,
+           "budget": Authority(root).status()}
+    (Path(root) / "campaign-status.json").write_text(json.dumps(out, indent=2, sort_keys=True, default=str) + "\n")
 
 
 def driver_status(root: Path, max_cycles: int) -> str:
