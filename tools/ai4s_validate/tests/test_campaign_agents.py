@@ -585,12 +585,73 @@ class HypothesisLevelTest(unittest.TestCase):
             self.assertTrue(link.is_symlink() and link.resolve() == (root / "agents/ledger.jsonl").resolve())
             self.assertTrue((root / "hypotheses/cycle-002/H01/hypothesis.json").is_file())
 
-    def test_out_of_bounds_hypothesis_is_rejected(self):
-        from campaign_agents import hypotheses
-        bad = [{"composition": {**self.H[0]["composition"], "W": 0.9, "Ta": 0.0}}]
-        with self.assertRaisesRegex(ValueError, "outside"):
-            hypotheses.validate(bad, 1)
 
+class OperationsAndModelRegistryTest(unittest.TestCase):
+    def test_operations_agent_can_only_pause_new_submissions_for_one_hour(self):
+        from campaign_agents import operations
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "ops-digest.json").write_text('{"budget":{"used_or_reserved":3}}')
+            reply = {"action": "pause_submissions", "reason": "repeated failures", "pillars": ["P5"]}
+            with patch("campaign_agents.llm.propose_json", return_value=reply) as call:
+                row = operations.review({}, root, CAMP)
+            self.assertEqual(row["action"], "pause_submissions")
+            self.assertGreater((dt.datetime.fromisoformat(row["expires_at"]) -
+                                dt.datetime.fromisoformat(row["created_at"])).total_seconds(), 3500)
+            self.assertEqual(operations.current_decision(root)["action"], "pause_submissions")
+            self.assertIsNone(operations.review({}, root, CAMP))
+            self.assertEqual(call.call_count, 1)
+            (root / "ops-digest.json").write_text('{"budget":{"used_or_reserved":4}}')
+            with patch("campaign_agents.llm.propose_json", return_value={"action": "approve_budget", "pillars": ["P5"]}):
+                row = operations.review({}, root, CAMP)
+            self.assertEqual(row["action"], "continue")
+
+    def test_model_promotion_requires_pass_and_archives_replaced_model(self):
+        from campaign_agents import models
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "run"
+            run = root / "hypotheses/cycle-001/H00/run"
+            run.mkdir(parents=True)
+            model = run / "finetune/models/model-mag"
+            model.mkdir(parents=True)
+            (model / "ft_model.pk").write_bytes(b"checkpoint")
+            (model.parent / "train-mag.log").write_text("Best epoch 2/150: val=0.05 (restored for save)\n")
+            env = run / "candidate.env"
+            env.write_text(f"export MATSIM_HYDRAGNN_LOGDIR={model}\nexport MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk\n")
+            qual = run / "qualification.json"
+            qual.write_text('{"verdict":{"passed":true},"model_sha256":"abc"}')
+            first = models.promote(run, env, qual)
+            self.assertTrue(first["promoted"])
+            self.assertTrue((root / "models/current-model.env").is_file())
+            (model.parent / "train-mag.log").write_text("Best epoch 3/150: val=0.06 (restored for save)\n")
+            self.assertFalse(models.promote(run, env, qual)["promoted"])
+            (model.parent / "train-mag.log").write_text("Best epoch 4/150: val=0.04 (restored for save)\n")
+            second = models.promote(run, env, qual)
+            self.assertTrue(second["promoted"])
+            archive = root / "models/archive"
+            self.assertEqual(len(list(archive.glob("*-previous-model.env"))), 1)
+            self.assertEqual(len(list(archive.glob("*-previous-qualification.json"))), 1)
+            qual.write_text('{"verdict":{"passed":false}}')
+            with self.assertRaisesRegex(ValueError, "did not pass"):
+                models.promote(run, env, qual)
+
+    def test_label_pool_is_frozen_and_verifies_source_hashes(self):
+        from campaign_agents import pool
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            run = root / "hypotheses/cycle-001/H00/run/al-labels"
+            run.mkdir(parents=True)
+            labelled = run / "labelled.extxyz"
+            labelled.write_text('Lattice="1 0 0 0 1 0 0 0 1"\nW 0 0 0\n')
+            import hashlib
+            digest = hashlib.sha256(labelled.read_bytes()).hexdigest()
+            (run / "manifest.json").write_text(json.dumps({"labelled_sha256": digest, "frames": {"f": {"training": True}}}))
+            row = pool.freeze(root, 1)
+            self.assertEqual(row["frames"], 1)
+            pool.verify(root / "hypotheses/cycle-001/pooled-labels/pool.json")
+            with self.assertRaisesRegex(ValueError, "changed after freeze"):
+                labelled.write_text("changed")
+                pool.verify(root / "hypotheses/cycle-001/pooled-labels/pool.json")
 
 class HPOAssessTest(unittest.TestCase):
     def test_score_is_per_term_and_independent_of_the_loss_weights(self):

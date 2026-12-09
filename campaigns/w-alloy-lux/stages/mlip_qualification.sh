@@ -98,7 +98,7 @@ if [[ ${#record_cmd[@]} -gt 0 ]]; then
     done
   } > "${CURRENT_MODEL_ENV}.tmp"
   mv "${CURRENT_MODEL_ENV}.tmp" "${CURRENT_MODEL_ENV}"
-  echo "current model -> ${CURRENT_MODEL_ENV}"
+  echo "qualified branch candidate recorded; campaign-wide promotion is reserved for the pooled-cycle model"
 else
   echo "WARNING: no model record written (needs MATSIM_HYDRAGNN_GATE=1 and the engine's mlip_qualify.py); MLIP stages will refuse to run" >&2
 fi

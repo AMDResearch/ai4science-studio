@@ -147,6 +147,10 @@ def tick_branches(campaign_yaml: Path, root: Path, cycle: int, *, max_concurrent
         results = dict(pool.map(one, branches))
     status = {"cycle": cycle, "branches": results, "scored": sorted(scores(root, cycle))}
     write_status(root, cycle, status)
+    if use_llm:
+        from . import events, operations
+        events.write_digest(root)
+        operations.review(coordinator.graph.load(campaign_yaml).data, root, campaign_yaml.parent)
     return status
 
 
@@ -211,10 +215,31 @@ def advance(campaign_yaml: Path, root: Path, *, campaign_data: dict, count: int,
     status = tick_branches(campaign_yaml, root, cycle, max_concurrent=max_concurrent, use_llm=use_llm)
     n_branches = len(list(cycle_dir(root, cycle).glob("H*")))
     if len(status["scored"]) == n_branches and n_branches and cycle < max_cycles:
+        configured = {row["id"] for row in campaign_data.get("stages", [])}
+        if "pooled_qualification" in configured:
+            state_path = cycle_dir(root, cycle) / "H00" / "run" / "agents" / "state.json"
+            states = json.loads(state_path.read_text()).get("stages", {}) if state_path.is_file() else {}
+            pooled_state = states.get("pooled_qualification", {}).get("state", "pending")
+            if pooled_state not in {"done", "failed", "blocked_engine", "blocked_pin", "blocked_decision"}:
+                status["waiting_for_pooled_model"] = pooled_state
+                return status
+            from . import pool
+            pooled = pool.freeze(root, cycle)
         history = [{"cycle": c, "hypotheses": json.loads((cycle_dir(root, c) / "hypotheses.json").read_text()),
                     "scores": scores(root, c)} for c in cycles]
         start_cycle(root, cycle + 1, propose(campaign_data, campaign_yaml.parent, count, history))
+        state_path = cycle_dir(root, cycle + 1) / "H00" / "run" / "agents" / "state.json"
+        if state_path.is_file():
+            state_data = json.loads(state_path.read_text())
+            for sid in ("pooled_base_model", "pooled_qualification"):
+                state_data["stages"].pop(sid, None)
+            tmp_state = state_path.with_suffix(".tmp")
+            tmp_state.write_text(json.dumps(state_data, indent=2, sort_keys=True) + "\n")
+            os.replace(tmp_state, state_path)
         status["opened_cycle"] = cycle + 1
+        if "pooled_qualification" in configured:
+            status["pooled_labels"] = {"path": str(cycle_dir(root, cycle) / "pooled-labels/pool.json"),
+                                       "frames": pooled["frames"], "sha256": pooled["sha256"]}
     elif len(status["scored"]) == n_branches and n_branches:
         status["complete"] = True
     return status

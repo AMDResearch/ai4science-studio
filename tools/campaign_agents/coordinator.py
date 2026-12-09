@@ -60,6 +60,9 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
     for sid in _topological_order(campaign):
         st = campaign.stages[sid]
         current = state.stage(sid)["state"]
+        if current == "waiting_operations":
+            current = "planned"
+            state.record(sid, state="planned", note="operations pause expired or changed")
         if sid == "active_learning" and current == "done":
             next_cycle = output_dir / "agents" / "al-agent" / "next-cycle.env"
             if next_cycle.is_file() and "export AL_DECISION=stop" not in next_cycle.read_text():
@@ -147,6 +150,16 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
         if not ok:
             report.append((sid, "waiting", why))
             continue
+        if sid == "pooled_base_model":
+            from . import hypotheses, pool
+            root = events.campaign_root(Path(output_dir))
+            cycle = int(Path(output_dir).resolve().parts[-3].split("-")[1])
+            branch_ids = {p.name for p in hypotheses.cycle_dir(root, cycle).glob("H*")
+                          if (p / "hypothesis.json").is_file()}
+            if set(hypotheses.scores(root, cycle)) != branch_ids:
+                report.append((sid, "waiting", "pooled base waits for every branch score"))
+                continue
+            pool.freeze(root, cycle)
         shared_src = (branch_env or {}).get("CYCLE_SHARED_SOURCE")
         if shared_src and sid in set(ops(campaign).get("cycle_shared_stages") or []):
             new, note = _link_shared_stage(campaign_yaml, Path(shared_src), output_dir, sid)
@@ -154,6 +167,13 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             report.append((sid, new, note))
             continue
         if not plan_only and (st.needs_approval or st.compute):
+            from . import operations
+            ops_decision = operations.current_decision(events.campaign_root(Path(output_dir)))
+            if ops_decision.get("action") == "pause_submissions":
+                note = f"operations pause until {ops_decision['expires_at']}: {ops_decision.get('reason', '')}"
+                state.record(sid, state="waiting_operations", note=note)
+                report.append((sid, "waiting_operations", note))
+                continue
             full, why_full = admission_full(campaign, output_dir)
             if full:
                 state.record(sid, state="waiting_capacity", note=why_full)

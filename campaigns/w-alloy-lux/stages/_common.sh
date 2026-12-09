@@ -89,6 +89,10 @@ fi
 # The campaign's one MLIP model: mlip_qualification writes ${OUTPUT_DIR}/current-model.env when a model passes, and it wins over
 # any exported MATSIM_HYDRAGNN_* so every stage runs the qualified model. Only mlip_qualification (a candidate) opts out.
 CURRENT_MODEL_ENV="${OUTPUT_DIR}/current-model.env"
+CAMPAIGN_MODEL_ENV="${CAMPAIGN_ROOT:-}/models/current-model.env"
+if [[ -n "${CAMPAIGN_ROOT:-}" && -f "${CAMPAIGN_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; then
+  CURRENT_MODEL_ENV="${CAMPAIGN_MODEL_ENV}"
+fi
 if [[ -f "${CURRENT_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; then
   _prev_logdir="${MATSIM_HYDRAGNN_LOGDIR:-}"
   unset MATSIM_HYDRAGNN_NEWHEAD MATSIM_HYDRAGNN_MAX_NEIGHBOURS MATSIM_FT_DATA MATSIM_MLIP_MAGNETIC_MOMENTS

@@ -54,7 +54,7 @@ if [[ -z "${FT_ROUNDS:-}" ]]; then
   FT_ROUNDS="${discovered_rounds[*]}"
 fi
 : "${FT_ROUNDS:?no finished labelled rounds found; set FT_ROUNDS or run/collect DFT/AL labels into OUTPUT_DIR}"
-DEST="${OUTPUT_DIR}/finetune"
+DEST="${FT_DEST:-${OUTPUT_DIR}/finetune}"
 DATA="${DEST}/data"; MODELS="${DEST}/models"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 ROUND_ARGS=()
@@ -69,6 +69,10 @@ done
 BUILD_ARGS=("${ROUND_ARGS[@]}")
 [[ -n "${FT_VALIDATION_SETS:-}" ]] && { read -r -a vs <<< "${FT_VALIDATION_SETS}"; BUILD_ARGS+=(--validation-sets "${vs[@]}"); }
 BUILD_ARGS+=(--moment-head)   # campaign rule: every training set carries the moment-size head targets
+if [[ -n "${FT_QE_CONFIGS:-}" ]]; then
+  read -r -a qe_configs <<< "${FT_QE_CONFIGS}"
+  for qe_config in "${qe_configs[@]}"; do BUILD_ARGS+=(--qe-config "${qe_config}"); done
+fi
 BUILD_CMD=("${MATSIM_PY}" "${BUILDER}" build "${BUILD_ARGS[@]}" --out "${DATA}")
 if [[ "${FT_PREBUILT_DATA:-0}" == 1 ]]; then
   echo "training set: prebuilt ${DATA} -> $(realpath "${DATA}")"

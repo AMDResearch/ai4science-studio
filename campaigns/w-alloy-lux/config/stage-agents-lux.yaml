@@ -24,10 +24,13 @@ groups:
     stages:
       active_learning: {outputs: [al-labels/labelled.extxyz, al-labels/manifest.json]}
       finetune: {outputs: [finetune/models/model-mag/ft_model.pk, finetune/models/model-ctl/ft_model.pk, finetune/handoff.env]}
+      branch_update: {outputs: [branch-update/finetune/models/model-mag/ft_model.pk, branch-update/finetune/handoff.env]}
       finetune_ensemble: {outputs: [finetune-ensemble/models/model-m0/ft_model.pk, finetune-ensemble/models/model-m9/ft_model.pk, finetune-ensemble/ensemble.env]}
       hpo: {outputs: [finetune-hpo/trials.jsonl]}
       mlip_qualification: {outputs: [mlip-qualification]}
       ood_committee: {outputs: [ood-committee]}
+      pooled_base_model: {outputs: [pooled-base/finetune/models/model-mag/ft_model.pk, pooled-base/finetune/handoff.env]}
+      pooled_qualification: {outputs: [pooled-base/mlip-qualification/model-qualification.json]}
   physics:
     stages:
       cascade_tde: {outputs: [cascade-tde]}

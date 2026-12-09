@@ -95,6 +95,7 @@ llm:
   fallback: claude-haiku-amazon
   roles:
     hypothesis: claude-opus-amazon
+    operations: claude-opus-amazon
     reviewer: claude-opus-amazon
     radiation: claude-opus-amazon
     dft: claude-opus-amazon
@@ -135,7 +136,7 @@ agents:
     max_llm_calls: 6         # concurrent LLM requests over all branches and agents (MAG rate limit)
   # Composition-independent setup runs once per cycle, in the first branch; the others link its outputs. Every
   # model and label stage (finetune, ensemble, AL, HPO, qualification, ...) runs in every branch.
-  cycle_shared_stages: [stage_pseudopotentials, offline_checks, generate_inputs]
+  cycle_shared_stages: [stage_pseudopotentials, offline_checks, generate_inputs, pooled_base_model, pooled_qualification]
   # Transient Slurm ends are resubmitted (per stage, per cycle) before the stage is marked failed.
   resubmit_states: [NODE_FAIL, PREEMPTED, BOOT_FAIL]
   max_resubmits: 2
@@ -215,6 +216,21 @@ inputs:
     required: false
     default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-partial-20261208
     description: "Training/reference dataset and eval-crystals.txt belonging to the required fine-tune-1 mh starting model. Used for magnetic moments during qualification; not a request to re-fine-tune round 0."
+  MATSIM_QE_CONFIG:
+    type: path
+    required: true
+    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/round-0/jobs/qe-gpu-463663.yaml
+    description: QE configuration used to label the starting round; engine #185 bridges its legacy settings fingerprint to the physics fingerprint.
+  MATSIM_ROUND0_LABELLED:
+    type: path
+    required: true
+    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/snapshots/labelled-20261208.extxyz
+    description: Collected starting round labels used by the fine-tune-1 initializer.
+  MATSIM_ROUND0_MANIFEST:
+    type: path
+    required: true
+    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/round-0/manifest.json
+    description: Starting-round frame manifest used to preserve training membership and references.
   PW_BIN:
     type: path
     required: false
@@ -296,7 +312,7 @@ stages:
     required_for_next: [defect_migration]
     requires_flag: resources.dft.enabled
     uses: [dft]   # QE pw.x on GPUs through the dft pool
-    compute: true
+    compute: false
     needs_approval: true
     outside_envelope: true
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
@@ -317,7 +333,7 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-active-learning"
     description: "Automatically fan out 20 temperature runs concurrently. Each temperature has 10 independent AL agents, each assigned 100 deterministic MD starting structures balanced across 54, 128, 250, 432 and 1,024 atoms. This is 20,000 starting structures, not pre-committed DFT labels; AL acquires up to 200 labels per tier run and the campaign ledger enforces the available budget."
-    required_for_next: [hpo]
+    required_for_next: [branch_update]
     requires_flag: resources.dft.enabled
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     uses: [mlip, dft, llm, train]   # MLIP MD (pool mlip), QE labels (pool dft), fine-tune (pool training, only when the engine al.yaml sets trainer.enabled)
@@ -550,8 +566,44 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-material-classification"
     description: "STAGE 16 (FINAL): Materials performance classification (engine #161). Risk scores (0-100) per mechanism (swelling, embrittlement, transmutation, phase stability, creep) and an acceptability flag from the cascade report (cascades), the cluster-dynamics temperature (cluster_dynamics) and the alloy c44 (alloy_elastic). A mechanism whose evidence no stage computes is reported 'not assessable', never scored from a default: the unit-defect cluster model gives no swelling or hardening and there is no alloy hull until competing_phases has run, so those stay unassessed. CPU-only; no approval needed (downstream analysis); EXPLORATORY. stages/classification_inputs.py transcribes the engine records, then the engine runner classifies. Default = plan (pin check and input transcription); RUN_MODE=dispatch, or RUN_MODE in config/STAGE_EXECUTION_CONTROL.yaml, classifies. Exits 3 until the cascade report and cluster-dynamics/out/cluster-dynamics.json exist."
-    required_for_next: []
+    required_for_next: [pooled_base_model]
     uses: []
     compute: false
     script: campaigns/w-alloy-lux/stages/material_classification.sh
+    mode: login
+
+  - id: branch_update
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-branch-update"
+    description: "After its own AL labels are collected, fine-tune this branch from the latest campaign model on all earlier-cycle branch labels plus only its own current-cycle labels."
+    required_for_next: [hpo]
+    uses: [train]
+    compute: true
+    needs_approval: false
+    node_hours: 4
+    script: campaigns/w-alloy-lux/stages/branch_update.sh
+    mode: login
+
+  - id: pooled_base_model
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-pooled-base-model"
+    description: "At the cycle boundary, freeze every branch's collected AL labels, merge them with round 0, and fine-tune one campaign-wide HydraGNN candidate. The label pool is hash-verified and SCF-path variants share the engine #185 physics fingerprint."
+    required_for_next: [pooled_qualification]
+    uses: [train]
+    compute: true
+    needs_approval: false
+    node_hours: 4
+    script: campaigns/w-alloy-lux/stages/pooled_base_model.sh
+    mode: login
+
+  - id: pooled_qualification
+    kind: task
+    ref: "matsim-agents:w-alloy-lux-pooled-qualification"
+    description: "Qualify the pooled model against the fixed physics gate. Promote only a passing candidate with a better held-out validation loss; preserve each displaced model and qualification record in the campaign registry."
+    required_for_next: []
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: false
+    script: campaigns/w-alloy-lux/stages/pooled_qualification.sh
     mode: login

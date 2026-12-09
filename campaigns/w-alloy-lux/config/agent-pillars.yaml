@@ -20,7 +20,7 @@ pillars:
   P12: "Cell sizes form a pyramid: many structures and DFT labels at 54 atoms, progressively fewer at 128, 250 and 432, and the fewest, but never zero, at 1,024 atoms. A larger cell never gets more structures or labels than a smaller one. Small cells give the model many cheap labels; large cells test it where finite-size effects matter. Keep this shape in every proposal and every label split."
 reply_rule: 'Every reply is one JSON object and includes "pillars": [the ids you relied on].'
 # Scientific pillars (owner, 2026-12-08). "all" goes to every agent; otherwise only to the listed roles (llm roles:
-# setup, radiation, dft, model, physics, kinetics, classification, hpo, scf_tuning, reviewer, reporter, clerk).
+# setup, radiation, dft, model, physics, kinetics, classification, hpo, scf_tuning, operations, reviewer, reporter, clerk).
 science:
   S1:
     roles: [all]

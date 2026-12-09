@@ -17,7 +17,7 @@ EXIT_STATES = {
 }
 # Re-tried on the next tick without anyone's action: the missing piece is produced by another stage.
 RETRY_STATES = {"blocked_upstream", "blocked_qualification", "submitted", "running", "waiting_budget",
-                "waiting_capacity", "waiting_shared"}
+                "waiting_capacity", "waiting_shared", "waiting_operations"}
 # Stop and report: a person has to act.
 HALT_STATES = {"failed", "blocked_model", "blocked_decision", "blocked_engine", "blocked_pin", "blocked_input"}
 TERMINAL_OK = {"done", "planned", "skipped"}
