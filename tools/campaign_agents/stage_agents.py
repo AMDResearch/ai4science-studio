@@ -108,6 +108,7 @@ def run_group_and_review(output_dir: Path, campaign_dir: Path, cycle: int, sid: 
         raise ValueError(f"stage {sid} has no group in config/stage-agents-lux.yaml")
     spec = cfg["specs"][sid]
     review = review_stage(output_dir, sid, spec, cfg["suspicious"], exit_code=exit_code, mode=mode, log=log)
+    use_llm = use_llm and mode == "execute"  # a plan run produces no results to assess
     group_assessment = assess(campaign_data, group, review, campaign_dir) if use_llm else None
     reviewer_assessment = None
     if use_llm:

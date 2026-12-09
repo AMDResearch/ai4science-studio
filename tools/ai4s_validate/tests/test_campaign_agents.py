@@ -844,7 +844,7 @@ class StageAgentsTest(unittest.TestCase):
             log.write_text("35 passed, 2 failed\n")
             with patch("campaign_agents.llm.propose_json", side_effect=lambda *a, **k: next(replies)) as call:
                 result = stage_agents.run_group_and_review(
-                    out, CAMP, 1, "offline_checks", exit_code=0, mode="plan", log=log,
+                    out, CAMP, 1, "offline_checks", exit_code=0, mode="execute", log=log,
                     campaign_data=graph.load(CAMP / "campaign.yaml").data, use_llm=True)
             self.assertEqual(call.call_count, 2)
             self.assertEqual(result["verdict"], "failed")
@@ -1425,6 +1425,28 @@ class LlmNetworkTest(unittest.TestCase):
         rows = socket.getaddrinfo("localhost", 443)
         self.assertTrue(rows)
         self.assertTrue(all(r[0] == socket.AF_INET for r in rows))
+
+
+
+class ReviewLlmScopeTest(unittest.TestCase):
+    def _review(self, mode, assess):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "stage.log"
+            log.write_text("35 passed\n")
+            with patch.object(stage_agents, "assess", side_effect=assess):
+                return stage_agents.run_group_and_review(Path(d), CAMP, 1, "offline_checks", exit_code=0, mode=mode,
+                                                        log=log, campaign_data={}, use_llm=True)
+
+    def test_plan_runs_are_reviewed_without_the_llm(self):
+        review = self._review("plan", AssertionError("LLM called for a plan run"))
+        self.assertIsNone(review["scientific_assessments"]["reviewer"])
+
+    def test_executed_stages_still_get_both_llm_assessments(self):
+        calls = []
+        reply = {"assessment": "supported", "summary": "", "limitations": [], "recommended_next_stage": "", "pillars": ["P1"]}
+        review = self._review("execute", lambda *a, **k: calls.append(a[1]) or reply)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(review["scientific_assessments"]["reviewer"], reply)
 
 
 if __name__ == "__main__":
