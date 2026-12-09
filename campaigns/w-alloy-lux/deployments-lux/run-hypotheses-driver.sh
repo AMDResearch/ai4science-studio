@@ -51,48 +51,22 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Run manifest: what produced this run, appended on every driver start.
+# Run manifest + Python-environment guard (tools/campaign_agents/env_guard.py); exit 3 = differs from the baseline.
 env_rc=0
-"${MATSIM_PY}" - "${root}" "${repo}" "${engine}" "${run_id}" "${MATSIM_PY}" <<'PY' || env_rc=$?
-import datetime, hashlib, json, pathlib, subprocess, sys
-root, repo, engine, run_id, py = sys.argv[1:]
-def git(d, *a): return subprocess.run(["git", "-C", d, *a], capture_output=True, text=True).stdout.strip()
-freeze = subprocess.run([py, "-m", "pip", "freeze"], capture_output=True, text=True).stdout
-appr = pathlib.Path(root, "agents", "approvals")
-row = {"at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "run_id": run_id,
-       "studio_commit": git(repo, "rev-parse", "HEAD"), "studio_dirty": bool(git(repo, "status", "--porcelain", "--untracked-files=no")),
-       "engine_commit": git(engine, "rev-parse", "HEAD"), "python": py,
-       "pip_freeze_sha256": hashlib.sha256(freeze.encode()).hexdigest(),
-       "approvals_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(appr.glob("*.yaml"))}}
-# The shared venv cannot be rebuilt (local HPC builds), so it is guarded: the first start's freeze is the baseline.
-mpath = pathlib.Path(root, "run-manifest.jsonl")
-first = next((json.loads(x) for x in (mpath.read_text().splitlines() if mpath.is_file() else []) if x.strip()), None)
-base = pathlib.Path(root, "pip-freeze.first.txt")
-if first is None:
-    base.write_text(freeze)
-drift = first is not None and first.get("pip_freeze_sha256") != row["pip_freeze_sha256"]
-if drift:
-    import difflib
-    old = base.read_text().splitlines() if base.is_file() else []
-    diff = difflib.unified_diff(old, freeze.splitlines(), "first start", "this start", lineterm="")
-    pathlib.Path(root, "logs", "env-drift.diff").write_text("\n".join(diff) + "\n")
-    row["env_drift_from"] = first.get("pip_freeze_sha256")
-pathlib.Path(root, "pip-freeze.txt").write_text(freeze)
-with open(mpath, "a") as fh:
-    fh.write(json.dumps(row, sort_keys=True) + "\n")
-sys.exit(3 if drift else 0)
-PY
+"${MATSIM_PY}" -m campaign_agents.env_guard record --root "${root}" --repo "${repo}" --engine "${engine}" \
+  --run-id "${run_id}" --python "${MATSIM_PY}" || env_rc=$?
 if [[ "${env_rc}" == 3 ]]; then
-  msg="Python environment changed since the campaign's first start: ${root}/logs/env-drift.diff"
+  msg="Python environment differs from the campaign baseline: ${root}/logs/env-drift.diff"
+  upgrade="CAMPAIGN_ID=${campaign_id} ${repo}/campaigns/w-alloy-lux/deployments-lux/driver-watchdog.sh accept-env --note '<why>'"
   if [[ "${DRIVER_ALLOW_ENV_DRIFT:-0}" == 1 ]]; then
-    echo "WARNING: ${msg}; continuing (DRIVER_ALLOW_ENV_DRIFT=1)" >&2
+    echo "WARNING: ${msg}; continuing this once (DRIVER_ALLOW_ENV_DRIFT=1, baseline unchanged)" >&2
   else
-    # STOP keeps the watchdog from restarting into the same refusal; remove it once the change is accepted.
-    printf 'env drift %s\n%s\naccept: DRIVER_ALLOW_ENV_DRIFT=1, or restore the venv; then rm this file\n' \
-      "$(date -u +%FT%TZ)" "${msg}" > "${root}/STOP"
+    # STOP keeps the watchdog from restarting into the same refusal; accept-env (upgrade) removes it.
+    printf 'env drift %s\n%s\nupgrade to it: %s\nor restore the venv and rm this file\n' \
+      "$(date -u +%FT%TZ)" "${msg}" "${upgrade}" > "${root}/STOP"
     to="${DRIVER_MAIL_TO:-$(git -C "${repo}" config user.email 2>/dev/null)}"
-    [[ -z "${to}" ]] || printf 'Subject: [%s] driver refused: Python environment changed\n\n%s\n' "${campaign_id}" \
-      "${msg}" | /usr/sbin/sendmail -t "${to}" 2>/dev/null || true
+    [[ -z "${to}" ]] || printf 'Subject: [%s] driver refused: Python environment changed\n\n%s\nupgrade: %s\n' \
+      "${campaign_id}" "${msg}" "${upgrade}" | /usr/sbin/sendmail -t "${to}" 2>/dev/null || true
     echo "FAIL: ${msg}; wrote ${root}/STOP" >&2; exit 8
   fi
 elif [[ "${env_rc}" != 0 ]]; then

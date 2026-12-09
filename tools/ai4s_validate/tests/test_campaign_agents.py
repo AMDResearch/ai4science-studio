@@ -1376,6 +1376,46 @@ class OpsTest(unittest.TestCase):
             self.assertEqual(view["jobs_in_flight"][0]["job_ids"], ["4650020"])
 
 
+
+class EnvGuardTest(unittest.TestCase):
+    @staticmethod
+    def _py(d, pkgs):
+        p = Path(d) / "py.sh"
+        p.write_text("#!/bin/sh\nprintf '%s\\n' " + " ".join(pkgs) + "\n")  # called as: py -m pip freeze
+        p.chmod(0o755)
+        return str(p)
+
+    def test_drift_is_refused_until_upgraded_and_old_baselines_are_kept(self):
+        from campaign_agents import env_guard
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "run"
+            root.mkdir()
+            rec = lambda pkgs: env_guard.record(root, d, d, "r", self._py(d, pkgs))
+            self.assertEqual(rec(["a==1"]), 0)
+            self.assertEqual(rec(["a==1"]), 0)
+            self.assertEqual(rec(["a==2"]), 3)
+            self.assertIn("a==2", (root / "logs" / "env-drift.diff").read_text())
+            (root / "STOP").write_text("env drift now\n")
+            row = env_guard.accept(root, self._py(d, ["a==2"]), "upgrade a", "tester")
+            self.assertEqual((row["kind"], row["by"], row["stop_removed"]), ("env_upgrade", "tester", True))
+            self.assertEqual(len(list(root.glob("pip-freeze.baseline.*.txt"))), 1)
+            self.assertEqual(len(list((root / "logs").glob("env-drift.*.diff"))), 1)
+            self.assertEqual(rec(["a==2"]), 0)
+            st = env_guard.status(root, self._py(d, ["a==2"]))
+            self.assertTrue(st["matches"])
+            self.assertEqual([u["note"] for u in st["upgrades"]], ["upgrade a"])
+            self.assertFalse(env_guard.accept(root, self._py(d, ["a==2"]), "again", "tester")["changed"])
+
+    def test_a_first_start_baseline_is_migrated(self):
+        from campaign_agents import env_guard
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "run"
+            root.mkdir()
+            (root / "pip-freeze.first.txt").write_text("a==1\n")
+            self.assertEqual(env_guard.record(root, d, d, "r", self._py(d, ["a==1"])), 0)
+            self.assertTrue((root / "pip-freeze.baseline.txt").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()
 

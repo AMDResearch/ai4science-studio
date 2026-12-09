@@ -2,6 +2,8 @@
 # Keep exactly one hypothesis driver alive on the Lux login nodes.
 #   CAMPAIGN_ID=<id> driver-watchdog.sh install   add the cron entry (every 10 min) on this login node
 #   CAMPAIGN_ID=<id> driver-watchdog.sh remove    remove it
+#   CAMPAIGN_ID=<id> driver-watchdog.sh env-status          baseline vs current Python environment, upgrade history
+#   CAMPAIGN_ID=<id> driver-watchdog.sh accept-env --note "why"   upgrade: the current venv becomes the baseline
 #   CAMPAIGN_ID=<id> driver-watchdog.sh           (cron) start the driver in tmux if no driver holds the campaign lock and STOP is absent
 # The driver's flock (RUN_ROOT/agents/driver.lock) makes a copy started on another login node exit at once, so the
 # entry can be installed on several login nodes for failover. Rotates the driver log above 50 MB.
@@ -18,6 +20,15 @@ case "${1:-run}" in
     echo "installed on $(hostname -s): $(crontab -l | grep -F "${tag}")"; exit 0 ;;
   remove)
     { crontab -l 2>/dev/null | { grep -vF "${tag}" || true; }; } | crontab -; echo "removed on $(hostname -s)"; exit 0 ;;
+  accept-env|env-status)
+    campaign="${repo}/campaigns/w-alloy-lux/campaign.yaml"
+    pin="$(sed -n 's/^  commit: *\([0-9a-f]\{40\}\).*/\1/p' "${campaign}" | head -1)"
+    engine="${DRIVER_ENGINE:-$(dirname "${repo}")/matsim-agents-pin-${pin:0:8}}"
+    py="${MATSIM_PY:-${engine}/.venv/bin/python}"
+    [[ -x "${py}" ]] || py="$(dirname "${repo}")/matsim-agents/.venv/bin/python"
+    if [[ "$1" == accept-env ]]; then action=(accept --by "$(id -un)@$(hostname -s)"); else action=(status); fi
+    shift
+    PYTHONPATH="${repo}/tools" exec "${py}" -m campaign_agents.env_guard "${action[@]}" --root "${root}" --python "${py}" "$@" ;;
 esac
 [[ -e "${root}/STOP" ]] && exit 0
 mkdir -p "${root}/logs" "${root}/agents"

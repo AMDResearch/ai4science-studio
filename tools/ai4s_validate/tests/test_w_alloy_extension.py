@@ -729,7 +729,7 @@ def test_session_claim_expires_and_never_reports_a_missing_claim(tmp_path):
 def test_driver_is_single_instance_stoppable_and_records_a_manifest():
     drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
     assert 'flock -n 9' in drv and "driver.lock" in drv
-    assert '"${root}/STOP"' in drv and "driver.heartbeat" in drv and "run-manifest.jsonl" in drv
+    assert '"${root}/STOP"' in drv and "driver.heartbeat" in drv and "campaign_agents.env_guard record" in drv
     assert "sendmail" in drv and "SLURM_JOB_PREFIX" in drv
     assert '"${engine}/.venv/bin/python"' in drv
 
@@ -784,23 +784,9 @@ def test_driver_and_watchdog_take_the_run_from_campaign_id_not_a_fixed_path():
         assert "CAMPAIGN_ID:?" in text and "walloy-full-campaign-20261208" not in text, name
 
 
-def test_driver_refuses_a_changed_python_environment(tmp_path):
-    import subprocess
-
+def test_driver_guards_the_environment_and_the_watchdog_upgrades_it():
     drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
-    body = drv.split("<<'PY' || env_rc=$?\n", 1)[1].split("\nPY\n", 1)[0]
-    script = tmp_path / "manifest.py"
-    script.write_text(body + "\n")
-    root = tmp_path / "run"
-    (root / "logs").mkdir(parents=True)
-    fake = tmp_path / "py.sh"
-    def run(pkgs):
-        fake.write_text("#!/bin/sh\nprintf '%s\\n' " + " ".join(pkgs) + "\n")  # called as: py -m pip freeze
-        fake.chmod(0o755)
-        return subprocess.run([sys.executable, str(script), str(root), str(tmp_path), str(tmp_path), "r", str(fake)],
-                              capture_output=True, text=True).returncode
-    assert run(["a==1", "b==2"]) == 0
-    assert run(["a==1", "b==2"]) == 0
-    assert run(["a==1", "b==3"]) == 3
-    assert "b==3" in (root / "logs" / "env-drift.diff").read_text()
-    assert "DRIVER_ALLOW_ENV_DRIFT" in drv and '> "${root}/STOP"' in drv
+    wd = (CAMP / "deployments-lux" / "driver-watchdog.sh").read_text()
+    assert "campaign_agents.env_guard record" in drv and "DRIVER_ALLOW_ENV_DRIFT" in drv and '> "${root}/STOP"' in drv
+    assert "accept-env" in wd and "env-status" in wd and "campaign_agents.env_guard" in wd
+
