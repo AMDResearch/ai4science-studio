@@ -67,6 +67,10 @@ if [[ "${AL_RUN:-0}" != 1 ]]; then
   echo "active_learning prepared: ${AL_DIR}; execution requires coordinator approval (AL_RUN=1)"
   exit 0
 fi
+if [[ "${BUDGET_RESERVED:-0}" != 1 || "${BUDGET_NODE_HOURS:-0}" != "1300" ]]; then
+  echo "BLOCKED (exit 5): active-learning cycle requires its 1,300 node-hour reservation from the campaign coordinator" >&2
+  exit 5
+fi
 
 missing=()
 for ((m = 0; m < 10; m++)); do
@@ -82,10 +86,46 @@ if (( ${#missing[@]} )); then
   exit 3
 fi
 AL_CHECKPOINT="${AL_CHECKPOINT:-ft_model.pk}"
-AL_OUT="${AL_OUT:-${OUTPUT_DIR}/active-learning/cycle-$(date -u +%Y%m%dT%H%M%S)}"
+AL_OUT="${AL_OUT:-${OUTPUT_DIR}/active-learning/campaign}"
 export AL_CHECKPOINT AL_OUT
 RUN_CFG="${AL_DIR}/al-run.yaml"
 cp "${AL_DIR}/al-production.yaml" "${RUN_CFG}"
+AL_N_SELECT="${AL_N_SELECT:-100}"
+AL_MAX_DFT="${AL_MAX_DFT:-200}"
+"${MATSIM_PY}" - "${RUN_CFG}" "${AL_N_SELECT}" "${AL_MAX_DFT}" "${AL_OUT}" <<'PY'
+import json, pathlib, sys, yaml
+p=pathlib.Path(sys.argv[1]); data=yaml.safe_load(p.read_text())
+data["acquisition"]["n_select"]=int(sys.argv[2])
+data["loop"]["max_dft_calculations"]=int(sys.argv[3])
+root=pathlib.Path(sys.argv[4])
+completed=[]
+for state_path in root.glob("iteration_*/state.json"):
+  try: state=json.loads(state_path.read_text())
+  except (OSError, ValueError): continue
+  if state.get("status")=="complete": completed.append(int(state.get("iteration",0)))
+data["loop"]["n_iterations"]=(max(completed)+2) if completed else 1
+p.write_text(yaml.safe_dump(data, sort_keys=False))
+PY
 matsim_agents active-learning validate-config "${RUN_CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/al-run-validate.log"
 matsim_agents active-learning run "${RUN_CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/al-run.log"
-echo "active_learning complete: ${AL_OUT}; cycle decisions remain in agents/al-agent/decisions.jsonl"
+LABELS="${AL_OUT}/dataset.extxyz"
+[[ -s "${LABELS}" ]] || { echo "BLOCKED: AL loop did not produce ${LABELS}" >&2; exit 3; }
+DFT_LABEL_COUNT="$(${MATSIM_PY} - "${AL_OUT}" <<'PY'
+import json, pathlib, sys
+root=pathlib.Path(sys.argv[1])
+states=sorted(root.glob("iteration_*/state.json"))
+if not states:
+  raise SystemExit("no completed AL iteration state.json found")
+state=json.loads(states[-1].read_text())
+if state.get("status") != "complete":
+  raise SystemExit(f"latest AL iteration is not complete: {state.get('status')}")
+print(int(state.get("n_dft_converged", 0)))
+PY
+)"
+(( DFT_LABEL_COUNT > 0 )) || { echo "BLOCKED: latest AL iteration appended no DFT labels" >&2; exit 3; }
+MODELS=(); for ((m = 0; m < 10; m++)); do v="AL_MODEL_${m}"; MODELS+=("${!v}"); done
+PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents uq \
+  "${STAGE_DIR}/../campaign.yaml" check --output-dir "${OUTPUT_DIR}" --models "${MODELS[@]}" \
+  --labels "${LABELS}" --dft-used "${DFT_LABEL_COUNT}" \
+  2>&1 | tee "${OUTPUT_DIR}/logs/al-uq-check.log"
+echo "active_learning cycle complete: ${AL_OUT}; next-cycle.env controls continuation"

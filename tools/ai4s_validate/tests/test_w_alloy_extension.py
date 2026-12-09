@@ -229,6 +229,29 @@ def test_stages_run_the_model_that_was_qualified_not_a_stale_one(tmp_path):
     assert r.returncode == 8
 
 
+def test_active_learning_requires_pre_reserved_cycle_budget_and_reports_missing_inputs(tmp_path):
+    text = (CAMP / "stages" / "active_learning.sh").read_text()
+    gate = text.split('if [[ "${AL_RUN:-0}" != 1 ]]; then')[1].split("fi", 1)[1]
+    assert 'BUDGET_RESERVED:-0' in gate
+    assert 'BUDGET_NODE_HOURS:-0' in gate and '!= "1300"' in gate
+    assert gate.index("BUDGET_RESERVED") < gate.index("active-learning run")
+
+
+def test_defect_migration_dispatch_requires_relaxed_endpoints_and_signed_resources(tmp_path):
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    _git(repo, "init", "-q"); _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "stub")
+    env = {**os.environ, "MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable,
+           "ENGINE_COMMIT": _git(repo, "rev-parse", "HEAD"), "OUTPUT_DIR": str(tmp_path / "out"),
+           "MATSIM_PSEUDO_DIR": str(tmp_path / "pseudo"), "DISPATCH": "1", "ACCOUNT": "lrn130",
+           "BUDGET_NODE_HOURS": "32", "NEB_NODES": "1", "NEB_WALLTIME": "01:00:00",
+           "BUDGET_RESERVED": "1"}
+    r = subprocess.run(["bash", str(CAMP / "stages" / "defect_migration.sh")], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert r.returncode == 5
+    assert "NEB_ENDPOINTS_RELAXED=1" in r.stderr
+
+
 def test_qualification_publishes_current_model_only_after_the_record_passes():
     text = (CAMP / "stages" / "mlip_qualification.sh").read_text()
     assert "MATSIM_QUALIFYING_CANDIDATE=1" in text

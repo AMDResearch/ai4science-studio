@@ -15,6 +15,7 @@ EXECUTE_FLAGS = {
     "active_learning": {"AL_RUN": "1"},
     "mlip_qualification": {"RUN": "1", "MATSIM_HYDRAGNN_GATE": "1", "MATSIM_QUALIFYING_CANDIDATE": "1"},
     "defect_neb_mlip": {"DISPATCH": "1"},
+    "defect_migration": {"DISPATCH": "1"},
     "cluster_dynamics": {"SOLVE": "1"},
     "material_classification": {"RUN_MODE": "dispatch"},
     "transmutation_timeline": {"WRITE_DEPLETION": "1"},

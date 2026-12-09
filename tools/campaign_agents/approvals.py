@@ -132,21 +132,22 @@ class Ledger:
         """Record a finished job's result; the envelope stops when too many recent jobs failed."""
         self._append({"scope": scope, "kind": "outcome", "job": job, "ok": bool(ok), "node_hours": 0.0})
 
-    def reconcile_sacct(self, scope: str, job: str, *, sacct_job: str | None = None) -> float:
+    def reconcile_sacct(self, scope: str, job: str, *, sacct_job: str | list[str] | None = None) -> float:
         """Replace a reservation with Slurm's elapsed node-hours and record overruns."""
-        result = subprocess.run(
-            ["sacct", "-X", "-n", "-P", "-j", sacct_job or job,
-             "--format=ElapsedRaw,AllocTRES"], check=True, capture_output=True, text=True)
-        line = next((value for value in result.stdout.splitlines() if value.strip()), "")
-        fields = line.split("|", 1)
-        if len(fields) != 2:
-            raise ApprovalError(f"sacct returned no usage for {scope}/{job}")
-        seconds = float(fields[0])
-        nodes = 1.0
-        for item in fields[1].split(","):
-            if item.startswith("node="):
-                nodes = float(item.split("=", 1)[1])
-        actual = seconds * nodes / 3600.0
+        if any(r.get("kind") == "consumed" and r.get("job") == job for r in self.entries(scope)):
+            return next(r["node_hours"] for r in reversed(self.entries(scope))
+                        if r.get("kind") == "consumed" and r.get("job") == job)
+        scheduler_ids = [sacct_job] if isinstance(sacct_job, str) else (sacct_job or [job])
+        actual = 0.0
+        for scheduler_id in scheduler_ids:
+            result = subprocess.run(
+                ["sacct", "-X", "-n", "-P", "-j", str(scheduler_id),
+                 "--format=ElapsedRaw,AllocNodes"], check=True, capture_output=True, text=True)
+            line = next((value for value in result.stdout.splitlines() if value.strip()), "")
+            fields = line.split("|", 1)
+            if len(fields) != 2 or not fields[0].strip() or not fields[1].strip():
+                raise ApprovalError(f"sacct returned no usage for {scope}/{job} (Slurm job {scheduler_id})")
+            actual += float(fields[0]) * float(fields[1]) / 3600.0
         reserved = next((r["node_hours"] for r in self.entries(scope)
                          if r["kind"] == "reserved" and r["job"] == job), None)
         if reserved is None:
@@ -200,6 +201,7 @@ class Authority:
             if env is not None:
                 self.ledger._append({"scope": ENVELOPE, "authority": scope, "for": scope, "kind": "reserved",
                                      "job": job, "node_hours": node_hours})
+            appr.reservation = job
             return appr
         caps, rows = appr.caps, self.ledger._rows()
         env_rows = [r for r in rows if r.get("authority") == ENVELOPE]
@@ -227,7 +229,27 @@ class Authority:
             raise ApprovalError(f"{scope}: {node_hours} node-hours refused by the envelope: " + "; ".join(problems))
         self.ledger._append({"scope": ENVELOPE, "authority": ENVELOPE, "for": scope, "kind": "reserved",
                              "job": job, "node_hours": node_hours})
+        appr.reservation = job
         return appr
+
+    def reconcile_job(self, scope: str, job: str, *, sacct_job: str | list[str] | None = None) -> float:
+        """Reconcile stage and envelope reservations for a scheduler job."""
+        rows = self.ledger._rows()
+        reservations = [r for r in rows if r.get("kind") == "reserved" and r.get("job") == job]
+        reservation = next((r for r in reservations if r.get("scope") != ENVELOPE), None)
+        if reservation is None and reservations:
+            reservation = reservations[-1]
+        if reservation is None:
+            raise ApprovalError(f"no reservation record for {scope}/{job}")
+        ledger_scope = reservation["scope"]
+        actual = self.ledger.reconcile_sacct(ledger_scope, job, sacct_job=sacct_job)
+        envelope_reservation = next((r for r in reversed(rows) if r.get("scope") == ENVELOPE
+                                     and r.get("kind") == "reserved" and r.get("job") == job), None)
+        if envelope_reservation and ledger_scope != ENVELOPE:
+            if not any(r.get("scope") == ENVELOPE and r.get("kind") == "consumed" and r.get("job") == job
+                       for r in rows):
+                self.ledger.consume(ENVELOPE, job, actual)
+        return actual
 
     def status(self) -> dict | None:
         try:

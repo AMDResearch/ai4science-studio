@@ -57,6 +57,11 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
     for sid in _topological_order(campaign):
         st = campaign.stages[sid]
         current = state.stage(sid)["state"]
+        if sid == "active_learning" and current == "done":
+            next_cycle = output_dir / "agents" / "al-agent" / "next-cycle.env"
+            if next_cycle.is_file() and "export AL_DECISION=stop" not in next_cycle.read_text():
+                current = "planned"
+                state.record(sid, state="planned", note="AL agent requested another cycle")
         if current in ("done", "skipped") or current in policy.HALT_STATES:
             report.append((sid, current, state.stage(sid).get("note", "")))
             continue
@@ -70,6 +75,17 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 state.record(sid, state="failed", note=why)
                 report.append((sid, "failed", why))
                 continue
+            jobs_path = output_dir / "agents" / "jobs.json"
+            job_row = json.loads(jobs_path.read_text()).get(sid, {}) if jobs_path.is_file() else {}
+            reservations = job_row.get("reservation_keys", [])
+            try:
+                auth = approvals.Authority(output_dir)
+                if reservations:
+                    auth.reconcile_job(sid, reservations[0], sacct_job=job_row.get("job_ids", []))
+            except (approvals.ApprovalError, OSError, ValueError) as exc:
+                state.record(sid, state="failed", note=f"Slurm accounting reconciliation failed: {exc}")
+                report.append((sid, "failed", f"Slurm accounting reconciliation failed: {exc}"))
+                continue
             spec = stage_agents.load_groups(campaign_yaml.parent)[1]["specs"].get(sid, {})
             missing = [item for item in spec.get("outputs", []) if not (Path(output_dir) / item).exists()]
             if missing:
@@ -77,7 +93,11 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 state.record(sid, state="running", note=reason)
                 report.append((sid, "running", reason))
                 continue
-            state.record(sid, state="done", note=why)
+            al_next = output_dir / "agents" / "al-agent" / "next-cycle.env"
+            al_continue = (sid == "active_learning" and al_next.is_file()
+                           and "export AL_DECISION=stop" not in al_next.read_text())
+            state_name = "planned" if al_continue else "done"
+            state.record(sid, state=state_name, note=why)
             log = Path(state.stage(sid).get("log", ""))
             review = stage_agents.run_group_and_review(
                 output_dir, campaign_yaml.parent, cycle, sid, exit_code=0, mode="execute",
@@ -85,6 +105,8 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             if review["verdict"] == "failed":
                 state.record(sid, state="failed", note="; ".join(review["problems"]))
                 report.append((sid, "failed", "; ".join(review["problems"])))
+            elif state_name == "planned":
+                report.append((sid, "planned", f"{why}; cycle complete; next tick evaluates the AL decision"))
             else:
                 report.append((sid, "done", f"{why}; review {review['verdict']}"))
             continue
@@ -105,11 +127,16 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             if job_ids:
                 new = "submitted"
                 note = f"submitted Slurm jobs {job_ids}; downstream stages wait for collection"
-                _record_job(output_dir, sid, job_ids)
+                _record_job(output_dir, sid, job_ids, note,
+                            env_extra.get("BUDGET_RESERVATION_ID", ""))
         if new == "planned" and not st.needs_approval and not st.compute:
             new = "done"  # a CPU stage without approval is complete after its default run
         if new == "planned" and st.needs_approval:
             new = "awaiting_approval"
+        if sid == "active_learning" and current == "planned" and not execute:
+            next_cycle = output_dir / "agents" / "al-agent" / "next-cycle.env"
+            if next_cycle.is_file() and "export AL_DECISION=stop" not in next_cycle.read_text():
+                new = "planned"
         state.record(sid, state=new, exit_code=rc, mode="execute" if execute else "plan", log=str(log), note=note)
         review = stage_agents.run_group_and_review(
             output_dir, campaign_yaml.parent, cycle, sid, exit_code=rc, mode="execute" if execute else "plan",
@@ -150,11 +177,13 @@ def _submitted_job_ids(log_text: str) -> list[str]:
     return list(dict.fromkeys(matches))
 
 
-def _record_job(output_dir: Path, sid: str, job_ids: list[str]) -> None:
+def _record_job(output_dir: Path, sid: str, job_ids: list[str], note: str = "",
+                reservation_id: str = "") -> None:
     import json
     path = Path(output_dir) / "agents" / "jobs.json"
     rows = json.loads(path.read_text()) if path.is_file() else {}
-    rows[sid] = {"job_ids": job_ids, "status": "submitted"}
+    rows[sid] = {"job_ids": job_ids, "reservation_keys": [reservation_id] if reservation_id else [],
+                 "status": "submitted", "note": note}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
 
@@ -223,6 +252,8 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
         except approvals.ApprovalError as exc:
             return False, {}, str(exc)
         return True, {"MATSIM_MAX_NODE_HOURS": f"{left:g}", "ACCOUNT": own.account,
+                  "BUDGET_RESERVATION_ID": str(own.reservation or ""),
+                  "BUDGET_RESERVATION_ID": str(own.reservation or ""),
                   "BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": f"{left:g}"}, \
             f"approved by {own.approved_by} ({left:g} node-hours reserved, counted in the envelope)"
     if st.outside_envelope:
@@ -233,7 +264,9 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
         env = auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", st.node_hours)
     except approvals.ApprovalError as exc:
         return False, {}, str(exc)
-    extra = {"MATSIM_MAX_NODE_HOURS": f"{st.node_hours:g}", "ACCOUNT": env.account}
+    extra = {"MATSIM_MAX_NODE_HOURS": f"{st.node_hours:g}", "ACCOUNT": env.account,
+             "BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": f"{st.node_hours:g}",
+             "BUDGET_RESERVATION_ID": str(env.reservation or "")}
     if env.reservation:
         extra["RESERVATION"] = str(env.reservation)
     return True, extra, f"approved by {env.approved_by} (envelope, {st.node_hours:g} node-hours reserved)"

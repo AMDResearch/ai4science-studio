@@ -156,7 +156,7 @@ def main(argv=None) -> int:
             check = rec["checks"][-1]
             with state.AgentSlots(out, "active_learning", int(slot_limits.get("active_learning", 1))):
                 row = al_agent.ALAgent(cdir, out).decide(
-                    check, dft_used=int(a.dft_used), ensemble=digest, reserve=True)
+                    check, dft_used=int(a.dft_used), ensemble=digest)
             print(json.dumps({"check": check, "decision": row}, sort_keys=True))
             return 0
     return 0

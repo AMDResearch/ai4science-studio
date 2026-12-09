@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Stage defect_migration (guide step 6), PREPARE ONLY: build and validate vacancy-hop NEB workflows. Login node, CPU.
+# Stage defect_migration (guide step 6): build and validate vacancy-hop NEB workflows; DISPATCH=1 runs approved QE NEBs.
 # Generates endpoints and QE inputs for a 16-atom W-Ta-Cr-V-Hf-Mo proxy cell, one path per magnetic state: nonmagnetic,
 # ferromagnetic and two-sublattice antiferromagnetic (engine `neb prepare --magnetic-state`, same Cr survey as
 # config/campaign-lux.yaml). Each state gives its own barrier; the lowest converged path is the reference, DFT decides the
 # final moments. Relaxation/NEB energies need QE (resources.dft.enabled) and are dispatched separately after approval
-# (neb prepare --dispatch is never run here). Needs MATSIM_PSEUDO_DIR.
+# Needs MATSIM_PSEUDO_DIR. Compute dispatch is enabled only by the coordinator after a signed dft_1024_scf approval.
 # Proxy seed 2: its two Cr atoms sit on different BCC sublattices; with seed 1 both share one sublattice and no AFM exists.
 set -euo pipefail
 # shellcheck disable=SC1091
@@ -40,8 +40,45 @@ suffix() { case "$1" in V) echo pbe-spnl-kjpaw_psl.1.0.0.UPF ;; *) echo pbe-spn-
   echo "  magnetic_treatment: NM, FM and two-sublattice AFM paths (neb prepare --magnetic-state); lowest converged path is the reference"
 } > "${CFG}"
 for state in "${MAGNETIC_STATES[@]}"; do
-  matsim_agents neb prepare "${CFG}" --out "${NEB_ROOT}/${state}" --magnetic-state "${state}" 2>&1 \
-    | tee "${OUTPUT_DIR}/logs/neb-prepare-${state}.log"
-  matsim_agents neb validate "${NEB_ROOT}/${state}" 2>&1 | tee "${OUTPUT_DIR}/logs/neb-validate-${state}.log"
+  if [[ "${DISPATCH:-0}" == 1 ]]; then
+      : "${ACCOUNT:?set ACCOUNT via campaign launcher}" "${BUDGET_NODE_HOURS:?missing approved node-hour cap}"
+      : "${NEB_NODES:?set NEB_NODES explicitly in the signed migration approval}" \
+        "${NEB_WALLTIME:?set NEB_WALLTIME explicitly in the signed migration approval}"
+      [[ "${NEB_ENDPOINTS_RELAXED:-0}" == 1 ]] || {
+        echo "BLOCKED: set NEB_ENDPOINTS_RELAXED=1 only after all three endpoint sets are actually relaxed and validated" >&2
+        exit 5
+      }
+      wall_seconds="$((10#${NEB_WALLTIME:0:2} * 3600 + 10#${NEB_WALLTIME:3:2} * 60 + 10#${NEB_WALLTIME:6:2}))"
+      requested_hours="$((NEB_NODES * wall_seconds * ${#MAGNETIC_STATES[@]} / 3600))"
+      (( requested_hours <= BUDGET_NODE_HOURS )) || {
+        echo "BLOCKED: three NEB states reserve ${requested_hours} node-hours, exceeding signed cap ${BUDGET_NODE_HOURS}" >&2
+        exit 5
+      }
+    if [[ "${BUDGET_RESERVED:-0}" != 1 && "${state}" == "${MAGNETIC_STATES[0]}" ]]; then
+      PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents reserve \
+        "${STAGE_DIR}/../campaign.yaml" --output-dir "${OUTPUT_DIR}" --scope defect_migration \
+        --outside-envelope --job "defect-migration-$(date -u +%Y%m%dT%H%M%S)" \
+        --node-hours "${BUDGET_NODE_HOURS}"
+      BUDGET_RESERVED=1
+    fi
+    mkdir -p "${NEB_ROOT}/${state}"
+    printf '%s\n' "#!/usr/bin/env bash" \
+      "set -euo pipefail" \
+      "source ${STAGE_DIR}/_common.sh" \
+      "matsim_agents neb prepare ${CFG} --out ${NEB_ROOT}/${state} --magnetic-state ${state} --dispatch" \
+      > "${NEB_ROOT}/${state}/submit-neb.sh"
+    chmod +x "${NEB_ROOT}/${state}/submit-neb.sh"
+    job_id="$(sbatch --parsable -A "${ACCOUNT}" -N "${NEB_NODES}" -t "${NEB_WALLTIME}" \
+      --export="ALL,MATSIM_MAX_NODE_HOURS=$((BUDGET_NODE_HOURS / ${#MAGNETIC_STATES[@]}))" "${NEB_ROOT}/${state}/submit-neb.sh")"
+    echo "submitted job ${job_id} for ${state}"
+  else
+    matsim_agents neb prepare "${CFG}" --out "${NEB_ROOT}/${state}" --magnetic-state "${state}" 2>&1 \
+      | tee "${OUTPUT_DIR}/logs/neb-prepare-${state}.log"
+    matsim_agents neb validate "${NEB_ROOT}/${state}" 2>&1 | tee "${OUTPUT_DIR}/logs/neb-validate-${state}.log"
+  fi
 done
-echo "defect_migration (prepare only) done: ${MAGNETIC_STATES[*]} under ${NEB_ROOT}; no QE job was dispatched"
+if [[ "${DISPATCH:-0}" == 1 ]]; then
+  echo "submitted defect-migration NEB workflows: ${MAGNETIC_STATES[*]} under ${NEB_ROOT}"
+else
+  echo "defect_migration prepared: ${MAGNETIC_STATES[*]} under ${NEB_ROOT}; DISPATCH=1 requires approval"
+fi

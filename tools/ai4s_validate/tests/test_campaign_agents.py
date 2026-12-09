@@ -155,6 +155,20 @@ class CoordinatorTest(unittest.TestCase):
                 status, _ = coordinator._poll_jobs(out, "train")
                 self.assertEqual(status, "failed")
 
+    def test_al_stage_repeats_only_when_agent_requests_another_cycle(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            camp = self._campaign(tmp, {"active_learning": (0, "[]", False)})
+            out = tmp / "out"
+            (out / "agents" / "al-agent").mkdir(parents=True)
+            (out / "agents" / "al-agent" / "next-cycle.env").write_text("export AL_DECISION=grow\n")
+            stage_state = state.State(out)
+            stage_state.record("active_learning", state="done", exit_code=0)
+            campaign = graph.load(camp)
+            self.assertEqual(coordinator._tick(camp, out, plan_only=True, use_llm=False)[0][1], "planned")
+            (out / "agents" / "al-agent" / "next-cycle.env").write_text("export AL_DECISION=stop\n")
+            self.assertEqual(coordinator.ready(campaign, state.State(out), "active_learning"), (True, ""))
+
     def test_submission_log_parses_all_job_ids(self):
         self.assertEqual(coordinator._submitted_job_ids("submitted job 123456\nsubmitted: 123457\n"),
                          ["123456", "123457"])
@@ -208,6 +222,28 @@ class ApprovalTest(unittest.TestCase):
             led.consume("x", "j1", 1.5)
             self.assertAlmostEqual(led.used("x"), 5.5)
             led.reserve(appr, "j3", 2)
+
+    def test_reconcile_sacct_aggregates_jobs_against_exact_reservation(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            (out / "agents" / "approvals").mkdir(parents=True)
+            (out / "agents" / "approvals" / "envelope.yaml").write_text(
+                f"scope: envelope\napproved_by: owner\napproved_on: {dt.date.today()}\n"
+                f"expires: {dt.date.today() + dt.timedelta(days=2)}\naccount: lrn130\nmax_node_hours: 100\n")
+            (out / "agents" / "approvals" / "finetune_ensemble.yaml").write_text(
+                f"scope: finetune_ensemble\napproved_by: owner\napproved_on: {dt.date.today()}\n"
+                f"expires: {dt.date.today() + dt.timedelta(days=2)}\naccount: lrn130\nmax_node_hours: 20\n")
+            auth = approvals.Authority(out)
+            auth.reserve("finetune_ensemble", "reserve-1", 8)
+            with patch("campaign_agents.approvals.subprocess.run") as run:
+                run.side_effect = [
+                    type("R", (), {"stdout": "7200|1\n", "returncode": 0})(),
+                    type("R", (), {"stdout": "7200|1\n", "returncode": 0})(),
+                ]
+                actual = auth.reconcile_job("finetune_ensemble", "reserve-1", sacct_job=["10001", "10002"])
+            self.assertEqual(actual, 4.0)
+            self.assertEqual(auth.ledger.used("finetune_ensemble"), 4.0)
+            self.assertEqual(auth.ledger.used("envelope"), 4.0)
 
 
 class SearchTest(unittest.TestCase):
