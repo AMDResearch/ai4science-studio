@@ -10,6 +10,13 @@ CAMPAIGN="${STAGE_DIR}/../campaign.yaml"
 ALLOY="${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml"
 MODE="${AL_FANOUT_MODE:-plan}"
 [[ "${1:-}" == --worker ]] && MODE=worker
+DEMO="$(cd "${STAGE_DIR}/../../../.." && pwd)"
+FT1="${DEMO}/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-partial-20261208"
+export PW_BIN="${PW_BIN:-${DEMO}/qe-release-2a3c7844/install-gpu/bin/pw.x}"
+export PW_WRAPPER="${PW_WRAPPER:-${MATSIM_AGENTS_REPO}/deployments/lux/launchers/_qe-step-lux.sh}"
+export PSEUDO_DIR="${PSEUDO_DIR:-${MATSIM_PSEUDO_DIR:-${DEMO}/pslibrary-1.0.0-pbe-paw}}"
+export HYDRAGNN_DIR="${HYDRAGNN_DIR:-${DEMO}/HydraGNN-e4b-frozen-81d5b883}"
+export AL_REFERENCE_MANIFEST="${AL_REFERENCE_MANIFEST:-${FT1}/references/manifest.json}"
 
 case "${MODE}" in
   plan)
@@ -25,20 +32,26 @@ case "${MODE}" in
     : "${ACCOUNT:?set ACCOUNT in the site environment}"
     : "${BUDGET_RESERVED:?coordinator must reserve node-hours before execute}"
     [[ "${BUDGET_RESERVED}" == 1 ]] || { echo "BLOCKED: coordinator did not reserve the campaign node-hour budget" >&2; exit 5; }
-    mkdir -p "${OUTPUT_DIR}/logs"
-    # lrn130 allows 200 submitted jobs (array tasks count): one 200-task tier array at a time, chained.
-    after=()
+    mkdir -p "${OUTPUT_DIR}/logs" "${FANOUT}/claims"
+    # lrn130 counts queued array tasks against 200 submitted jobs: run AL_PILOTS long pilots per tier, each claiming shards.
     for tier in 54 128 250 432 1024; do
       nodes=1
       [[ "${tier}" == 1024 ]] && nodes=16
-      job="$(sbatch --parsable "${after[@]}" --array="0-199%${SLURM_ARRAY_CONCURRENCY:-20}" -A "${ACCOUNT}" \
+      job="$(sbatch --parsable --array="0-$(( ${AL_PILOTS:-20} - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
         -t "${WALLTIME:-24:00:00}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
-        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=worker" "${STAGE_DIR}/active_learning_fanout.sh")"
+        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot" "${STAGE_DIR}/active_learning_fanout.sh")"
       printf '%s %s\n' "${tier}" "${job}" >> "${FANOUT}/submitted-jobs.txt"
-      echo "submitted tier ${tier}: job ${job} (${nodes} nodes per task)"
-      after=(--dependency="afterany:${job%%;*}")
+      echo "submitted tier ${tier}: job ${job} (${AL_PILOTS:-20} pilots x ${nodes} nodes)"
+    done
+    ;;
+  pilot)
+    : "${AL_TIER:?pilot mode requires AL_TIER}"
+    for ((index = 0; index < 200; index++)); do
+      mkdir "${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}" 2>/dev/null || continue
+      AL_FANOUT_MODE=worker SLURM_ARRAY_TASK_ID="${index}" "${BASH_SOURCE[0]}" \
+        || echo "shard index ${index} tier ${AL_TIER} failed; continuing" >&2
     done
     ;;
   worker)

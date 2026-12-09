@@ -61,7 +61,7 @@ def decide(shard: dict, observations: dict, *, budget: int, floor: int, campaign
                    "label_budget": budget, "large_tier_floor": floor, "observations": observations}
         try:
             reply = llm.propose_json(
-                campaign_data, "active_learning",
+                campaign_data, "al_shard",
                 "You are the active-learning agent of ONE shard. From its own measurements only, return JSON "
                 '{"decision": "continue"|"stop", "labels_per_tier": {"<tier>": int}, "reason": str, "pillars": []}. '
                 "Spend labels where the model is most uncertain, keep every tier covered, never drop the 1,024-atom "

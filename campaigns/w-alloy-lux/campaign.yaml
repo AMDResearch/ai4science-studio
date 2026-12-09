@@ -98,6 +98,7 @@ llm:
     hpo: claude-opus-amazon
     scf_tuning: claude-opus-amazon
     active_learning: claude-opus-amazon
+    al_shard: claude-opus-amazon     # the 200 per-shard agents; claude-haiku-amazon cuts their MAG cost
 
 resources:
   dft:

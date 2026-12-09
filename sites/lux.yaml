@@ -77,6 +77,16 @@ containers:
 # MATSIM_VLLM_KEY_FILE. Only the key length is ever printed.
 llm:
   bindings:
+    claude-haiku-amazon:
+      description: Claude Haiku 5.5 on Amazon Bedrock through the AmSC Model Access Gateway (MAG).
+      provider: mag
+      model: claude-haiku-5-5@amazon
+      base_url:
+        env: MATSIM_MAG_BASE_URL
+        default: "https://mag.genesis.americansciencecloud.org/v1"
+      max_tokens: 32768
+      key: {env: AMSC_TOKEN}
+      verified: false     # listed by MAG /v1/models 2026-12-08; not yet called
     claude-opus-amazon:
       description: Claude Opus 5.5 on Amazon Bedrock through the AmSC Model Access Gateway (MAG).
       provider: mag
