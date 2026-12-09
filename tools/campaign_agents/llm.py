@@ -133,6 +133,17 @@ def _invoke_bounded(campaign_data: dict, role: str, messages, *, attempts: int =
     raise last
 
 
+def _history(role: str) -> dict | None:
+    out = os.environ.get("OUTPUT_DIR") or os.environ.get("CAMPAIGN_ROOT")
+    if not out or os.environ.get("MATSIM_LLM_NO_HISTORY") == "1":
+        return None
+    from .lessons import context
+    try:
+        return context(Path(out), role)
+    except Exception:  # noqa: BLE001 - history is advice; a request never fails for it
+        return None
+
+
 def _llm_event(role: str, started: float, **fields) -> None:
     root = os.environ.get("CAMPAIGN_ROOT") or os.environ.get("OUTPUT_DIR")
     if root:
@@ -163,6 +174,11 @@ def propose_json(campaign_data: dict, role: str, system: str, user: str, *, camp
 
     Raises ValueError if the reply holds no JSON object or cites no pillar."""
     base, digest = pillars(campaign_dir or Path(campaign_data["_campaign_dir"]), role)
+    history = _history(role)
+    if history is not None:
+        system += ("\nHISTORY: the user message ends with this role's outcomes from earlier cycles and sibling "
+                   "branches, and the campaign evidence. Learn from them; earlier cycles may have another composition.")
+        user = f"{user}\n\nHISTORY:\n{json.dumps(history, sort_keys=True, default=str)}"
     messages = [("system", base + "\nTASK:\n" + system), ("user", user)]
     started = time.monotonic()
     try:
@@ -181,4 +197,6 @@ def propose_json(campaign_data: dict, role: str, system: str, user: str, *, camp
     if not out.get("pillars"):
         raise ValueError(f"{role}: the reply cites no pillar (agent-pillars.yaml reply rule)")
     out["_pillars_sha256"] = digest
+    if history is not None:
+        out["_history_sha256"] = history["sha256"]
     return out

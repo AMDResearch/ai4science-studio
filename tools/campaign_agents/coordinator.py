@@ -78,9 +78,14 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             job_row = json.loads(jobs_path.read_text()).get(sid, {}) if jobs_path.is_file() else {}
             reservations = job_row.get("reservation_keys", [])
             if status in ("failed", "completed"):
-                events.job_record(output_dir, sid, job_row.get("job_ids", []), end_state=status,
-                                  reserved=float(env_reserved) if (env_reserved := job_row.get("node_hours")) else None,
-                                  declared=st.node_hours, resubmits=int(job_row.get("resubmits", 0)))
+                rec = events.job_record(output_dir, sid, job_row.get("job_ids", []), end_state=status,
+                                        reserved=float(env_reserved) if (env_reserved := job_row.get("node_hours")) else None,
+                                        declared=st.node_hours, resubmits=int(job_row.get("resubmits", 0)))
+                if rec:
+                    from . import lessons
+                    lessons.record(output_dir, "operations", "job", stage=sid, outcome=status,
+                                   **{k: rec.get(k) for k in ("node_hours_used", "node_hours_reserved",
+                                                              "queue_wait_h", "run_h", "resubmits")})
                 if status == "failed":
                     events.emit(output_dir, "job_failed", stage=sid, why=why[:300], signature=events.signature(why))
             if status == "failed" and _resubmittable(campaign, output_dir, sid, why):

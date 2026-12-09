@@ -130,7 +130,8 @@ def trial_table(trials: Trials) -> list[dict]:
 
 
 def llm_batch(space: Space, trials: Trials, *, campaign_data: dict, role: str, objective: str, n: int,
-              agent: dict | None = None, exclude: list[dict] | None = None) -> list[dict]:
+              agent: dict | None = None, exclude: list[dict] | None = None,
+              earlier: list[dict] | None = None) -> list[dict]:
     """Ask the role's model for up to n configs; every one is validated. Returns (config, reason) dicts."""
     from . import llm
 
@@ -142,6 +143,8 @@ def llm_batch(space: Space, trials: Trials, *, campaign_data: dict, role: str, o
     )
     payload = {"objective": objective, "knobs": space.raw.get("search"), "fixed": space.fixed,
                "trials_so_far": table, "batch_size": n}
+    if earlier:
+        payload["trials_in_earlier_cycles"] = earlier  # other composition possible: weigh, do not copy
     if agent:
         payload["agent"] = agent
         payload["already_proposed_by_other_agents"] = exclude or []

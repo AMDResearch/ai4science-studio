@@ -26,7 +26,7 @@ import shlex
 import subprocess
 from pathlib import Path
 
-from . import approvals, search
+from . import approvals, lessons, search
 from .agent_log import AgentLog
 
 MONITORS = ["trial status (trials.jsonl)", "best validation loss per trial (trainer log)",
@@ -114,7 +114,8 @@ class HPO:
             try:
                 got = search.llm_batch(self.space, self.trials, campaign_data=campaign_data, role="hpo",
                                        objective=OBJECTIVE, n=per_agent, agent=agent,
-                                       exclude=[p["config"] for p in picks])
+                                       exclude=[p["config"] for p in picks],
+                                       earlier=lessons.earlier_trials(self.output_dir, "finetune-hpo/trials.jsonl"))
             except Exception as exc:  # noqa: BLE001 - one agent failing must not stop the others
                 print(f"HPO agent {agent['agent_id']}: LLM proposal failed ({type(exc).__name__}: {exc})")
                 continue
@@ -179,6 +180,9 @@ class HPO:
             if BEST_EPOCH.search(text):
                 status, metrics = assess(text)
                 self.trials.add({"trial": row["trial"], "status": status, "metrics": metrics})
+                lessons.record(self.output_dir, "hpo", "trial", outcome=status, config=row.get("config"),
+                               seed=row.get("seed"), **{k: metrics.get(k) for k in
+                                                        ("score", "best_val_loss", "best_epoch", "epochs", "spikes")})
                 n += 1
             elif DIVERGED in text:
                 self.trials.add({"trial": row["trial"], "status": "diverged", "metrics": {"error": text[-400:]}})
@@ -209,6 +213,9 @@ class HPO:
             baseline is None or winner is baseline
             or baseline["mean_val_loss"] - winner["mean_val_loss"] > (winner["half_range"] or 0)
         )
+        lessons.record(self.output_dir, "hpo", "winner", outcome="confirmed" if confirmed else "unconfirmed",
+                       config=winner["config"], score=winner["mean_val_loss"], n_seeds=winner["n_seeds"],
+                       baseline_score=baseline and baseline["mean_val_loss"])
         record = {"winner": winner, "baseline": baseline, "confirmed": confirmed, "ranking": scored[:5],
                   "note": "mean_val_loss is the score (per-term validation RMSE over epoch 1, averaged); "
                           "stage 12 is still the gate. "

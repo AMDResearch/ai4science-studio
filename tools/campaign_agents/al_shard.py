@@ -172,7 +172,13 @@ def run_cycle(plan: dict, observations: dict[str, dict], *, cycle: int, output_d
         futures = [pool.submit(decide, s, observations.get(s["shard_id"], {}), budget=budget, floor=floor,
                                campaign_data=campaign_data, campaign_dir=campaign_dir, use_llm=use_llm)
                    for s in todo]
+        from . import lessons
         for future in futures:
-            store.put(cycle, future.result())
+            row = future.result()
+            store.put(cycle, row)
+            lessons.record(output_dir, "al_shard", "split", outcome=row["decision"], shard=row["shard"],
+                           al_cycle=cycle, source=row["source"], labels_per_tier=row["labels_per_tier"],
+                           observations={k: v for k, v in (row.get("observations") or {}).items()
+                                         if isinstance(v, (int, float, bool))})
     return {"cycle": cycle, "shards": len(plan["shards"]), "ran_now": len(todo), "decisions": store.summary(cycle),
             "store": str(store.path)}

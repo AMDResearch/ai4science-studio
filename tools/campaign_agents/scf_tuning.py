@@ -21,7 +21,7 @@ from pathlib import Path
 
 import yaml
 
-from . import approvals, search
+from . import approvals, lessons, search
 from .agent_log import AgentLog
 
 MONITORS = ["pw.x convergence at conv_thr 1e-9 per frame", "wall time and SCF iterations per frame",
@@ -111,6 +111,7 @@ class SCFTuning:
             try:
                 good = [p for p in search.llm_batch(
                     self.space, trials, campaign_data=campaign_data, role="scf_tuning", n=n,
+                    earlier=lessons.earlier_trials(self.root.parent, f"scf-tuning/{group}/trials.jsonl"),
                     objective=f"minimise median wall time to a converged SCF at conv_thr 1e-9 for group {group}; "
                               "every frame must converge and match the baseline energy and forces") if "config" in p]
                 if good:
@@ -171,6 +172,9 @@ class SCFTuning:
                            for f in per_frame],
                 "forces": [f["forces"] for f in per_frame],
             }})
+            lessons.record(self.root.parent, "scf_tuning", "trial", group=group, config=row.get("config"),
+                           outcome="converged" if all(f["converged"] for f in per_frame) else "not_converged",
+                           max_iterations=max((f["iterations"] or 0) for f in per_frame))
             n += 1
         return n
 

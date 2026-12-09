@@ -1595,6 +1595,77 @@ class SubmissionContractTest(unittest.TestCase):
                                 for r in led._rows()))
 
 
+
+class AgentHistoryTest(unittest.TestCase):
+    @staticmethod
+    def _run(root, cycle, branch):
+        run = Path(root) / "hypotheses" / f"cycle-{cycle:03d}" / branch / "run"
+        (run / "agents").mkdir(parents=True, exist_ok=True)
+        return run
+
+    def test_lessons_from_cycle_1_reach_cycle_2_and_sibling_branches(self):
+        from campaign_agents import lessons
+        with tempfile.TemporaryDirectory() as d:
+            c1 = self._run(d, 1, "H00")
+            lessons.record(c1, "hpo", "trial", outcome="diverged", config={"lr": 1e-4}, best_epoch=1)
+            lessons.record(c1, "hpo", "trial", outcome="done", config={"lr": 3e-5}, score=0.4)
+            lessons.record(self._run(d, 1, "H03"), "hpo", "trial", outcome="done", config={"lr": 1e-5}, score=0.5)
+            ctx = lessons.context(self._run(d, 2, "H00"), "hpo")
+            self.assertEqual(ctx["current"], {"cycle": 2, "branch": "H00"})
+            self.assertEqual(ctx["lessons_total"], 3)
+            self.assertEqual({(r["cycle"], r["branch"]) for r in ctx["lessons"]}, {(1, "H00"), (1, "H03")})
+            self.assertEqual(ctx["aggregate"]["outcomes"]["trial"], {"diverged": 1, "done": 2})
+            self.assertTrue(ctx["sha256"])
+
+    def test_history_is_bounded_and_keeps_aggregates_of_trimmed_rows(self):
+        from campaign_agents import lessons
+        with tempfile.TemporaryDirectory() as d:
+            run = self._run(d, 1, "H00")
+            for i in range(500):
+                lessons.record(run, "al_shard", "split", outcome="continue", shard=f"T{i % 20:02d}",
+                               labels_per_tier={"54": 40, "1024": 8}, observations={"uncertainty": i / 500})
+            ctx = lessons.context(run, "al_shard")
+            self.assertLessEqual(len(json.dumps(ctx, default=str).encode()), lessons.MAX_BYTES + 100)
+            self.assertLessEqual(len(ctx["lessons"]), lessons.MAX_ROWS)
+            self.assertEqual(ctx["aggregate"]["outcomes"]["split"], {"continue": 500})
+
+    def test_earlier_cycles_trials_are_given_to_the_search_but_not_this_cycles(self):
+        from campaign_agents import lessons
+        with tempfile.TemporaryDirectory() as d:
+            for cycle, status in ((1, "diverged"), (2, "done")):
+                p = self._run(d, cycle, "H00") / "finetune-hpo" / "trials.jsonl"
+                p.parent.mkdir(parents=True)
+                p.write_text(json.dumps({"trial": 0, "config": {"lr": cycle}, "status": status,
+                                         "metrics": {"score": 0.3, "note": "text dropped"}}) + "\n")
+            earlier = lessons.earlier_trials(self._run(d, 2, "H00"), "finetune-hpo/trials.jsonl")
+            self.assertEqual([(r["cycle"], r["status"]) for r in earlier], [(1, "diverged")])
+            self.assertEqual(earlier[0]["metrics"], {"score": 0.3})
+
+    def test_every_llm_request_carries_the_role_history(self):
+        from campaign_agents import lessons, llm
+        with tempfile.TemporaryDirectory() as d:
+            run = self._run(d, 2, "H01")
+            lessons.record(self._run(d, 1, "H00"), "hpo", "winner", outcome="confirmed", score=0.2)
+            seen = {}
+
+            def invoke(data, role, messages):
+                seen["user"] = messages[1][1]
+                return type("R", (), {"content": '{"ok": 1, "pillars": ["P1"]}'})()
+
+            with patch.dict(os.environ, {"OUTPUT_DIR": str(run)}), \
+                    patch.object(llm, "pillars", lambda *a: ("BASE", "sha")), \
+                    patch.object(llm, "_invoke_bounded", side_effect=invoke):
+                out = llm.propose_json({"_campaign_dir": d}, "hpo", "task", "{}")
+            history = json.loads(seen["user"].split("HISTORY:\n", 1)[1])
+            self.assertEqual(history["lessons"][0]["kind"], "winner")
+            self.assertEqual(out["_history_sha256"], history["sha256"])
+            with patch.dict(os.environ, {"OUTPUT_DIR": str(run), "MATSIM_LLM_NO_HISTORY": "1"}), \
+                    patch.object(llm, "pillars", lambda *a: ("BASE", "sha")), \
+                    patch.object(llm, "_invoke_bounded", side_effect=invoke):
+                out = llm.propose_json({"_campaign_dir": d}, "hpo", "task", "{}")
+            self.assertNotIn("HISTORY:", seen["user"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

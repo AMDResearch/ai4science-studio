@@ -116,6 +116,11 @@ def run_group_and_review(output_dir: Path, campaign_dir: Path, cycle: int, sid: 
                                      {**review, "group_assessment": group_assessment}, campaign_dir)
     review["scientific_assessments"] = {"group": group_assessment, "reviewer": reviewer_assessment,
                                         "hard_gate": review["verdict"]}
+    if mode == "execute":
+        from . import lessons
+        for role, a in ((group, group_assessment), ("reviewer", reviewer_assessment)):
+            lessons.record(output_dir, role, "stage_review", stage=sid, outcome=review["verdict"],
+                           assessment=(a or {}).get("assessment"), problems=review.get("problems") or None)
     rules = ([{"rule": "stage exit code", "threshold": 0, "observed": exit_code, "passed": exit_code == 0}]
              + [{"rule": "expected output exists (execute mode)", "threshold": p, "observed":
                  "missing" if p in review["evidence"].get("outputs_missing", []) else "present",

@@ -91,6 +91,9 @@ class ALAgent:
         choice.update({"cycle": len(self.history()) + 1, "allowed": [list(x) for x in allowed]})
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "cycle-selection.json").write_text(json.dumps(choice, indent=2, sort_keys=True) + "\n")
+        from . import lessons
+        lessons.record(self.output_dir, "active_learning", "tier_choice", outcome=choice.get("reason", "")[:40],
+                       tier_sites=choice.get("tier_sites"), temperature_K=choice.get("temperature_K"))
         return choice
 
     def stopped(self) -> bool:
@@ -140,6 +143,10 @@ class ALAgent:
             "next_max_dft": nxt["max_dft"] if decision != "stop" else None,
         }
         append_jsonl(self.log, row)
+        from . import lessons
+        lessons.record(self.output_dir, "active_learning", "cycle_decision", outcome=decision,
+                       dft_used=int(dft_used), dft_total=total, n_above_target=check.get("n_above_target"),
+                       missed_fraction=check.get("missed_fraction"), fails=bool(check.get("fails")))
         self._write_env(row)
         limits = {**self.cfg["stop"], "ceiling": g["max_dft_ceiling"]}
         AgentLog(self.output_dir, "al", MONITORS, campaign_dir=self.campaign_dir).write(
