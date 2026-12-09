@@ -2,7 +2,7 @@
 # Hypothesis driver: ticks every branch every DRIVER_INTERVAL_S seconds. Exits (no requeue) when the last cycle is
 # scored, when no branch changed state for DRIVER_IDLE_TICKS ticks (blocked: a person acts), or after
 # DRIVER_MAX_REQUEUES requeues. Submit from the ai4science-studio checkout:
-#   sbatch -A lrn130 -p batch -N 1 -t 24:00:00 -J walloy-hypotheses-driver --requeue \
+#   sbatch -A lrn130 -p batch -N 1 --gpus-per-node=1 -t 24:00:00 -J walloy-hypotheses-driver --requeue \
 #     -o ../runs/walloy-full-campaign-20261208/logs/hypotheses-driver-%j.out campaigns/w-alloy-lux/deployments-lux/run-hypotheses-driver.sh
 set -euo pipefail
 source "${HOME}/.bashrc" >/dev/null 2>&1 || true
