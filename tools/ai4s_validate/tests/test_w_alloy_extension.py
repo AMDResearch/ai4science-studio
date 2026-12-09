@@ -782,3 +782,25 @@ def test_driver_and_watchdog_take_the_run_from_campaign_id_not_a_fixed_path():
     for name in ("run-hypotheses-driver.sh", "driver-watchdog.sh"):
         text = (CAMP / "deployments-lux" / name).read_text()
         assert "CAMPAIGN_ID:?" in text and "walloy-full-campaign-20261208" not in text, name
+
+
+def test_driver_refuses_a_changed_python_environment(tmp_path):
+    import subprocess
+
+    drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
+    body = drv.split("<<'PY' || env_rc=$?\n", 1)[1].split("\nPY\n", 1)[0]
+    script = tmp_path / "manifest.py"
+    script.write_text(body + "\n")
+    root = tmp_path / "run"
+    (root / "logs").mkdir(parents=True)
+    fake = tmp_path / "py.sh"
+    def run(pkgs):
+        fake.write_text("#!/bin/sh\nprintf '%s\\n' " + " ".join(pkgs) + "\n")  # called as: py -m pip freeze
+        fake.chmod(0o755)
+        return subprocess.run([sys.executable, str(script), str(root), str(tmp_path), str(tmp_path), "r", str(fake)],
+                              capture_output=True, text=True).returncode
+    assert run(["a==1", "b==2"]) == 0
+    assert run(["a==1", "b==2"]) == 0
+    assert run(["a==1", "b==3"]) == 3
+    assert "b==3" in (root / "logs" / "env-drift.diff").read_text()
+    assert "DRIVER_ALLOW_ENV_DRIFT" in drv and '> "${root}/STOP"' in drv

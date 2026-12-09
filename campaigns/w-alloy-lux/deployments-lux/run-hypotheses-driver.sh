@@ -52,7 +52,8 @@ cleanup() {
 trap cleanup EXIT
 
 # Run manifest: what produced this run, appended on every driver start.
-"${MATSIM_PY}" - "${root}" "${repo}" "${engine}" "${run_id}" "${MATSIM_PY}" <<'PY'
+env_rc=0
+"${MATSIM_PY}" - "${root}" "${repo}" "${engine}" "${run_id}" "${MATSIM_PY}" <<'PY' || env_rc=$?
 import datetime, hashlib, json, pathlib, subprocess, sys
 root, repo, engine, run_id, py = sys.argv[1:]
 def git(d, *a): return subprocess.run(["git", "-C", d, *a], capture_output=True, text=True).stdout.strip()
@@ -63,10 +64,40 @@ row = {"at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="se
        "engine_commit": git(engine, "rev-parse", "HEAD"), "python": py,
        "pip_freeze_sha256": hashlib.sha256(freeze.encode()).hexdigest(),
        "approvals_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(appr.glob("*.yaml"))}}
+# The shared venv cannot be rebuilt (local HPC builds), so it is guarded: the first start's freeze is the baseline.
+mpath = pathlib.Path(root, "run-manifest.jsonl")
+first = next((json.loads(x) for x in (mpath.read_text().splitlines() if mpath.is_file() else []) if x.strip()), None)
+base = pathlib.Path(root, "pip-freeze.first.txt")
+if first is None:
+    base.write_text(freeze)
+drift = first is not None and first.get("pip_freeze_sha256") != row["pip_freeze_sha256"]
+if drift:
+    import difflib
+    old = base.read_text().splitlines() if base.is_file() else []
+    diff = difflib.unified_diff(old, freeze.splitlines(), "first start", "this start", lineterm="")
+    pathlib.Path(root, "logs", "env-drift.diff").write_text("\n".join(diff) + "\n")
+    row["env_drift_from"] = first.get("pip_freeze_sha256")
 pathlib.Path(root, "pip-freeze.txt").write_text(freeze)
-with open(pathlib.Path(root, "run-manifest.jsonl"), "a") as fh:
+with open(mpath, "a") as fh:
     fh.write(json.dumps(row, sort_keys=True) + "\n")
+sys.exit(3 if drift else 0)
 PY
+if [[ "${env_rc}" == 3 ]]; then
+  msg="Python environment changed since the campaign's first start: ${root}/logs/env-drift.diff"
+  if [[ "${DRIVER_ALLOW_ENV_DRIFT:-0}" == 1 ]]; then
+    echo "WARNING: ${msg}; continuing (DRIVER_ALLOW_ENV_DRIFT=1)" >&2
+  else
+    # STOP keeps the watchdog from restarting into the same refusal; remove it once the change is accepted.
+    printf 'env drift %s\n%s\naccept: DRIVER_ALLOW_ENV_DRIFT=1, or restore the venv; then rm this file\n' \
+      "$(date -u +%FT%TZ)" "${msg}" > "${root}/STOP"
+    to="${DRIVER_MAIL_TO:-$(git -C "${repo}" config user.email 2>/dev/null)}"
+    [[ -z "${to}" ]] || printf 'Subject: [%s] driver refused: Python environment changed\n\n%s\n' "${campaign_id}" \
+      "${msg}" | /usr/sbin/sendmail -t "${to}" 2>/dev/null || true
+    echo "FAIL: ${msg}; wrote ${root}/STOP" >&2; exit 8
+  fi
+elif [[ "${env_rc}" != 0 ]]; then
+  echo "FAIL: run manifest step exited ${env_rc}" >&2; exit "${env_rc}"
+fi
 
 # The driver's own node-hours go through the ledger like any stage (scope driver, settled at exit).
 if [[ -n "${SLURM_JOB_ID:-}" ]]; then
