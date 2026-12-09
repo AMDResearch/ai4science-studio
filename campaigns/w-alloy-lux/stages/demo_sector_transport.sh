@@ -45,11 +45,18 @@ if [ -z "${SEEDS_DIR}" ]; then
   SEEDS_DIR="${DEMO}/seeds"
   rm -rf "${SEEDS_DIR}"; mkdir -p "${SEEDS_DIR}"
   for seed in $(seq 1 "${DEMO_SEEDS:-1}"); do
+    started="$(date +%s)"
+    rc=0
     ( source "${OMC_ENV}/activate.sh"
       export OPENMC_CROSS_SECTIONS OPENMC_CHAIN_FILE
       python -I "${SCRIPTS}/run_demo_sector.py" --geometry "${DEMO}/geometry" --out "${SEEDS_DIR}/seed-${seed}" --seed "${seed}" \
         --particles "${DEMO_PARTICLES:-20000}" --batches "${DEMO_BATCHES:-20}" "${ARMOUR[@]}" ) > "${LOGS}/demo-sector-transport-seed-${seed}.log" 2>&1 \
-      || { echo "FAIL: transport failed for seed ${seed} (see ${LOGS}/demo-sector-transport-seed-${seed}.log):"; tail -5 "${LOGS}/demo-sector-transport-seed-${seed}.log"; exit 1; }
+      || rc=$?
+    printf '%s %s %s %s\n' "${started}" "$(date +%s)" "${rc}" "${LOGS}/demo-sector-transport-seed-${seed}.log" > "${SEEDS_DIR}/seed-${seed}.timing"
+    if ((rc)); then
+      echo "FAIL: transport failed for seed ${seed} (see ${LOGS}/demo-sector-transport-seed-${seed}.log):"
+      tail -5 "${LOGS}/demo-sector-transport-seed-${seed}.log"; exit 1
+    fi
   done
 fi
 

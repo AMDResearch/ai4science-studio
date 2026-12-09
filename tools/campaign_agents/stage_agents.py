@@ -19,7 +19,7 @@ import yaml
 
 from .agent_log import AgentLog
 
-GROUP_MONITORS = ["stage exit code and log (agents/stage-logs/<stage>.<mode>.log)",
+GROUP_MONITORS = ["stage exit code and log (agents/stage-logs/<stage>.<mode>.<attempt>.log)",
                   "declared stage outputs (config/stage-agents-lux.yaml)", "required and forbidden log patterns"]
 REVIEWER_MONITORS = ["group-agent verdicts", "stage outputs and their age vs the stage run", "agent logs"]
 CLERK_MONITORS = ["stages waiting for approval", "stage description and cost notes (campaign.yaml)",
@@ -80,7 +80,7 @@ def assess(campaign_data: dict | None, role: str, review: dict, campaign_dir: Pa
     if reply.get("assessment") not in {"supported", "exploratory", "insufficient"}:
         raise ValueError(f"{role}: invalid scientific assessment category")
     if not isinstance(reply.get("summary"), str) or not isinstance(reply.get("limitations"), list):
-        raise ValueError(f"{role}: assessment requires summary and limitations")
+        raise TypeError(f"{role}: assessment requires summary and limitations")
     if not isinstance(reply.get("recommended_next_stage"), str) or not reply.get("pillars"):
         raise ValueError(f"{role}: assessment requires next stage and cited pillars")
     return reply
@@ -115,7 +115,6 @@ def run_group_and_review(output_dir: Path, campaign_dir: Path, cycle: int, sid: 
                                      {**review, "group_assessment": group_assessment}, campaign_dir)
     review["scientific_assessments"] = {"group": group_assessment, "reviewer": reviewer_assessment,
                                         "hard_gate": review["verdict"]}
-    note = f"{group_assessment['assessment']}: {group_assessment['summary']}" if group_assessment else None
     rules = ([{"rule": "stage exit code", "threshold": 0, "observed": exit_code, "passed": exit_code == 0}]
              + [{"rule": "expected output exists (execute mode)", "threshold": p, "observed":
                  "missing" if p in review["evidence"].get("outputs_missing", []) else "present",

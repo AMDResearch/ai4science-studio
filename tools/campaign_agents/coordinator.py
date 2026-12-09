@@ -211,14 +211,36 @@ def _poll_jobs(output_dir: Path, sid: str) -> tuple[str, str]:
         return "failed", f"no Slurm job IDs recorded for submitted stage {sid}"
     states = []
     for job in jobs:
-        result = subprocess.run(["sacct", "-X", "-n", "-P", "-j", str(job), "--format=State"],
-                                capture_output=True, text=True)
+        result = subprocess.run(["sacct", "-X", "-n", "-P", "-j", str(job),
+                                 "--format=State,ElapsedRaw,AllocNodes"],
+                                capture_output=True, text=True, check=False)
         if result.returncode:
             return "submitted", f"waiting for sacct job {job}: {result.stderr.strip()}"
-        values = [line.strip().split("+", 1)[0].upper() for line in result.stdout.splitlines() if line.strip()]
-        if not values:
+        allocations = []
+        for line in result.stdout.splitlines():
+            if not line.strip():
+                continue
+            fields = line.strip().split("|")
+            if len(fields) != 3:
+                return "submitted", f"waiting for sacct timing for job {job}"
+            state, elapsed, nodes = fields
+            try:
+                allocations.append({"state": state.split("+", 1)[0].upper(),
+                                    "wall_seconds": int(elapsed), "nodes": int(nodes)})
+            except ValueError:
+                return "submitted", f"waiting for sacct timing for job {job}"
+        if not allocations:
             return "submitted", f"job {job} is not yet visible in sacct"
-        states.extend(values)
+        states.extend(row["state"] for row in allocations)
+        if not any(row["state"] in {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "SUSPENDED",
+                                      "REQUEUED", "REQUEUE_HOLD", "REQUEUE_FED", "RESIZING", "SIGNALING",
+                                      "STAGE_OUT"} for row in allocations):
+            timing = Path(output_dir) / "agents" / "performance" / "slurm" / sid / f"{job}.json"
+            timing.parent.mkdir(parents=True, exist_ok=True)
+            if not timing.exists():
+                timing.write_text(json.dumps({"stage": sid, "job_id": str(job), "allocations": allocations,
+                                              "node_hours": sum(row["wall_seconds"] * row["nodes"] / 3600
+                                                                for row in allocations)}, indent=2) + "\n")
     active = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "SUSPENDED", "REQUEUED", "REQUEUE_HOLD",
               "REQUEUE_FED", "RESIZING", "SIGNALING", "STAGE_OUT"}
     if any(item in active for item in states):

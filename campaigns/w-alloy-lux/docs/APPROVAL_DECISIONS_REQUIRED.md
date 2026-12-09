@@ -40,7 +40,7 @@ Also record: account (`csc709` is the launcher default; `ven136`, `lrn130` are a
 
 NEB (`defect_migration`) is not approved by Decision 1: its endpoints are relaxed 1,024-atom cells and its cost is open.
 
-Budget (owner, 2026-12-08): every 1,024-atom run counts against the campaign envelope total of 15,000 node-hours. Each
+Budget (owner, 2026-12-09): every 1,024-atom run counts against the campaign envelope total of 20,000 node-hours. Each
 run still needs its own approval (`agents/approvals/dft_1024_scf.yaml`); a reservation that would take the envelope
 past its total is refused.
 

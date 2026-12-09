@@ -64,6 +64,27 @@ class HandoffTest(unittest.TestCase):
                                       "AL_N_SELECT": "200"})
 
 
+class StageLogTest(unittest.TestCase):
+    def test_repeated_stage_launches_keep_both_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            logs = root / "stage-logs"
+            command = ["sh", "-c", "printf 'stage output\\n'"]
+            with patch.object(launch, "LAUNCHER", command[0]), patch.object(launch.subprocess, "run") as run:
+                def emit(_cmd, *, stdout, **_kwargs):
+                    stdout.write(f"attempt {run.call_count}\n")
+                    return type("Result", (), {"returncode": 0})()
+
+                run.side_effect = emit
+                _, first = launch.run_stage(CAMP / "campaign.yaml", "setup", output_dir=root,
+                                            execute=False, log_dir=logs)
+                _, second = launch.run_stage(CAMP / "campaign.yaml", "setup", output_dir=root,
+                                             execute=False, log_dir=logs)
+            self.assertNotEqual(first, second)
+            self.assertEqual(first.read_text(), "attempt 1\n")
+            self.assertEqual(second.read_text(), "attempt 2\n")
+
+
 class CoordinatorTest(unittest.TestCase):
     def _campaign(self, tmp: Path, scripts: dict[str, int], extra=None, outputs=None) -> Path:
         lines = ["schema_version: '2'", "name: t", "site: lux", "stages:"]
@@ -157,13 +178,17 @@ class CoordinatorTest(unittest.TestCase):
             coordinator._record_job(out, "train", ["123456"])
             with patch("campaign_agents.coordinator.subprocess.run") as run:
                 run.return_value.returncode = 0
-                run.return_value.stdout = "RUNNING\n"
+                run.return_value.stdout = "RUNNING|10|2\n"
                 status, _ = coordinator._poll_jobs(out, "train")
                 self.assertEqual(status, "running")
-                run.return_value.stdout = "COMPLETED\n"
+                self.assertFalse((out / "agents/performance/slurm/train/123456.json").exists())
+                run.return_value.stdout = "COMPLETED|120|2\n"
                 status, _ = coordinator._poll_jobs(out, "train")
                 self.assertEqual(status, "completed")
-                run.return_value.stdout = "TIMEOUT\n"
+                timing = json.loads((out / "agents/performance/slurm/train/123456.json").read_text())
+                self.assertEqual(timing["allocations"][0]["wall_seconds"], 120)
+                self.assertAlmostEqual(timing["node_hours"], 240 / 3600)
+                run.return_value.stdout = "TIMEOUT|120|2\n"
                 status, _ = coordinator._poll_jobs(out, "train")
                 self.assertEqual(status, "failed")
 
@@ -529,7 +554,9 @@ class HypothesisLevelTest(unittest.TestCase):
                 patch("campaign_agents.llm.propose_json", side_effect=fake_llm):
             root = Path(d)
             initial = hypotheses.validate(self.H, 2)
-            r = hypotheses.advance(CAMP / "campaign.yaml", root, campaign_data={}, count=2, max_concurrent=2,
+            r = hypotheses.advance(CAMP / "campaign.yaml", root,
+                                   campaign_data={"active_learning": {"max_hypothesis_cycles": 3}},
+                                   count=2, max_concurrent=2,
                                    use_llm=True, initial=initial)
             self.assertEqual(sorted(r["branches"]), ["H00", "H01"])
             self.assertEqual(r["opened_cycle"], 2)
@@ -1046,7 +1073,7 @@ class EnvelopeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
             self._envelope(out, total=15001)
-            with self.assertRaisesRegex(approvals.ApprovalError, "campaign ceiling 15000"):
+            with self.assertRaisesRegex(approvals.ApprovalError, "campaign ceiling 20000"):
                 approvals.load(out, "envelope")
 
     def test_own_approval_wins_and_campaign_marks_the_dft_stages_outside(self):

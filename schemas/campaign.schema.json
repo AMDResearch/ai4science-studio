@@ -84,7 +84,7 @@
       "additionalProperties": false,
       "required": ["max_node_hours"],
       "properties": {
-        "max_node_hours": {"const": 15000}
+        "max_node_hours": {"const": 20000}
       }
     },
     "agents": {
@@ -122,6 +122,7 @@
         "hpo_agents": {"type": "integer", "minimum": 1},
         "max_concurrent_llm_agents": {"type": "integer", "minimum": 1, "description": "Shard LLM agents in flight at once; cap it at the MAG rate limit."},
         "hypotheses_per_cycle": {"type": "integer", "minimum": 1, "description": "Composition hypotheses per cycle; each is a full campaign branch."},
+        "max_hypothesis_cycles": {"type": "integer", "minimum": 1, "description": "Hard limit on full-campaign hypothesis cycles."},
         "max_concurrent_hypotheses": {"type": "integer", "minimum": 1, "description": "Hypothesis branches advanced at once."},
         "large_tier_label_floor": {"type": "integer", "minimum": 0, "description": "Minimum 1,024-atom labels per shard per cycle (pillar P11)."},
         "execution": {"enum": ["automatic"]}

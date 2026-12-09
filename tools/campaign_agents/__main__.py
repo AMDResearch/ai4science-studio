@@ -33,7 +33,10 @@ def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path
     from ase.io import read
     from matsim_agents.backends.mlip.calculator import build_ensemble
     from matsim_agents.workflows.active_learning.candidates import Candidate
-    from matsim_agents.workflows.active_learning.uncertainty import _forces_from, score_ensemble
+    from matsim_agents.workflows.active_learning.uncertainty import (
+        _forces_from,
+        score_ensemble,
+    )
 
     al = campaign.path.parent / "config" / "al.yaml"
     raw = yaml.safe_load(al.read_text())["mlip"]
@@ -50,7 +53,7 @@ def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="campaign_agents", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq", "reserve", "al-select", "al-shards",
+    ap.add_argument("command", choices=["status", "performance", "tick", "hpo", "scf", "uq", "reserve", "al-select", "al-shards",
                                         "hypotheses"])
     ap.add_argument("campaign")
     ap.add_argument("args", nargs="*")
@@ -73,6 +76,10 @@ def main(argv=None) -> int:
     campaign = graph.load(campaign_yaml)
     cdir = campaign_yaml.parent
     slot_limits = campaign.data.get("agents", {}).get("max_concurrent_per_task", {})
+    if a.command == "performance":
+        from .performance import collect
+        print(json.dumps(collect(out), indent=2, sort_keys=True))
+        return 0
     if a.command == "reserve":
         if not a.scope or a.node_hours is None or a.node_hours <= 0:
             ap.error("reserve needs --scope and a positive --node-hours")
@@ -101,7 +108,6 @@ def main(argv=None) -> int:
         al = campaign.data["active_learning"]
         fanout = Path(a.data or out / "active-learning-fanout")
         plan = json.loads((fanout / "fanout-plan.json").read_text())
-        obs_path = fanout / "observations.json"
         cycle = int((a.args or ["1"])[0])
         observations = al_shard.collect(plan, fanout) if cycle > 1 else {}
         result = al_shard.run_cycle(

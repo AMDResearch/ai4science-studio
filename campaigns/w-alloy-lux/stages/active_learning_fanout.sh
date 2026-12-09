@@ -50,8 +50,19 @@ case "${MODE}" in
     : "${AL_TIER:?pilot mode requires AL_TIER}"
     for ((index = 0; index < 200; index++)); do
       mkdir "${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}" 2>/dev/null || continue
-      AL_FANOUT_MODE=worker SLURM_ARRAY_TASK_ID="${index}" "${BASH_SOURCE[0]}" \
-        || echo "shard index ${index} tier ${AL_TIER} failed; continuing" >&2
+      printf -v temp_key 'T%02d' "$((index / 10))"
+      printf -v agent_key 'A%02d' "$((index % 10))"
+      shard_logs="${AL_FANOUT_DIR}/temperatures/${temp_key}/agents/${agent_key}/tier-${AL_TIER}/logs"
+      mkdir -p "${shard_logs}"
+      log="$(mktemp "${shard_logs}/worker-${SLURM_ARRAY_JOB_ID:-manual}-${SLURM_ARRAY_TASK_ID:-0}-XXXXXX.log")"
+      started="$(date +%s)"
+      if AL_FANOUT_MODE=worker SLURM_ARRAY_TASK_ID="${index}" "${BASH_SOURCE[0]}" > "${log}" 2>&1; then
+        printf '%s %s %s %s\n' "${started}" "$(date +%s)" "0" "${log}" > "${log%.log}.timing"
+        echo "shard ${temp_key}-${agent_key} tier ${AL_TIER}: ${log}"
+      else
+        printf '%s %s %s %s\n' "${started}" "$(date +%s)" "1" "${log}" > "${log%.log}.timing"
+        echo "shard ${temp_key}-${agent_key} tier ${AL_TIER} failed (see ${log}); continuing" >&2
+      fi
     done
     ;;
   worker)
@@ -69,6 +80,7 @@ case "${MODE}" in
       --prepare "${temp_key}-${agent_key}" "${AL_TIER}" "${AL_CYCLE:-1}")"
     source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh"
     hydragnn_export_pythonpath
+    export MATSIM_QE_GPU_TELEMETRY_DIR="${run}/run/qe-gpu-telemetry"
     matsim_agents active-learning validate-config "${config}"
     exec "${MATSIM_PY}" "${STAGE_DIR}/phonon_al.py" "${config}" --tier "${AL_TIER}"
     ;;

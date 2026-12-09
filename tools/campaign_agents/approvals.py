@@ -44,7 +44,7 @@ from .jsonl import append_jsonl, read_jsonl
 
 REQUIRED = ("scope", "approved_by", "approved_on", "expires", "account", "max_node_hours")
 ENVELOPE = "envelope"
-MAX_CAMPAIGN_NODE_HOURS = 15000.0
+MAX_CAMPAIGN_NODE_HOURS = 20000.0
 
 
 @dataclass
@@ -92,7 +92,7 @@ def load(output_dir: Path, scope: str, *, today: dt.date | None = None) -> Appro
         raise ApprovalError(f"{path}: max_node_hours must be positive")
     if scope == ENVELOPE and approval.max_node_hours > MAX_CAMPAIGN_NODE_HOURS:
         raise ApprovalError(f"{path}: max_node_hours exceeds the campaign ceiling {MAX_CAMPAIGN_NODE_HOURS:g}")
-    if (today or dt.date.today()) > approval.expires:
+    if (today or dt.datetime.now(dt.timezone.utc).date()) > approval.expires:
         raise ApprovalError(f"{path}: expired on {approval.expires}")
     return approval
 
@@ -266,10 +266,11 @@ class Authority:
         actual = self.ledger.reconcile_sacct(ledger_scope, job, sacct_job=sacct_job)
         envelope_reservation = next((r for r in reversed(rows) if r.get("scope") == ENVELOPE
                                      and r.get("kind") == "reserved" and r.get("job") == job), None)
-        if envelope_reservation and ledger_scope != ENVELOPE:
-            if not any(r.get("scope") == ENVELOPE and r.get("kind") == "consumed" and r.get("job") == job
-                       for r in rows):
-                self.ledger.consume(ENVELOPE, job, actual)
+        if envelope_reservation and ledger_scope != ENVELOPE and not any(
+            r.get("scope") == ENVELOPE and r.get("kind") == "consumed" and r.get("job") == job
+            for r in rows
+        ):
+            self.ledger.consume(ENVELOPE, job, actual)
         return actual
 
     def status(self) -> dict | None:

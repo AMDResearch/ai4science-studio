@@ -43,7 +43,11 @@ if [ ! -x "${SPECTRA_PKA_EXECUTABLE_PATH}" ]; then
 fi
 export COLUMNS=100000   # the CLI prints JSON through rich; avoid line wrapping inside strings
 echo "Running SPECTRA-PKA (config ${CFG})"
-if ! matsim_agents external spectra-pka run -c "${CFG}" --execute > "${LOGS}/spectra-pka-run.json" 2> "${LOGS}/spectra-pka-run.err"; then
+started="$(date +%s)"
+rc=0
+matsim_agents external spectra-pka run -c "${CFG}" --execute > "${LOGS}/spectra-pka-run.json" 2> "${LOGS}/spectra-pka-run.err" || rc=$?
+printf '%s %s %s %s\n' "${started}" "$(date +%s)" "${rc}" "${LOGS}/spectra-pka-run.err" > "${LOGS}/spectra-pka-run.timing"
+if ((rc)); then
   echo "FAIL: 'spectra-pka run --execute' failed (see ${LOGS}/spectra-pka-run.{json,err}):"
   head -8 "${LOGS}/spectra-pka-run.json" 2>/dev/null; tail -5 "${LOGS}/spectra-pka-run.err"; exit 1
 fi

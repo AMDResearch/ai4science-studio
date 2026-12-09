@@ -237,6 +237,54 @@ def test_qe_curvature_probe_keeps_complete_pairs_within_magnetic_budget():
     assert curvature_report(expanded, results[:2] + [SimpleNamespace(converged=False, forces_eV_per_A=None)])["status"] == "incomplete"
 
 
+def test_finetune_monitor_records_exit_and_preserves_failure(tmp_path):
+    engine = tmp_path / "engine"
+    job = engine / "deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh"
+    sampler = engine / "deployments/common/qe_gpu_telemetry.py"
+    job.parent.mkdir(parents=True)
+    sampler.parent.mkdir(parents=True)
+    job.write_text("#!/bin/bash\nexit \"${TEST_EXIT_CODE:-0}\"\n")
+    sampler.write_text("import sys, time\nfrom pathlib import Path\n"
+                       "Path(sys.argv[sys.argv.index('--output') + 1]).write_text("
+                       "'sample=t1\\nGPU[0] : GPU use (%): 27\\n')\n"
+                       "time.sleep(30)\n")
+    for code in (0, 7):
+        output = tmp_path / f"model-{code}"
+        result = subprocess.run(["bash", str(CAMP / "stages/monitor_finetune.sh")],
+                                env={**os.environ, "MATSIM_AGENTS_REPO": str(engine), "FT_OUT": str(output),
+                                     "TEST_EXIT_CODE": str(code)}, capture_output=True, text=True)
+        assert result.returncode == code, result.stderr
+        records = list((output / "performance").glob("*.timing"))
+        assert len(records) == 1 and records[0].read_text().split()[2] == str(code)
+
+
+def test_performance_keeps_process_metrics_distinct(tmp_path):
+    from campaign_agents.performance import collect
+
+    seed = tmp_path / "radiation/demo-sector/seeds/seed-1.timing"
+    summary = tmp_path / "radiation/demo-sector/seeds/seed-1/transport-summary.json"
+    pka = tmp_path / "logs/spectra-pka-run.timing"
+    kmc = tmp_path / "kmc/run.timing"
+    training = tmp_path / "finetune-ensemble/models/performance/gpu-12-0.timing"
+    gpu = training.with_suffix(".log")
+    for path in (seed, summary, pka, kmc, training):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    seed.write_text("100 112 0 /tmp/openmc.log\n")
+    summary.write_text(json.dumps({"armour_nrt_dpa_per_s": 1.1e-7, "armour_nrt_dpa_per_fpy": 3.47}))
+    pka.write_text("120 125 0 /tmp/pka.log\n")
+    kmc.write_text("200 215 0 /tmp/kmc.log\n")
+    training.write_text(f"130 220 0 {gpu}\n")
+    gpu.write_text("sample=t1\nGPU[0] : GPU use (%): 27\nsample=t2\nGPU[0] : GPU use (%): 37\n")
+    rows = {row["kind"]: row for row in collect(tmp_path)["records"]}
+    assert rows["openmc_seed"]["wall_seconds"] == 12
+    assert rows["openmc_seed"]["armour_nrt_dpa_per_fpy"] == 3.47
+    assert rows["spectra_pka_run"]["wall_seconds"] == 5
+    assert rows["kmc_process"]["step"] == "run" and rows["kmc_process"]["wall_seconds"] == 15
+    assert rows["finetune_job"]["wall_seconds"] == 90
+    assert rows["finetune_job"]["gpu"]["mean_gpu_use_percent"] == 32
+    assert len(rows["finetune_job"]["gpu"]["samples"]) == 2
+
+
 def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
     d = _host_dir(tmp_path)
     (d / "phonons.json").write_text(json.dumps({"n_atoms": 54, "n_imaginary": 0, "frequencies_THz": [0.0, 3.0, 5.0]}))

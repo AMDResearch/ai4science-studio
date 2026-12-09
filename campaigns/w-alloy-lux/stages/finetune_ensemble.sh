@@ -58,7 +58,7 @@ for ((first = 0; first < N; first += 8)); do
   CMD=(sbatch --parsable -A "${ACCOUNT:-}" -N 1 -t "${FT_WALLTIME:-04:00:00}"
     -J "walloy-ensemble-${first}" -o "${DEST}/%x-${first}-%j.out" -e "${DEST}/%x-${first}-%j.err"
     --export="ALL,PROJECT_ROOT=${MATSIM_AGENTS_REPO},FT_DATA=${SETS}/member-0,FT_INIT=${INIT},FT_OUT=${DEST}/models,FT_VARIANT_ENV_DIR=${ENVS},FT_SKIP_EVAL=1,FT_VARIANTS=${variants% },FT_MAGNETIC_ELEMENTS=${MAG_EL},FT_READOUT=node_sum,MATSIM_MAX_NODE_HOURS=4"
-    "${JOB}")
+    "${STAGE_DIR}/monitor_finetune.sh")
   if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
     : "${ACCOUNT:?set ACCOUNT via campaign launcher}"
     job_id="$("${CMD[@]}")"

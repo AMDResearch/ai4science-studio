@@ -1,8 +1,11 @@
 """Run one stage through tools/hpc/campaign_launch.sh, the only launch path (pin, account, DFT and blocked checks)."""
 from __future__ import annotations
 
+import json
 import os
 import subprocess
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -75,9 +78,25 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
         cmd.append("--submit")
     env.update(env_extra or {})
     log_dir.mkdir(parents=True, exist_ok=True)
-    log = log_dir / f"{sid}.{'execute' if execute else 'plan'}.log"
-    with log.open("w") as fh:
-        rc = subprocess.run(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, cwd=REPO).returncode
+    stem = f"{sid}.{'execute' if execute else 'plan'}"
+    attempt = 1
+    while True:
+        log = log_dir / f"{stem}.{attempt:04d}.log"
+        try:
+            fh = log.open("x")
+            break
+        except FileExistsError:
+            attempt += 1
+    with fh:
+        started = datetime.now(timezone.utc).isoformat()
+        before = time.monotonic()
+        try:
+            rc = subprocess.run(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, cwd=REPO, check=False).returncode
+        finally:
+            record = {"stage": sid, "mode": "execute" if execute else "plan", "log": str(log),
+                      "started_at": started, "finished_at": datetime.now(timezone.utc).isoformat(),
+                      "wall_seconds": time.monotonic() - before, "exit_code": locals().get("rc")}
+            log.with_suffix(".timing.json").write_text(json.dumps(record, indent=2) + "\n")
     return rc, log
 
 

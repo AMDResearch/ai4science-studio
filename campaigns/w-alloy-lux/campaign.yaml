@@ -118,7 +118,7 @@ resources:
     shares_nodes_with: [mlip]
 
 budget:
-  max_node_hours: 15000
+  max_node_hours: 20000
 
 agents:
   max_concurrent_per_task:
@@ -141,6 +141,7 @@ active_learning:
   hpo_agents: 10
   max_concurrent_llm_agents: 16
   hypotheses_per_cycle: 10
+  max_hypothesis_cycles: 3
   max_concurrent_hypotheses: 10
   large_tier_label_floor: 40
   execution: automatic

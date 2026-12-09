@@ -123,7 +123,7 @@ fi
 CMD=(sbatch --parsable -A "${ACCOUNT:-}" -N 1 -t "${FT_WALLTIME:-04:00:00}"
   -J walloy-finetune -o "${DEST}/%x-%j.out" -e "${DEST}/%x-%j.err"
   --export="ALL,PROJECT_ROOT=${MATSIM_AGENTS_REPO},FT_DATA=${DATA},FT_INIT=${INIT},FT_CONTROL_INIT=${CONTROL_INIT},FT_OUT=${MODELS},FT_VARIANTS=${VARIANTS},FT_MAGNETIC_ELEMENTS=${MAG_EL},FT_READOUT=node_sum,FT_EVAL_INIT=1,MATSIM_MAX_NODE_HOURS=${BUDGET_NODE_HOURS:-4}"
-  "${JOB}")
+  "${STAGE_DIR}/monitor_finetune.sh")
 if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
   : "${ACCOUNT:?set ACCOUNT via campaign launcher}"
   if [[ "${BUDGET_RESERVED:-0}" != 1 ]]; then

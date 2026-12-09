@@ -149,11 +149,16 @@ def advance(campaign_yaml: Path, root: Path, *, campaign_data: dict, count: int,
         start_cycle(root, 1, hyps)
         cycles = [1]
     cycle = cycles[-1]
+    max_cycles = int(campaign_data["active_learning"]["max_hypothesis_cycles"])
+    if max_cycles < 1 or cycle > max_cycles:
+        raise ValueError(f"hypothesis cycle {cycle} exceeds configured limit {max_cycles}")
     status = tick_branches(campaign_yaml, root, cycle, max_concurrent=max_concurrent, use_llm=use_llm)
     n_branches = len(list(cycle_dir(root, cycle).glob("H*")))
-    if len(status["scored"]) == n_branches and n_branches:
+    if len(status["scored"]) == n_branches and n_branches and cycle < max_cycles:
         history = [{"cycle": c, "hypotheses": json.loads((cycle_dir(root, c) / "hypotheses.json").read_text()),
                     "scores": scores(root, c)} for c in cycles]
         start_cycle(root, cycle + 1, propose(campaign_data, campaign_yaml.parent, count, history))
         status["opened_cycle"] = cycle + 1
+    elif len(status["scored"]) == n_branches and n_branches:
+        status["complete"] = True
     return status
