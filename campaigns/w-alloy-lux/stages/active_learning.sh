@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Stage active_learning (guide step 8), PREPARE ONLY: generate and validate the AL campaign config. Login node, CPU.
-# The engine's AL loop needs DFT labels (resources.dft.enabled) and runs live; this stage never starts it. With DFT off, the
-# frozen-HydraGNN MLIP is exercised by the MLIP/MD smoke stages, not here. Run `active-learning run` manually after approval.
+# Stage active_learning (guide step 8): prepare the production config; AL_RUN=1 executes the engine loop after approval.
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
@@ -27,7 +25,7 @@ cp "${STAGE_DIR}/../config/al.yaml" "${AL_DIR}/al-production.yaml"
 grep -q 'mixing_beta: 0.1, mixing_ndim: 12' "${AL_DIR}/al-production.yaml" \
   || { echo "FAIL: ${AL_DIR}/al-production.yaml lacks mixing_beta 0.1 and mixing_ndim 12" >&2; exit 1; }
 echo "copied the campaign production AL config to ${AL_DIR}/al-production.yaml (10 members, beta 0.1, ndim 12)"
-# NEB active learning: one AL config per stage-25 transition (MLIP endpoints relaxed by defect_neb_mlip), so the barriers
+# NEB active learning: one AL config per transition from defect_neb_mlip, so barriers
 # that kmc and cluster_dynamics use are sampled where the ensemble disagrees. Skipped until defect_neb_mlip has run.
 NEB_SUMMARY="${OUTPUT_DIR}/neb-mlip/summary.json"
 if [[ -f "${NEB_SUMMARY}" ]]; then
@@ -65,4 +63,29 @@ else
   echo "BLOCKED: ${ENS_ENV} missing; finetune_ensemble must produce the model handoff before AL can run" >&2
   exit 3
 fi
-echo "active_learning (prepare only) done: ${AL_DIR}; the AL loop was not started"
+if [[ "${AL_RUN:-0}" != 1 ]]; then
+  echo "active_learning prepared: ${AL_DIR}; execution requires coordinator approval (AL_RUN=1)"
+  exit 0
+fi
+
+missing=()
+for ((m = 0; m < 10; m++)); do
+  v="AL_MODEL_${m}"
+  [[ -n "${!v:-}" && -f "${!v}/ft_model.pk" ]] || missing+=("${v} (completed ensemble checkpoint)")
+done
+for v in AL_SEED_FILES AL_BENCH_DIR AL_REFERENCE_MANIFEST PW_BIN PW_WRAPPER PSEUDO_DIR HYDRAGNN_DIR; do
+  [[ -n "${!v:-}" ]] || missing+=("${v}")
+done
+if (( ${#missing[@]} )); then
+  echo "BLOCKED (exit 3): approved AL inputs are not wired yet: ${missing[*]}" >&2
+  echo "Set the owner-selected tier/temperature seeds and runtime paths in the campaign/site handoff; no AL job was started." >&2
+  exit 3
+fi
+AL_CHECKPOINT="${AL_CHECKPOINT:-ft_model.pk}"
+AL_OUT="${AL_OUT:-${OUTPUT_DIR}/active-learning/cycle-$(date -u +%Y%m%dT%H%M%S)}"
+export AL_CHECKPOINT AL_OUT
+RUN_CFG="${AL_DIR}/al-run.yaml"
+cp "${AL_DIR}/al-production.yaml" "${RUN_CFG}"
+matsim_agents active-learning validate-config "${RUN_CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/al-run-validate.log"
+matsim_agents active-learning run "${RUN_CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/al-run.log"
+echo "active_learning complete: ${AL_OUT}; cycle decisions remain in agents/al-agent/decisions.jsonl"
