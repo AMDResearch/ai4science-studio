@@ -120,17 +120,23 @@ fi
 if [[ -f "${DATA}/summary.json" ]]; then
   "${MATSIM_PY}" -I -c 'import json,sys;s=json.load(open(sys.argv[1]));print("training set:", json.dumps({k:s[k] for k in s if k in ("counts","train","validation","moment_head")})[:400])' "${DATA}/summary.json" || true
 fi
-cat <<MSG
-Fine-tune submission (not submitted; needs approval; 1 Lux node, ${VARIANTS// /, } on one GPU each).
-Dry run first (one forward and loss per variant), then the real run:
-  cd ${MATSIM_AGENTS_REPO} && FT_DATA=${DATA} FT_INIT=${INIT}${CONTROL_INIT:+ FT_CONTROL_INIT=${CONTROL_INIT}} FT_OUT=${MODELS} \\
-    FT_VARIANTS="${VARIANTS}" FT_MAGNETIC_ELEMENTS="${MAG_EL}" FT_READOUT=node_sum FT_EVAL_INIT=1 FT_DRY_RUN=1 \\
-    sbatch -A <account> -o ${DEST}/%x-%j.out -e ${DEST}/%x-%j.err ${JOB}
-  (repeat without FT_DRY_RUN=1; the trainer saves only at the end: size FT_EPOCHS to the 4 h wall time)
-Then qualify the chosen variant with the campaign gate (no waiver; on a pass it becomes the model of every later stage):
-  FT_MODEL_NAME=mag source ${DEST}/handoff.env   # or ctl, the control variant
-  RUN=1 MATSIM_HYDRAGNN_GATE=1 bash ${STAGE_DIR}/mlip_qualification.sh
-MSG
+CMD=(sbatch --parsable -A "${ACCOUNT:-}" -N 1 -t "${FT_WALLTIME:-04:00:00}"
+  -J walloy-finetune -o "${DEST}/%x-%j.out" -e "${DEST}/%x-%j.err"
+  --export="ALL,PROJECT_ROOT=${MATSIM_AGENTS_REPO},FT_DATA=${DATA},FT_INIT=${INIT},FT_CONTROL_INIT=${CONTROL_INIT},FT_OUT=${MODELS},FT_VARIANTS=${VARIANTS},FT_MAGNETIC_ELEMENTS=${MAG_EL},FT_READOUT=node_sum,FT_EVAL_INIT=1,MATSIM_MAX_NODE_HOURS=${BUDGET_NODE_HOURS:-4}"
+  "${JOB}")
+if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
+  : "${ACCOUNT:?set ACCOUNT via campaign launcher}"
+  if [[ "${BUDGET_RESERVED:-0}" != 1 ]]; then
+    PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents reserve \
+      "${STAGE_DIR}/../campaign.yaml" --output-dir "${OUTPUT_DIR}" --scope finetune \
+      --job "finetune-$(date -u +%Y%m%dT%H%M%S)" --node-hours "${BUDGET_NODE_HOURS:-4}"
+  fi
+  job_id="$("${CMD[@]}")"
+  echo "submitted job ${job_id}"
+else
+  echo "Fine-tune submission (requires stage approval; dry-run):"
+  printf '  %q' "${CMD[@]}"; echo
+fi
 # handoff.env names the candidate for mlip_qualification. Only a model that passes it becomes the campaign model
 # (OUTPUT_DIR/current-model.env, which every other stage reads), so a re-finetune changes nothing downstream until requalified.
 # The moments come from the training set's own DFT reference states (eval-crystals.txt), never typed in.
@@ -141,4 +147,4 @@ export MATSIM_HYDRAGNN_LOGDIR=${MODELS}/model-\${FT_MODEL_NAME}
 export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk   # finetune_hydragnn_newhead output name
 export MATSIM_FT_DATA=${DATA}   # apply_mlip_model.py reads the DFT moments from \${MATSIM_FT_DATA}/eval-crystals.txt
 ENV
-echo "finetune plan done: ${DEST} (handoff.env written; no job submitted)"
+echo "finetune handoff prepared: ${DEST}/handoff.env"

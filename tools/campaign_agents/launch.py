@@ -10,8 +10,9 @@ LAUNCHER = REPO / "tools" / "hpc" / "campaign_launch.sh"
 # Environment flag that turns each stage script from plan into execute (stage scripts default to plan).
 EXECUTE_FLAGS = {
     "dft_1024_scf": {},  # wrapper stage: the launcher adds SUBMIT=1 with --submit
-    "finetune": {"BUILD": "1"},
-    "finetune_ensemble": {"BUILD": "1"},
+    "finetune": {"BUILD": "1", "SUBMIT_TRAINING": "1"},
+    "finetune_ensemble": {"BUILD": "1", "SUBMIT_TRAINING": "1"},
+    "active_learning": {"AL_RUN": "1"},
     "mlip_qualification": {"RUN": "1", "MATSIM_HYDRAGNN_GATE": "1", "MATSIM_QUALIFYING_CANDIDATE": "1"},
     "defect_neb_mlip": {"DISPATCH": "1"},
     "cluster_dynamics": {"SOLVE": "1"},
@@ -21,7 +22,7 @@ EXECUTE_FLAGS = {
 DEFAULT_EXECUTE = {"RUN": "1"}
 
 HANDOFFS = {
-    "mlip_qualification": "finetune/handoff.env",
+    "mlip_qualification": None,
 }
 
 
@@ -37,7 +38,10 @@ def _load_handoff(path: Path, env: dict[str, str]) -> dict[str, str]:
         if b"=" in item:
             key, value = item.split(b"=", 1)
             name = key.decode(errors="replace")
-            if name.startswith(("MATSIM_HYDRAGNN_", "MATSIM_FT_", "AL_MODEL_", "AL_CHECKPOINT")):
+            if name.startswith(("MATSIM_HYDRAGNN_", "MATSIM_FT_", "AL_")) or name in {
+                "HYDRAGNN_DIR", "PW_BIN", "PW_WRAPPER", "PSEUDO_DIR", "AL_BENCH_DIR",
+                "AL_REFERENCE_MANIFEST", "AL_SEED_FILES",
+            }:
                 values[name] = value.decode(errors="replace")
     return values
 
@@ -45,8 +49,16 @@ def _load_handoff(path: Path, env: dict[str, str]) -> dict[str, str]:
 def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool, env_extra: dict | None = None,
               log_dir: Path) -> tuple[int, Path]:
     env = dict(os.environ, OUTPUT_DIR=str(output_dir))
-    if execute and sid in HANDOFFS:
+    if execute and sid in HANDOFFS and HANDOFFS[sid]:
         env.update(_load_handoff(Path(output_dir) / HANDOFFS[sid], env))
+    if execute and sid == "mlip_qualification":
+        env["MATSIM_HYDRAGNN_LOGDIR"] = os.environ.get(
+            "MATSIM_HYDRAGNN_LOGDIR", campaign_start_model(campaign_yaml.parent)
+        )
+        env.setdefault("MATSIM_HYDRAGNN_CHECKPOINT", "ft_model.pk")
+        env["MATSIM_FT_DATA"] = os.environ.get(
+            "MATSIM_FT_DATA", campaign_input(campaign_yaml.parent, "MATSIM_FT_DATA")
+        )
     if execute and sid == "active_learning":
         for handoff in ("finetune-ensemble/ensemble.env", "agents/al-agent/next-cycle.env"):
             env.update(_load_handoff(Path(output_dir) / handoff, env))
@@ -60,3 +72,13 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
     with log.open("w") as fh:
         rc = subprocess.run(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, cwd=REPO).returncode
     return rc, log
+
+
+def campaign_start_model(campaign_dir: Path) -> str:
+    return campaign_input(campaign_dir, "FT_INIT")
+
+
+def campaign_input(campaign_dir: Path, name: str) -> str:
+    import yaml
+    data = yaml.safe_load((campaign_dir / "campaign.yaml").read_text())
+    return data["inputs"][name]["default"]

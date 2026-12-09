@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import os
 import stat
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
@@ -47,7 +48,8 @@ class HandoffTest(unittest.TestCase):
             path.write_text("export AL_MODEL_0=/models/member-0\nexport AL_MODEL_1=/models/member-1\n"
                             "export AL_N_SELECT=200\nexport API_TOKEN=do-not-forward\n")
             values = launch._load_handoff(path, dict(os.environ))
-            self.assertEqual(values, {"AL_MODEL_0": "/models/member-0", "AL_MODEL_1": "/models/member-1"})
+            self.assertEqual(values, {"AL_MODEL_0": "/models/member-0", "AL_MODEL_1": "/models/member-1",
+                                      "AL_N_SELECT": "200"})
 
 
 class CoordinatorTest(unittest.TestCase):
@@ -136,6 +138,26 @@ class CoordinatorTest(unittest.TestCase):
             camp = self._campaign(tmp, {"consumer": (0, "[]", False), "producer": (0, "[consumer]", False)})
             rows = [row[0] for row in coordinator.tick(camp, tmp / "out")]
             self.assertEqual(rows, ["producer", "consumer"])
+
+    def test_submitted_job_waits_for_sacct_before_stage_completion(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            coordinator._record_job(out, "train", ["123456"])
+            with patch("campaign_agents.coordinator.subprocess.run") as run:
+                run.return_value.returncode = 0
+                run.return_value.stdout = "RUNNING\n"
+                status, _ = coordinator._poll_jobs(out, "train")
+                self.assertEqual(status, "running")
+                run.return_value.stdout = "COMPLETED\n"
+                status, _ = coordinator._poll_jobs(out, "train")
+                self.assertEqual(status, "completed")
+                run.return_value.stdout = "TIMEOUT\n"
+                status, _ = coordinator._poll_jobs(out, "train")
+                self.assertEqual(status, "failed")
+
+    def test_submission_log_parses_all_job_ids(self):
+        self.assertEqual(coordinator._submitted_job_ids("submitted job 123456\nsubmitted: 123457\n"),
+                         ["123456", "123457"])
 
     def test_reviewer_holds_dependents_clerk_drafts_and_reporter_writes(self):
         with tempfile.TemporaryDirectory() as d:

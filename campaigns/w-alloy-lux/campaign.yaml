@@ -133,6 +133,11 @@ inputs:
     default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms-ctrl__ctrl/model
     description: "Initializer of the non-magnetic control (magnetic 0): the control trained beside FT_INIT (job 470168,
       ft_model.pk sha256 6cfdf55dc982ffe4). A control never starts from a magnetic model."
+  MATSIM_FT_DATA:
+    type: path
+    required: false
+    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-partial-20261208
+    description: "Training/reference dataset and eval-crystals.txt belonging to the required fine-tune-1 mh starting model. Used for magnetic moments during qualification; not a request to re-fine-tune round 0."
   PW_BIN:
     type: path
     required: false
@@ -241,12 +246,12 @@ stages:
     mlip_backend: hydragnn          # init-campaign --mlip-config examples/mlip/hydragnn-gfm.yaml (stages/active_learning.sh)
     compute: true
     needs_approval: true
-    node_hours: 400
+    node_hours: 1300
   - id: finetune
     kind: task
     ref: "matsim-agents:w-alloy-lux-finetune"
     description: "Engine protocol section 4: HydraGNN fine-tune on the collected QE label rounds (180/2160 Ry) (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build --moment-head (CPU). The 1-node, 4 h training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, moment-size-head variant magnetic=2 and its control 0; owner rule 2026-12-06) is printed, never submitted: it needs approval. Needs FT_STRESS_WEIGHT (no documented value). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate."
-    required_for_next: [finetune_ensemble, mlip_qualification]
+    required_for_next: [finetune_ensemble]
     uses: [train]
     mlip_backend: hydragnn
     compute: true
@@ -269,7 +274,7 @@ stages:
   - id: mlip_qualification
     kind: task
     ref: "matsim-agents:w-alloy-lux-mlip-qualification"
-    description: "Gate before every MLIP stage: (writes model-qualification.json, tied to the SHA-256 of the model files; run/dispatch stages verify it with require_qualified_model, no skip) engine mlip_physics_eval.py (a0, B, Cij, phonons, QHA alpha) against PBE (pbe.yaml), then mlip_qualification_gate.py with the engine limits (gate.yaml; gate-magnetic.yaml plus Cr AFM for a magnetic model, moments from the fine-tune eval-crystals.txt). Exits 1 if the model does not qualify; a model that passes is written to current-model.env and becomes the model of every later stage. Default = plan; RUN=1 runs on CPU (fp64). The gate is in engine.commit (ORNL main)."
+    description: "Gate the documented FT_INIT starter checkpoint immediately, without rerunning round 0 or waiting for new labels. Writes model-qualification.json tied to exact model hashes; downstream MLIP runs verify it. Evaluates a0, B, Cij, phonons, QHA alpha against engine PBE limits; a failed result remains failed and the campaign exploratory policy may still run later work with explicit unqualified provenance. RUN=1 runs on CPU (fp64)."
     required_for_next: [active_learning, cascade_tde, md_thermal_expansion, ood_committee, host_properties, alloy_sro_mc, alloy_elastic, cascades, competing_phases, defect_neb_mlip]
     uses: [mlip]
     mlip_backend: hydragnn

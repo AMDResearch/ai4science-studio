@@ -23,8 +23,8 @@ groups:
   model:
     stages:
       active_learning: {outputs: [al-campaign/al-production.yaml]}
-      finetune: {outputs: [finetune/handoff.env]}
-      finetune_ensemble: {outputs: [finetune-ensemble/ensemble.env]}
+      finetune: {outputs: [finetune/models/model-mag/ft_model.pk, finetune/models/model-ctl/ft_model.pk, finetune/handoff.env]}
+      finetune_ensemble: {outputs: [finetune-ensemble/models/model-m0/ft_model.pk, finetune-ensemble/models/model-m9/ft_model.pk, finetune-ensemble/ensemble.env]}
       mlip_qualification: {outputs: [mlip-qualification]}
       ood_committee: {outputs: [ood-committee]}
   physics:

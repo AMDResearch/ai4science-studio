@@ -50,16 +50,33 @@ if [[ "${BUILD:-0}" == 1 ]]; then
 elif [[ ! -f "${SETS}/bootstrap.json" ]]; then
   echo "plan: bootstrap sets and per-member env files (BUILD=1 builds them): ${SETS}, ${ENVS}"
 fi
-echo "Ensemble fine-tune: ${N} members, 8 per Lux node (one GPU each), ~4 h per node-job (not submitted; needs approval):"
+jobs=()
+if [[ "${SUBMIT_TRAINING:-0}" == 1 && "${BUDGET_RESERVED:-0}" != 1 ]]; then
+  PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents reserve \
+    "${STAGE_DIR}/../campaign.yaml" --output-dir "${OUTPUT_DIR}" --scope finetune_ensemble \
+    --job "finetune-ensemble-$(date -u +%Y%m%dT%H%M%S)" --node-hours "${BUDGET_NODE_HOURS:-8}"
+fi
+echo "Ensemble fine-tune: ${N} members, 8 per Lux node (one GPU each), ~4 h per node-job:"
 for ((first = 0; first < N; first += 8)); do
   variants=""
   for ((m = first; m < N && m < first + 8; m++)); do variants+="m${m}:${SW}:2 "; done
-  printf '  cd %q && FT_DATA=%q FT_INIT=%q FT_OUT=%q FT_VARIANT_ENV_DIR=%q FT_SKIP_EVAL=1 \\\n' \
-    "${MATSIM_AGENTS_REPO}" "${SETS}/member-0" "${INIT}" "${DEST}/models" "${ENVS}"
-  printf '    FT_VARIANTS=%q FT_MAGNETIC_ELEMENTS=%q FT_READOUT=node_sum sbatch -A <account> -o %q -e %q %q\n' \
-    "${variants% }" "${MAG_EL}" "${DEST}/%x-%j.out" "${DEST}/%x-%j.err" "${JOB}"
+  CMD=(sbatch --parsable -A "${ACCOUNT:-}" -N 1 -t "${FT_WALLTIME:-04:00:00}"
+    -J "walloy-ensemble-${first}" -o "${DEST}/%x-${first}-%j.out" -e "${DEST}/%x-${first}-%j.err"
+    --export="ALL,PROJECT_ROOT=${MATSIM_AGENTS_REPO},FT_DATA=${SETS}/member-0,FT_INIT=${INIT},FT_OUT=${DEST}/models,FT_VARIANT_ENV_DIR=${ENVS},FT_SKIP_EVAL=1,FT_VARIANTS=${variants% },FT_MAGNETIC_ELEMENTS=${MAG_EL},FT_READOUT=node_sum,MATSIM_MAX_NODE_HOURS=4"
+    "${JOB}")
+  if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
+    : "${ACCOUNT:?set ACCOUNT via campaign launcher}"
+    job_id="$("${CMD[@]}")"
+    jobs+=("${job_id}")
+    echo "submitted job ${job_id} for members ${first}-$((m < N ? m : N - 1))"
+  else
+    printf '  %q' "${CMD[@]}"; echo
+  fi
 done
 echo "  ($(( (N + 7) / 8 )) node-jobs; dry run first with FT_DRY_RUN=1.)"
+if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
+  printf '%s\n' "${jobs[@]}" > "${DEST}/submitted-jobs.txt"
+fi
 {
   echo "# Written by stages/finetune_ensemble.sh: the ${N} AL ensemble members. Source before an AL run."
   echo "export AL_CHECKPOINT=ft_model.pk"

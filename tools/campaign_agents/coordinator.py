@@ -7,6 +7,7 @@ upstream output are retried on the next tick; stages that need a person stop and
 from __future__ import annotations
 
 import datetime as dt
+import subprocess
 from pathlib import Path
 
 from . import approvals, graph, launch, policy, stage_agents
@@ -59,6 +60,34 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
         if current in ("done", "skipped") or current in policy.HALT_STATES:
             report.append((sid, current, state.stage(sid).get("note", "")))
             continue
+        if current in ("submitted", "running"):
+            status, why = _poll_jobs(output_dir, sid)
+            if status in ("submitted", "running"):
+                state.record(sid, state=status, note=why)
+                report.append((sid, status, why))
+                continue
+            if status == "failed":
+                state.record(sid, state="failed", note=why)
+                report.append((sid, "failed", why))
+                continue
+            spec = stage_agents.load_groups(campaign_yaml.parent)[1]["specs"].get(sid, {})
+            missing = [item for item in spec.get("outputs", []) if not (Path(output_dir) / item).exists()]
+            if missing:
+                reason = f"Slurm jobs completed; waiting for stage artifacts: {missing}"
+                state.record(sid, state="running", note=reason)
+                report.append((sid, "running", reason))
+                continue
+            state.record(sid, state="done", note=why)
+            log = Path(state.stage(sid).get("log", ""))
+            review = stage_agents.run_group_and_review(
+                output_dir, campaign_yaml.parent, cycle, sid, exit_code=0, mode="execute",
+                log=log if log.is_file() else None, campaign_data=campaign.data, use_llm=use_llm)
+            if review["verdict"] == "failed":
+                state.record(sid, state="failed", note="; ".join(review["problems"]))
+                report.append((sid, "failed", "; ".join(review["problems"])))
+            else:
+                report.append((sid, "done", f"{why}; review {review['verdict']}"))
+            continue
         ok, why = ready(campaign, state, sid)
         if not ok:
             report.append((sid, "waiting", why))
@@ -69,7 +98,14 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             env_extra["ALLOW_UNQUALIFIED_MLIP"] = "1"
         rc, log = launch.run_stage(campaign_yaml, sid, output_dir=output_dir, execute=execute,
                                    env_extra=env_extra, log_dir=output_dir / "agents" / "stage-logs")
+        log_text = log.read_text(errors="replace") if log.is_file() else ""
         new = policy.state_for(rc, mode="execute" if execute else "plan", optional=st.optional)
+        if execute and rc == 0:
+            job_ids = _submitted_job_ids(log_text)
+            if job_ids:
+                new = "submitted"
+                note = f"submitted Slurm jobs {job_ids}; downstream stages wait for collection"
+                _record_job(output_dir, sid, job_ids)
         if new == "planned" and not st.needs_approval and not st.compute:
             new = "done"  # a CPU stage without approval is complete after its default run
         if new == "planned" and st.needs_approval:
@@ -106,6 +142,46 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
     state.save()
     stage_agents.report(output_dir, campaign, cycle)
     return report
+
+
+def _submitted_job_ids(log_text: str) -> list[str]:
+    import re
+    matches = re.findall(r"(?:submitted job|submitted:)\s*(?:\[?)(\d{5,})(?:\]?)", log_text, re.IGNORECASE)
+    return list(dict.fromkeys(matches))
+
+
+def _record_job(output_dir: Path, sid: str, job_ids: list[str]) -> None:
+    import json
+    path = Path(output_dir) / "agents" / "jobs.json"
+    rows = json.loads(path.read_text()) if path.is_file() else {}
+    rows[sid] = {"job_ids": job_ids, "status": "submitted"}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+
+
+def _poll_jobs(output_dir: Path, sid: str) -> tuple[str, str]:
+    import json
+    path = Path(output_dir) / "agents" / "jobs.json"
+    rows = json.loads(path.read_text()) if path.is_file() else {}
+    jobs = rows.get(sid, {}).get("job_ids", [])
+    if not jobs:
+        return "failed", f"no Slurm job IDs recorded for submitted stage {sid}"
+    states = []
+    for job in jobs:
+        result = subprocess.run(["sacct", "-X", "-n", "-P", "-j", str(job), "--format=State"],
+                                capture_output=True, text=True)
+        if result.returncode:
+            return "submitted", f"waiting for sacct job {job}: {result.stderr.strip()}"
+        values = [line.strip().split("+", 1)[0].upper() for line in result.stdout.splitlines() if line.strip()]
+        if not values:
+            return "submitted", f"job {job} is not yet visible in sacct"
+        states.extend(values)
+    active = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "SUSPENDED", "REQUEUED"}
+    if any(item in active for item in states):
+        return "running", f"Slurm jobs {jobs} states: {states}"
+    if all(item == "COMPLETED" for item in states):
+        return "completed", f"Slurm jobs {jobs} completed"
+    return "failed", f"Slurm jobs {jobs} ended in states {states}"
 
 
 def _topological_order(campaign: graph.Campaign) -> list[str]:
