@@ -46,7 +46,8 @@ case "${MODE}" in
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
         -t "${hours}:00:00" --time-min="${AL_TIME_MIN_H:-${hours}}:00:00" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
-        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1}" "${STAGE_DIR}/active_learning_fanout.sh")"
+        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/active_learning-t${tier}" \
+        "${STAGE_DIR}/gpu_telemetry_job.sh" "${STAGE_DIR}/active_learning_fanout.sh")"
       printf '%s %s\n' "${tier}" "${job}" >> "${FANOUT}/submitted-jobs.txt"
       echo "submitted tier ${tier}: job ${job} (${pilots} pilots x ${nodes} nodes, ${hours} h)"
     done <<< "${pools}"
@@ -57,7 +58,7 @@ case "${MODE}" in
     ;;
   pilot)
     : "${AL_TIER:?pilot mode requires AL_TIER}"
-    shards="$("${MATSIM_PY}" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["shards"]))' "${AL_FANOUT_DIR}/fanout-plan.json")"
+    read -r shards agents < <("${MATSIM_PY}" -c 'import json,sys; p=json.load(open(sys.argv[1])); print(len(p["shards"]), p["agents_per_temperature"])' "${AL_FANOUT_DIR}/fanout-plan.json")
     stale_s="${AL_CLAIM_STALE_S:-1800}" retries="${AL_SHARD_RETRIES:-1}"
     for ((index = 0; index < shards; index++)); do
       [[ -e "${CAMPAIGN_ROOT:-/nonexistent}/STOP" ]] && { echo "STOP file: pilot exits after its current shard" >&2; break; }
@@ -74,8 +75,8 @@ case "${MODE}" in
       echo $(( $(cat "${claim}/attempts" 2>/dev/null || echo 0) + 1 )) > "${claim}/attempts"
       touch "${claim}/heartbeat"
       ( exec >/dev/null 2>&1; while sleep 300; do touch "${claim}/heartbeat"; done ) & beat_pid=$!
-      printf -v temp_key 'T%02d' "$((index / 10))"
-      printf -v agent_key 'A%02d' "$((index % 10))"
+      printf -v temp_key 'T%02d' "$((index / agents))"
+      printf -v agent_key 'A%03d' "$((index % agents))"
       shard_logs="${AL_FANOUT_DIR}/temperatures/${temp_key}/agents/${agent_key}/tier-${AL_TIER}/logs"
       mkdir -p "${shard_logs}"
       log="$(mktemp "${shard_logs}/worker-${SLURM_ARRAY_JOB_ID:-manual}-${SLURM_ARRAY_TASK_ID:-0}-XXXXXX.log")"
@@ -97,10 +98,11 @@ case "${MODE}" in
     : "${SLURM_ARRAY_TASK_ID:?worker mode requires SLURM_ARRAY_TASK_ID}"
     : "${AL_TIER:?worker mode requires AL_TIER}"
     index="${SLURM_ARRAY_TASK_ID}"
-    temp_i=$(( index / 10 ))
-    agent_i=$(( index % 10 ))
+    agents="$("${MATSIM_PY}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["agents_per_temperature"])' "${AL_FANOUT_DIR}/fanout-plan.json")"
+    temp_i=$(( index / agents ))
+    agent_i=$(( index % agents ))
     printf -v temp_key 'T%02d' "${temp_i}"
-    printf -v agent_key 'A%02d' "${agent_i}"
+    printf -v agent_key 'A%03d' "${agent_i}"
     run="${AL_FANOUT_DIR}/temperatures/${temp_key}/agents/${agent_key}/tier-${AL_TIER}"
     [[ -f "${run}/.stop" ]] && { echo "shard ${temp_key}-${agent_key}: its agent stopped AL ($(cat "${run}/.stop"))"; exit 0; }
     # Structures are built here, at runtime, for this cycle only.

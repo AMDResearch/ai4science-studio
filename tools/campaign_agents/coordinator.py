@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -335,7 +336,8 @@ def _poll_jobs(output_dir: Path, sid: str) -> tuple[str, str]:
             if not timing.exists():
                 timing.write_text(json.dumps({"stage": sid, "job_id": str(job), "allocations": allocations,
                                               "node_hours": sum(row["wall_seconds"] * row["nodes"] / 3600
-                                                                for row in allocations)}, indent=2) + "\n")
+                                                                for row in allocations),
+                                              "resources": _sacct_resources(job)}, indent=2) + "\n")
     active = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "SUSPENDED", "REQUEUED", "REQUEUE_HOLD",
               "REQUEUE_FED", "RESIZING", "SIGNALING", "STAGE_OUT"}
     if any(item in active for item in states):
@@ -343,6 +345,53 @@ def _poll_jobs(output_dir: Path, sid: str) -> tuple[str, str]:
     if all(item == "COMPLETED" for item in states):
         return "completed", f"Slurm jobs {jobs} completed"
     return "failed", f"Slurm jobs {jobs} ended in states {states}"
+
+
+def _seconds(text: str) -> float | None:
+    """sacct [D-]HH:MM:SS[.ms] or MM:SS.ms to seconds."""
+    if not text:
+        return None
+    days, _, rest = text.rpartition("-")
+    parts = [float(x) for x in rest.split(":")]
+    while len(parts) < 3:
+        parts.insert(0, 0.0)
+    return (int(days) if days else 0) * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
+
+
+def _bytes(text: str) -> float | None:
+    m = re.match(r"([\d.]+)([KMGTP]?)", text or "")
+    return float(m.group(1)) * 1024 ** "_KMGTP".index(m.group(2) or "_") if m and m.group(1) else None
+
+
+def _sacct_resources(job) -> dict:
+    """CPU time, CPU efficiency, peak memory and GPUs of a finished job, from every step (sacct, no -X)."""
+    r = subprocess.run(["sacct", "-n", "-P", "-j", str(job), "--format=JobID,ElapsedRaw,TotalCPU,NCPUS,MaxRSS,AllocTRES,AllocNodes"],
+                       capture_output=True, text=True, check=False)
+    total_cpu = peak = 0.0
+    wall = ncpus = gpus = 0
+    for line in r.stdout.splitlines():
+        f = line.strip().split("|")
+        if len(f) != 7:
+            continue
+        jid, elapsed, cpu, n, rss, tres, nodes = f
+        if "." not in jid:  # allocation line: wall, CPUs and GPUs of the job
+            wall, ncpus = int(elapsed or 0), int(n or 0)
+            m = re.search(r"gres/gpu(?::[^=,]+)?=(\d+)", tres)
+            if m:
+                gpus = int(m.group(1))
+            else:
+                # Lux does not account GPUs as TRES: take them from the submit request.
+                line = subprocess.run(["sacct", "-X", "-n", "-P", "-j", str(job), "--format=SubmitLine%2000"],
+                                      capture_output=True, text=True, check=False).stdout
+                g = re.search(r"--gpus-per-node[= ](\d+)", line)
+                gpus = int(g.group(1)) * int(nodes or 1) if g else 0
+            total_cpu = _seconds(cpu) or 0.0
+        else:
+            peak = max(peak, _bytes(rss) or 0.0)
+    return {"status": "measured" if wall else "unavailable", "wall_seconds": wall, "cpus": ncpus, "gpus": gpus,
+            "cpu_seconds": round(total_cpu, 1),
+            "cpu_efficiency": round(total_cpu / (wall * ncpus), 4) if wall and ncpus else None,
+            "max_rss_gib": round(peak / 2 ** 30, 3) if peak else None}
 
 
 BUDGET_WAIT = "waiting for budget: "

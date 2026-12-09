@@ -29,7 +29,8 @@ class GraphTest(unittest.TestCase):
                   "classification", "hpo", "active_learning"}
         self.assertTrue(all(roles[role] == "claude-opus-amazon" for role in scientific))
         self.assertTrue(all(roles[role] == "claude-haiku-amazon" for role in ("setup", "scf_tuning")))
-        self.assertTrue(all(roles[role] == "muse-spark" for role in ("al_shard", "reporter", "clerk")))
+        self.assertTrue(all(roles[role] == "muse-spark" for role in ("reporter", "clerk")))
+        self.assertEqual(roles["al_shard"], ["muse-spark", "claude-haiku-amazon"])
         self.assertEqual(c.data["llm"]["default"], "claude-opus-amazon")
         self.assertIn("finetune_ensemble", c.stages)
         for sid in ("host_properties", "cascades", "defect_neb_mlip", "alloy_elastic", "competing_phases"):
@@ -1235,7 +1236,7 @@ class EnvelopeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
             self._envelope(out, total=approvals.MAX_CAMPAIGN_NODE_HOURS + 1)
-            with self.assertRaisesRegex(approvals.ApprovalError, "campaign ceiling 40000"):
+            with self.assertRaisesRegex(approvals.ApprovalError, "campaign ceiling 50000"):
                 approvals.load(out, "envelope")
 
     def test_own_approval_wins_and_campaign_marks_the_dft_stages_outside(self):
@@ -1490,7 +1491,8 @@ class OpsTest(unittest.TestCase):
             out = Path(d)
             coordinator._record_job(out, "x", ["111", "222"])
             reply = type("R", (), {"returncode": 0, "stdout": "111|COMPLETED|60|1\n222_0|COMPLETED|60|1\n", "stderr": ""})()
-            with patch("campaign_agents.coordinator.subprocess.run", return_value=reply) as run:
+            with patch("campaign_agents.coordinator.subprocess.run", return_value=reply) as run, \
+                    patch.object(coordinator, "_sacct_resources", return_value={"status": "unavailable"}):
                 coordinator.prefetch_sacct(["111", "222"])
                 self.assertEqual(coordinator._poll_jobs(out, "x")[0], "completed")
                 self.assertEqual(run.call_count, 1)
@@ -1518,7 +1520,7 @@ class OpsTest(unittest.TestCase):
                 return type("R", (), {"content": '{"ok": 1}'})()
 
         data = {"llm": {"default": "claude-opus-amazon", "fallback": "claude-haiku-amazon", "roles": {}}}
-        with patch.object(llm, "chat_model", lambda d, r: Model(d["llm"]["default"])), \
+        with patch.object(llm, "chat_model", lambda d, r, key=None: Model(d["llm"]["default"])), \
                 patch.object(llm.time, "sleep", lambda s: None):
             reply = llm._invoke_bounded(data, "hpo", [], attempts=3)
         self.assertEqual(calls, ["claude-opus-amazon"] * 3 + ["claude-haiku-amazon"])
@@ -1808,7 +1810,7 @@ class AgentHistoryTest(unittest.TestCase):
             lessons.record(self._run(d, 1, "H00"), "hpo", "winner", outcome="confirmed", score=0.2)
             seen = {}
 
-            def invoke(data, role, messages):
+            def invoke(data, role, messages, **_kw):
                 seen["user"] = messages[1][1]
                 return type("R", (), {"content": '{"ok": 1, "pillars": ["P1"]}'})()
 
@@ -1897,3 +1899,62 @@ def _try_reserve(out, i):
         approvals.Authority(out).reserve("active_learning", f"job-{i}", 10)
     except approvals.ApprovalError:
         pass
+
+
+class ScaleInstrumentationTest(unittest.TestCase):
+    def test_shard_role_splits_over_both_models_stably(self):
+        from campaign_agents import llm
+        data = {"llm": {"default": "claude-opus-amazon", "roles": {"al_shard": ["muse-spark", "claude-haiku-amazon"]}}}
+        picks = [llm.binding_name(data, "al_shard", f"T{t:02d}-A{a:03d}") for t in range(20) for a in range(50)]
+        self.assertEqual(set(picks), {"muse-spark", "claude-haiku-amazon"})
+        self.assertLess(abs(picks.count("muse-spark") - 500), 80)
+        self.assertEqual(llm.binding_name(data, "al_shard", "T03-A007"), llm.binding_name(data, "al_shard", "T03-A007"))
+        self.assertEqual(llm.binding_name(data, "hpo", "x"), "claude-opus-amazon")
+
+    def test_gpu_log_gives_compute_vram_and_memory_activity_per_gpu(self):
+        from campaign_agents import performance
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "gpu.log"
+            log.write_text("sample=2026-12-09T00:00:00Z\nGPU[0]          : GPU use (%): 90\n"
+                           "GPU[0]          : GPU Memory Allocated (VRAM%): 40\n"
+                           "GPU[0]          : GPU Memory Read/Write Activity (%): 20\n"
+                           "sample=2026-12-09T00:00:01Z\nGPU[0]          : GPU use (%): 70\n"
+                           "GPU[0]          : GPU Memory Allocated (VRAM%): 60\n"
+                           "1: GPU[3]          : GPU use (%): 10\n")
+            g = performance._gpu_samples(log)
+        self.assertEqual((g["status"], g["samples"], g["gpus_seen"]), ("measured", 2, 2))
+        self.assertEqual(g["per_gpu"]["0:0"]["use_percent"], {"mean": 80.0, "max": 90.0})
+        self.assertEqual(g["vram_percent"], {"mean": 50.0, "max": 60.0})
+        self.assertEqual(g["memory_activity_percent"]["max"], 20.0)
+        self.assertIn("1:3", g["per_gpu"])
+
+    def test_job_resources_from_sacct_and_gpus_from_the_submit_line(self):
+        rows = ("471183|203|14:27.757|128||billing=128,cpu=128,mem=3079936M,node=1|1\n"
+                "471183.batch|203|00:17.495|128|212872K|cpu=128,mem=3079936M,node=1|1\n"
+                "471183.0|91|03:51.723|8|3744724K|cpu=8,mem=128G,node=1|1\n")
+        replies = [type("R", (), {"stdout": rows, "returncode": 0})(),
+                   type("R", (), {"stdout": "sbatch -N 1 --gpus-per-node=8 -t 04:00:00 job.sh\n", "returncode": 0})()]
+        with patch("campaign_agents.coordinator.subprocess.run", side_effect=replies):
+            r = coordinator._sacct_resources("471183")
+        self.assertEqual((r["wall_seconds"], r["cpus"], r["gpus"]), (203, 128, 8))
+        self.assertAlmostEqual(r["cpu_seconds"], 867.8, places=1)
+        self.assertAlmostEqual(r["cpu_efficiency"], 867.757 / (203 * 128), places=3)
+        self.assertAlmostEqual(r["max_rss_gib"], 3744724 * 1024 / 2 ** 30, places=3)
+
+    def test_performance_report_rolls_up_agents_by_role_and_model(self):
+        from campaign_agents import events, performance
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "hypotheses").mkdir()
+            for i, (model, s, att) in enumerate([("muse-spark", 2.0, 1), ("claude-haiku-amazon", 4.0, 2),
+                                                 ("muse-spark", 6.0, 1)]):
+                events.emit(root, "llm_call", role="al_shard", model=model, agent=f"T00-A{i % 2:03d}", ok=True,
+                            seconds=s, attempts=att, queue_s=0.5, input_tokens=100, output_tokens=10)
+            r = performance.report(root)
+            self.assertEqual((r["agents_total"], r["llm_calls_total"]), (2, 3))
+            self.assertEqual(r["by_role"]["al_shard"]["retries"], 1)
+            self.assertEqual(r["by_model"]["muse-spark"]["calls"], 2)
+            self.assertEqual(r["by_model"]["muse-spark"]["median_call_s"], 6.0)
+            self.assertTrue((root / "performance-report.json").is_file())
+            agents = json.loads((root / "agents/performance/agents.json").read_text())["agents"]
+            self.assertEqual({a["agent"] for a in agents}, {"T00-A000", "T00-A001"})

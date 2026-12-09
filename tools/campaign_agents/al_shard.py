@@ -69,7 +69,7 @@ def decide(shard: dict, observations: dict, *, budget: int, floor: int, campaign
                 "Keep the pyramid: never give a larger cell more labels than a smaller one, and never drop the "
                 "1,024-atom tier below its floor. Spend labels where the model is most uncertain and stay inside the "
                 "label budget. Do not change physics settings.",
-                json.dumps(payload, sort_keys=True, default=str), campaign_dir=campaign_dir)
+                json.dumps(payload, sort_keys=True, default=str), campaign_dir=campaign_dir, key=shard["shard_id"])
             split = validate(reply, tiers, budget, floor)
             source, reason = "llm", str(reply.get("reason", ""))[:500]
             pillars, digest = reply.get("pillars", []), reply.get("_pillars_sha256")

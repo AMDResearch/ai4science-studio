@@ -35,7 +35,7 @@
       "properties": {
         "default": {"$ref": "#/$defs/bindingName"},
         "fallback": {"$ref": "#/$defs/bindingName", "description": "Binding used once when a role's model keeps failing."},
-        "roles": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"}, "additionalProperties": {"$ref": "#/$defs/bindingName"}},
+        "roles": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"}, "additionalProperties": {"oneOf": [{"$ref": "#/$defs/bindingName"}, {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/bindingName"}}]}},
         "stages": {"type": "object", "propertyNames": {"$ref": "#/$defs/stageId"}, "additionalProperties": {"$ref": "#/$defs/bindingName"}}
       }
     },
@@ -85,7 +85,7 @@
       "additionalProperties": false,
       "required": ["max_node_hours"],
       "properties": {
-        "max_node_hours": {"const": 40000}
+        "max_node_hours": {"const": 50000}
       }
     },
     "agents": {

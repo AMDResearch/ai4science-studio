@@ -155,7 +155,8 @@ class HPO:
                        f"FT_OUT={self.root / 'models'}", f"FT_VARIANT_ENV_DIR={envs}", "FT_SKIP_EVAL=1",
                        f"FT_VARIANTS={variants}", "FT_MAGNETIC_ELEMENTS=Cr", "FT_READOUT=node_sum",
                        f"MATSIM_MAX_NODE_HOURS={NODE_HOURS_PER_JOB:g}",
-                   ]), str(self.job)]
+                       f"PERF_DIR={self.output_dir / 'agents' / 'performance' / 'gpu' / 'hpo'}",
+                   ]), str(self.campaign_dir / "stages" / "gpu_telemetry_job.sh"), str(self.job)]
             if dry_run:
                 print("would run:", " ".join(shlex.quote(c) for c in cmd))
                 continue

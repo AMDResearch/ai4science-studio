@@ -117,7 +117,8 @@ def resolve_bindings(site: dict, campaign: dict, environ: dict[str, str]) -> dic
     wanted: list[str] = []
     if default:
         wanted.append(default)
-    wanted += list((llm.get("roles") or {}).values())
+    for value in (llm.get("roles") or {}).values():
+        wanted += value if isinstance(value, list) else [value]
     wanted += list((llm.get("stages") or {}).values())
     for stage in campaign.get("stages", []):
         if stage.get("llm"):

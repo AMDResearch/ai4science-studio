@@ -105,7 +105,7 @@ llm:
     classification: claude-opus-amazon
     hpo: claude-opus-amazon
     active_learning: claude-opus-amazon
-    al_shard: muse-spark
+    al_shard: [muse-spark, claude-haiku-amazon]   # split by shard id over both rate limits
     scf_tuning: claude-haiku-amazon
     setup: claude-haiku-amazon
     reporter: muse-spark
@@ -126,14 +126,14 @@ resources:
     shares_nodes_with: [mlip]
 
 budget:
-  max_node_hours: 40000   # owner, 2026-12-09: raised from 20,000 for the 20,000-agent scale test
+  max_node_hours: 50000   # owner, 2026-12-09: 50,000 node-hours for the 100,000-agent scale test
 
 agents:
   # Campaign-wide admission over every branch: stages wait (waiting_capacity) rather than flood the queue.
   admission:
     max_jobs: 150            # lrn130 allows 200 submitted jobs; leaves room for manual work
     max_nodes: 160
-    max_llm_calls: 24        # concurrent LLM requests over all branches and agents (MAG rate limit)
+    max_llm_calls: 96        # concurrent LLM requests over all branches and agents; set from the ramp probe
   # Composition-independent setup runs once per cycle, in the first branch; the others link its outputs. Every
   # model and label stage (finetune, ensemble, AL, HPO, qualification, ...) runs in every branch.
   cycle_shared_stages: [stage_pseudopotentials, offline_checks, generate_inputs, pooled_base_model, pooled_qualification]
@@ -152,24 +152,24 @@ active_learning:
     minimum_C: 1000
     maximum_C: 2000
     replicas: 20
-  agents_per_temperature: 33   # 20 x 33 = 660 shard agents per branch; x 10 branches x 3 cycles = 19,800
-  structures_per_agent: 30
+  agents_per_temperature: 167  # 20 x 167 = 3,340 shard agents per branch; x 10 branches x 3 cycles = 100,200
+  structures_per_agent: 10
   structure_tiers: [54, 128, 250, 432, 1024]
   # Pyramid: many cheap small cells, progressively fewer as the cell grows, never zero at 1,024 atoms (P11).
-  structures_per_tier: {"54": 12, "128": 8, "250": 5, "432": 3, "1024": 2}
-  dft_labels_per_tier: {"54": 120, "128": 75, "250": 45, "432": 36, "1024": 24}
+  structures_per_tier: {"54": 4, "128": 2, "250": 2, "432": 1, "1024": 1}
+  dft_labels_per_tier: {"54": 12, "128": 8, "250": 5, "432": 4, "1024": 2}
   max_concurrent_temperatures: 20
   hpo_agents: 10
-  max_concurrent_llm_agents: 32
+  max_concurrent_llm_agents: 96
   hypotheses_per_cycle: 10
   max_hypothesis_cycles: 3
   max_concurrent_hypotheses: 10
-  large_tier_label_floor: 40
+  large_tier_label_floor: 1
   execution: automatic
   # Pilot pools (one array job per cell size; each pilot claims shards until the queue is empty or its wall time
   # ends). The pool size, not the ledger, bounds the spend: nodes x pilots x walltime_h per tier.
   pilots:
-    walltime_h: 9
+    walltime_h: 11
     time_min_h: 4            # backfill: a pilot may start with as little as 4 h and claims shards while it lasts
     claim_stale_s: 1800      # a claim without a heartbeat for 30 min is re-claimed (pilot died)
     shard_retries: 1
@@ -341,7 +341,7 @@ stages:
     compute: true
     needs_approval: false
     outside_envelope: false
-    node_hours: 414   # = active_learning.pilots: ((4+4+3+3) x 1 node + 2 x 16 nodes) x 9 h; checked by the fanout
+    node_hours: 506   # = active_learning.pilots: ((4+4+3+3) x 1 node + 2 x 16 nodes) x 11 h; checked by the fanout
     slurm_jobs: 5     # one pilot array per cell size; the envelope's per_job cap applies to each
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     mode: wrapper

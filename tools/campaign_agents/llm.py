@@ -41,9 +41,17 @@ def _prefer_ipv4() -> None:
 _prefer_ipv4()
 
 
-def binding_for(campaign_data: dict, role: str) -> dict:
+def binding_name(campaign_data: dict, role: str, key: str | None = None) -> str | None:
+    """The role's binding; a list of bindings is split by a stable hash of key (e.g. the shard id)."""
     llm = campaign_data.get("llm") or {}
     name = os.environ.get("MATSIM_LLM_BINDING") or (llm.get("roles") or {}).get(role) or llm.get("default")
+    if isinstance(name, list):
+        name = name[int(hashlib.sha256((key or "").encode()).hexdigest()[:8], 16) % len(name)]
+    return name
+
+
+def binding_for(campaign_data: dict, role: str, key: str | None = None) -> dict:
+    name = binding_name(campaign_data, role, key)
     if not name:
         raise RuntimeError(f"no LLM binding for role {role}: set llm.default or llm.roles.{role} in campaign.yaml")
     site = yaml.safe_load((REPO / "sites" / f"{campaign_data['site']}.yaml").read_text())
@@ -59,10 +67,10 @@ def _value(spec):
     return spec
 
 
-def chat_model(campaign_data: dict, role: str):
+def chat_model(campaign_data: dict, role: str, key: str | None = None):
     from matsim_agents.backends.llm.provider import get_chat_model  # the engine at the pin, via MATSIM_PY
 
-    b = binding_for(campaign_data, role)
+    b = binding_for(campaign_data, role, key)
     provider = b.get("provider", "vllm")
     key = None
     kspec = b.get("key") or {}
@@ -108,15 +116,22 @@ def _llm_slot(campaign_data: dict):
         time.sleep(2)
 
 
-def _invoke_bounded(campaign_data: dict, role: str, messages, *, attempts: int = 4):
+def _invoke_bounded(campaign_data: dict, role: str, messages, *, attempts: int = 4, key: str | None = None,
+                    stats: dict | None = None):
     """Bounded concurrency, retries with exponential backoff, then llm.fallback (if declared) once."""
     delay, last = 5.0, None
+    stats = stats if stats is not None else {}
+    stats.update(attempts=0, waited_s=0.0)
     for i in range(attempts):
+        stats["attempts"] = i + 1
         try:
+            waited = time.monotonic()
             with _llm_slot(campaign_data):
-                return chat_model(campaign_data, role).invoke(messages)
+                stats["waited_s"] += time.monotonic() - waited
+                return chat_model(campaign_data, role, key).invoke(messages)
         except Exception as exc:  # noqa: BLE001 - provider errors (rate limit, timeout) are retried
             last = exc
+            stats["last_error"] = type(exc).__name__
             if i < attempts - 1:
                 time.sleep(delay)
                 delay *= 2
@@ -169,7 +184,8 @@ def pillars(campaign_dir: Path, role: str | None = None) -> tuple[str, str]:
     return text, hashlib.sha256(raw).hexdigest()
 
 
-def propose_json(campaign_data: dict, role: str, system: str, user: str, *, campaign_dir: Path | None = None) -> dict:
+def propose_json(campaign_data: dict, role: str, system: str, user: str, *, campaign_dir: Path | None = None,
+                 key: str | None = None) -> dict:
     """Ask the role's model for one JSON object, the campaign pillars always first in the system prompt.
 
     Raises ValueError if the reply holds no JSON object or cites no pillar."""
@@ -182,11 +198,17 @@ def propose_json(campaign_data: dict, role: str, system: str, user: str, *, camp
     messages = [("system", base + "\nTASK:\n" + system), ("user", user)]
     started = time.monotonic()
     try:
-        reply = _invoke_bounded(campaign_data, role, messages)
+        stats: dict = {}
+        model = binding_name(campaign_data, role, key)
+        reply = _invoke_bounded(campaign_data, role, messages, key=key, stats=stats)
     except Exception as exc:
-        _llm_event(role, started, ok=False, error=type(exc).__name__)
+        _llm_event(role, started, ok=False, error=type(exc).__name__, model=locals().get("model"),
+                   agent=key, attempts=stats.get("attempts"), queue_s=round(stats.get("waited_s", 0.0), 2))
         raise
-    _llm_event(role, started, ok=True, fallback=bool(getattr(reply, "_fallback", False)))
+    usage = getattr(reply, "usage_metadata", None) or {}
+    _llm_event(role, started, ok=True, fallback=bool(getattr(reply, "_fallback", False)), model=model, agent=key,
+               attempts=stats.get("attempts"), queue_s=round(stats.get("waited_s", 0.0), 2),
+               input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))
     text = getattr(reply, "content", reply)
     if isinstance(text, list):
         text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in text)

@@ -171,6 +171,12 @@ def write_status(root: Path, cycle: int, tick: dict) -> None:
     (Path(root) / "campaign-status.json").write_text(json.dumps(out, indent=2, sort_keys=True, default=str) + "\n")
     from .events import write_digest
     write_digest(root)
+    try:
+        from .performance import report
+        report(root)
+    except Exception as exc:  # noqa: BLE001 - reporting never stops the campaign
+        from .events import emit
+        emit(root, "performance_report_failed", error=f"{type(exc).__name__}: {exc}"[:300])
 
 
 def driver_status(root: Path, max_cycles: int) -> str:

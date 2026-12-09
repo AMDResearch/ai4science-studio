@@ -46,7 +46,7 @@ from .jsonl import append_jsonl, read_jsonl
 
 REQUIRED = ("scope", "approved_by", "approved_on", "expires", "account", "max_node_hours")
 ENVELOPE = "envelope"
-MAX_CAMPAIGN_NODE_HOURS = 40000.0  # owner, 2026-12-09
+MAX_CAMPAIGN_NODE_HOURS = 50000.0  # owner, 2026-12-09
 
 
 @dataclass

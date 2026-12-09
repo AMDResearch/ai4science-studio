@@ -283,7 +283,7 @@ def test_performance_keeps_process_metrics_distinct(tmp_path):
     assert rows["kmc_process"]["step"] == "run" and rows["kmc_process"]["wall_seconds"] == 15
     assert rows["finetune_job"]["wall_seconds"] == 90
     assert rows["finetune_job"]["gpu"]["mean_gpu_use_percent"] == 32
-    assert len(rows["finetune_job"]["gpu"]["samples"]) == 2
+    assert rows["finetune_job"]["gpu"]["samples"] == 2
 
 
 def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
@@ -432,9 +432,9 @@ def test_active_learning_fanout_is_a_pyramid_and_rejects_inverted_splits():
     for key in ("structures_per_tier", "dft_labels_per_tier"):
         counts = [plan[key][str(t)] for t in tiers]
         assert counts == sorted(counts, reverse=True) and counts[-1] > 0, key
-    assert plan["structure_count"] == 20 * 33 * 30
+    assert plan["structure_count"] == 20 * 167 * 10
     bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    bad["active_learning"]["structures_per_tier"] = {"54": 2, "128": 3, "250": 5, "432": 8, "1024": 12}
+    bad["active_learning"]["structures_per_tier"] = {"54": 1, "128": 1, "250": 2, "432": 3, "1024": 3}
     try:
         fanout.build_plan(bad, alloy)
     except ValueError as exc:
@@ -473,15 +473,15 @@ def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_see
     assert [shard["composition_hypothesis"]["hypothesis_id"] for shard in plan["shards"]] == ["H00", "H01"]
     fanout.generate({**plan, "composition_hypotheses": hypotheses}, tmp_path, alloy)
     assert not (tmp_path / "temperatures").exists()  # nothing is built offline
-    cfg = fanout.prepare_tier(plan, tmp_path, alloy, "T00-A00", 54, 1)
-    manifest = json.loads((tmp_path / "temperatures/T00/agents/A00/tier-54/seeds/cycle-001/seed-manifest.json").read_text())
+    cfg = fanout.prepare_tier(plan, tmp_path, alloy, "T00-A000", 54, 1)
+    manifest = json.loads((tmp_path / "temperatures/T00/agents/A000/tier-54/seeds/cycle-001/seed-manifest.json").read_text())
     frame = read(manifest["seed_paths"][0])
     assert len(frame) == 54
     hypothesis_info = json.loads(frame.info["composition_hypothesis_json"])
     assert hypothesis_info["hypothesis_id"] == "H00"
-    assert cfg == tmp_path / "temperatures/T00/agents/A00/tier-54/al-run.yaml" and cfg.is_file()
-    fanout.prepare_tier(plan, tmp_path, alloy, "T00-A00", 54, 2)
-    second = json.loads((tmp_path / "temperatures/T00/agents/A00/tier-54/seeds/cycle-002/seed-manifest.json").read_text())
+    assert cfg == tmp_path / "temperatures/T00/agents/A000/tier-54/al-run.yaml" and cfg.is_file()
+    fanout.prepare_tier(plan, tmp_path, alloy, "T00-A000", 54, 2)
+    second = json.loads((tmp_path / "temperatures/T00/agents/A000/tier-54/seeds/cycle-002/seed-manifest.json").read_text())
     assert read(second["seed_paths"][0]).get_chemical_symbols() != frame.get_chemical_symbols()
 
 
@@ -569,13 +569,13 @@ def test_pilot_pools_match_the_active_learning_reservation():
     import active_learning_fanout as fanout
 
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    pools = fanout.pilot_pools(campaign, 414)
-    assert sum(p * n * h for _, p, n, h in pools) == 414
+    pools = fanout.pilot_pools(campaign, 506)
+    assert sum(p * n * h for _, p, n, h in pools) == 506
     assert all(h <= 24 for *_, h in pools)
     try:
-        fanout.pilot_pools(campaign, 413)
+        fanout.pilot_pools(campaign, 505)
     except ValueError as exc:
-        assert "only 413" in str(exc)
+        assert "only 505" in str(exc)
     else:
         raise AssertionError("a pool larger than the reservation was accepted")
     bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
@@ -583,7 +583,7 @@ def test_pilot_pools_match_the_active_learning_reservation():
     try:
         fanout.pilot_pools(bad, 10000)
     except ValueError as exc:
-        assert "declares 414" in str(exc)
+        assert "declares 506" in str(exc)
     else:
         raise AssertionError("pools that disagree with the stage node_hours were accepted")
 
@@ -631,7 +631,7 @@ def test_collected_labels_are_accepted_by_the_engine_builder(tmp_path):
     atoms = Atoms("W2", positions=[[0, 0, 0], [1.6, 1.6, 1.6]], cell=[3.2] * 3, pbc=True)
     atoms.calc = SinglePointCalculator(atoms, energy=-1.0, forces=[[0, 0, 0]] * 2)
     write(run / "dataset.extxyz", [atoms, atoms], format="extxyz")
-    plan = {"shards": [{"shard_id": "T00-A00", "tiers": [{"tier_sites": 54, "run_dir": str(run.relative_to(tmp_path))}]}]}
+    plan = {"shards": [{"shard_id": "T00-A000", "tiers": [{"tier_sites": 54, "run_dir": str(run.relative_to(tmp_path))}]}]}
     result = fanout.collect_labels(plan, tmp_path, tmp_path / "al-labels")
     assert result["frames"] == 2
     engine = os.environ.get("MATSIM_AGENTS_REPO")
@@ -650,7 +650,7 @@ def _run_pilot_claims(tmp_path, stale_s, retries, prepare):
 
     fan = tmp_path / "fanout"
     (fan / "claims").mkdir(parents=True)
-    (fan / "fanout-plan.json").write_text(json.dumps({"shards": [{}, {}]}))
+    (fan / "fanout-plan.json").write_text(json.dumps({"shards": [{}, {}], "agents_per_temperature": 10}))
     prepare(fan)
     text = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
     body = text.split("  pilot)\n", 1)[1].split("\n    ;;\n", 1)[0]

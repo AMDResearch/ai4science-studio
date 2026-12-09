@@ -105,7 +105,7 @@ def build_plan(campaign: dict, al_config: dict, hypotheses: list[dict] | None = 
     shards = []
     for temp_i, (temp_c, temp_k) in enumerate(zip(temperatures_c, temperatures_k, strict=True)):
         for agent_i in range(agents):
-            shard_id = f"T{temp_i:02d}-A{agent_i:02d}"
+            shard_id = f"T{temp_i:02d}-A{agent_i:03d}"
             tier_runs = []
             for tier in tiers:
                 tier_runs.append({
@@ -114,9 +114,9 @@ def build_plan(campaign: dict, al_config: dict, hypotheses: list[dict] | None = 
                     "max_dft_labels": labels[tier],
                     "kpoints": KPOINTS[tier],
                     "nodes": NODES[tier],
-                    "seed_dir": f"temperatures/T{temp_i:02d}/agents/A{agent_i:02d}/tier-{tier}/seeds",
-                    "config_file": f"temperatures/T{temp_i:02d}/agents/A{agent_i:02d}/tier-{tier}/al-run.yaml",
-                    "run_dir": f"temperatures/T{temp_i:02d}/agents/A{agent_i:02d}/tier-{tier}/run",
+                    "seed_dir": f"temperatures/T{temp_i:02d}/agents/A{agent_i:03d}/tier-{tier}/seeds",
+                    "config_file": f"temperatures/T{temp_i:02d}/agents/A{agent_i:03d}/tier-{tier}/al-run.yaml",
+                    "run_dir": f"temperatures/T{temp_i:02d}/agents/A{agent_i:03d}/tier-{tier}/run",
                     "temperature_K": round(temp_k, 6),
                 })
             shards.append({

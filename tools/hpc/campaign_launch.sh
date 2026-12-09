@@ -270,10 +270,10 @@ if [ "${submit}" -eq 1 ]; then
         sb=(sbatch --parsable -A "${account}" -p "${partition}" -N "${STAGE_JOB_NODES:-1}" "--gpus-per-node=${gpus}"
             --exclusive -t "${STAGE_JOB_WALLTIME:-04:00:00}" "--time-min=${STAGE_JOB_TIME_MIN:-${STAGE_JOB_WALLTIME:-04:00:00}}"
             -J "${SLURM_JOB_PREFIX:-walloy}-${stage}" -o "${OUTPUT_DIR}/logs/${stage}-%j.out" -e "${OUTPUT_DIR}/logs/${stage}-%j.err"
-            "--export=ALL,OUTPUT_DIR=${OUTPUT_DIR}")
+            "--export=ALL,OUTPUT_DIR=${OUTPUT_DIR},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/${stage}")
         [ -z "${SLURM_DEPENDENCY:-}" ] || sb+=("--dependency=${SLURM_DEPENDENCY}" --kill-on-invalid-dep=yes)
         mkdir -p "${OUTPUT_DIR}/logs"
-        job="$("${sb[@]}" "${REPO_ROOT}/${script}")" || exit 1
+        job="$("${sb[@]}" "${REPO_ROOT}/campaigns/w-alloy-lux/stages/gpu_telemetry_job.sh" "${REPO_ROOT}/${script}")" || exit 1
         echo "submitted job ${job}"
         exit 0
       fi
