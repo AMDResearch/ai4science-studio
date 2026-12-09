@@ -5,6 +5,11 @@
 # The agent chooses (2) only when a limit below is reached or more labels stop helping.
 min_frames_per_cycle: 100   # owner decision 2026-12-08: no cycle selects fewer than 100 frames (AL_N_SELECT >= 100)
 node_hours_per_cycle: 1300
+cycle_selection:
+  allowed_tiers: [54, 128, 250, 432]
+  allowed_temperatures_K: [300, 1000, 1500, 2000]
+  fallback: {tier_sites: 54, temperature_K: 1000}
+  seed_count: 3
 start:
   n_select: 100           # AL_N_SELECT of the first cycle and of every cycle after a passed check
   max_dft: 200            # AL_MAX_DFT = 2 labels per frame

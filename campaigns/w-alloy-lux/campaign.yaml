@@ -78,6 +78,8 @@ site: lux
 # pool. These stages are non-LLM today, so only `default` is exported.
 llm:
   default: muse-spark
+  roles:
+    active_learning: muse-spark
 
 resources:
   dft:

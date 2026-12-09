@@ -252,6 +252,22 @@ def test_defect_migration_dispatch_requires_relaxed_endpoints_and_signed_resourc
     assert "NEB_ENDPOINTS_RELAXED=1" in r.stderr
 
 
+def test_al_seed_generator_makes_selected_tier_and_composition(tmp_path):
+    import subprocess
+
+    repo = ROOT.parent / "matsim-agents"
+    python = repo / ".venv" / "bin" / "python"
+    selection = tmp_path / "selection.json"
+    selection.write_text('{"tier_sites":54,"temperature_K":1000}')
+    output = tmp_path / "seeds"
+    r = subprocess.run([str(python), str(CAMP / "stages" / "prepare_al_seeds.py"), str(CAMP),
+                        str(output), str(selection)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    record = json.loads((output / "seeds-t54.json").read_text())
+    assert record["realized_counts"] == {"W": 34, "Ta": 7, "Cr": 3, "V": 5, "Hf": 2, "Mo": 3}
+    assert record["temperature_K"] == 1000 and record["n_structures"] == 3
+
+
 def test_qualification_publishes_current_model_only_after_the_record_passes():
     text = (CAMP / "stages" / "mlip_qualification.sh").read_text()
     assert "MATSIM_QUALIFYING_CANDIDATE=1" in text

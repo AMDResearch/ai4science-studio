@@ -51,6 +51,43 @@ class ALAgent:
             return {"n_select": h[-1]["next_n_select"], "max_dft": h[-1]["next_max_dft"]}
         return {"n_select": int(self.cfg["start"]["n_select"]), "max_dft": int(self.cfg["start"]["max_dft"])}
 
+    def select_cycle(self, campaign_data: dict, *, use_llm: bool) -> dict:
+        """Choose only a tier/temperature pair explicitly allowed by campaign policy."""
+        policy = self.cfg["cycle_selection"]
+        allowed = [(int(tier), int(temp)) for tier in policy["allowed_tiers"]
+                   for temp in policy["allowed_temperatures_K"]]
+        fallback = {"tier_sites": int(policy["fallback"]["tier_sites"]),
+                    "temperature_K": int(policy["fallback"]["temperature_K"]),
+                    "reason": "configured fallback"}
+        if (fallback["tier_sites"], fallback["temperature_K"]) not in allowed:
+            raise ValueError("AL cycle-selection fallback is not in the allowed grid")
+        choice = fallback
+        if use_llm:
+            from . import llm
+            prompt = (f"Choose one AL tier and temperature from exactly these allowed pairs: {allowed}. "
+                      "Prefer the smallest tier that represents the target alloy, then the lowest temperature "
+                      "that is relevant to the next approved campaign question. Never return a value outside the list.")
+            try:
+                proposed = llm.propose_json(
+                    campaign_data, "active_learning",
+                    "Select one allowed AL configuration. This is a scheduling choice only; do not change physics settings.",
+                    prompt, campaign_dir=self.campaign_dir)
+                candidate = {"tier_sites": int(proposed["tier_sites"]),
+                             "temperature_K": int(proposed["temperature_K"]),
+                             "reason": str(proposed.get("reason", "LLM selection")),
+                             "pillars": proposed.get("pillars", []),
+                             "pillars_sha256": proposed.get("_pillars_sha256")}
+                if (candidate["tier_sites"], candidate["temperature_K"]) in allowed:
+                    choice = candidate
+                else:
+                    choice["llm_rejected"] = "choice outside configured grid"
+            except Exception as exc:  # noqa: BLE001 - deterministic fallback preserves progress
+                choice["llm_fallback"] = f"{type(exc).__name__}: {exc}"
+        choice.update({"cycle": len(self.history()) + 1, "allowed": [list(x) for x in allowed]})
+        self.root.mkdir(parents=True, exist_ok=True)
+        (self.root / "cycle-selection.json").write_text(json.dumps(choice, indent=2, sort_keys=True) + "\n")
+        return choice
+
     def stopped(self) -> bool:
         h = self.history()
         return bool(h) and h[-1]["decision"] == "stop"

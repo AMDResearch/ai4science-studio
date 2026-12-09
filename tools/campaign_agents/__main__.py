@@ -50,7 +50,7 @@ def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="campaign_agents", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq", "reserve"])
+    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq", "reserve", "al-select"])
     ap.add_argument("campaign")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR"))
@@ -84,6 +84,10 @@ def main(argv=None) -> int:
             return 6
         print(json.dumps({"scope": a.scope, "node_hours": a.node_hours,
                           "account": approval.account, "max_node_hours": approval.max_node_hours}))
+        return 0
+    if a.command == "al-select":
+        choice = al_agent.ALAgent(cdir, out).select_cycle(campaign.data, use_llm=a.llm)
+        print(json.dumps(choice, sort_keys=True))
         return 0
 
     if a.command == "status":

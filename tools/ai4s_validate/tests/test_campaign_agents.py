@@ -493,6 +493,13 @@ class ALAgentTest(unittest.TestCase):
         from campaign_agents import al_agent
         return al_agent.ALAgent(CAMP, out)
 
+    def test_cycle_selection_uses_fallback_inside_allowed_grid(self):
+        with tempfile.TemporaryDirectory() as d:
+            choice = self._agent(Path(d)).select_cycle(graph.load(CAMP / "campaign.yaml").data, use_llm=False)
+            self.assertEqual((choice["tier_sites"], choice["temperature_K"]), (54, 1000))
+            self.assertIn([54, 1000], choice["allowed"])
+            self.assertTrue((Path(d) / "agents" / "al-agent" / "cycle-selection.json").is_file())
+
     def test_grow_until_the_check_passes(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)

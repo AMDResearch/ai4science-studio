@@ -77,8 +77,27 @@ for ((m = 0; m < 10; m++)); do
   v="AL_MODEL_${m}"
   [[ -n "${!v:-}" && -f "${!v}/ft_model.pk" ]] || missing+=("${v} (completed ensemble checkpoint)")
 done
-for v in AL_SEED_FILES AL_BENCH_DIR AL_REFERENCE_MANIFEST PW_BIN PW_WRAPPER PSEUDO_DIR HYDRAGNN_DIR; do
-  [[ -n "${!v:-}" ]] || missing+=("${v}")
+SELECTION="${OUTPUT_DIR}/agents/al-agent/cycle-selection.json"
+mkdir -p "$(dirname "${SELECTION}")"
+if [[ ! -s "${SELECTION}" ]]; then
+  PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents al-select \
+    "${STAGE_DIR}/../campaign.yaml" --output-dir "${OUTPUT_DIR}" --llm > "${SELECTION}.tmp"
+  mv "${SELECTION}.tmp" "${SELECTION}"
+fi
+SEED_DIR="${OUTPUT_DIR}/al-seeds"
+AL_SEED_FILES="$("${MATSIM_PY}" "${STAGE_DIR}/prepare_al_seeds.py" "${STAGE_DIR}/.." "${SEED_DIR}" "${SELECTION}")"
+for v in AL_BENCH_DIR AL_REFERENCE_MANIFEST PW_BIN PW_WRAPPER PSEUDO_DIR HYDRAGNN_DIR; do
+  [[ -n "${!v:-}" ]] || {
+    case "$v" in
+      AL_SEED_FILES) ;;
+      AL_BENCH_DIR) ;;
+      AL_REFERENCE_MANIFEST) ;;
+      PW_BIN) ;;
+      PW_WRAPPER) ;;
+      PSEUDO_DIR) ;;
+      HYDRAGNN_DIR) ;;
+    esac
+  }
 done
 if (( ${#missing[@]} )); then
   echo "BLOCKED (exit 3): approved AL inputs are not wired yet: ${missing[*]}" >&2
@@ -92,12 +111,16 @@ RUN_CFG="${AL_DIR}/al-run.yaml"
 cp "${AL_DIR}/al-production.yaml" "${RUN_CFG}"
 AL_N_SELECT="${AL_N_SELECT:-100}"
 AL_MAX_DFT="${AL_MAX_DFT:-200}"
-"${MATSIM_PY}" - "${RUN_CFG}" "${AL_N_SELECT}" "${AL_MAX_DFT}" "${AL_OUT}" <<'PY'
-import json, pathlib, sys, yaml
+"${MATSIM_PY}" - "${RUN_CFG}" "${AL_N_SELECT}" "${AL_MAX_DFT}" "${AL_OUT}" "${SELECTION}" "${AL_SEED_FILES}" <<'PY'
+import json, os, pathlib, sys, yaml
 p=pathlib.Path(sys.argv[1]); data=yaml.safe_load(p.read_text())
 data["acquisition"]["n_select"]=int(sys.argv[2])
 data["loop"]["max_dft_calculations"]=int(sys.argv[3])
 root=pathlib.Path(sys.argv[4])
+selection=json.loads(pathlib.Path(sys.argv[5]).read_text())
+data["vars"]["AL_T_K"]=str(selection["temperature_K"])
+data["vars"]["AL_KPTS"]={54:"[6, 6, 6]",128:"[5, 5, 5]",250:"[4, 4, 4]",432:"[3, 3, 3]"}[int(selection["tier_sites"])]
+data["vars"]["AL_SEED_FILES"]=sys.argv[6]
 completed=[]
 for state_path in root.glob("iteration_*/state.json"):
   try: state=json.loads(state_path.read_text())
