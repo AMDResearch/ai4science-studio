@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "${HOME}/.bashrc" >/dev/null 2>&1
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+repo="$(cd "${SLURM_SUBMIT_DIR:?submit from the ai4science-studio checkout}" && pwd -P)"
+[[ -f "${repo}/campaigns/w-alloy-lux/campaign.yaml" ]] || { echo "submit from the ai4science-studio checkout" >&2; exit 2; }
 engine="${repo}/../matsim-agents"
 root="${repo}/../runs/walloy-full-campaign-20261208"
 export MATSIM_AGENTS_REPO="${engine}" MATSIM_PY="${engine}/.venv/bin/python"
