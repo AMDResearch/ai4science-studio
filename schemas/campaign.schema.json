@@ -121,6 +121,8 @@
         "max_concurrent_temperatures": {"type": "integer", "minimum": 1},
         "hpo_agents": {"type": "integer", "minimum": 1},
         "max_concurrent_llm_agents": {"type": "integer", "minimum": 1, "description": "Shard LLM agents in flight at once; cap it at the MAG rate limit."},
+        "hypotheses_per_cycle": {"type": "integer", "minimum": 1, "description": "Composition hypotheses per cycle; each is a full campaign branch."},
+        "max_concurrent_hypotheses": {"type": "integer", "minimum": 1, "description": "Hypothesis branches advanced at once."},
         "large_tier_label_floor": {"type": "integer", "minimum": 0, "description": "Minimum 1,024-atom labels per shard per cycle (pillar P11)."},
         "execution": {"enum": ["automatic"]}
       }

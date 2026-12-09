@@ -1,0 +1,141 @@
+"""Hypothesis level: one full campaign replica per composition hypothesis, all advanced concurrently.
+
+Cycle N: every hypothesis branch runs the whole campaign stage graph in its own OUTPUT_DIR (spectrum, structures,
+active learning, HPO, physics, kinetics, material scoring) with ALLOY_COMPOSITION_JSON set to its composition. When
+every branch has a material-classification result, the hypothesis agent (Opus) reads all scores and writes the
+hypotheses of cycle N+1, which start fresh branches. Branches share the campaign's signed budget: each branch's
+agents/approvals and agents/ledger.jsonl are links to the campaign-level ones.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from . import coordinator
+
+SPECIES = ["W", "Ta", "Cr", "V", "Hf", "Mo"]
+BOUNDS = {"W": (0.45, 0.75), "Ta": (0.05, 0.25), "Cr": (0.02, 0.12), "V": (0.03, 0.16), "Hf": (0.01, 0.08),
+          "Mo": (0.02, 0.12)}
+SCORE = "material-classification/material-classification.json"
+
+
+def cycle_dir(root: Path, cycle: int) -> Path:
+    return Path(root) / "hypotheses" / f"cycle-{cycle:03d}"
+
+
+def validate(rows: list, count: int) -> list[dict]:
+    if not isinstance(rows, list) or len(rows) < count:
+        raise ValueError(f"fewer than {count} hypotheses")
+    out, seen = [], set()
+    for i, row in enumerate(rows[:count]):
+        comp = row.get("composition")
+        if not isinstance(comp, dict) or set(comp) != set(SPECIES):
+            raise ValueError(f"hypothesis {i} must name exactly {SPECIES}")
+        values = {e: float(comp[e]) for e in SPECIES}
+        for e, v in values.items():
+            if not BOUNDS[e][0] <= v <= BOUNDS[e][1]:
+                raise ValueError(f"hypothesis {i}: {e}={v} outside {BOUNDS[e]}")
+        if not math.isclose(sum(values.values()), 1.0, abs_tol=1e-6):
+            raise ValueError(f"hypothesis {i} fractions must sum to 1")
+        key = tuple(round(values[e], 6) for e in SPECIES)
+        if key in seen:
+            raise ValueError(f"duplicate hypothesis {i}")
+        seen.add(key)
+        out.append({"hypothesis_id": f"H{i:02d}", "composition": values, "rationale": str(row.get("rationale", ""))})
+    return out
+
+
+def scores(root: Path, cycle: int) -> dict[str, dict]:
+    """Material-classification result of every branch of a cycle that has one."""
+    found = {}
+    for branch in sorted(cycle_dir(root, cycle).glob("H*")):
+        path = branch / "run" / SCORE
+        if path.is_file():
+            found[branch.name] = json.loads(path.read_text())
+    return found
+
+
+def propose(campaign_data: dict, campaign_dir: Path, count: int, history: list[dict]) -> list[dict]:
+    """The hypothesis agent: Opus proposes the next cycle's compositions from every earlier cycle's scores."""
+    from . import llm
+    reply = llm.propose_json(
+        campaign_data, "hypothesis",
+        "You choose the composition hypotheses of the next campaign cycle. Each hypothesis becomes a full campaign "
+        "branch (spectrum, active learning, HPO, physics, kinetics, material scoring). Use the measured material "
+        "scores of earlier cycles: keep and refine compositions that scored well, drop ones that scored badly, and "
+        "test one clear idea per hypothesis. Return JSON {\"hypotheses\": [{\"composition\": {element: fraction}, "
+        "\"rationale\": str}], \"pillars\": [ids]}. A score marked not assessable is missing evidence, not a result.",
+        json.dumps({"number_of_hypotheses": count, "allowed_elements": SPECIES, "bounds": BOUNDS,
+                    "history": history}, default=str, sort_keys=True),
+        campaign_dir=campaign_dir)
+    rows = validate(reply.get("hypotheses"), count)
+    for row in rows:
+        row.update(pillars=reply.get("pillars"), pillars_sha256=reply.get("_pillars_sha256"))
+    return rows
+
+
+def _link_shared(root: Path, branch_out: Path) -> None:
+    agents = branch_out / "agents"
+    agents.mkdir(parents=True, exist_ok=True)
+    shared = Path(root) / "agents"
+    (shared / "approvals").mkdir(parents=True, exist_ok=True)
+    (shared / "ledger.jsonl").touch()
+    for name in ("approvals", "ledger.jsonl", "ledger.jsonl.lock"):
+        link = agents / name
+        if not link.exists() and not link.is_symlink():
+            link.symlink_to(shared / name)
+
+
+def start_cycle(root: Path, cycle: int, hypotheses: list[dict]) -> list[Path]:
+    """Write each hypothesis branch of a cycle; returns the branch run directories."""
+    cdir = cycle_dir(root, cycle)
+    cdir.mkdir(parents=True, exist_ok=True)
+    (cdir / "hypotheses.json").write_text(json.dumps(hypotheses, indent=2, sort_keys=True) + "\n")
+    runs = []
+    for h in hypotheses:
+        branch = cdir / h["hypothesis_id"]
+        run = branch / "run"
+        _link_shared(root, run)
+        (branch / "hypothesis.json").write_text(json.dumps(h, indent=2, sort_keys=True) + "\n")
+        runs.append(run)
+    return runs
+
+
+def tick_branches(campaign_yaml: Path, root: Path, cycle: int, *, max_concurrent: int, use_llm: bool) -> dict:
+    """Advance every branch of a cycle by one coordinator pass, concurrently, each with its own composition."""
+    branches = sorted(p for p in cycle_dir(root, cycle).glob("H*") if (p / "hypothesis.json").is_file())
+
+    def one(branch: Path):
+        h = json.loads((branch / "hypothesis.json").read_text())
+        os.environ.setdefault("ALLOY_COMPOSITION_JSON", "")
+        env = {"ALLOY_COMPOSITION_JSON": json.dumps(h["composition"], sort_keys=True), "ALLOY_ID": h["hypothesis_id"]}
+        rows = coordinator.tick(campaign_yaml, branch / "run", use_llm=use_llm, env_extra=env)
+        return branch.name, {state: sum(1 for r in rows if r[1] == state) for state in {r[1] for r in rows}}
+
+    with ThreadPoolExecutor(max_workers=max(1, max_concurrent)) as pool:
+        results = dict(pool.map(one, branches))
+    return {"cycle": cycle, "branches": results, "scored": sorted(scores(root, cycle))}
+
+
+def advance(campaign_yaml: Path, root: Path, *, campaign_data: dict, count: int, max_concurrent: int,
+            use_llm: bool, initial: list[dict] | None = None) -> dict:
+    """One driver step: start cycle 1, tick the open cycle's branches, and open cycle N+1 once all are scored."""
+    root = Path(root)
+    cycles = sorted(int(p.name.split("-")[1]) for p in (root / "hypotheses").glob("cycle-*")) if (
+        root / "hypotheses").is_dir() else []
+    if not cycles:
+        hyps = initial if initial is not None else propose(campaign_data, campaign_yaml.parent, count, [])
+        start_cycle(root, 1, hyps)
+        cycles = [1]
+    cycle = cycles[-1]
+    status = tick_branches(campaign_yaml, root, cycle, max_concurrent=max_concurrent, use_llm=use_llm)
+    n_branches = len(list(cycle_dir(root, cycle).glob("H*")))
+    if len(status["scored"]) == n_branches and n_branches:
+        history = [{"cycle": c, "hypotheses": json.loads((cycle_dir(root, c) / "hypotheses.json").read_text()),
+                    "scores": scores(root, c)} for c in cycles]
+        start_cycle(root, cycle + 1, propose(campaign_data, campaign_yaml.parent, count, history))
+        status["opened_cycle"] = cycle + 1
+    return status

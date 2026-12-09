@@ -23,10 +23,10 @@ case "${MODE}" in
     exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}"
     ;;
   generate)
-    exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate --llm --hypotheses 10
+    exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
     ;;
   submit)
-    [[ -f "${FANOUT}/fanout-plan.json" ]] || "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate --llm --hypotheses 10
+    [[ -f "${FANOUT}/fanout-plan.json" ]] || "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
     PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents al-shards \
       "${CAMPAIGN}" "${AL_CYCLE:-1}" --output-dir "${OUTPUT_DIR}" --data "${FANOUT}"
     : "${ACCOUNT:?set ACCOUNT in the site environment}"
@@ -63,9 +63,10 @@ case "${MODE}" in
     printf -v temp_key 'T%02d' "${temp_i}"
     printf -v agent_key 'A%02d' "${agent_i}"
     run="${AL_FANOUT_DIR}/temperatures/${temp_key}/agents/${agent_key}/tier-${AL_TIER}"
-    config="${run}/al-run.yaml"
-    [[ -f "${config}" ]] || { echo "FAIL: missing generated AL config ${config}" >&2; exit 3; }
     [[ -f "${run}/.stop" ]] && { echo "shard ${temp_key}-${agent_key}: its agent stopped AL ($(cat "${run}/.stop"))"; exit 0; }
+    # Structures are built here, at runtime, for this cycle only.
+    config="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${AL_FANOUT_DIR}" \
+      --prepare "${temp_key}-${agent_key}" "${AL_TIER}" "${AL_CYCLE:-1}")"
     source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh"
     hydragnn_export_pythonpath
     matsim_agents active-learning validate-config "${config}"

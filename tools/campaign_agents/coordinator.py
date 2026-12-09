@@ -43,13 +43,15 @@ def ready(campaign: graph.Campaign, state: State, sid: str) -> tuple[bool, str]:
     return True, ""
 
 
-def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False, use_llm: bool = True) -> list[tuple[str, str, str]]:
+def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False, use_llm: bool = True,
+         env_extra: dict | None = None) -> list[tuple[str, str, str]]:
     """One pass over the stages. Safe to re-run after a crash: state is saved after every stage."""
     with Lock(output_dir):
-        return _tick(campaign_yaml, output_dir, plan_only=plan_only, use_llm=use_llm)
+        return _tick(campaign_yaml, output_dir, plan_only=plan_only, use_llm=use_llm, branch_env=env_extra or {})
 
 
-def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bool) -> list[tuple[str, str, str]]:
+def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bool,
+          branch_env: dict | None = None) -> list[tuple[str, str, str]]:
     campaign = graph.load(campaign_yaml)
     state = State(output_dir)
     alog = AgentLog(output_dir, "coordinator", MONITORS, campaign_dir=campaign_yaml.parent)
@@ -125,6 +127,7 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             report.append((sid, "waiting", why))
             continue
         execute, env_extra, note = _execute_decision(st, output_dir, plan_only, current)
+        env_extra = {**(branch_env or {}), **env_extra}
         if (campaign.data.get("execution_policy", {}).get("allow_unqualified_mlip", False)
                 and "mlip" in st.uses and sid != "mlip_qualification"):
             env_extra["ALLOW_UNQUALIFIED_MLIP"] = "1"

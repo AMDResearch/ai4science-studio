@@ -485,6 +485,48 @@ class HPOAgentsTest(unittest.TestCase):
         self.assertEqual(len({json.dumps(p["config"], sort_keys=True) for p in picks}), 8)
 
 
+class HypothesisLevelTest(unittest.TestCase):
+    H = [{"composition": {"W": 0.625, "Ta": 0.125, "Cr": 0.0625, "V": 0.09375, "Hf": 0.03125, "Mo": 0.0625}},
+         {"composition": {"W": 0.594, "Ta": 0.125, "Cr": 0.094, "V": 0.094, "Hf": 0.031, "Mo": 0.062}}]
+
+    def test_branches_run_concurrently_and_scores_feed_the_next_cycle(self):
+        from campaign_agents import hypotheses
+        seen_env, prompts = [], []
+
+        def fake_tick(_camp, out, *, use_llm, env_extra):
+            seen_env.append(env_extra)
+            (out / "material-classification").mkdir(parents=True, exist_ok=True)
+            (out / hypotheses.SCORE).write_text(json.dumps({"risk": 40, "alloy": env_extra["ALLOY_ID"]}))
+            return [("material_classification", "done", "")]
+
+        def fake_llm(_data, role, _system, user, **_kw):
+            prompts.append((role, json.loads(user)))
+            return {"hypotheses": self.H, "pillars": ["P12"]}
+
+        with tempfile.TemporaryDirectory() as d, patch.object(coordinator, "tick", side_effect=fake_tick), \
+                patch("campaign_agents.llm.propose_json", side_effect=fake_llm):
+            root = Path(d)
+            initial = hypotheses.validate(self.H, 2)
+            r = hypotheses.advance(CAMP / "campaign.yaml", root, campaign_data={}, count=2, max_concurrent=2,
+                                   use_llm=True, initial=initial)
+            self.assertEqual(sorted(r["branches"]), ["H00", "H01"])
+            self.assertEqual(r["opened_cycle"], 2)
+            self.assertEqual({e["ALLOY_ID"] for e in seen_env}, {"H00", "H01"})
+            self.assertEqual(json.loads(seen_env[0]["ALLOY_COMPOSITION_JSON"]).keys(), set(hypotheses.SPECIES))
+            role, payload = prompts[-1]
+            self.assertEqual(role, "hypothesis")
+            self.assertEqual(sorted(payload["history"][0]["scores"]), ["H00", "H01"])
+            link = root / "hypotheses/cycle-001/H00/run/agents/ledger.jsonl"
+            self.assertTrue(link.is_symlink() and link.resolve() == (root / "agents/ledger.jsonl").resolve())
+            self.assertTrue((root / "hypotheses/cycle-002/H01/hypothesis.json").is_file())
+
+    def test_out_of_bounds_hypothesis_is_rejected(self):
+        from campaign_agents import hypotheses
+        bad = [{"composition": {**self.H[0]["composition"], "W": 0.9, "Ta": 0.0}}]
+        with self.assertRaisesRegex(ValueError, "outside"):
+            hypotheses.validate(bad, 1)
+
+
 class HPOAssessTest(unittest.TestCase):
     def test_score_is_per_term_and_independent_of_the_loss_weights(self):
         start, end = (100.0, 0.6, 5.0, 0.25), (10.0, 0.3, 1.0, 0.05)
@@ -1016,7 +1058,7 @@ class PillarsTest(unittest.TestCase):
     def test_every_llm_call_gets_the_pillars_and_must_cite_them(self):
         from campaign_agents import llm
         text, digest = llm.pillars(CAMP)
-        for pid in [f"P{i}" for i in range(1, 12)]:
+        for pid in [f"P{i}" for i in range(1, 13)]:
             self.assertIn(f"{pid}:", text)
         self.assertIn("CAMPAIGN GOAL", text)
         self.assertEqual(len(digest), 64)
@@ -1054,11 +1096,15 @@ class PillarsTest(unittest.TestCase):
         common = {"S1", "S2", "S3", "S4", "S5", "S6", "S12"}
         for role, extra in {"kinetics": {"S8", "S9", "S13"}, "physics": {"S7", "S9"}, "dft": {"S11"},
                             "radiation": {"S10"}, "hpo": {"S7"},
-                            "active_learning": {"S14"}, "dft": {"S11", "S14"},
+                            "active_learning": {"S14"}, "al_shard": {"S14"}, "dft": {"S11", "S14"},
                             "scf_tuning": {"S11", "S14"}}.items():
             text, _ = llm.pillars(CAMP, role)
             got = {k for k in data["science"] if f"{k}: " in text}
             self.assertEqual(got, common | extra, role)
+        for role in ("active_learning", "al_shard", "hpo", "reviewer"):
+            text, _ = llm.pillars(CAMP, role)
+            self.assertIn("P12: ", text, role)
+            self.assertIn("pyramid", text, role)
         text, _ = llm.pillars(CAMP, "active_learning")
         self.assertIn("not maximize label throughput", text)
         self.assertIn("1,024-atom", text)

@@ -50,7 +50,8 @@ def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="campaign_agents", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq", "reserve", "al-select", "al-shards"])
+    ap.add_argument("command", choices=["status", "tick", "hpo", "scf", "uq", "reserve", "al-select", "al-shards",
+                                        "hypotheses"])
     ap.add_argument("campaign")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR"))
@@ -84,6 +85,16 @@ def main(argv=None) -> int:
             return 6
         print(json.dumps({"scope": a.scope, "node_hours": a.node_hours,
                           "account": approval.account, "max_node_hours": approval.max_node_hours}))
+        return 0
+    if a.command == "hypotheses":
+        from . import hypotheses
+        al = campaign.data["active_learning"]
+        seed = Path(a.data) if a.data else None
+        initial = hypotheses.validate(json.loads(seed.read_text()), int(al["hypotheses_per_cycle"])) if seed else None
+        print(json.dumps(hypotheses.advance(
+            campaign_yaml, out, campaign_data=campaign.data, count=int(al["hypotheses_per_cycle"]),
+            max_concurrent=int(al["max_concurrent_hypotheses"]), use_llm=not a.no_llm, initial=initial),
+            sort_keys=True, default=str))
         return 0
     if a.command == "al-shards":
         from . import al_shard

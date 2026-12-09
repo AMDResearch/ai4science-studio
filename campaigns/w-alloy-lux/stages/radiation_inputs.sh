@@ -117,15 +117,19 @@ if [ -n "${pending}" ]; then
 fi
 CFG="${RAD}/spectra-pka-campaign.yaml"
 "${MATSIM_PY}" - "${EXAMPLE}" "${CFG}" "${SPECTRUM}" "${PKA_DATA_DIRECTORY}" "${SPECTRA_PKA_EXECUTABLE_PATH}" "${RAD}" <<'PY'
-import sys, yaml
+import json, os, sys, yaml
 ex, out, spec, data, exe, rad = sys.argv[1:]
 d = yaml.safe_load(open(ex))
 t = d["external_tools"]["spectra_pka"]
 t.update(executable=exe, nuclear_data_root=data, workdir=f"{rad}/spectra-pka")
 n = {"W": 640, "Ta": 128, "Cr": 64, "V": 96, "Hf": 32, "Mo": 64}   # 1,024-site cell (config/application-lux.yaml)
+# A campaign cycle passes the hypothesis composition here, so the PKA spectrum follows the composition.
+if os.environ.get("ALLOY_COMPOSITION_JSON"):
+    n = {k: float(v) for k, v in json.loads(os.environ["ALLOY_COMPOSITION_JSON"]).items()}
 tot = sum(n.values())
 c = d["campaign"]
-c.update(scenario_id="w-ta-cr-v-hf-mo-illustrative", parent_alloy_id="W640Ta128Cr64V96Hf32Mo64",
+alloy_id = os.environ.get("ALLOY_ID", "W640Ta128Cr64V96Hf32Mo64")
+c.update(scenario_id=f"w-ta-cr-v-hf-mo-{alloy_id.lower()}", parent_alloy_id=alloy_id,
          composition={k: v / tot for k, v in n.items()}, results_stub="w_alloy_lux",
          nuclear_data_identity="TENDL-2023 neutron PKA matrices (TENDL2023n), 294 K")
 c["isotope_overrides"] = {"Ta": {181: 1.0}}   # same isotopics as the OpenMC model (only Ta-181 has a TENDL matrix)

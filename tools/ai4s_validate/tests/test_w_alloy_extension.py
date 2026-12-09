@@ -319,12 +319,17 @@ def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_see
     assert plan["structure_count"] == 10
     assert [shard["composition_hypothesis"]["hypothesis_id"] for shard in plan["shards"]] == ["H00", "H01"]
     fanout.generate({**plan, "composition_hypotheses": hypotheses}, tmp_path, alloy)
-    manifest = json.loads((tmp_path / "temperatures/T00/agents/A00/tier-54/seeds/seed-manifest.json").read_text())
+    assert not (tmp_path / "temperatures").exists()  # nothing is built offline
+    cfg = fanout.prepare_tier(plan, tmp_path, alloy, "T00-A00", 54, 1)
+    manifest = json.loads((tmp_path / "temperatures/T00/agents/A00/tier-54/seeds/cycle-001/seed-manifest.json").read_text())
     frame = read(manifest["seed_paths"][0])
     assert len(frame) == 54
     hypothesis_info = json.loads(frame.info["composition_hypothesis_json"])
     assert hypothesis_info["hypothesis_id"] == "H00"
-    assert (tmp_path / "temperatures/T00/agents/A00/tier-54/al-run.yaml").is_file()
+    assert cfg == tmp_path / "temperatures/T00/agents/A00/tier-54/al-run.yaml" and cfg.is_file()
+    fanout.prepare_tier(plan, tmp_path, alloy, "T00-A00", 54, 2)
+    second = json.loads((tmp_path / "temperatures/T00/agents/A00/tier-54/seeds/cycle-002/seed-manifest.json").read_text())
+    assert read(second["seed_paths"][0]).get_chemical_symbols() != frame.get_chemical_symbols()
 
 
 def test_qualification_publishes_current_model_only_after_the_record_passes():

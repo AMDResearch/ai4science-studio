@@ -41,7 +41,9 @@ if [[ "${mode}" == plan || "${mode}" == validate ]]; then
   echo "material_classification planned (RUN_MODE=${mode}): inputs transcribed to ${D}/inputs; set RUN_MODE=dispatch to classify"
   exit 0
 fi
-COMPOSITION="$("${MATSIM_PY}" -I -c 'import sys,yaml
+COMPOSITION="$("${MATSIM_PY}" -I -c 'import json,os,sys,yaml
+if os.environ.get("ALLOY_COMPOSITION_JSON"):
+    print("".join(f"{s}{x:g}" for s, x in json.loads(os.environ["ALLOY_COMPOSITION_JSON"]).items())); sys.exit()
 c=yaml.safe_load(open(sys.argv[1])); print("".join(f"{s}{x:g}" for s, x in zip(c["species"], c["mc_composition"])))' \
   "${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml")"
 "${MATSIM_PY}" "${RUNNER}" --cascade-report "${D}/inputs/cascades.json" --kinetics-report "${D}/inputs/cluster_dynamics.json" \

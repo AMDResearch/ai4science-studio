@@ -99,6 +99,7 @@ llm:
     scf_tuning: claude-opus-amazon
     active_learning: claude-opus-amazon
     al_shard: claude-opus-amazon     # the 200 per-shard agents; claude-haiku-amazon cuts their MAG cost
+    hypothesis: claude-opus-amazon   # proposes each cycle's compositions from the previous cycle's material scores
 
 resources:
   dft:
@@ -137,6 +138,8 @@ active_learning:
   max_concurrent_temperatures: 20
   hpo_agents: 10
   max_concurrent_llm_agents: 32
+  hypotheses_per_cycle: 10
+  max_concurrent_hypotheses: 10
   large_tier_label_floor: 40
   execution: automatic
 
