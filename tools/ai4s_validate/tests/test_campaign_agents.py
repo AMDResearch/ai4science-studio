@@ -23,7 +23,7 @@ class GraphTest(unittest.TestCase):
         expected = {"setup", "radiation", "dft", "model", "physics", "kinetics", "classification",
                     "reviewer", "reporter", "clerk", "hpo", "scf_tuning", "active_learning"}
         self.assertTrue(expected <= set(roles))
-        self.assertTrue(all(roles[role] == "muse-spark" for role in expected))
+        self.assertTrue(all(roles[role] == "claude-opus-amazon" for role in expected))
         self.assertIn("finetune_ensemble", c.stages)
         for sid in ("host_properties", "cascades", "defect_neb_mlip", "alloy_elastic", "competing_phases"):
             self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)
@@ -94,16 +94,16 @@ class CoordinatorTest(unittest.TestCase):
             tmp = Path(d)
             camp = self._campaign(tmp, {"a": (0, "[b, c]", False), "b": (3, "[]", False), "c": (0, "[]", True)})
             out = tmp / "out"
-            rows = dict((r[0], r[1]) for r in coordinator.tick(camp, out))
+            rows = dict((r[0], r[1]) for r in coordinator.tick(camp, out, use_llm=False))
             self.assertEqual(rows, {"a": "done", "b": "blocked_upstream", "c": "awaiting_approval"})
             # No approval: c is planned again, never executed.
-            coordinator.tick(camp, out)
+            coordinator.tick(camp, out, use_llm=False)
             self.assertFalse(any(sid == "c" and ex for sid, ex, _ in self.calls))
             ap = out / "agents" / "approvals"
             ap.mkdir(parents=True)
             (ap / "c.yaml").write_text(f"scope: c\napproved_by: owner\napproved_on: {dt.date.today()}\n"
                                        f"expires: {dt.date.today() + dt.timedelta(days=1)}\naccount: lrn130\nmax_node_hours: 5\n")
-            coordinator.tick(camp, out)
+            coordinator.tick(camp, out, use_llm=False)
             sid, ex, env = self.calls[-1]
             self.assertEqual((sid, ex, env["MATSIM_MAX_NODE_HOURS"], env["ACCOUNT"]), ("c", True, "5", "lrn130"))
 
@@ -111,7 +111,7 @@ class CoordinatorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
             camp = self._campaign(tmp, {"a": (5, "[b]", False), "b": (0, "[]", False)})
-            rows = dict((r[0], r[1]) for r in coordinator.tick(camp, tmp / "out"))
+            rows = dict((r[0], r[1]) for r in coordinator.tick(camp, tmp / "out", use_llm=False))
             self.assertEqual(rows, {"a": "blocked_decision", "b": "waiting"})
 
     def test_exploratory_policy_bypasses_only_failed_qualification(self):
@@ -141,7 +141,7 @@ class CoordinatorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
             camp = self._campaign(tmp, {"consumer": (0, "[]", False), "producer": (0, "[consumer]", False)})
-            rows = [row[0] for row in coordinator.tick(camp, tmp / "out")]
+            rows = [row[0] for row in coordinator.tick(camp, tmp / "out", use_llm=False)]
             self.assertEqual(rows, ["producer", "consumer"])
 
     def test_submitted_job_waits_for_sacct_before_stage_completion(self):
@@ -184,17 +184,17 @@ class CoordinatorTest(unittest.TestCase):
             out = tmp / "out"
             camp = self._campaign(tmp, {"a": (0, "[b]", True), "b": (0, "[]", False), "c": (0, "[]", True)},
                                   outputs={"a": ["a-result.json"]})
-            coordinator.tick(camp, out)
+            coordinator.tick(camp, out, use_llm=False)
             self.assertTrue((out / "agents" / "approval-requests" / "a.yaml").is_file())
             self.assertFalse((out / "agents" / "approvals" / "a.yaml").exists())  # the clerk never approves
             ap = out / "agents" / "approvals"
             ap.mkdir(parents=True)
             (ap / "a.yaml").write_text(f"scope: a\napproved_by: owner\napproved_on: {dt.date.today()}\n"
                                        f"expires: {dt.date.today() + dt.timedelta(days=1)}\naccount: lrn130\nmax_node_hours: 5\n")
-            rows = dict((r[0], r[1:]) for r in coordinator.tick(camp, out))  # a executes; its output is missing
+            rows = dict((r[0], r[1:]) for r in coordinator.tick(camp, out, use_llm=False))  # a executes; its output is missing
             self.assertEqual(rows["a"][0], "done")
             self.assertIn("failed", rows["a"][1])
-            rows = dict((r[0], r[1:]) for r in coordinator.tick(camp, out))
+            rows = dict((r[0], r[1:]) for r in coordinator.tick(camp, out, use_llm=False))
             self.assertEqual(rows["b"][0], "waiting")
             self.assertIn("held by the reviewer", rows["b"][1])
             logs = out / "agents" / "logs"
@@ -620,6 +620,34 @@ class StageAgentsTest(unittest.TestCase):
             sus = stage_agents.review_stage(out, "radiation_inputs", cfg["specs"]["radiation_inputs"],
                                             cfg["suspicious"], exit_code=0, mode="plan", log=log)
             self.assertEqual(sus["verdict"], "suspicious")
+
+    def test_group_and_reviewer_llms_assess_without_overriding_hard_gate(self):
+        from campaign_agents import stage_agents
+        replies = iter([
+            {"assessment": "supported", "summary": "LLM opinion", "limitations": [],
+             "recommended_next_stage": "inspect", "pillars": ["P3"]},
+            {"assessment": "supported", "summary": "reviewed", "limitations": [],
+             "recommended_next_stage": "inspect", "pillars": ["P3"]},
+        ])
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            log = out / "stage.log"
+            log.write_text("35 passed, 2 failed\n")
+            with patch("campaign_agents.llm.propose_json", side_effect=lambda *a, **k: next(replies)) as call:
+                result = stage_agents.run_group_and_review(
+                    out, CAMP, 1, "offline_checks", exit_code=0, mode="plan", log=log,
+                    campaign_data=graph.load(CAMP / "campaign.yaml").data, use_llm=True)
+            self.assertEqual(call.call_count, 2)
+            self.assertEqual(result["verdict"], "failed")
+            self.assertEqual(result["scientific_assessments"]["hard_gate"], "failed")
+            self.assertEqual(result["scientific_assessments"]["group"]["assessment"], "supported")
+            self.assertEqual(stage_agents.Reviews(out).get("offline_checks")["scientific_assessments"],
+                             result["scientific_assessments"])
+            group = stage_agents.load_groups(CAMP)[0]["offline_checks"]
+            for role in (group, "reviewer"):
+                entries = stage_agents.AgentLog(out, role, []).entries(1)
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(entries[0]["observations"]["scientific_assessment"]["assessment"], "supported")
 
 
 class AgentLogTest(unittest.TestCase):

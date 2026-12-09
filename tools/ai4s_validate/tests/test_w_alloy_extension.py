@@ -268,6 +268,42 @@ def test_al_seed_generator_makes_selected_tier_and_composition(tmp_path):
     assert record["temperature_K"] == 1000 and record["n_structures"] == 3
 
 
+def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_seeds(tmp_path):
+    from ase.io import read
+
+    helper = CAMP / "stages" / "active_learning_fanout.py"
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    campaign["active_learning"].update({
+        "temperature_sweep": {"minimum_C": 1000, "maximum_C": 1000, "replicas": 1},
+        "agents_per_temperature": 2,
+        "structures_per_agent": 5,
+        "structure_tiers": [54],
+        "structures_per_tier_per_agent": 5,
+    })
+    alloy = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
+    hypotheses = [
+        {"hypothesis_id": "H00", "composition": dict(zip(alloy["species"], [0.60, 0.13, 0.07, 0.10, 0.04, 0.06])),
+         "rationale": "Cr-enriched magnetic contrast", "pillars": ["P1", "P11"], "pillars_sha256": "0" * 64},
+        {"hypothesis_id": "H01", "composition": dict(zip(alloy["species"], [0.65, 0.11, 0.05, 0.10, 0.03, 0.06])),
+         "rationale": "Ta-shifted control", "pillars": ["P1", "P11"], "pillars_sha256": "1" * 64},
+    ]
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    plan = fanout.build_plan(campaign, alloy, hypotheses)
+    assert plan["temperature_count"] == 1
+    assert plan["agents_per_temperature"] == 2
+    assert plan["structure_count"] == 10
+    assert [shard["composition_hypothesis"]["hypothesis_id"] for shard in plan["shards"]] == ["H00", "H01"]
+    fanout.generate({**plan, "composition_hypotheses": hypotheses}, tmp_path, alloy)
+    manifest = json.loads((tmp_path / "temperatures/T00/agents/A00/tier-54/seeds/seed-manifest.json").read_text())
+    frame = read(manifest["seed_paths"][0])
+    assert len(frame) == 54
+    hypothesis_info = json.loads(frame.info["composition_hypothesis_json"])
+    assert hypothesis_info["hypothesis_id"] == "H00"
+    assert (tmp_path / "temperatures/T00/agents/A00/tier-54/al-run.yaml").is_file()
+
+
 def test_qualification_publishes_current_model_only_after_the_record_passes():
     text = (CAMP / "stages" / "mlip_qualification.sh").read_text()
     assert "MATSIM_QUALIFYING_CANDIDATE=1" in text

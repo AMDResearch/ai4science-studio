@@ -43,7 +43,7 @@ def ready(campaign: graph.Campaign, state: State, sid: str) -> tuple[bool, str]:
     return True, ""
 
 
-def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False, use_llm: bool = False) -> list[tuple[str, str, str]]:
+def tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool = False, use_llm: bool = True) -> list[tuple[str, str, str]]:
     """One pass over the stages. Safe to re-run after a crash: state is saved after every stage."""
     with Lock(output_dir):
         return _tick(campaign_yaml, output_dir, plan_only=plan_only, use_llm=use_llm)

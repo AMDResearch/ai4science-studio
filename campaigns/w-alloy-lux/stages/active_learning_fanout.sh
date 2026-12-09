@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Plan or generate the full 20-temperature x 10-agent active-learning fanout.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+require_engine_pin
+
+FANOUT="${OUTPUT_DIR}/active-learning-fanout"
+PLANNER="${STAGE_DIR}/active_learning_fanout.py"
+CAMPAIGN="${STAGE_DIR}/../campaign.yaml"
+ALLOY="${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml"
+MODE="${AL_FANOUT_MODE:-plan}"
+[[ "${1:-}" == --worker ]] && MODE=worker
+
+case "${MODE}" in
+  plan)
+    exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}"
+    ;;
+  generate)
+    exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate --llm --hypotheses 10
+    ;;
+  submit)
+    "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate --llm --hypotheses 10
+    : "${ACCOUNT:?set ACCOUNT in the site environment}"
+    : "${BUDGET_RESERVED:?coordinator must reserve node-hours before execute}"
+    [[ "${BUDGET_RESERVED}" == 1 ]] || { echo "BLOCKED: coordinator did not reserve the campaign node-hour budget" >&2; exit 5; }
+    : "${SLURM_ARRAY_CONCURRENCY:-20}"
+    mkdir -p "${OUTPUT_DIR}/logs"
+    for tier in 54 128 250 432 1024; do
+      nodes=1
+      [[ "${tier}" == 1024 ]] && nodes=16
+      job="$(sbatch --parsable --array="0-199%${SLURM_ARRAY_CONCURRENCY}" -A "${ACCOUNT}" \
+        -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
+        -t "${WALLTIME:-24:00:00}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
+        -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
+        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=worker" "${STAGE_DIR}/active_learning_fanout.sh")"
+      printf '%s %s\n' "${tier}" "${job}" >> "${FANOUT}/submitted-jobs.txt"
+      echo "submitted tier ${tier}: job ${job} (${nodes} nodes per task)"
+    done
+    ;;
+  worker)
+    : "${SLURM_ARRAY_TASK_ID:?worker mode requires SLURM_ARRAY_TASK_ID}"
+    : "${AL_TIER:?worker mode requires AL_TIER}"
+    index="${SLURM_ARRAY_TASK_ID}"
+    temp_i=$(( index / 10 ))
+    agent_i=$(( index % 10 ))
+    printf -v temp_key 'T%02d' "${temp_i}"
+    printf -v agent_key 'A%02d' "${agent_i}"
+    run="${AL_FANOUT_DIR}/temperatures/${temp_key}/agents/${agent_key}/tier-${AL_TIER}"
+    config="${run}/al-run.yaml"
+    [[ -f "${config}" ]] || { echo "FAIL: missing generated AL config ${config}" >&2; exit 3; }
+    source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh"
+    hydragnn_export_pythonpath
+    matsim_agents active-learning validate-config "${config}"
+    exec matsim_agents active-learning run "${config}"
+    ;;
+  *)
+    echo "usage: AL_FANOUT_MODE=plan|generate|submit $0" >&2; exit 2
+    ;;
+esac

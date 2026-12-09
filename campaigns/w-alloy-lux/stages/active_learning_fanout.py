@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Plan and generate persistent temperature/agent/tier active-learning inputs."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+import yaml
+from ase.build import bulk, make_supercell
+from ase.io import read, write
+
+TIERS = {54: 3, 128: 4, 250: 5, 432: 6, 1024: 8}
+KPOINTS = {54: [6, 6, 6], 128: [5, 5, 5], 250: [4, 4, 4], 432: [3, 3, 3], 1024: [3, 3, 3]}
+NODES = {54: 1, 128: 1, 250: 1, 432: 1, 1024: 16}
+
+
+def propose_compositions(campaign_path: Path, campaign: dict, species: list[str], baseline: list[float], count: int) -> list[dict]:
+    tools = Path(__file__).resolve().parents[3] / "tools"
+    sys.path.insert(0, str(tools))
+    from campaign_agents import graph, llm
+
+    data = graph.load(campaign_path).data
+    prompt = {
+        "target_alloy_fractions": dict(zip(species, baseline, strict=True)),
+        "allowed_elements": species,
+        "bounds": {"W": [0.45, 0.75], "Ta": [0.05, 0.25], "Cr": [0.02, 0.12],
+                   "V": [0.03, 0.16], "Hf": [0.01, 0.08], "Mo": [0.02, 0.12]},
+        "number_of_hypotheses": count,
+        "requirements": [
+            "Return distinct composition hypotheses near the target alloy.",
+            "Include exactly the six allowed elements and fractions summing to 1.",
+            "Explain a testable materials-science rationale; do not claim an unmeasured property.",
+            "Return JSON: hypotheses=[{composition:{element:fraction}, rationale:string}], pillars:[ids].",
+        ],
+    }
+    reply = llm.propose_json(
+        data, "active_learning",
+        "Propose bounded composition hypotheses for active-learning coverage. Cite the campaign pillars. "
+        "Do not optimize for easier or cheaper DFT; preserve representative coverage including 1,024-atom cells.",
+        json.dumps(prompt, sort_keys=True), campaign_dir=campaign_path.parent,
+    )
+    bounds = prompt["bounds"]
+    rows = reply.get("hypotheses")
+    if not isinstance(rows, list) or len(rows) < count:
+        raise ValueError(f"LLM returned fewer than {count} composition hypotheses")
+    result = []
+    seen = set()
+    for i, row in enumerate(rows[:count]):
+        comp = row.get("composition")
+        if not isinstance(comp, dict) or set(comp) != set(species):
+            raise ValueError(f"composition hypothesis {i} must contain exactly {species}")
+        values = {element: float(comp[element]) for element in species}
+        for element, value in values.items():
+            lo, hi = bounds[element]
+            if not lo <= value <= hi:
+                raise ValueError(f"hypothesis {i}: {element}={value} is outside [{lo}, {hi}]")
+        if not math.isclose(sum(values.values()), 1.0, abs_tol=1e-6):
+            raise ValueError(f"hypothesis {i} fractions must sum to 1")
+        key = tuple(round(values[element], 6) for element in species)
+        if key in seen:
+            raise ValueError(f"LLM returned duplicate composition hypothesis {i}")
+        seen.add(key)
+        result.append({"hypothesis_id": f"H{i:02d}", "composition": values,
+                       "rationale": str(row.get("rationale", "")), "pillars": reply.get("pillars"),
+                       "pillars_sha256": reply.get("_pillars_sha256")})
+    return result
+
+
+def build_plan(campaign: dict, al_config: dict, hypotheses: list[dict] | None = None) -> dict:
+    active = campaign["active_learning"]
+    sweep = active["temperature_sweep"]
+    count = int(sweep["replicas"])
+    low = float(sweep["minimum_C"])
+    high = float(sweep["maximum_C"])
+    if count < 1 or high < low:
+        raise ValueError("invalid temperature sweep")
+    temperatures_c = [low] if count == 1 else [low + i * (high - low) / (count - 1) for i in range(count)]
+    temperatures_k = [t + 273.15 for t in temperatures_c]
+    config = yaml.safe_load((Path(al_config["path"])).read_text()) if "path" in al_config else al_config
+    species = list(config["species"])
+    fractions = [float(x) for x in config["mc_composition"]]
+    tiers = [int(t) for t in campaign["active_learning"]["structure_tiers"]]
+    agents = int(active["agents_per_temperature"])
+    per_agent = int(active["structures_per_agent"])
+    if sum(TIERS[t] <= 0 for t in tiers) or not tiers:
+        raise ValueError("unknown or empty structure tier list")
+    if per_agent % len(tiers):
+        raise ValueError("structures_per_agent must divide evenly across structure_tiers")
+    per_tier = per_agent // len(tiers)
+    if agents < 1 or per_tier < 1:
+        raise ValueError("agent and per-tier structure counts must be positive")
+    labels_per_cycle = int(active["max_dft_per_tier_run"])
+    shards = []
+    for temp_i, (temp_c, temp_k) in enumerate(zip(temperatures_c, temperatures_k, strict=True)):
+        for agent_i in range(agents):
+            shard_id = f"T{temp_i:02d}-A{agent_i:02d}"
+            tier_runs = []
+            for tier in tiers:
+                tier_runs.append({
+                    "tier_sites": tier,
+                    "structures": per_tier,
+                    "kpoints": KPOINTS[tier],
+                    "nodes": NODES[tier],
+                    "seed_dir": f"temperatures/T{temp_i:02d}/agents/A{agent_i:02d}/tier-{tier}/seeds",
+                    "config_file": f"temperatures/T{temp_i:02d}/agents/A{agent_i:02d}/tier-{tier}/al-run.yaml",
+                    "run_dir": f"temperatures/T{temp_i:02d}/agents/A{agent_i:02d}/tier-{tier}/run",
+                    "temperature_K": round(temp_k, 6),
+                })
+            shards.append({
+                "shard_id": shard_id,
+                "temperature_index": temp_i,
+                "temperature_C": round(temp_c, 6),
+                "temperature_K": round(temp_k, 6),
+                "agent_index": agent_i,
+                "structures": per_agent,
+                "composition_hypothesis": hypotheses[agent_i % len(hypotheses)] if hypotheses else None,
+                "max_dft_labels_per_tier_run": labels_per_cycle,
+                "tiers": tier_runs,
+            })
+    return {
+        "schema": "w-alloy-active-learning-fanout.v1",
+        "temperature_count": count,
+        "agents_per_temperature": agents,
+        "structures_per_agent": per_agent,
+        "structure_count": len(shards) * per_agent,
+        "tier_sites": tiers,
+        "structures_per_tier_per_agent": per_tier,
+        "max_dft_labels_per_tier_run": labels_per_cycle,
+        "max_dft_labels_per_agent_cycle": labels_per_cycle * len(tiers),
+        "max_dft_labels_all_shards_one_cycle": len(shards) * labels_per_cycle * len(tiers),
+        "shards": shards,
+    }
+
+
+def _composition_counts(size: int, fractions: list[float]) -> list[int]:
+    raw = [size * value for value in fractions]
+    counts = [math.floor(value) for value in raw]
+    for index in sorted(range(len(raw)), key=lambda i: (-(raw[i] - counts[i]), i))[: size - sum(counts)]:
+        counts[index] += 1
+    return counts
+
+
+def _seed_structure(parent, size: int, repeats: int, species: list[str], fractions: list[float], seed: str):
+    atoms = make_supercell(parent, [[repeats, 0, 0], [0, repeats, 0], [0, 0, repeats]])
+    counts = _composition_counts(size, fractions)
+    order = sorted(range(size), key=lambda i: hashlib.sha256(f"{seed}:{i}".encode()).digest())
+    symbols = [""] * size
+    cursor = 0
+    for element, amount in zip(species, counts, strict=True):
+        for index in order[cursor : cursor + amount]:
+            symbols[index] = element
+        cursor += amount
+    atoms.set_chemical_symbols(symbols)
+    return atoms
+
+
+def generate(plan: dict, output: Path, composition_config: dict) -> None:
+    species = list(composition_config["species"])
+    parent = bulk("W", "bcc", a=float(composition_config.get("lattice_parameter_A", 3.17)), cubic=True)
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "fanout-plan.json").write_text(json.dumps(plan, indent=2, sort_keys=True) + "\n")
+    hypotheses = plan.get("composition_hypotheses") or []
+    for shard in plan["shards"]:
+        for tier in shard["tiers"]:
+            size = int(tier["tier_sites"])
+            hypothesis = shard.get("composition_hypothesis")
+            composition = hypothesis["composition"] if hypothesis else composition_config["mc_composition"]
+            fractions = [float(composition[element]) for element in species] if isinstance(composition, dict) else [float(x) for x in composition]
+            tier_dir = output / tier["seed_dir"]
+            tier_dir.mkdir(parents=True, exist_ok=True)
+            run_dir = tier_dir.parent
+            seed_paths = []
+            for frame_index in range(int(tier["structures"])):
+                seed = f"{shard['shard_id']}:{size}:{frame_index}"
+                atoms = _seed_structure(parent, size, TIERS[size], species, fractions, seed)
+                atoms.info.update({
+                    "campaign_temperature_C": shard["temperature_C"],
+                    "campaign_temperature_K": shard["temperature_K"],
+                    "agent_shard": shard["shard_id"],
+                    "tier_sites": size,
+                    "structure_index": frame_index,
+                    "composition_source": "LLM active_learning hypothesis" if hypothesis else "campaign alloy-sro-six-element-lux.yaml",
+                    "composition_hypothesis": hypothesis.get("hypothesis_id", "baseline") if hypothesis else "baseline",
+                    "composition_hypothesis_json": json.dumps(hypothesis, sort_keys=True) if hypothesis else "{}",
+                })
+                seed_path = tier_dir / f"seed-{frame_index:03d}.extxyz"
+                write_seed = True
+                if seed_path.is_file():
+                    try:
+                        existing = read(seed_path)
+                        write_seed = existing.info.get("composition_hypothesis_json") != atoms.info["composition_hypothesis_json"]
+                    except Exception:
+                        write_seed = True
+                if write_seed:
+                    write(seed_path, atoms, format="extxyz")
+                seed_paths.append(str(seed_path))
+                manifest = {**tier, "shard_id": shard["shard_id"], "temperature_C": shard["temperature_C"],
+                            "temperature_K": shard["temperature_K"], "seed_paths": seed_paths,
+                            "composition_hypothesis": hypothesis,
+                            "composition": dict(zip(species, _composition_counts(size, fractions)))}
+            (tier_dir / "seed-manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+            al_template = yaml.safe_load((Path(__file__).resolve().parent / "../config/al.yaml").resolve().read_text())
+            al_template["md"]["seed_source"] = {"kind": "paths", "paths": seed_paths}
+            al_template["md"]["temperature_K"] = float(tier["temperature_K"])
+            al_template["vars"]["AL_KPTS"] = str(tier["kpoints"])
+            al_template["vars"]["AL_T_K"] = str(tier["temperature_K"])
+            al_template["vars"]["AL_N_SELECT"] = "100"
+            al_template["vars"]["AL_MAX_DFT"] = str(plan["max_dft_labels_per_tier_run"])
+            al_template["vars"]["AL_OUT"] = str(run_dir / "run")
+            al_template["loop"]["out_dir"] = str(run_dir / "run")
+            al_template["loop"]["max_dft_calculations"] = int(plan["max_dft_labels_per_tier_run"])
+            (run_dir / "al-run.yaml").write_text(yaml.safe_dump(al_template, sort_keys=False))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("campaign", type=Path)
+    parser.add_argument("alloy_config", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--generate", action="store_true", help="generate all seed frames (large persistent output)")
+    parser.add_argument("--llm", action="store_true", help="ask the campaign's active_learning LLM for bounded composition hypotheses")
+    parser.add_argument("--hypotheses", type=int, default=10)
+    args = parser.parse_args()
+    campaign = yaml.safe_load(args.campaign.read_text())
+    alloy = yaml.safe_load(args.alloy_config.read_text())
+    species = list(alloy["species"])
+    baseline = [float(x) for x in alloy["mc_composition"]]
+    hypotheses = propose_compositions(args.campaign, campaign, species, baseline, args.hypotheses) if args.llm else []
+    plan = build_plan(campaign, alloy, hypotheses)
+    plan["composition_hypotheses"] = hypotheses
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "composition-hypotheses.json").write_text(json.dumps(hypotheses, indent=2, sort_keys=True) + "\n")
+    if args.generate:
+        generate(plan, args.output, alloy)
+    else:
+        (args.output / "fanout-plan.json").write_text(json.dumps(plan, indent=2, sort_keys=True) + "\n")
+    print(json.dumps({k: plan[k] for k in ("temperature_count", "agents_per_temperature", "structures_per_agent", "structure_count", "max_dft_labels_all_shards_one_cycle")}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,6 @@
 """Stage-group agents, the reviewer, the approval clerk and the reporter.
 
-Plain code gives every verdict; an LLM (optional, llm.roles.<group> / reviewer / reporter) may only add an explanation.
+Deterministic checks establish hard gates; each stage's group agent and reviewer add an LLM scientific assessment.
   group agent  (setup, radiation, dft, model, physics, kinetics, classification): after a stage of its group runs, reads
                the stage log and the declared outputs and returns ok / suspicious / failed with the evidence.
   reviewer     re-checks every finished stage before its dependents may start; "failed" holds the dependents.
@@ -65,19 +65,25 @@ def review_stage(output_dir: Path, sid: str, spec: dict, suspicious: list[str], 
     return {"stage": sid, "verdict": verdict, "problems": problems, "warnings": warnings, "evidence": evidence}
 
 
-def explain(campaign_data: dict | None, role: str, review: dict) -> str | None:
-    """Optional LLM explanation of a non-ok verdict; failures of the LLM never change the verdict."""
-    if campaign_data is None or review["verdict"] == "ok":
-        return None
-    try:
-        from . import llm
-        reply = llm.propose_json(campaign_data, role,
-                                 "You explain a materials-simulation workflow stage result. Reply with one JSON object "
-                                 '{"explanation": "...", "next_step": "..."}. Do not propose physics settings.',
-                                 json.dumps(review, default=str))
-        return f"{reply.get('explanation', '')} Next: {reply.get('next_step', '')}".strip()
-    except Exception as exc:  # noqa: BLE001
-        return f"(no LLM explanation: {type(exc).__name__})"
+def assess(campaign_data: dict | None, role: str, review: dict, campaign_dir: Path) -> dict:
+    """Request an evidence-bounded scientific assessment; deterministic gates stay authoritative."""
+    if campaign_data is None:
+        raise RuntimeError(f"LLM assessment for {role} requires campaign data")
+    from . import llm
+    reply = llm.propose_json(
+        campaign_data, role,
+        "Assess the scientific meaning and downstream suitability using only the supplied stage evidence. "
+        "Return JSON with assessment (supported|exploratory|insufficient), summary, limitations (array), "
+        "recommended_next_stage, and pillars (array). Do not invent missing results, change physics, "
+        "override deterministic pass/fail checks, or approve compute.",
+        json.dumps(review, default=str), campaign_dir=campaign_dir)
+    if reply.get("assessment") not in {"supported", "exploratory", "insufficient"}:
+        raise ValueError(f"{role}: invalid scientific assessment category")
+    if not isinstance(reply.get("summary"), str) or not isinstance(reply.get("limitations"), list):
+        raise ValueError(f"{role}: assessment requires summary and limitations")
+    if not isinstance(reply.get("recommended_next_stage"), str) or not reply.get("pillars"):
+        raise ValueError(f"{role}: assessment requires next stage and cited pillars")
+    return reply
 
 
 class Reviews:
@@ -95,16 +101,21 @@ class Reviews:
 
 
 def run_group_and_review(output_dir: Path, campaign_dir: Path, cycle: int, sid: str, *, exit_code: int, mode: str,
-                         log: Path | None, campaign_data: dict | None = None, use_llm: bool = False) -> dict:
+                         log: Path | None, campaign_data: dict | None = None, use_llm: bool = True) -> dict:
     stage_group, cfg = load_groups(campaign_dir)
     group = stage_group.get(sid)
     if group is None:
         raise ValueError(f"stage {sid} has no group in config/stage-agents-lux.yaml")
     spec = cfg["specs"][sid]
     review = review_stage(output_dir, sid, spec, cfg["suspicious"], exit_code=exit_code, mode=mode, log=log)
-    note = explain(campaign_data if use_llm else None, group, review)
-    if note:
-        review["explanation"] = note
+    group_assessment = assess(campaign_data, group, review, campaign_dir) if use_llm else None
+    reviewer_assessment = None
+    if use_llm:
+        reviewer_assessment = assess(campaign_data, "reviewer",
+                                     {**review, "group_assessment": group_assessment}, campaign_dir)
+    review["scientific_assessments"] = {"group": group_assessment, "reviewer": reviewer_assessment,
+                                        "hard_gate": review["verdict"]}
+    note = f"{group_assessment['assessment']}: {group_assessment['summary']}" if group_assessment else None
     rules = ([{"rule": "stage exit code", "threshold": 0, "observed": exit_code, "passed": exit_code == 0}]
              + [{"rule": "expected output exists (execute mode)", "threshold": p, "observed":
                  "missing" if p in review["evidence"].get("outputs_missing", []) else "present",
@@ -120,7 +131,8 @@ def run_group_and_review(output_dir: Path, campaign_dir: Path, cycle: int, sid: 
     inputs = [log] + [Path(output_dir) / p for p in (spec.get("outputs", []) if mode == "execute" else [])]
     AgentLog(output_dir, group, GROUP_MONITORS, campaign_dir=campaign_dir).write(
         cycle, subject=sid, observations={**review["evidence"], "expected_outputs": spec.get("outputs", []),
-                                          "problems": review["problems"], "warnings": review["warnings"]},
+                          "problems": review["problems"], "warnings": review["warnings"],
+                          "scientific_assessment": group_assessment},
         decision=review["verdict"],
         reason="; ".join(review["problems"] + review["warnings"]) or "exit 0, expected outputs and log patterns present",
         rules=rules, alternatives=["ok", "suspicious", "failed"], inputs=inputs,
@@ -130,7 +142,8 @@ def run_group_and_review(output_dir: Path, campaign_dir: Path, cycle: int, sid: 
     holds = review["verdict"] == "failed"
     AgentLog(output_dir, "reviewer", REVIEWER_MONITORS, campaign_dir=campaign_dir).write(
         cycle, subject=sid, observations={"group": group, "group_verdict": review["verdict"],
-                                          "previous_verdict": prev and prev["verdict"], "explanation": note},
+                          "previous_verdict": prev and prev["verdict"],
+                          "scientific_assessment": reviewer_assessment},
         decision="hold dependents" if holds else "release dependents",
         reason=("group agent found: " + "; ".join(review["problems"])) if holds else
         ("warnings reported, not blocking: " + "; ".join(review["warnings"]) if review["warnings"] else "no problems"),

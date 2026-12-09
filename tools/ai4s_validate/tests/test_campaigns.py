@@ -146,8 +146,10 @@ class CampaignChecks(unittest.TestCase):
 
     def test_default_binding_is_campaign_default(self) -> None:
         s = self._summary({})
-        self.assertEqual(s["default_binding"], "muse-spark")
-        self.assertEqual(s["env"]["MATSIM_LLM_MODEL"]["value"], "muse-spark")
+        self.assertEqual(s["default_binding"], "claude-opus-amazon")
+        self.assertEqual(s["env"]["MATSIM_LLM_PROVIDER"]["value"], "mag")
+        self.assertEqual(s["env"]["MATSIM_LLM_MODEL"]["value"], "claude-opus-5-5@amazon")
+        self.assertEqual(s["env"]["MATSIM_MAG_BASE_URL"]["value"], "https://mag.genesis.americansciencecloud.org/v1")
 
     def test_env_selects_custom_binding(self) -> None:
         s = self._summary(
@@ -172,7 +174,8 @@ class CampaignChecks(unittest.TestCase):
             self._summary({"MATSIM_LLM_BINDING": "nope"})
 
     def test_engine_native_env_wins_over_binding(self) -> None:
-        s = self._summary({"MATSIM_VLLM_BASE_URL": "http://other:1/v1", "MATSIM_LLM_MODEL": "x", "MATSIM_VLLM_MAX_TOKENS": "99"})
+        s = self._summary({"MATSIM_LLM_BINDING": "muse-spark", "MATSIM_VLLM_BASE_URL": "http://other:1/v1",
+                           "MATSIM_LLM_MODEL": "x", "MATSIM_VLLM_MAX_TOKENS": "99"})
         b = s["bindings"]["muse-spark"]
         self.assertEqual((b["host"], b["model"], b["max_tokens"]), ("other:1", "x", 99))
         srv = s["resources_plan"]["resources"]["pools"]["llm"]["servers"][0]
@@ -181,8 +184,9 @@ class CampaignChecks(unittest.TestCase):
     def test_summary_never_contains_key(self) -> None:
         import json
 
-        s = self._summary({"MATSIM_VLLM_API_KEY": "sekrit-value"})
+        s = self._summary({"MATSIM_VLLM_API_KEY": "sekrit-value", "AMSC_TOKEN": "mag-sekrit"})
         self.assertNotIn("sekrit-value", json.dumps(s))
+        self.assertNotIn("mag-sekrit", json.dumps(s))
 
     def test_shared_node_pools_share_transitively(self) -> None:
         from ai4s_validate.campaign_render import summarize
