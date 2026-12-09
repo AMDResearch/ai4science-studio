@@ -172,6 +172,18 @@ class CoordinatorTest(unittest.TestCase):
             rows = [row[0] for row in coordinator.tick(camp, tmp / "out", use_llm=False)]
             self.assertEqual(rows, ["producer", "consumer"])
 
+    def test_cpu_stage_executes_in_live_tick_but_not_plan_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            camp = self._campaign(tmp, {"cpu": (0, "[]", False)})
+            out = tmp / "out"
+            coordinator.tick(camp, out, plan_only=True, use_llm=False)
+            self.assertEqual(state.State(out).stage("cpu")["state"], "planned")
+            self.assertFalse(self.calls[-1][1])
+            coordinator.tick(camp, out, use_llm=False)
+            self.assertTrue(self.calls[-1][1])
+            self.assertEqual(state.State(out).stage("cpu")["state"], "done")
+
     def test_submitted_job_waits_for_sacct_before_stage_completion(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)

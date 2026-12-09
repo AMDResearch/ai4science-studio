@@ -127,6 +127,8 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             report.append((sid, "waiting", why))
             continue
         execute, env_extra, note = _execute_decision(st, output_dir, plan_only, current)
+        if not plan_only and not (st.needs_approval or st.compute):
+            execute = True
         env_extra = {**(branch_env or {}), **env_extra}
         if (campaign.data.get("execution_policy", {}).get("allow_unqualified_mlip", False)
                 and "mlip" in st.uses and sid != "mlip_qualification"):
@@ -142,8 +144,6 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 note = f"submitted Slurm jobs {job_ids}; downstream stages wait for collection"
                 _record_job(output_dir, sid, job_ids, note,
                             env_extra.get("BUDGET_RESERVATION_ID", ""))
-        if new == "planned" and not st.needs_approval and not st.compute:
-            new = "done"  # a CPU stage without approval is complete after its default run
         if new == "planned" and st.needs_approval:
             new = "awaiting_approval"
         if sid == "active_learning" and not execute:
