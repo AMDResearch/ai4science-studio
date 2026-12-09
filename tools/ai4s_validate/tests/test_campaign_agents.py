@@ -662,6 +662,20 @@ class OperationsAndModelRegistryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "did not pass"):
                 models.promote(run, env_c, qual, comparison_frames=frames, evaluator=fake)
 
+    def test_digest_ignores_errors_before_a_reset(self):
+        from campaign_agents import events
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "hypotheses").mkdir()
+            events.emit(root, "stage_failed", stage="active_learning", signature="old failure")
+            import time
+            time.sleep(1.1)
+            events.emit(root, "campaign_reset", reason="fixed")
+            time.sleep(1.1)
+            events.emit(root, "stage_failed", stage="finetune", signature="new failure")
+            sigs = {e["signature"] for e in events.build_digest(root)["errors"]}
+            self.assertEqual(sigs, {"new failure"})
+
     def test_label_pool_is_frozen_and_verifies_source_hashes(self):
         from campaign_agents import pool
         with tempfile.TemporaryDirectory() as d:

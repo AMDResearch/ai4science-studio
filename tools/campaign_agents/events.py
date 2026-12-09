@@ -116,6 +116,9 @@ def build_digest(root: Path, *, since_hours: float = 24.0) -> dict:
     events, jobs = read_jsonl(ev_path), read_jsonl(jr_path)
     now = dt.datetime.now(dt.timezone.utc)
     cutoff = (now - dt.timedelta(hours=since_hours)).isoformat(timespec="seconds")
+    # Failures before a recorded reset were fixed by it; they are no evidence about the current code.
+    resets = [e["at"] for e in events if e.get("kind") == "campaign_reset" and e.get("at")]
+    cutoff = max([cutoff, *resets])
     recent = [e for e in events if e.get("at", "") >= cutoff]
 
     branches = {}
