@@ -62,7 +62,9 @@ t = yaml.safe_load(open(os.path.join(config, "radiation-transport-lux.yaml")))
 for layer in t["model"]["layers"]:
     if layer["name"] == t["model"]["tally_layer"]:
         layer["components"][0]["composition"] = frac
+        density = layer["components"][0]["density_g_cm3"]
 yaml.safe_dump(t, open(os.path.join(os.path.dirname(out), "radiation-transport.yaml"), "w"), sort_keys=False)
+json.dump({"composition": frac, "density_g_cm3": density}, open(os.path.join(os.path.dirname(out), "armour.json"), "w"))
 q = yaml.safe_load(open(os.path.join(config, "campaign-lux.yaml")))
 parent = 2 * q["parent_supercell"]["conventional_repeats"][0] ** 3
 raw = [frac[s] * parent for s in c["species"]]
@@ -73,9 +75,9 @@ q["parent_supercell"]["composition"] = dict(zip(c["species"], m))
 yaml.safe_dump(q, open(os.path.join(os.path.dirname(out), "campaign-lux.yaml"), "w"), sort_keys=False)
 PY
   ALLOY_CONFIG="${_branch_alloy}"
-  # The engine's 3D DEMO sector armour is pure W; the slab armour is the branch alloy.
+  # Both the slab and the 3D DEMO sector (demo_sector_transport) use the branch alloy as armour.
   export RADIATION_TRANSPORT_CONFIG="${RADIATION_TRANSPORT_CONFIG:-${OUTPUT_DIR:-.}/alloy-config/radiation-transport.yaml}"
-  export RADIATION_SPECTRUM_MODEL="${RADIATION_SPECTRUM_MODEL:-slab}"
+  export ARMOUR_JSON="${OUTPUT_DIR:-.}/alloy-config/armour.json"
   export CAMPAIGN="${CAMPAIGN:-${OUTPUT_DIR:-.}/alloy-config/campaign-lux.yaml}"
 fi
 export ALLOY_CONFIG

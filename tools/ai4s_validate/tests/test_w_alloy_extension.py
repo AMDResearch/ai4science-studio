@@ -274,11 +274,16 @@ def test_branch_composition_reaches_alloy_openmc_and_dft_configs(tmp_path):
            "ALLOY_COMPOSITION_JSON": json.dumps(comp)}
     env.pop("RADIATION_SPECTRUM_MODEL", None)
     env.pop("CAMPAIGN", None)
-    r = subprocess.run(["bash", "-c", f"source {CAMP}/stages/_common.sh; echo \"$RADIATION_SPECTRUM_MODEL\""],
+    r = subprocess.run(["bash", "-c", f"source {CAMP}/stages/_common.sh; echo \"model=${{RADIATION_SPECTRUM_MODEL:-sector}}\""],
                        capture_output=True, text=True, env=env, cwd=tmp_path)
     assert r.returncode == 0, r.stderr
-    assert r.stdout.strip().endswith("slab")
+    assert r.stdout.strip().endswith("model=sector")
     d = tmp_path / "alloy-config"
+    sector = json.loads((d / "armour.json").read_text())
+    assert abs(sum(sector["composition"].values()) - 1) < 1e-9 and sector["density_g_cm3"] > 0
+    stage = (CAMP / "stages" / "demo_sector_transport.sh").read_text()
+    assert '"${ARMOUR[@]}"' in stage and "--armour-composition" in stage
+    assert '-z "${ALLOY_COMPOSITION_JSON:-}"' in (CAMP / "stages" / "radiation_inputs.sh").read_text()
     alloy = yaml.safe_load((d / "alloy-sro-six-element.yaml").read_text())
     armour = yaml.safe_load((d / "radiation-transport.yaml").read_text())["model"]["layers"][0]["components"][0]["composition"]
     parent = yaml.safe_load((d / "campaign-lux.yaml").read_text())["parent_supercell"]["composition"]

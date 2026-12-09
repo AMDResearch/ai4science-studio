@@ -65,13 +65,15 @@ description: >
   (0: off), FT_EARLY_STOPPING_MIN_DELTA, FT_PLATEAU_FACTOR, FT_PLATEAU_PATIENCE). FT_EPOCHS is a ceiling.
   Pin bumped 2026-12-08 to daa1ec5e (ORNL main; #181 fixes: NEB failed-transition exit status, Lux FT_CHECKPOINT_NAME,
   resumed-segment cost accounting, default fine-tune learning rate 3e-5).
+  Pin bumped 2026-12-09 to cdafc59d (ORNL main; #182 DEMO sector --armour-composition/--armour-density and an
+  armour damage-energy tally with NRT dpa/s and dpa/FPY in transport-summary.json; default armour stays pure W).
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: daa1ec5e7f6f437de35f8a6e776f57c96d4a8b2d
+  commit: cdafc59dd8cdfc687414e7b2803c47f81ec02baf
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it
@@ -222,7 +224,7 @@ stages:
   - id: demo_sector_transport
     kind: task
     ref: "matsim-agents:w-alloy-lux-demo-sector-transport"
-    description: "Before radiation_inputs (the campaign's neutron-spectrum source): 3D neutron spectrum from the engine's generic EU-DEMO HCPB sector (CAD to DAGMC to OpenMC, scripts/neutronics). UNVALIDATED: layer thicknesses, breeder fractions and the source profile are partly assumed (engine docs/external/fusion-neutronics-model.md). Needs the engine's cad-dagmc and openmc-dagmc environments; DEMO_SEEDS_DIR merges the seeds of an engine array job. radiation_inputs requires the result (the 1D slab only with RADIATION_SPECTRUM_MODEL=slab)."
+    description: "Before radiation_inputs (the campaign's neutron-spectrum source): 3D neutron spectrum from the engine's generic EU-DEMO HCPB sector (CAD to DAGMC to OpenMC, scripts/neutronics). UNVALIDATED: layer thicknesses, breeder fractions and the source profile are partly assumed (engine docs/external/fusion-neutronics-model.md). Needs the engine's cad-dagmc and openmc-dagmc environments; DEMO_SEEDS_DIR merges the seeds of an engine array job. A hypothesis branch uses its own composition as the sector armour (--armour-composition) and writes radiation/demo-sector/armour-damage.json (NRT dpa/FPY). radiation_inputs requires the result (the 1D slab only with RADIATION_SPECTRUM_MODEL=slab)."
     required_for_next: [radiation_inputs]
     uses: []   # CPU: DAGMC OpenMC transport has no GPU path
     compute: false

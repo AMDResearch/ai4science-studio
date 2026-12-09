@@ -25,7 +25,8 @@ if [ -n "${PKA_SPECTRUM_FILE:-}" ]; then
   exit 0
 fi
 RADIATION_ARTIFACTS="${WALLOY_RADIATION_ARTIFACTS:-${PROJECT_ROOT}/../walloy-run-pka/radiation}"
-if [[ -s "${RADIATION_ARTIFACTS}/demo-sector/neutron-spectrum.json" \
+# The archived artifacts are for the campaign alloy; a hypothesis branch computes its own.
+if [[ -z "${ALLOY_COMPOSITION_JSON:-}" && -s "${RADIATION_ARTIFACTS}/demo-sector/neutron-spectrum.json" \
    && -s "${RADIATION_ARTIFACTS}/pka-spectrum.json" \
    && -s "${RADIATION_ARTIFACTS}/pka-spectrum-reaction.json" \
    && -s "${RADIATION_ARTIFACTS}/pka-spectrum-cascade.json" ]]; then

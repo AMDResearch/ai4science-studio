@@ -16,6 +16,12 @@ mkdir -p "${OUTPUT_DIR}/logs"
 LOGS="${OUTPUT_DIR}/logs"; DEMO="${OUTPUT_DIR}/radiation/demo-sector"; mkdir -p "${DEMO}"
 OUT="${DEMO}/neutron-spectrum.json"
 SCRIPTS="${PROJECT_ROOT}/scripts/neutronics"
+ARMOUR=()
+if [[ -n "${ARMOUR_JSON:-}" ]]; then
+  ARMOUR=(--armour-composition "$("${MATSIM_PY}" -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["composition"]))' "${ARMOUR_JSON}")"
+          --armour-density "$("${MATSIM_PY}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["density_g_cm3"])' "${ARMOUR_JSON}")")
+  echo "DEMO SECTOR TRANSPORT: armour ${ALLOY_ID:-branch} ${ARMOUR[1]} at ${ARMOUR[3]} g/cm3"
+fi
 
 if [ -f "${OUT}" ]; then
   echo "DEMO SECTOR TRANSPORT: reusing ${OUT}"; exit 0
@@ -42,12 +48,24 @@ if [ -z "${SEEDS_DIR}" ]; then
     ( source "${OMC_ENV}/activate.sh"
       export OPENMC_CROSS_SECTIONS OPENMC_CHAIN_FILE
       python -I "${SCRIPTS}/run_demo_sector.py" --geometry "${DEMO}/geometry" --out "${SEEDS_DIR}/seed-${seed}" --seed "${seed}" \
-        --particles "${DEMO_PARTICLES:-20000}" --batches "${DEMO_BATCHES:-20}" ) > "${LOGS}/demo-sector-transport-seed-${seed}.log" 2>&1 \
+        --particles "${DEMO_PARTICLES:-20000}" --batches "${DEMO_BATCHES:-20}" "${ARMOUR[@]}" ) > "${LOGS}/demo-sector-transport-seed-${seed}.log" 2>&1 \
       || { echo "FAIL: transport failed for seed ${seed} (see ${LOGS}/demo-sector-transport-seed-${seed}.log):"; tail -5 "${LOGS}/demo-sector-transport-seed-${seed}.log"; exit 1; }
   done
 fi
 
 "${MATSIM_PY}" "${SCRIPTS}/merge_spectra.py" "${SEEDS_DIR}" --out "${OUT}" > "${LOGS}/demo-sector-merge.log" 2>&1 \
   || { echo "FAIL: merge failed (see ${LOGS}/demo-sector-merge.log):"; tail -5 "${LOGS}/demo-sector-merge.log"; exit 1; }
+"${MATSIM_PY}" - "${SEEDS_DIR}" "${DEMO}/armour-damage.json" <<'PY' || { echo "FAIL: armour damage summary failed"; exit 1; }
+import glob, json, statistics, sys
+rows = [json.load(open(p)) for p in sorted(glob.glob(f"{sys.argv[1]}/seed-*/transport-summary.json"))]
+rows = [r for r in rows if "armour_nrt_dpa_per_fpy" in r]
+if rows:
+    dpa = [r["armour_nrt_dpa_per_fpy"] for r in rows]
+    json.dump({"armour_composition": rows[0]["armour_composition"], "seeds": len(rows),
+               "armour_nrt_dpa_per_fpy": statistics.fmean(dpa),
+               "armour_nrt_dpa_per_s": statistics.fmean(r["armour_nrt_dpa_per_s"] for r in rows),
+               "note": rows[0]["dpa_note"]}, open(sys.argv[2], "w"), indent=2)
+    print(f"armour NRT dpa/FPY {statistics.fmean(dpa):.3g} over {len(rows)} seed(s)")
+PY
 echo "DEMO SECTOR TRANSPORT: ${OUT} (UNVALIDATED generic EU-DEMO HCPB sector; $(cat "${LOGS}/demo-sector-merge.log"))"
 exit 0
