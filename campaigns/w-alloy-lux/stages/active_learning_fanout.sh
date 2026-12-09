@@ -9,6 +9,8 @@ PLANNER="${STAGE_DIR}/active_learning_fanout.py"
 CAMPAIGN="${STAGE_DIR}/../campaign.yaml"
 ALLOY="${ALLOY_CONFIG}"
 MODE="${AL_FANOUT_MODE:-plan}"
+# The coordinator's execute flag; an explicit AL_FANOUT_MODE (pilot/worker inside the jobs) wins.
+[[ -z "${AL_FANOUT_MODE:-}" && "${AL_RUN:-0}" == 1 ]] && MODE=submit
 [[ "${1:-}" == --worker ]] && MODE=worker
 DEMO="$(cd "${STAGE_DIR}/../../../.." && pwd)"
 FT1="${DEMO}/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-partial-20261208"
@@ -26,6 +28,16 @@ case "${MODE}" in
     exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
     ;;
   submit)
+    # A reuse branch takes the labels of the cycle's label source and submits nothing.
+    if [[ -n "${AL_LABEL_SOURCE:-}" ]]; then
+      src="${AL_LABEL_SOURCE}/al-labels"
+      [[ -f "${src}/labelled.extxyz" && -f "${src}/manifest.json" ]] || {
+        echo "waiting: label source ${AL_LABEL_SOURCE} has no collected labels yet" >&2; exit 3; }
+      mkdir -p "${OUTPUT_DIR}/al-labels"
+      cp -f "${src}/labelled.extxyz" "${src}/manifest.json" "${OUTPUT_DIR}/al-labels/"
+      mkdir -p "${OUTPUT_DIR}/al-campaign"; : > "${OUTPUT_DIR}/al-campaign/al-production.yaml"
+      echo "reused AL labels of ${AL_LABEL_SOURCE}"; exit 0
+    fi
     [[ -f "${FANOUT}/fanout-plan.json" ]] || "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
     PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents al-shards \
       "${CAMPAIGN}" "${AL_CYCLE:-1}" --output-dir "${OUTPUT_DIR}" --data "${FANOUT}"
@@ -33,22 +45,27 @@ case "${MODE}" in
     : "${BUDGET_RESERVED:?coordinator must reserve node-hours before execute}"
     [[ "${BUDGET_RESERVED}" == 1 ]] || { echo "BLOCKED: coordinator did not reserve the campaign node-hour budget" >&2; exit 5; }
     mkdir -p "${OUTPUT_DIR}/logs" "${FANOUT}/claims"
-    # lrn130 counts queued array tasks against 200 submitted jobs: run AL_PILOTS long pilots per tier, each claiming shards.
-    for tier in 54 128 250 432 1024; do
-      nodes=1
-      [[ "${tier}" == 1024 ]] && nodes=16
-      job="$(sbatch --parsable --array="0-$(( ${AL_PILOTS:-20} - 1 ))" -A "${ACCOUNT}" \
+    # Pool sizes from campaign.yaml active_learning.pilots; their total must equal the reservation.
+    pools="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --pilot-pools "${BUDGET_NODE_HOURS:-0}")" || exit 5
+    : > "${FANOUT}/submitted-jobs.txt"
+    while read -r tier pilots nodes hours; do
+      job="$(sbatch --parsable --array="0-$(( pilots - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
-        -t "${WALLTIME:-24:00:00}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
+        -t "${hours}:00:00" -J "walloy-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
         --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot" "${STAGE_DIR}/active_learning_fanout.sh")"
       printf '%s %s\n' "${tier}" "${job}" >> "${FANOUT}/submitted-jobs.txt"
-      echo "submitted tier ${tier}: job ${job} (${AL_PILOTS:-20} pilots x ${nodes} nodes)"
-    done
+      echo "submitted tier ${tier}: job ${job} (${pilots} pilots x ${nodes} nodes, ${hours} h)"
+    done <<< "${pools}"
+    ;;
+  collect)
+    # After the pilots: merge every shard's labelled frames into one round for the fine-tune stages.
+    exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --collect "${OUTPUT_DIR}/al-labels"
     ;;
   pilot)
     : "${AL_TIER:?pilot mode requires AL_TIER}"
-    for ((index = 0; index < 200; index++)); do
+    shards="$("${MATSIM_PY}" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["shards"]))' "${AL_FANOUT_DIR}/fanout-plan.json")"
+    for ((index = 0; index < shards; index++)); do
       mkdir "${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}" 2>/dev/null || continue
       printf -v temp_key 'T%02d' "$((index / 10))"
       printf -v agent_key 'A%02d' "$((index % 10))"
@@ -85,6 +102,6 @@ case "${MODE}" in
     exec "${MATSIM_PY}" "${STAGE_DIR}/phonon_al.py" "${config}" --tier "${AL_TIER}"
     ;;
   *)
-    echo "usage: AL_FANOUT_MODE=plan|generate|submit $0" >&2; exit 2
+    echo "usage: AL_FANOUT_MODE=plan|generate|submit|collect $0" >&2; exit 2
     ;;
 esac

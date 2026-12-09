@@ -42,6 +42,13 @@ JOB=deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh
 for f in "${BUILDER}" "${JOB}" src/matsim_agents/backends/mlip/training/finetune_hydragnn_newhead.py; do
   [[ -f "${f}" ]] || { echo "BLOCKED: engine checkout has no ${f}; the pin must include engine #101/#144" >&2; exit 6; }
 done
+if [[ "${FT_PREBUILT_DATA:-0}" == 1 && -n "${FT_DATA:-}" ]]; then
+  # Cycle 1: a prebuilt moment-head training set (the starting model's), no label round to build from.
+  [[ -f "${FT_DATA}/train.extxyz" && -f "${FT_DATA}/summary.json" ]] || { echo "FAIL: FT_DATA=${FT_DATA} has no train.extxyz/summary.json" >&2; exit 3; }
+  mkdir -p "${OUTPUT_DIR}/finetune"
+  [[ -e "${OUTPUT_DIR}/finetune/data" ]] || ln -s "$(realpath "${FT_DATA}")" "${OUTPUT_DIR}/finetune/data"
+  FT_ROUNDS="${FT_DATA}"
+fi
 if [[ -z "${FT_ROUNDS:-}" ]]; then
   mapfile -t discovered_rounds < <(find "${OUTPUT_DIR}" -type f -name labelled.extxyz -printf '%h\n' | sort -u)
   FT_ROUNDS="${discovered_rounds[*]}"
@@ -51,6 +58,7 @@ DEST="${OUTPUT_DIR}/finetune"
 DATA="${DEST}/data"; MODELS="${DEST}/models"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 ROUND_ARGS=()
+[[ "${FT_PREBUILT_DATA:-0}" == 1 ]] && FT_ROUNDS=""
 for r in ${FT_ROUNDS}; do
   r="$(realpath "${r}")"
   for f in labelled.extxyz manifest.json; do
@@ -62,7 +70,9 @@ BUILD_ARGS=("${ROUND_ARGS[@]}")
 [[ -n "${FT_VALIDATION_SETS:-}" ]] && { read -r -a vs <<< "${FT_VALIDATION_SETS}"; BUILD_ARGS+=(--validation-sets "${vs[@]}"); }
 BUILD_ARGS+=(--moment-head)   # campaign rule: every training set carries the moment-size head targets
 BUILD_CMD=("${MATSIM_PY}" "${BUILDER}" build "${BUILD_ARGS[@]}" --out "${DATA}")
-if [[ "${BUILD:-0}" == 1 ]]; then
+if [[ "${FT_PREBUILT_DATA:-0}" == 1 ]]; then
+  echo "training set: prebuilt ${DATA} -> $(realpath "${DATA}")"
+elif [[ "${BUILD:-0}" == 1 ]]; then
   if step_done "${DATA}"; then
     echo "training set ${DATA} already built (.complete); reused. Move it aside to rebuild."
   else

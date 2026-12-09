@@ -125,7 +125,21 @@
         "max_hypothesis_cycles": {"type": "integer", "minimum": 1, "description": "Hard limit on full-campaign hypothesis cycles."},
         "max_concurrent_hypotheses": {"type": "integer", "minimum": 1, "description": "Hypothesis branches advanced at once."},
         "large_tier_label_floor": {"type": "integer", "minimum": 0, "description": "Minimum 1,024-atom labels per shard per cycle (pillar P11)."},
-        "execution": {"enum": ["automatic"]}
+        "execution": {"enum": ["automatic"]},
+        "pilots": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["walltime_h", "per_tier"],
+          "description": "AL pilot pools: per cell size, pilots x nodes for walltime_h; their node-hours must equal the active_learning stage node_hours.",
+          "properties": {
+            "walltime_h": {"type": "number", "exclusiveMinimum": 0, "maximum": 24},
+            "per_tier": {"type": "object", "propertyNames": {"enum": ["54", "128", "250", "432", "1024"]},
+                         "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["pilots", "nodes"],
+                                                  "properties": {"pilots": {"type": "integer", "minimum": 1}, "nodes": {"type": "integer", "minimum": 1}}}}
+          }
+        },
+        "full_al_branches": {"type": "integer", "minimum": 1, "description": "Hypothesis branches per cycle that run their own active learning."},
+        "label_source": {"type": "string", "pattern": "^H[0-9]{2}$", "description": "Branch whose AL labels the other branches of a cycle reuse."}
       }
     },
     "execution_policy": {

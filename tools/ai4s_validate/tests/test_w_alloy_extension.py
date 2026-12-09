@@ -561,3 +561,55 @@ def test_active_learning_budget_gate_accepts_an_approval_larger_than_one_cycle(t
                                                                 "PATH": "/usr/bin:/bin"},
                                    capture_output=True, text=True).stdout.strip()
     assert [run(h) for h in ("1300", "2500.5", "1299", "")] == ["ok", "ok", "blocked", "blocked"]
+
+
+def test_pilot_pools_match_the_active_learning_reservation():
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    pools = fanout.pilot_pools(campaign, 552)
+    assert sum(p * n * h for _, p, n, h in pools) == 552
+    assert all(h <= 24 for *_, h in pools)
+    try:
+        fanout.pilot_pools(campaign, 551)
+    except ValueError as exc:
+        assert "only 551" in str(exc)
+    else:
+        raise AssertionError("a pool larger than the reservation was accepted")
+    bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    bad["active_learning"]["pilots"]["walltime_h"] = 24
+    try:
+        fanout.pilot_pools(bad, 10000)
+    except ValueError as exc:
+        assert "declares 552" in str(exc)
+    else:
+        raise AssertionError("pools that disagree with the stage node_hours were accepted")
+
+
+def test_campaign_fits_the_budget_with_shared_labels():
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    al = campaign["active_learning"]
+    stages = {s["id"]: s for s in campaign["stages"]}
+    per_branch = sum(float(s.get("node_hours") or 0) for s in stages.values() if not s.get("outside_envelope"))
+    al_hours = float(stages["active_learning"]["node_hours"])
+    branches, cycles = int(al["hypotheses_per_cycle"]), int(al["max_hypothesis_cycles"])
+    full = int(al["full_al_branches"])
+    total = cycles * (branches * (per_branch - al_hours) + full * al_hours)
+    assert total <= float(campaign["budget"]["max_node_hours"]), total
+    assert full * al_hours * cycles <= 9600  # envelope per_scope cap for active_learning
+
+
+def test_coordinator_execute_flags_reach_the_fanout_and_hpo():
+    fan = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
+    assert '"${AL_RUN:-0}" == 1 ]] && MODE=submit' in fan
+    assert "--pilot-pools" in fan and "AL_PILOTS" not in fan
+    hpo_sh = (CAMP / "stages" / "hpo.sh").read_text()
+    assert '"${RUN:-0}" != 1 ]] && HPO_MODE=plan' in hpo_sh
+
+
+def test_driver_stops_instead_of_requeueing_forever():
+    drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
+    assert "hypotheses-status" in drv and "DRIVER_MAX_REQUEUES" in drv and "DRIVER_IDLE_TICKS" in drv
+    assert "matsim-agents-pin-" in drv and 'rev-parse HEAD' in drv
+    assert "== 10" not in drv and "latest == 3" not in drv

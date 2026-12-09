@@ -145,6 +145,20 @@ active_learning:
   max_concurrent_hypotheses: 10
   large_tier_label_floor: 40
   execution: automatic
+  # Pilot pools (one array job per cell size; each pilot claims shards until the queue is empty or its wall time
+  # ends). The pool size, not the ledger, bounds the spend: nodes x pilots x walltime_h per tier.
+  pilots:
+    walltime_h: 12
+    per_tier:
+      "54": {pilots: 4, nodes: 1}
+      "128": {pilots: 4, nodes: 1}
+      "250": {pilots: 3, nodes: 1}
+      "432": {pilots: 3, nodes: 1}
+      "1024": {pilots: 2, nodes: 16}
+  # Only the first full_al_branches hypotheses of a cycle run their own AL; the others reuse the labels of
+  # label_source (compositions differ by 1/64 steps), then fine-tune, qualify and score for themselves.
+  full_al_branches: 2
+  label_source: H00
 
 execution_policy:
   allow_unqualified_mlip: true
@@ -292,6 +306,7 @@ stages:
     compute: true
     needs_approval: false
     outside_envelope: false
+    node_hours: 552   # = active_learning.pilots: ((4+4+3+3) x 1 node + 2 x 16 nodes) x 12 h; checked by the fanout
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     mode: wrapper
   - id: hpo
@@ -304,6 +319,7 @@ stages:
     compute: true
     needs_approval: false
     outside_envelope: false
+    node_hours: 8     # two 1-node, 4 h HPO jobs (8 trials each) per cycle
     script: campaigns/w-alloy-lux/stages/hpo.sh
     mode: wrapper
   - id: finetune

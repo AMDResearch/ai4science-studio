@@ -126,16 +126,45 @@ def tick_branches(campaign_yaml: Path, root: Path, cycle: int, *, max_concurrent
     """Advance every branch of a cycle by one coordinator pass, concurrently, each with its own composition."""
     branches = sorted(p for p in cycle_dir(root, cycle).glob("H*") if (p / "hypothesis.json").is_file())
 
+    al = coordinator.graph.load(campaign_yaml).data.get("active_learning", {})
+    full = int(al.get("full_al_branches", len(branches) or 1))
+    source = cycle_dir(root, cycle) / str(al.get("label_source", "H00")) / "run"
+
     def one(branch: Path):
         h = json.loads((branch / "hypothesis.json").read_text())
         os.environ.setdefault("ALLOY_COMPOSITION_JSON", "")
         env = {"ALLOY_COMPOSITION_JSON": json.dumps(h["composition"], sort_keys=True), "ALLOY_ID": h["hypothesis_id"]}
+        # Branches past full_al_branches reuse the label source's AL labels instead of running their own pilots.
+        if int(h["hypothesis_id"][1:]) >= full and branch / "run" != source:
+            env["AL_LABEL_SOURCE"] = str(source)
         rows = coordinator.tick(campaign_yaml, branch / "run", use_llm=use_llm, env_extra=env)
         return branch.name, {state: sum(1 for r in rows if r[1] == state) for state in {r[1] for r in rows}}
 
     with ThreadPoolExecutor(max_workers=max(1, max_concurrent)) as pool:
         results = dict(pool.map(one, branches))
     return {"cycle": cycle, "branches": results, "scored": sorted(scores(root, cycle))}
+
+
+def driver_status(root: Path, max_cycles: int) -> str:
+    """One line for the Slurm driver: 'complete', 'halted', or 'running' plus the states of the open cycle."""
+    from .policy import HALT_STATES
+    cycles = sorted(int(p.name.split("-")[1]) for p in (Path(root) / "hypotheses").glob("cycle-*"))
+    if not cycles:
+        return "running no-cycle"
+    cycle = cycles[-1]
+    states = {}
+    for path in sorted(cycle_dir(root, cycle).glob("H*/run/agents/state.json")):
+        stages = json.loads(path.read_text()).get("stages", {})
+        states[path.parts[-4]] = {k: v.get("state") for k, v in stages.items()}
+    branches = sorted(p.name for p in cycle_dir(root, cycle).glob("H*") if (p / "hypothesis.json").is_file())
+    scored = set(scores(root, cycle))
+    if branches and cycle >= max_cycles and scored >= set(branches):
+        return "complete"
+    halted = [b for b in branches if b not in scored and any(s in HALT_STATES for s in states.get(b, {}).values())]
+    if branches and len(halted) == len(branches):
+        return "halted " + ",".join(halted)
+    summary = {b: sorted(f"{k}={v}" for k, v in states.get(b, {}).items()) for b in branches}
+    return f"running cycle={cycle} " + json.dumps(summary, sort_keys=True, separators=(",", ":"))
 
 
 def advance(campaign_yaml: Path, root: Path, *, campaign_data: dict, count: int, max_concurrent: int,

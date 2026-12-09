@@ -54,7 +54,7 @@ def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="campaign_agents", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["status", "performance", "tick", "hpo", "scf", "uq", "reserve", "al-select", "al-shards",
-                                        "hypotheses"])
+                                        "hypotheses", "hypotheses-status"])
     ap.add_argument("campaign")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR"))
@@ -102,6 +102,10 @@ def main(argv=None) -> int:
             campaign_yaml, out, campaign_data=campaign.data, count=int(al["hypotheses_per_cycle"]),
             max_concurrent=int(al["max_concurrent_hypotheses"]), use_llm=not a.no_llm, initial=initial),
             sort_keys=True, default=str))
+        return 0
+    if a.command == "hypotheses-status":
+        from . import hypotheses
+        print(hypotheses.driver_status(out, int(campaign.data["active_learning"]["max_hypothesis_cycles"])))
         return 0
     if a.command == "al-shards":
         from . import al_shard

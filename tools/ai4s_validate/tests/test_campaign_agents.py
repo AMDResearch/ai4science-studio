@@ -1194,6 +1194,24 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(policy.state_for(42, mode="plan", optional=False), "failed")
 
 
+class DriverStatusTest(unittest.TestCase):
+    def _branch(self, root, hid, stages):
+        run = root / "hypotheses" / "cycle-001" / hid / "run"
+        (run / "agents").mkdir(parents=True)
+        (run.parent / "hypothesis.json").write_text(json.dumps({"hypothesis_id": hid, "composition": {}}))
+        (run / "agents" / "state.json").write_text(json.dumps({"stages": {k: {"state": v} for k, v in stages.items()}}))
+
+    def test_all_halted_branches_stop_the_driver(self):
+        from campaign_agents import hypotheses
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self._branch(root, "H00", {"finetune": "failed"})
+            self._branch(root, "H01", {"finetune": "blocked_decision"})
+            self.assertTrue(hypotheses.driver_status(root, 3).startswith("halted"))
+            self._branch(root, "H02", {"finetune": "submitted"})
+            self.assertTrue(hypotheses.driver_status(root, 3).startswith("running cycle=1"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

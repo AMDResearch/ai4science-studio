@@ -226,6 +226,54 @@ def prepare_tier(plan: dict, output: Path, composition_config: dict, shard_id: s
     return config
 
 
+def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, int, int, int]]:
+    """(tier, pilots, nodes, walltime_h) per tier; refuses a pool whose node-hours differ from the reservation."""
+    active = campaign["active_learning"]
+    spec = active["pilots"]
+    hours = int(spec["walltime_h"])
+    tiers = [int(t) for t in active["structure_tiers"]]
+    per = {int(k): v for k, v in spec["per_tier"].items()}
+    if sorted(per) != sorted(tiers):
+        raise ValueError("active_learning.pilots.per_tier must name exactly the structure_tiers")
+    pools = [(t, int(per[t]["pilots"]), int(per[t]["nodes"]), hours) for t in tiers]
+    total = sum(p * n * h for _, p, n, h in pools)
+    declared = next(float(s["node_hours"]) for s in campaign["stages"] if s["id"] == "active_learning")
+    if abs(total - declared) > 1e-6:
+        raise ValueError(f"pilot pools use {total:g} node-hours, the active_learning stage declares {declared:g}")
+    if reserved_node_hours + 1e-6 < total:
+        raise ValueError(f"pilot pools need {total:g} node-hours, only {reserved_node_hours:g} reserved")
+    return pools
+
+
+def collect_labels(plan: dict, fanout: Path, out: Path) -> dict:
+    """Merge the labelled frames of every shard (engine AL dataset.extxyz) into one round with a manifest."""
+    import hashlib
+
+    from ase.io import write
+
+    frames, sources = [], []
+    for shard in plan["shards"]:
+        for tier in shard["tiers"]:
+            dataset = fanout / tier["run_dir"] / "dataset.extxyz"
+            if not dataset.is_file():
+                continue
+            for i, atoms in enumerate(read(dataset, index=":", format="extxyz")):
+                atoms.info["frame_id"] = f"{shard['shard_id']}-t{tier['tier_sites']}-{i:05d}"
+                atoms.info["family"] = "active_learning"
+                frames.append(atoms)
+            sources.append(str(dataset))
+    if not frames:
+        raise SystemExit(3)
+    out.mkdir(parents=True, exist_ok=True)
+    write(out / "labelled.extxyz", frames, format="extxyz")
+    digest = hashlib.sha256((out / "labelled.extxyz").read_bytes()).hexdigest()
+    manifest = {"source": "active_learning_fanout collect", "frames": {f.info["frame_id"]: {"split": "train"}
+                                                                        for f in frames},
+                "datasets": sources, "labelled_sha256": digest}
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    return {"frames": len(frames), "datasets": len(sources), "out": str(out)}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("campaign", type=Path)
@@ -236,9 +284,24 @@ def main() -> None:
     parser.add_argument("--hypotheses", type=int, default=10)
     parser.add_argument("--reuse-hypotheses", action="store_true",
                         help="reuse OUTPUT/composition-hypotheses.json instead of a new LLM proposal")
+    parser.add_argument("--pilot-pools", type=float, metavar="RESERVED_NODE_HOURS",
+                        help="print 'tier pilots nodes walltime_h' per tier, checked against the reservation")
+    parser.add_argument("--collect", type=Path, metavar="OUT", help="merge shard labels into OUT/labelled.extxyz")
     parser.add_argument("--prepare", nargs=3, metavar=("SHARD", "TIER", "CYCLE"),
                         help="runtime: build one tier's structures for one cycle from the saved plan")
     args = parser.parse_args()
+    if args.pilot_pools is not None:
+        campaign_data = yaml.safe_load(args.campaign.read_text())
+        try:
+            pools = pilot_pools(campaign_data, args.pilot_pools)
+        except ValueError as exc:
+            raise SystemExit(f"BLOCKED: {exc}") from None
+        print("\n".join(" ".join(str(v) for v in row) for row in pools))
+        return
+    if args.collect is not None:
+        print(json.dumps(collect_labels(json.loads((args.output / "fanout-plan.json").read_text()), args.output,
+                                        args.collect), sort_keys=True))
+        return
     alloy = yaml.safe_load(args.alloy_config.read_text())
     if args.prepare:
         plan = json.loads((args.output / "fanout-plan.json").read_text())

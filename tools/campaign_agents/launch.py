@@ -72,6 +72,11 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
     if execute and sid == "finetune":
         env["BUDGET_RESERVED"] = "1"
         env["BUDGET_NODE_HOURS"] = "4"
+        # Cycle 1 has no labelled round of its own: train on the starting model's training set.
+        if not os.environ.get("FT_ROUNDS") and not any(Path(output_dir).rglob("labelled.extxyz")):
+            env.setdefault("FT_DATA", campaign_input(campaign_yaml.parent, "MATSIM_FT_DATA"))
+            env.setdefault("BUILD", "0")
+            env["FT_PREBUILT_DATA"] = "1"
     cmd = [str(LAUNCHER), str(campaign_yaml), "--stage", sid]
     if execute:
         env.update(EXECUTE_FLAGS.get(sid, DEFAULT_EXECUTE))

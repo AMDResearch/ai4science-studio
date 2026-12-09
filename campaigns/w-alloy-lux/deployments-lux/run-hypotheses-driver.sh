@@ -1,35 +1,39 @@
 #!/usr/bin/env bash
+# Hypothesis driver: ticks every branch every DRIVER_INTERVAL_S seconds. Exits (no requeue) when the last cycle is
+# scored, when no branch changed state for DRIVER_IDLE_TICKS ticks (blocked: a person acts), or after
+# DRIVER_MAX_REQUEUES requeues. Submit from the ai4science-studio checkout:
+#   sbatch -A lrn130 -p batch -N 1 -t 24:00:00 -J walloy-hypotheses-driver --requeue \
+#     -o ../runs/walloy-full-campaign-20261208/logs/hypotheses-driver-%j.out campaigns/w-alloy-lux/deployments-lux/run-hypotheses-driver.sh
 set -euo pipefail
-source "${HOME}/.bashrc" >/dev/null 2>&1
+source "${HOME}/.bashrc" >/dev/null 2>&1 || true
 repo="$(cd "${SLURM_SUBMIT_DIR:?submit from the ai4science-studio checkout}" && pwd -P)"
 [[ -f "${repo}/campaigns/w-alloy-lux/campaign.yaml" ]] || { echo "submit from the ai4science-studio checkout" >&2; exit 2; }
-engine="${repo}/../matsim-agents"
-root="${repo}/../runs/walloy-full-campaign-20261208"
-export MATSIM_AGENTS_REPO="${engine}" MATSIM_PY="${engine}/.venv/bin/python"
-export AI4S_PYTHON="${repo}/../ci-venv/bin/python" ACCOUNT=lrn130 XALT_EXECUTABLE_TRACKING=no
+campaign="${repo}/campaigns/w-alloy-lux/campaign.yaml"
+pin="$(sed -n 's/^  commit: *\([0-9a-f]\{40\}\).*/\1/p' "${campaign}" | head -1)"
+# A dedicated engine worktree at the pin: other sessions switching branches in ../matsim-agents cannot change it.
+engine="${MATSIM_AGENTS_REPO:-${repo}/../matsim-agents-pin-${pin:0:8}}"
+[[ "$(git -C "${engine}" rev-parse HEAD 2>/dev/null)" == "${pin}" ]] || {
+  echo "FAIL: ${engine} is not a checkout of the pin ${pin}; create it with: git -C ../matsim-agents worktree add --detach ${engine} ${pin}" >&2; exit 7; }
+root="${DRIVER_ROOT:-${repo}/../runs/walloy-full-campaign-20261208}"
+export MATSIM_AGENTS_REPO="${engine}" MATSIM_PY="${MATSIM_PY:-${repo}/../matsim-agents/.venv/bin/python}"
+export AI4S_PYTHON="${repo}/../ci-venv/bin/python" ACCOUNT="${ACCOUNT:-lrn130}" XALT_EXECUTABLE_TRACKING=no
 export PYTHONPATH="${repo}/tools:${engine}/src${PYTHONPATH:+:${PYTHONPATH}}"
 cd "${repo}"
-deadline=$((SECONDS + 81000))
+interval="${DRIVER_INTERVAL_S:-120}" idle_limit="${DRIVER_IDLE_TICKS:-30}" max_requeues="${DRIVER_MAX_REQUEUES:-6}"
+deadline=$((SECONDS + ${DRIVER_WALL_S:-81000}))
+idle=0 last=""
 while ((SECONDS < deadline)); do
-  "${MATSIM_PY}" -m campaign_agents hypotheses campaigns/w-alloy-lux/campaign.yaml --output-dir "${root}"
-  if "${MATSIM_PY}" - "${root}" <<'PY'
-import json
-import pathlib
-import sys
-
-root = pathlib.Path(sys.argv[1]) / "hypotheses"
-cycles = sorted(root.glob("cycle-*/H*/run/agents/state.json"))
-if not cycles:
-    raise SystemExit(1)
-latest = max(int(path.parts[-5].split("-")[1]) for path in cycles)
-states = [json.loads(path.read_text())["stages"] for path in cycles if f"cycle-{latest:03d}" in str(path)]
-complete = len(states) == 10 and all(stage.get("material_classification", {}).get("state") == "done" for stage in states)
-raise SystemExit(0 if latest == 3 and complete else 1)
-PY
-  then
-    echo "campaign complete"
-    exit 0
-  fi
-  sleep 120
+  "${MATSIM_PY}" -m campaign_agents hypotheses "${campaign}" --output-dir "${root}"
+  verdict="$("${MATSIM_PY}" -m campaign_agents hypotheses-status "${campaign}" --output-dir "${root}")"
+  echo "$(date -u +%FT%TZ) ${verdict}"
+  case "${verdict%% *}" in
+    complete) echo "campaign complete"; exit 0 ;;
+    halted) echo "every branch is halted or blocked; a person acts (no requeue)" >&2; exit 3 ;;
+  esac
+  if [[ "${verdict}" == "${last}" ]]; then idle=$((idle + 1)); else idle=0; last="${verdict}"; fi
+  ((idle < idle_limit)) || { echo "no branch changed state in ${idle} ticks; stopping (no requeue)" >&2; exit 4; }
+  sleep "${interval}"
 done
-scontrol requeue "${SLURM_JOB_ID:?driver must run under Slurm}"
+restarts="$(scontrol show job "${SLURM_JOB_ID:?driver must run under Slurm}" | sed -n 's/.*Restarts=\([0-9]*\).*/\1/p')"
+((${restarts:-0} < max_requeues)) || { echo "reached ${max_requeues} requeues; stopping" >&2; exit 5; }
+scontrol requeue "${SLURM_JOB_ID}"

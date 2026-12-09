@@ -5,6 +5,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 
 DATA="${FT_DATA:-${OUTPUT_DIR}/finetune/data}"
+# The coordinator's execute run submits a batch; collect/best are re-runs of this stage.
+[[ -z "${HPO_MODE:-}" && "${RUN:-0}" != 1 ]] && HPO_MODE=plan
 INIT="${FT_INIT:-${MATSIM_HYDRAGNN_LOGDIR:-}}"
 [[ -f "${DATA}/train.extxyz" ]] || { echo "BLOCKED: HPO training data missing at ${DATA}" >&2; exit 3; }
 [[ -n "${INIT}" && -f "${INIT}/ft_model.pk" ]] || { echo "BLOCKED: HPO initializer missing: ${INIT:-unset}" >&2; exit 3; }
