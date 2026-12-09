@@ -503,6 +503,7 @@ class ALAgentTest(unittest.TestCase):
             choice = self._agent(Path(d)).select_cycle(graph.load(CAMP / "campaign.yaml").data, use_llm=False)
             self.assertEqual((choice["tier_sites"], choice["temperature_K"]), (54, 1000))
             self.assertIn([54, 1000], choice["allowed"])
+            self.assertIn([1024, 1000], choice["allowed"])
             self.assertTrue((Path(d) / "agents" / "al-agent" / "cycle-selection.json").is_file())
 
     def test_grow_until_the_check_passes(self):
@@ -873,7 +874,7 @@ class PillarsTest(unittest.TestCase):
     def test_every_llm_call_gets_the_pillars_and_must_cite_them(self):
         from campaign_agents import llm
         text, digest = llm.pillars(CAMP)
-        for pid in [f"P{i}" for i in range(1, 11)]:
+        for pid in [f"P{i}" for i in range(1, 12)]:
             self.assertIn(f"{pid}:", text)
         self.assertIn("CAMPAIGN GOAL", text)
         self.assertEqual(len(digest), 64)
@@ -907,13 +908,19 @@ class PillarsTest(unittest.TestCase):
         import yaml as _y
         from campaign_agents import llm
         data = _y.safe_load((CAMP / "config" / "agent-pillars.yaml").read_text())
-        self.assertEqual(sorted(data["science"], key=lambda k: int(k[1:])), [f"S{i}" for i in range(1, 14)])
+        self.assertEqual(sorted(data["science"], key=lambda k: int(k[1:])), [f"S{i}" for i in range(1, 15)])
         common = {"S1", "S2", "S3", "S4", "S5", "S6", "S12"}
         for role, extra in {"kinetics": {"S8", "S9", "S13"}, "physics": {"S7", "S9"}, "dft": {"S11"},
-                            "radiation": {"S10"}, "hpo": {"S7"}, "scf_tuning": {"S11"}}.items():
+                            "radiation": {"S10"}, "hpo": {"S7"},
+                            "active_learning": {"S14"}, "dft": {"S11", "S14"},
+                            "scf_tuning": {"S11", "S14"}}.items():
             text, _ = llm.pillars(CAMP, role)
             got = {k for k in data["science"] if f"{k}: " in text}
             self.assertEqual(got, common | extra, role)
+        text, _ = llm.pillars(CAMP, "active_learning")
+        self.assertIn("not maximize label throughput", text)
+        self.assertIn("1,024-atom", text)
+        self.assertIn("do not assume linear scaling", text)
 
     def test_no_earlier_llm_reasoning_reaches_the_next_prompt(self):
         with tempfile.TemporaryDirectory() as d:
