@@ -133,18 +133,22 @@ if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
   fi
   job_id="$("${CMD[@]}")"
   echo "submitted job ${job_id}"
+  cat > "${DEST}/handoff.env" <<ENV
+# Written when the job is submitted; coordinator still waits for the checkpoint before completing this stage.
+FT_MODEL_NAME=\${FT_MODEL_NAME:-mag}
+export MATSIM_HYDRAGNN_LOGDIR=${MODELS}/model-\${FT_MODEL_NAME}
+export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk
+export MATSIM_FT_DATA=${DATA}
+ENV
 else
   echo "Fine-tune submission (requires stage approval; dry-run):"
   printf '  %q' "${CMD[@]}"; echo
-fi
-# handoff.env names the candidate for mlip_qualification. Only a model that passes it becomes the campaign model
-# (OUTPUT_DIR/current-model.env, which every other stage reads), so a re-finetune changes nothing downstream until requalified.
-# The moments come from the training set's own DFT reference states (eval-crystals.txt), never typed in.
-cat > "${DEST}/handoff.env" <<ENV
-# Written by stages/finetune.sh. Pick the variant to qualify (mag or ctl), then source this file.
+  cat > "${DEST}/handoff.env" <<ENV
+# Candidate path only; qualification is gated on the actual checkpoint artifact.
 FT_MODEL_NAME=\${FT_MODEL_NAME:-mag}
 export MATSIM_HYDRAGNN_LOGDIR=${MODELS}/model-\${FT_MODEL_NAME}
-export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk   # finetune_hydragnn_newhead output name
-export MATSIM_FT_DATA=${DATA}   # apply_mlip_model.py reads the DFT moments from \${MATSIM_FT_DATA}/eval-crystals.txt
+export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk
+export MATSIM_FT_DATA=${DATA}
 ENV
+fi
 echo "finetune handoff prepared: ${DEST}/handoff.env"

@@ -146,7 +146,7 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
 
 def _submitted_job_ids(log_text: str) -> list[str]:
     import re
-    matches = re.findall(r"(?:submitted job|submitted:)\s*(?:\[?)(\d{5,})(?:\]?)", log_text, re.IGNORECASE)
+    matches = re.findall(r"(?:submitted(?: job)?|job id)\s*[:=]?\s*(?:\[?)(\d{5,})(?:\]?)", log_text, re.IGNORECASE)
     return list(dict.fromkeys(matches))
 
 

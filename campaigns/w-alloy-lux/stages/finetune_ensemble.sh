@@ -51,11 +51,6 @@ elif [[ ! -f "${SETS}/bootstrap.json" ]]; then
   echo "plan: bootstrap sets and per-member env files (BUILD=1 builds them): ${SETS}, ${ENVS}"
 fi
 jobs=()
-if [[ "${SUBMIT_TRAINING:-0}" == 1 && "${BUDGET_RESERVED:-0}" != 1 ]]; then
-  PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents reserve \
-    "${STAGE_DIR}/../campaign.yaml" --output-dir "${OUTPUT_DIR}" --scope finetune_ensemble \
-    --job "finetune-ensemble-$(date -u +%Y%m%dT%H%M%S)" --node-hours "${BUDGET_NODE_HOURS:-8}"
-fi
 echo "Ensemble fine-tune: ${N} members, 8 per Lux node (one GPU each), ~4 h per node-job:"
 for ((first = 0; first < N; first += 8)); do
   variants=""
@@ -74,12 +69,14 @@ for ((first = 0; first < N; first += 8)); do
   fi
 done
 echo "  ($(( (N + 7) / 8 )) node-jobs; dry run first with FT_DRY_RUN=1.)"
-if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
-  printf '%s\n' "${jobs[@]}" > "${DEST}/submitted-jobs.txt"
-fi
 {
   echo "# Written by stages/finetune_ensemble.sh: the ${N} AL ensemble members. Source before an AL run."
   echo "export AL_CHECKPOINT=ft_model.pk"
   for ((m = 0; m < N; m++)); do echo "export AL_MODEL_${m}=${DEST}/models/model-m${m}"; done
 } > "${DEST}/ensemble.env"
-echo "finetune_ensemble plan done: ${DEST}/ensemble.env (qualify member 0 with stage 12 before it becomes the campaign model)"
+if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
+  printf '%s\n' "${jobs[@]}" > "${DEST}/submitted-jobs.txt"
+  echo "finetune_ensemble submitted: ${DEST}/submitted-jobs.txt"
+else
+  echo "finetune_ensemble plan done: ${DEST}/ensemble.env (member checkpoints are still required)"
+fi
