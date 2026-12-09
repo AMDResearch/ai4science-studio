@@ -57,13 +57,15 @@ description: >
   Studio copy ft_ensemble_job.sbatch is removed.
   Pin bumped 2026-12-08 to 1aae4b4c (ORNL main; #175 parallel Lux variants, #176-#177 docs, #178 checkpoint-restart:
   per-epoch fine-tune checkpoints, Lux job skip/resume/requeue, neb mlip --resume used by defect_neb_mlip).
+  Pin bumped 2026-12-08 to 83f4effd (ORNL main; #179 adaptive fine-tuning early stopping and validation-driven
+  ReduceLROnPlateau scheduling).
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 1aae4b4ce6a7295d16edb59afab800e434a7468e
+  commit: 83f4effd8396e787e0a87bc12fb08502d3982bfe
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it
