@@ -62,6 +62,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dft-used", default=0, help="uq check: DFT labels this cycle bought")
     ap.add_argument("--scope")
     ap.add_argument("--node-hours", type=float)
+    ap.add_argument("--job")
+    ap.add_argument("--outside-envelope", action="store_true")
     a = ap.parse_args(argv)
     if not a.output_dir:
         ap.error("set OUTPUT_DIR or --output-dir")
@@ -74,7 +76,8 @@ def main(argv=None) -> int:
             ap.error("reserve needs --scope and a positive --node-hours")
         try:
             approval = coordinator.approvals.Authority(out).reserve(
-                a.scope, f"manual-{a.scope}-{os.getpid()}", a.node_hours)
+                a.scope, a.job or f"manual-{a.scope}-{os.getpid()}", a.node_hours,
+                outside_envelope=a.outside_envelope)
         except coordinator.approvals.ApprovalError as exc:
             print(str(exc), file=sys.stderr)
             return 6

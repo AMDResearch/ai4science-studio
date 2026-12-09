@@ -119,7 +119,8 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
             auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", left)
         except approvals.ApprovalError as exc:
             return False, {}, str(exc)
-        return True, {"MATSIM_MAX_NODE_HOURS": f"{left:g}", "ACCOUNT": own.account}, \
+        return True, {"MATSIM_MAX_NODE_HOURS": f"{left:g}", "ACCOUNT": own.account,
+                  "BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": f"{left:g}"}, \
             f"approved by {own.approved_by} ({left:g} node-hours reserved, counted in the envelope)"
     if st.outside_envelope:
         return False, {}, f"{st.id} is outside the envelope: it needs agents/approvals/{st.id}.yaml"
