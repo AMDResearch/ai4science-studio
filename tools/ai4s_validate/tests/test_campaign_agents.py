@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
 CAMP = ROOT / "campaigns" / "w-alloy-lux"
 
-from campaign_agents import approvals, coordinator, graph, hpo, policy, scf_tuning, search, uq_calibration  # noqa: E402
+from campaign_agents import approvals, coordinator, graph, hpo, policy, scf_tuning, search, state, uq_calibration  # noqa: E402
 
 
 class GraphTest(unittest.TestCase):
@@ -23,6 +23,18 @@ class GraphTest(unittest.TestCase):
             self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)
         self.assertNotIn("mlip_qualification", c.stages["finetune"].prereqs)
         self.assertIn("generate_inputs", c.stages["dft_1024_scf"].prereqs)
+
+
+class AgentSlotsTest(unittest.TestCase):
+    def test_configured_limit_is_enforced_and_released(self):
+        with tempfile.TemporaryDirectory() as d:
+            with state.AgentSlots(Path(d), "hpo", 2):
+                with state.AgentSlots(Path(d), "hpo", 2):
+                    with self.assertRaisesRegex(state.LockError, "2 concurrent hpo"):
+                        with state.AgentSlots(Path(d), "hpo", 2):
+                            self.fail("third slot unexpectedly acquired")
+            with state.AgentSlots(Path(d), "hpo", 2):
+                pass
 
 
 class CoordinatorTest(unittest.TestCase):

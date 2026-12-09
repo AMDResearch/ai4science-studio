@@ -96,6 +96,12 @@ resources:
 budget:
   max_node_hours: 15000
 
+agents:
+  max_concurrent_per_task:
+    hpo: 1
+    scf_tuning: 1
+    active_learning: 1
+
 inputs:
   MATSIM_AGENTS_REPO:
     type: path

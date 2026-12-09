@@ -8,6 +8,7 @@ left by a dead process (same host, pid gone) is taken over.
 from __future__ import annotations
 
 import datetime as dt
+import fcntl
 import json
 import os
 import socket
@@ -16,6 +17,37 @@ from pathlib import Path
 
 class LockError(RuntimeError):
     pass
+
+
+class AgentSlots:
+    """Bound concurrent processes for one agent task using kernel-released advisory locks."""
+
+    def __init__(self, output_dir: Path, task: str, limit: int):
+        if limit < 1:
+            raise ValueError("agent concurrency limit must be at least 1")
+        self.root = Path(output_dir) / "agents" / "slots" / task
+        self.limit = limit
+        self.fd = None
+
+    def __enter__(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        for index in range(self.limit):
+            fd = os.open(self.root / f"{index}.lock", os.O_CREAT | os.O_RDWR, 0o644)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                os.close(fd)
+                continue
+            self.fd = fd
+            os.ftruncate(fd, 0)
+            os.write(fd, json.dumps({"pid": os.getpid(), "host": socket.gethostname()}).encode())
+            return self
+        raise LockError(f"{self.limit} concurrent {self.root.name} processes already active")
+
+    def __exit__(self, *exc):
+        if self.fd is not None:
+            fcntl.flock(self.fd, fcntl.LOCK_UN)
+            os.close(self.fd)
 
 
 class State:

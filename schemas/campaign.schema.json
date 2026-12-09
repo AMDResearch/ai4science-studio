@@ -87,6 +87,17 @@
         "max_node_hours": {"const": 15000}
       }
     },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_concurrent_per_task": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+          "additionalProperties": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
     "inputs": {
       "description": "Environment variables the run needs (names only, never values). Secrets are named here but only read from the environment.",
       "type": "object",

@@ -17,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import al_agent, coordinator, graph, hpo, scf_tuning, uq_calibration
+from . import al_agent, coordinator, graph, hpo, scf_tuning, state, uq_calibration
 
 
 def _table(rows) -> None:
@@ -71,6 +71,7 @@ def main(argv=None) -> int:
     campaign_yaml = Path(a.campaign).resolve()
     campaign = graph.load(campaign_yaml)
     cdir = campaign_yaml.parent
+    slot_limits = campaign.data.get("agents", {}).get("max_concurrent_per_task", {})
     if a.command == "reserve":
         if not a.scope or a.node_hours is None or a.node_hours <= 0:
             ap.error("reserve needs --scope and a positive --node-hours")
@@ -94,16 +95,20 @@ def main(argv=None) -> int:
         agent = hpo.HPO(cdir, out, Path(a.data or out / "finetune" / "data"),
                         Path(a.init or os.environ.get("MATSIM_HYDRAGNN_LOGDIR", "")))
         if action in ("plan", "submit"):
-            batch = agent.next_batch(campaign_data=campaign.data, use_llm=a.llm)
+            with state.AgentSlots(out, "hpo", int(slot_limits.get("hpo", 1))):
+                batch = agent.next_batch(campaign_data=campaign.data, use_llm=a.llm)
             for b in batch:
                 print(json.dumps(b, sort_keys=True))
             if action == "submit":
-                print("submitted:", agent.submit(batch, dry_run=a.dry_run))
+                with state.AgentSlots(out, "hpo", int(slot_limits.get("hpo", 1))):
+                    print("submitted:", agent.submit(batch, dry_run=a.dry_run))
         elif action == "reruns":
-            batch = agent.reruns()
+            with state.AgentSlots(out, "hpo", int(slot_limits.get("hpo", 1))):
+                batch = agent.reruns()
             print("\n".join(json.dumps(b, sort_keys=True) for b in batch) or "no re-runs needed")
             if batch and not a.dry_run:
-                print("submitted:", agent.submit(batch, dry_run=False))
+                with state.AgentSlots(out, "hpo", int(slot_limits.get("hpo", 1))):
+                    print("submitted:", agent.submit(batch, dry_run=False))
         elif action == "collect":
             print(f"collected {agent.collect()} trials")
         elif action == "best":
@@ -114,12 +119,14 @@ def main(argv=None) -> int:
         group, action = a.args[:2]
         agent = scf_tuning.SCFTuning(cdir, out)
         if action in ("plan", "submit"):
-            batch = agent.next_batch(group, campaign_data=campaign.data, use_llm=a.llm)
+            with state.AgentSlots(out, "scf_tuning", int(slot_limits.get("scf_tuning", 1))):
+                batch = agent.next_batch(group, campaign_data=campaign.data, use_llm=a.llm)
             for b in batch:
                 print(json.dumps(b, sort_keys=True))
             if action == "submit":
-                print("submitted:", agent.submit(group, batch, dry_run=a.dry_run,
-                                                 engine_root=Path(os.environ["MATSIM_AGENTS_REPO"])))
+                with state.AgentSlots(out, "scf_tuning", int(slot_limits.get("scf_tuning", 1))):
+                    print("submitted:", agent.submit(group, batch, dry_run=a.dry_run,
+                                                     engine_root=Path(os.environ["MATSIM_AGENTS_REPO"])))
         elif action == "collect":
             print(f"collected {agent.collect(group)} trials")
         elif action == "best":
@@ -147,7 +154,9 @@ def main(argv=None) -> int:
         elif action == "check":
             rec = store.add_check(digest, uq_calibration.missed(scores, errors, target=target))
             check = rec["checks"][-1]
-            row = al_agent.ALAgent(cdir, out).decide(check, dft_used=int(a.dft_used), ensemble=digest, reserve=True)
+            with state.AgentSlots(out, "active_learning", int(slot_limits.get("active_learning", 1))):
+                row = al_agent.ALAgent(cdir, out).decide(
+                    check, dft_used=int(a.dft_used), ensemble=digest, reserve=True)
             print(json.dumps({"check": check, "decision": row}, sort_keys=True))
             return 0
     return 0
