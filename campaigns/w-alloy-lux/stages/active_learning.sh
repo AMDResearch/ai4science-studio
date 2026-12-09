@@ -67,7 +67,8 @@ if [[ "${AL_RUN:-0}" != 1 ]]; then
   echo "active_learning prepared: ${AL_DIR}; execution requires coordinator approval (AL_RUN=1)"
   exit 0
 fi
-if [[ "${BUDGET_RESERVED:-0}" != 1 || "${BUDGET_NODE_HOURS:-0}" != "1300" ]]; then
+# An own approval reserves what is left of it, so at least one cycle (1,300 node-hours), not exactly that.
+if [[ "${BUDGET_RESERVED:-0}" != 1 ]] || ! awk -v h="${BUDGET_NODE_HOURS:-0}" 'BEGIN { exit !(h + 0 >= 1300) }'; then
   echo "BLOCKED (exit 5): active-learning cycle requires its 1,300 node-hour reservation from the campaign coordinator" >&2
   exit 5
 fi

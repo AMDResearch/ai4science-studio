@@ -233,7 +233,7 @@ def test_active_learning_requires_pre_reserved_cycle_budget_and_reports_missing_
     text = (CAMP / "stages" / "active_learning.sh").read_text()
     gate = text.split('if [[ "${AL_RUN:-0}" != 1 ]]; then')[1].split("fi", 1)[1]
     assert 'BUDGET_RESERVED:-0' in gate
-    assert 'BUDGET_NODE_HOURS:-0' in gate and '!= "1300"' in gate
+    assert 'BUDGET_NODE_HOURS:-0' in gate and ">= 1300" in gate
     assert gate.index("BUDGET_RESERVED") < gate.index("active-learning run")
 
 
@@ -333,3 +333,15 @@ def test_campaign_starting_model_inputs_match_the_recorded_checksums():
         assert f'"{default}:' in common, name
     assert "STARTING_MODEL_2026-12-08.md" in camp["inputs"]["FT_INIT"]["description"]
     assert (CAMP / "docs" / "STARTING_MODEL_2026-12-08.md").is_file()
+
+
+def test_active_learning_budget_gate_accepts_an_approval_larger_than_one_cycle(tmp_path):
+    import subprocess
+
+    text = (CAMP / "stages" / "active_learning.sh").read_text()
+    line = next(x for x in text.splitlines() if x.startswith("if [[ \"${BUDGET_RESERVED:-0}\" != 1 ]]"))
+    probe = line + " echo blocked; else echo ok; fi"
+    run = lambda h: subprocess.run(["bash", "-c", probe], env={"BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": h,
+                                                                "PATH": "/usr/bin:/bin"},
+                                   capture_output=True, text=True).stdout.strip()
+    assert [run(h) for h in ("1300", "2500.5", "1299", "")] == ["ok", "ok", "blocked", "blocked"]

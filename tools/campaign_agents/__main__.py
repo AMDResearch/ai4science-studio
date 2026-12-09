@@ -22,8 +22,8 @@ from . import al_agent, coordinator, graph, hpo, scf_tuning, state, uq_calibrati
 
 def _table(rows) -> None:
     width = max((len(r[0]) for r in rows), default=10)
-    for sid, state, note in rows:
-        print(f"{sid:<{width}}  {state:<22}  {note}")
+    for sid, stage_state, note in rows:
+        print(f"{sid:<{width}}  {stage_state:<22}  {note}")
 
 
 def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path):
