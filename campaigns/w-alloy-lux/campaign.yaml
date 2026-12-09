@@ -67,13 +67,15 @@ description: >
   resumed-segment cost accounting, default fine-tune learning rate 3e-5).
   Pin bumped 2026-12-09 to cdafc59d (ORNL main; #182 DEMO sector --armour-composition/--armour-density and an
   armour damage-energy tally with NRT dpa/s and dpa/FPY in transport-summary.json; default armour stays pure W).
+  Pin bumped 2026-12-09 to 916e6858 (ORNL main; #183: the Lux job scripts take their Python from MATSIM_PY,
+  so jobs run from the pinned engine worktree, which has no .venv).
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: cdafc59dd8cdfc687414e7b2803c47f81ec02baf
+  commit: 916e6858c42b80c281e29fc792f091088916f9d6
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it
