@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
 CAMP = ROOT / "campaigns" / "w-alloy-lux"
@@ -23,10 +25,12 @@ class GraphTest(unittest.TestCase):
         expected = {"setup", "radiation", "dft", "model", "physics", "kinetics", "classification",
                     "reviewer", "reporter", "clerk", "hpo", "scf_tuning", "active_learning"}
         self.assertTrue(expected <= set(roles))
-        reasoning = {"hypothesis", "reviewer", "radiation", "dft", "model", "physics", "kinetics", "classification",
-                     "hpo", "active_learning"}
-        self.assertTrue(all(roles[r] == "claude-opus-amazon" for r in reasoning))
-        self.assertTrue(all(roles[r] == "claude-haiku-amazon" for r in set(roles) - reasoning))
+        scientific = {"hypothesis", "reviewer", "radiation", "dft", "model", "physics", "kinetics",
+                  "classification", "hpo", "active_learning"}
+        self.assertTrue(all(roles[role] == "claude-opus-amazon" for role in scientific))
+        self.assertTrue(all(roles[role] == "claude-haiku-amazon" for role in ("setup", "scf_tuning")))
+        self.assertTrue(all(roles[role] == "muse-spark" for role in ("al_shard", "reporter", "clerk")))
+        self.assertEqual(c.data["llm"]["default"], "claude-opus-amazon")
         self.assertIn("finetune_ensemble", c.stages)
         for sid in ("host_properties", "cascades", "defect_neb_mlip", "alloy_elastic", "competing_phases"):
             self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)
@@ -500,9 +504,19 @@ class HypothesisLevelTest(unittest.TestCase):
             seen_env.append(env_extra)
             (out / "material-classification").mkdir(parents=True, exist_ok=True)
             (out / hypotheses.SCORE).write_text(json.dumps({"risk": 40, "alloy": env_extra["ALLOY_ID"]}))
+            proposed = json.loads(env_extra["ALLOY_COMPOSITION_JSON"])
+            species = list(proposed)
+            raw = [proposed[element] * 1024 for element in species]
+            counts = [int(value) for value in raw]
+            for index in sorted(range(len(raw)), key=lambda index: -(raw[index] - counts[index]))[:1024 - sum(counts)]:
+                counts[index] += 1
+            realized = dict(zip(species, [count / 1024 for count in counts], strict=True))
+            (out / "alloy-config").mkdir(parents=True, exist_ok=True)
+            (out / "alloy-config/alloy-sro-six-element.yaml").write_text(
+                yaml.safe_dump({"species": species, "mc_composition": list(realized.values())}))
             (out / "radiation/demo-sector").mkdir(parents=True, exist_ok=True)
             (out / hypotheses.DAMAGE).write_text(json.dumps({
-                "armour_composition": json.loads(env_extra["ALLOY_COMPOSITION_JSON"]),
+                "armour_composition": realized,
                 "armour_nrt_dpa_per_fpy": 3.6, "armour_nrt_dpa_per_s": 1.14e-7,
                 "seeds": 1, "note": "NRT estimate"}))
             return [("material_classification", "done", "")]
@@ -527,6 +541,7 @@ class HypothesisLevelTest(unittest.TestCase):
             score = payload["history"][0]["scores"]["H00"]
             self.assertEqual(score["material_classification"]["risk"], 40)
             self.assertEqual(score["armour_damage"]["armour_nrt_dpa_per_fpy"], 3.6)
+            self.assertNotEqual(payload["history"][0]["scores"]["H01"]["realized_composition"]["W"], self.H[1]["composition"]["W"])
             link = root / "hypotheses/cycle-001/H00/run/agents/ledger.jsonl"
             self.assertTrue(link.is_symlink() and link.resolve() == (root / "agents/ledger.jsonl").resolve())
             self.assertTrue((root / "hypotheses/cycle-002/H01/hypothesis.json").is_file())

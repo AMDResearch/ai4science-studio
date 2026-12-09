@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import yaml
@@ -166,6 +167,76 @@ def test_radiation_inputs_requires_the_3d_sector_spectrum_unless_the_slab_is_req
     assert "exit 3" in src[src.index(gate):src.index('[ -f "${OPENMC_ROOT}/activate.sh" ]')]
 
 
+def test_competing_phases_target_defaults_to_1024_sites(tmp_path):
+    from ase.io import read
+
+    alloy = CAMP / "config" / "alloy-sro-six-element-lux.yaml"
+    target = tmp_path / "target.extxyz"
+    result = subprocess.run([sys.executable, str(CAMP / "stages" / "build_competing_target.py"),
+                             str(alloy), str(target)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    atoms = read(target)
+    config = yaml.safe_load(alloy.read_text())
+    expected = {element: round(fraction * 1024) for element, fraction in
+                zip(config["species"], config["mc_composition"], strict=True)}
+    assert len(atoms) == 1024
+    assert dict(Counter(atoms.get_chemical_symbols())) == expected
+    assert '"${CELLS:-8}"' in (CAMP / "stages" / "competing_phases.sh").read_text()
+
+
+def test_competing_phases_target_realizes_off_grid_hypothesis(tmp_path):
+    from ase.io import read
+
+    config = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
+    config["mc_composition"] = [0.594, 0.125, 0.094, 0.094, 0.031, 0.062]
+    alloy = tmp_path / "alloy.yaml"
+    alloy.write_text(yaml.safe_dump(config))
+    target = tmp_path / "target.extxyz"
+    result = subprocess.run([sys.executable, str(CAMP / "stages" / "build_competing_target.py"),
+                             str(alloy), str(target)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    atoms = read(target)
+    assert len(atoms) == 1024
+    assert dict(Counter(atoms.get_chemical_symbols())) == {
+        "W": 608, "Ta": 128, "Cr": 96, "V": 96, "Hf": 32, "Mo": 64,
+    }
+
+
+def test_qe_curvature_probe_keeps_complete_pairs_within_magnetic_budget():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import numpy as np
+    from ase import Atoms
+
+    sys.path.insert(0, str(CAMP / "stages"))
+    from phonon_al import curvature_report, probe_candidates
+
+    atoms = Atoms("H54", positions=np.zeros((54, 3)))
+    original = SimpleNamespace(candidate_id="parent", atoms=atoms, sampling_method="md", parent_id=None)
+    from matsim_agents.workflows.active_learning.candidates import Candidate
+
+    original = Candidate(candidate_id="parent", atoms=atoms)
+    assert probe_candidates([original], remaining=2) == [original]
+    with patch("phonon_al.expand_magnetic_states") as expand, patch("phonon_al.fit_states_to_budget") as fit:
+        expand.side_effect = lambda trial, _: [SimpleNamespace(metadata={"magnetic_parent_candidate_id": c.candidate_id}) for c in trial]
+        fit.side_effect = lambda expanded, _: expanded[:2]
+        assert probe_candidates([original], remaining=3, magnetism=object()) == [original]
+        fit.side_effect = lambda expanded, _: expanded
+        selected = probe_candidates([original], remaining=3, magnetism=object())
+    assert len(selected) == 3
+    assert selected[1].atoms.positions[0, 0] == 0.01
+    assert selected[2].atoms.positions[0, 0] == -0.01
+
+    expanded = [SimpleNamespace(candidate_id=f"{c.candidate_id}-nonmagnetic", parent_id=c.parent_id,
+                                sampling_method=c.sampling_method) for c in selected]
+    results = [SimpleNamespace(converged=True, forces_eV_per_A=np.full((54, 3), force))
+               for force in (0, -0.02, 0.02)]
+    report = curvature_report(expanded, results)
+    assert report["stiffness_eV_per_A2"] == 2.0 and report["stationary_reference"]
+    assert curvature_report(expanded, results[:2] + [SimpleNamespace(converged=False, forces_eV_per_A=None)])["status"] == "incomplete"
+
+
 def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
     d = _host_dir(tmp_path)
     (d / "phonons.json").write_text(json.dumps({"n_atoms": 54, "n_imaginary": 0, "frequencies_THz": [0.0, 3.0, 5.0]}))
@@ -291,6 +362,14 @@ def test_branch_composition_reaches_alloy_openmc_and_dft_configs(tmp_path):
     assert sum(parent.values()) == 1024 and parent["Cr"] == 96
     for e in alloy["species"]:
         assert abs(mc[e] - armour[e]) < 1e-12 and abs(mc[e] - parent[e] / 1024) < 1e-12
+    from ase.io import read
+
+    target = tmp_path / "target.extxyz"
+    built = subprocess.run([sys.executable, str(CAMP / "stages" / "build_competing_target.py"),
+                            str(d / "alloy-sro-six-element.yaml"), str(target)],
+                           capture_output=True, text=True)
+    assert built.returncode == 0, built.stderr
+    assert dict(Counter(read(target).get_chemical_symbols())) == parent
 
 
 def test_active_learning_fanout_is_a_pyramid_and_rejects_inverted_splits():

@@ -56,10 +56,13 @@ def scores(root: Path, cycle: int) -> dict[str, dict]:
         path = branch / "run" / SCORE
         if path.is_file():
             damage = branch / "run" / DAMAGE
-            if not damage.is_file():
+            alloy = branch / "run" / "alloy-config" / "alloy-sro-six-element.yaml"
+            if not damage.is_file() or not alloy.is_file():
                 continue
             evidence = json.loads(damage.read_text())
-            composition = json.loads((branch / "hypothesis.json").read_text())["composition"]
+            import yaml
+            config = yaml.safe_load(alloy.read_text())
+            composition = dict(zip(config["species"], config["mc_composition"], strict=True))
             if (set(evidence.get("armour_composition", {})) != set(composition) or
                 any(not math.isclose(evidence["armour_composition"][element], fraction, abs_tol=1e-6)
                     for element, fraction in composition.items()) or
@@ -68,7 +71,7 @@ def scores(root: Path, cycle: int) -> dict[str, dict]:
                     for key in ("armour_nrt_dpa_per_fpy", "armour_nrt_dpa_per_s"))):
                 continue
             found[branch.name] = {"material_classification": json.loads(path.read_text()),
-                                  "armour_damage": evidence}
+                                  "armour_damage": evidence, "realized_composition": composition}
     return found
 
 

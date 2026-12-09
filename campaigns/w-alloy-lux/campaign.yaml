@@ -82,13 +82,12 @@ engine:
 
 site: lux
 
-# Reasoning roles use Claude Opus 5.5 and routine roles Claude Haiku 5.5, both on Amazon Bedrock through MAG.
+# Scientific reasoning uses Opus 5.5; routine tuning uses Haiku 5.5 through MAG; bounded shard/reporting uses Muse Spark.
 # Deterministic validators still enforce output contracts, budgets and approvals.
 llm:
   default: claude-opus-amazon
   roles:
-    # Opus 5.5: open-ended scientific reasoning and judgement.
-    hypothesis: claude-opus-amazon   # proposes each cycle's compositions from the previous cycle's material scores
+    hypothesis: claude-opus-amazon
     reviewer: claude-opus-amazon
     radiation: claude-opus-amazon
     dft: claude-opus-amazon
@@ -98,12 +97,11 @@ llm:
     classification: claude-opus-amazon
     hpo: claude-opus-amazon
     active_learning: claude-opus-amazon
-    # Haiku 5.5: bounded, code-checked routine decisions and summaries.
-    al_shard: claude-haiku-amazon    # the 200 per-shard label splits; plain code enforces every bound
+    al_shard: muse-spark
     scf_tuning: claude-haiku-amazon
     setup: claude-haiku-amazon
-    reporter: claude-haiku-amazon
-    clerk: claude-haiku-amazon
+    reporter: muse-spark
+    clerk: muse-spark
 
 resources:
   dft:
@@ -141,7 +139,7 @@ active_learning:
   dft_labels_per_tier: {"54": 400, "128": 250, "250": 150, "432": 120, "1024": 80}
   max_concurrent_temperatures: 20
   hpo_agents: 10
-  max_concurrent_llm_agents: 32
+  max_concurrent_llm_agents: 16
   hypotheses_per_cycle: 10
   max_concurrent_hypotheses: 10
   large_tier_label_floor: 40

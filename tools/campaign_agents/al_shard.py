@@ -125,6 +125,9 @@ def collect(plan: dict, fanout: Path) -> dict[str, dict]:
             tiers[str(tier["tier_sites"])] = {k: s.get(k) for k in (
                 "iteration", "status", "n_candidates", "n_selected", "n_dft_converged", "n_dft_failed",
                 "score_min", "score_max", "score_mean", "accuracy_triggered", "n_training_frames_total")}
+            probe = fanout / tier["run_dir"] / "qe-local-curvature.json"
+            if probe.is_file():
+                tiers[str(tier["tier_sites"])]["qe_local_curvature"] = json.loads(probe.read_text())
         obs[shard["shard_id"]] = {"tiers": tiers}
     (fanout / "observations.json").write_text(json.dumps(obs, indent=1, sort_keys=True) + "\n")
     return obs

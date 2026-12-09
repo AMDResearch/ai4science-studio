@@ -70,7 +70,7 @@ case "${MODE}" in
     source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh"
     hydragnn_export_pythonpath
     matsim_agents active-learning validate-config "${config}"
-    exec matsim_agents active-learning run "${config}"
+    exec "${MATSIM_PY}" "${STAGE_DIR}/phonon_al.py" "${config}" --tier "${AL_TIER}"
     ;;
   *)
     echo "usage: AL_FANOUT_MODE=plan|generate|submit $0" >&2; exit 2

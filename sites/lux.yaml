@@ -98,15 +98,15 @@ llm:
       key: {env: AMSC_TOKEN}
       verified: true      # listed by MAG /v1/models for this account, 2026-12-08
     muse-spark:
-      description: Ignite-hosted muse-spark (E3 pilot model, 32768-token cap).
+      description: Ignite-hosted muse-spark via the direct OpenAI-compatible API.
       provider: vllm
       model: muse-spark
       base_url:
         env: MATSIM_LLM_MUSE_SPARK_URL
-        default: "http://login1:18181/v1"
+        default: "https://muse-spark.apps.ignite.olcf.ornl.gov/v1"
       max_tokens: 32768
-      key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
-      verified: true      # login1:18181 POST from compute nodes confirmed 2026-11-19
+      key: {env: IGNITE_TOKEN}
+      verified: false
     ml4:
       description: Ignite-hosted ml4, served as model id le-chonk.
       provider: vllm

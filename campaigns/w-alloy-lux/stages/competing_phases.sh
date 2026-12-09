@@ -9,7 +9,7 @@
 # Default = plan (CPU, no model: builds the target cell, counts structures, relaxes nothing). RUN=1 relaxes every
 # target and competitor with the MLIP (GPU, compute node, needs approval; requires a qualified model, as the other
 # MLIP stages). Resumable: relaxations.jsonl is reused.
-# Inputs: CELLS (target cube edge in cells, default 4 = 128 sites), LATTICE_A (else the W a0 of host_properties).
+# Inputs: CELLS (target cube edge in cells, default 8 = 1,024 sites), LATTICE_A (else the W a0 of host_properties).
 # Output: ${OUTPUT_DIR}/competing-phases/out/competing-phases-report.json (read by classification_inputs.py).
 # Exit 6: the engine checkout has no `thermodynamics competing-phases-*` (needs engine PR #164, in the pin since dac60a5d).
 set -euo pipefail
@@ -28,7 +28,7 @@ if [[ -z "${LATTICE_A:-}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
 fi
 A_ARG=(); [[ -n "${LATTICE_A:-}" ]] && A_ARG=(--a "${LATTICE_A}")
 "${MATSIM_PY}" "${STAGE_DIR}/build_competing_target.py" "${ALLOY_CONFIG}" \
-  "${D}/target.extxyz" --cells "${CELLS:-4}" "${A_ARG[@]}"
+  "${D}/target.extxyz" --cells "${CELLS:-8}" "${A_ARG[@]}"
 CFG="${D}/competing-phases.yaml"
 cp "${STAGE_DIR}/../config/competing-phases-lux.yaml" "${CFG}"
 use_campaign_model "${CFG}" mlip W Ta Cr V Hf Mo Re Os
