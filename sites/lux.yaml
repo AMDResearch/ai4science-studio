@@ -86,7 +86,7 @@ llm:
         default: "https://mag.genesis.americansciencecloud.org/v1"
       max_tokens: 32768
       key: {env: AMSC_TOKEN}
-      verified: false     # listed by MAG /v1/models 2026-12-08; not yet called
+      verified: true      # MAG request returned OK, 2026-12-09
     claude-opus-amazon:
       description: Claude Opus 5.5 on Amazon Bedrock through the AmSC Model Access Gateway (MAG).
       provider: mag

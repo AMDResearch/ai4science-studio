@@ -23,7 +23,10 @@ class GraphTest(unittest.TestCase):
         expected = {"setup", "radiation", "dft", "model", "physics", "kinetics", "classification",
                     "reviewer", "reporter", "clerk", "hpo", "scf_tuning", "active_learning"}
         self.assertTrue(expected <= set(roles))
-        self.assertTrue(all(roles[role] == "claude-opus-amazon" for role in expected))
+        reasoning = {"hypothesis", "reviewer", "radiation", "dft", "model", "physics", "kinetics", "classification",
+                     "hpo", "active_learning"}
+        self.assertTrue(all(roles[r] == "claude-opus-amazon" for r in reasoning))
+        self.assertTrue(all(roles[r] == "claude-haiku-amazon" for r in set(roles) - reasoning))
         self.assertIn("finetune_ensemble", c.stages)
         for sid in ("host_properties", "cascades", "defect_neb_mlip", "alloy_elastic", "competing_phases"):
             self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)

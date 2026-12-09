@@ -80,26 +80,28 @@ engine:
 
 site: lux
 
-# Every scientific and oversight agent role uses Claude Opus 5.5 on Amazon Bedrock (MAG binding claude-opus-amazon).
+# Reasoning roles use Claude Opus 5.5 and routine roles Claude Haiku 5.5, both on Amazon Bedrock through MAG.
 # Deterministic validators still enforce output contracts, budgets and approvals.
 llm:
   default: claude-opus-amazon
   roles:
-    setup: claude-opus-amazon
+    # Opus 5.5: open-ended scientific reasoning and judgement.
+    hypothesis: claude-opus-amazon   # proposes each cycle's compositions from the previous cycle's material scores
+    reviewer: claude-opus-amazon
     radiation: claude-opus-amazon
     dft: claude-opus-amazon
     model: claude-opus-amazon
     physics: claude-opus-amazon
     kinetics: claude-opus-amazon
     classification: claude-opus-amazon
-    reviewer: claude-opus-amazon
-    reporter: claude-opus-amazon
-    clerk: claude-opus-amazon
     hpo: claude-opus-amazon
-    scf_tuning: claude-opus-amazon
     active_learning: claude-opus-amazon
-    al_shard: claude-opus-amazon     # the 200 per-shard agents; claude-haiku-amazon cuts their MAG cost
-    hypothesis: claude-opus-amazon   # proposes each cycle's compositions from the previous cycle's material scores
+    # Haiku 5.5: bounded, code-checked routine decisions and summaries.
+    al_shard: claude-haiku-amazon    # the 200 per-shard label splits; plain code enforces every bound
+    scf_tuning: claude-haiku-amazon
+    setup: claude-haiku-amazon
+    reporter: claude-haiku-amazon
+    clerk: claude-haiku-amazon
 
 resources:
   dft:
