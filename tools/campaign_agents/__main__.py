@@ -91,13 +91,15 @@ def main(argv=None) -> int:
         fanout = Path(a.data or out / "active-learning-fanout")
         plan = json.loads((fanout / "fanout-plan.json").read_text())
         obs_path = fanout / "observations.json"
-        observations = json.loads(obs_path.read_text()) if obs_path.is_file() else {}
         cycle = int((a.args or ["1"])[0])
-        print(json.dumps(al_shard.run_cycle(
+        observations = al_shard.collect(plan, fanout) if cycle > 1 else {}
+        result = al_shard.run_cycle(
             plan, observations, cycle=cycle, output_dir=out, campaign_dir=cdir, campaign_data=campaign.data,
             budget=int(al["max_dft_per_tier_run"]) * len(al["structure_tiers"]),
             floor=int(al["large_tier_label_floor"]), max_concurrent=int(al["max_concurrent_llm_agents"]),
-            use_llm=not a.no_llm), sort_keys=True))
+            use_llm=not a.no_llm)
+        result["apply"] = al_shard.apply(plan, fanout, out, cycle)
+        print(json.dumps(result, sort_keys=True))
         return 0
     if a.command == "al-select":
         choice = al_agent.ALAgent(cdir, out).select_cycle(campaign.data, use_llm=not a.no_llm)

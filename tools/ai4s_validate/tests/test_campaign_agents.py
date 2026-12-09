@@ -431,6 +431,37 @@ class ShardAgentTest(unittest.TestCase):
         self.assertEqual(row["labels_per_tier"]["1024"], 200)
 
 
+    def test_collect_decide_apply_closes_the_loop(self):
+        import yaml as _y
+        from campaign_agents import al_shard
+        plan = {"shards": [{"shard_id": sid, "temperature_K": 1273.15, "tiers": [
+            {"tier_sites": t, "run_dir": f"{sid}/t{t}/run", "config_file": f"{sid}/t{t}/al-run.yaml"}
+            for t in self.TIERS]} for sid in ("T00-A00", "T00-A01")]}
+        split = {"54": 100, "128": 150, "250": 200, "432": 250, "1024": 300}
+        with tempfile.TemporaryDirectory() as d:
+            fan, out = Path(d) / "fan", Path(d) / "out"
+            for s in plan["shards"]:
+                for t in s["tiers"]:
+                    (fan / t["run_dir"] / "iteration_000").mkdir(parents=True)
+                    (fan / t["run_dir"] / "iteration_000" / "state.json").write_text(
+                        json.dumps({"iteration": 0, "status": "complete", "n_dft_converged": 7, "score_max": 0.3}))
+                    (fan / t["config_file"]).write_text(_y.safe_dump({"loop": {"max_dft_calculations": 200},
+                                                                      "vars": {"AL_MAX_DFT": "200"}}))
+            obs = al_shard.collect(plan, fan)
+            self.assertEqual(obs["T00-A00"]["tiers"]["1024"]["n_dft_converged"], 7)
+            replies = {"T00-A00": {"decision": "continue", "labels_per_tier": split, "pillars": ["P11"]},
+                       "T00-A01": {"decision": "stop", "pillars": ["P6"]}}
+            with patch("campaign_agents.llm.propose_json",
+                       side_effect=lambda *_a, **_k: replies[json.loads(_a[3])["shard"]]):
+                al_shard.run_cycle(plan, obs, cycle=2, output_dir=out, campaign_dir=CAMP, campaign_data={},
+                                   budget=1000, floor=40, max_concurrent=2, use_llm=True)
+            self.assertEqual(al_shard.apply(plan, fan, out, 2), {"cycle": 2, "applied": 1, "stopped": 1})
+            cfg = _y.safe_load((fan / "T00-A00/t1024/al-run.yaml").read_text())
+            self.assertEqual((cfg["loop"]["max_dft_calculations"], cfg["vars"]["AL_MAX_DFT"]), (300, "300"))
+            self.assertTrue((fan / "T00-A01/t54/.stop").is_file())
+            self.assertFalse((fan / "T00-A00/t54/.stop").exists())
+
+
 class HPOAgentsTest(unittest.TestCase):
     def test_ten_hpo_agents_each_call_the_llm_without_duplicates(self):
         seen = []

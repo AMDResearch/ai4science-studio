@@ -19,24 +19,26 @@ case "${MODE}" in
     exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate --llm --hypotheses 10
     ;;
   submit)
-    "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate --llm --hypotheses 10
+    [[ -f "${FANOUT}/fanout-plan.json" ]] || "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate --llm --hypotheses 10
     PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents al-shards \
       "${CAMPAIGN}" "${AL_CYCLE:-1}" --output-dir "${OUTPUT_DIR}" --data "${FANOUT}"
     : "${ACCOUNT:?set ACCOUNT in the site environment}"
     : "${BUDGET_RESERVED:?coordinator must reserve node-hours before execute}"
     [[ "${BUDGET_RESERVED}" == 1 ]] || { echo "BLOCKED: coordinator did not reserve the campaign node-hour budget" >&2; exit 5; }
-    : "${SLURM_ARRAY_CONCURRENCY:-20}"
     mkdir -p "${OUTPUT_DIR}/logs"
+    # lrn130 allows 200 submitted jobs (array tasks count): one 200-task tier array at a time, chained.
+    after=()
     for tier in 54 128 250 432 1024; do
       nodes=1
       [[ "${tier}" == 1024 ]] && nodes=16
-      job="$(sbatch --parsable --array="0-199%${SLURM_ARRAY_CONCURRENCY}" -A "${ACCOUNT}" \
+      job="$(sbatch --parsable "${after[@]}" --array="0-199%${SLURM_ARRAY_CONCURRENCY:-20}" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
         -t "${WALLTIME:-24:00:00}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
         --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=worker" "${STAGE_DIR}/active_learning_fanout.sh")"
       printf '%s %s\n' "${tier}" "${job}" >> "${FANOUT}/submitted-jobs.txt"
       echo "submitted tier ${tier}: job ${job} (${nodes} nodes per task)"
+      after=(--dependency="afterany:${job%%;*}")
     done
     ;;
   worker)
@@ -50,6 +52,7 @@ case "${MODE}" in
     run="${AL_FANOUT_DIR}/temperatures/${temp_key}/agents/${agent_key}/tier-${AL_TIER}"
     config="${run}/al-run.yaml"
     [[ -f "${config}" ]] || { echo "FAIL: missing generated AL config ${config}" >&2; exit 3; }
+    [[ -f "${run}/.stop" ]] && { echo "shard ${temp_key}-${agent_key}: its agent stopped AL ($(cat "${run}/.stop"))"; exit 0; }
     source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh"
     hydragnn_export_pythonpath
     matsim_agents active-learning validate-config "${config}"

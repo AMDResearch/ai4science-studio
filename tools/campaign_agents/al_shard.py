@@ -108,6 +108,55 @@ class Store:
         return {f"{s}/{d}": n for s, d, n in rows}
 
 
+def collect(plan: dict, fanout: Path) -> dict[str, dict]:
+    """Per-shard measurements from each tier run's latest engine iteration_*/state.json; writes observations.json."""
+    obs: dict[str, dict] = {}
+    for shard in plan["shards"]:
+        tiers = {}
+        for tier in shard["tiers"]:
+            states = sorted((fanout / tier["run_dir"]).glob("iteration_*/state.json"))
+            if not states:
+                tiers[str(tier["tier_sites"])] = {"status": "not run"}
+                continue
+            s = json.loads(states[-1].read_text())
+            tiers[str(tier["tier_sites"])] = {k: s.get(k) for k in (
+                "iteration", "status", "n_candidates", "n_selected", "n_dft_converged", "n_dft_failed",
+                "score_min", "score_max", "score_mean", "accuracy_triggered", "n_training_frames_total")}
+        obs[shard["shard_id"]] = {"tiers": tiers}
+    (fanout / "observations.json").write_text(json.dumps(obs, indent=1, sort_keys=True) + "\n")
+    return obs
+
+
+def apply(plan: dict, fanout: Path, output_dir: Path, cycle: int) -> dict:
+    """Write each shard agent's per-tier label cap into its tier al-run.yaml; a stopped shard gets a .stop marker."""
+    import yaml
+    rows = {}
+    with Store(output_dir)._db() as db:
+        for shard, decision, labels in db.execute(
+                "SELECT shard, decision, labels_per_tier FROM decisions WHERE cycle = ?", (cycle,)):
+            rows[shard] = (decision, json.loads(labels))
+    applied = stopped = 0
+    for shard in plan["shards"]:
+        if shard["shard_id"] not in rows:
+            continue
+        decision, labels = rows[shard["shard_id"]]
+        for tier in shard["tiers"]:
+            path = fanout / tier["config_file"]
+            stop = path.with_name(".stop")
+            if decision == "stop":
+                stop.write_text(f"cycle {cycle}\n")
+                continue
+            stop.unlink(missing_ok=True)
+            cfg = yaml.safe_load(path.read_text())
+            cap = int(labels[str(tier["tier_sites"])])
+            cfg["loop"]["max_dft_calculations"] = cap
+            cfg["vars"]["AL_MAX_DFT"] = str(cap)
+            path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+        applied += decision != "stop"
+        stopped += decision == "stop"
+    return {"cycle": cycle, "applied": applied, "stopped": stopped}
+
+
 def run_cycle(plan: dict, observations: dict[str, dict], *, cycle: int, output_dir: Path, campaign_dir: Path,
               campaign_data: dict | None, budget: int, floor: int, max_concurrent: int, use_llm: bool) -> dict:
     """Run every shard agent that has no decision for this cycle yet; safe to re-run after a crash."""
