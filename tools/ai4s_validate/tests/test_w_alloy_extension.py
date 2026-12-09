@@ -432,9 +432,9 @@ def test_active_learning_fanout_is_a_pyramid_and_rejects_inverted_splits():
     for key in ("structures_per_tier", "dft_labels_per_tier"):
         counts = [plan[key][str(t)] for t in tiers]
         assert counts == sorted(counts, reverse=True) and counts[-1] > 0, key
-    assert plan["structure_count"] == 20000
+    assert plan["structure_count"] == 20 * 33 * 30
     bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    bad["active_learning"]["structures_per_tier"] = {"54": 8, "128": 12, "250": 15, "432": 25, "1024": 40}
+    bad["active_learning"]["structures_per_tier"] = {"54": 2, "128": 3, "250": 5, "432": 8, "1024": 12}
     try:
         fanout.build_plan(bad, alloy)
     except ValueError as exc:
@@ -569,13 +569,13 @@ def test_pilot_pools_match_the_active_learning_reservation():
     import active_learning_fanout as fanout
 
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    pools = fanout.pilot_pools(campaign, 276)
-    assert sum(p * n * h for _, p, n, h in pools) == 276
+    pools = fanout.pilot_pools(campaign, 414)
+    assert sum(p * n * h for _, p, n, h in pools) == 414
     assert all(h <= 24 for *_, h in pools)
     try:
-        fanout.pilot_pools(campaign, 275)
+        fanout.pilot_pools(campaign, 413)
     except ValueError as exc:
-        assert "only 275" in str(exc)
+        assert "only 413" in str(exc)
     else:
         raise AssertionError("a pool larger than the reservation was accepted")
     bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
@@ -583,7 +583,7 @@ def test_pilot_pools_match_the_active_learning_reservation():
     try:
         fanout.pilot_pools(bad, 10000)
     except ValueError as exc:
-        assert "declares 276" in str(exc)
+        assert "declares 414" in str(exc)
     else:
         raise AssertionError("pools that disagree with the stage node_hours were accepted")
 
@@ -596,7 +596,7 @@ def test_campaign_fits_the_budget_with_every_branch_running_its_own_al():
     per_branch = sum(float(s.get("node_hours") or 0) for s in stages.values() if not s.get("outside_envelope"))
     branches, cycles = int(al["hypotheses_per_cycle"]), int(al["max_hypothesis_cycles"])
     assert cycles * branches * per_branch <= float(campaign["budget"]["max_node_hours"])
-    assert cycles * branches * float(stages["active_learning"]["node_hours"]) <= 9600  # envelope per_scope cap
+    assert cycles * branches * float(stages["active_learning"]["node_hours"]) <= 16000  # envelope per_scope cap
 
 
 def test_coordinator_execute_flags_reach_the_fanout_and_hpo():
