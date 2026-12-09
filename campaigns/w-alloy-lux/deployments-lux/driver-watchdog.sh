@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # Keep exactly one hypothesis driver alive on the Lux login nodes.
-#   driver-watchdog.sh install   add the cron entry (every 10 min) on this login node
-#   driver-watchdog.sh remove    remove it
-#   driver-watchdog.sh           (cron) start the driver in tmux if no driver holds the campaign lock and STOP is absent
+#   CAMPAIGN_ID=<id> driver-watchdog.sh install   add the cron entry (every 10 min) on this login node
+#   CAMPAIGN_ID=<id> driver-watchdog.sh remove    remove it
+#   CAMPAIGN_ID=<id> driver-watchdog.sh           (cron) start the driver in tmux if no driver holds the campaign lock and STOP is absent
 # The driver's flock (RUN_ROOT/agents/driver.lock) makes a copy started on another login node exit at once, so the
 # entry can be installed on several login nodes for failover. Rotates the driver log above 50 MB.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 repo="$(cd "${here}/../../.." && pwd -P)"
-root="${DRIVER_ROOT:-$(dirname "${repo}")/runs/walloy-full-campaign-20261208}"
+campaign_id="${CAMPAIGN_ID:?set CAMPAIGN_ID (e.g. walloy-20261209)}"
+root="${DRIVER_ROOT:-$(dirname "${repo}")/runs/${campaign_id}}"
 log="${root}/logs/hypotheses-driver-login.out"
 tag="# walloy-driver-watchdog ${root}"
 case "${1:-run}" in
   install)
-    ( crontab -l 2>/dev/null | grep -vF "${tag}"; echo "*/10 * * * * ${here}/driver-watchdog.sh >> ${root}/logs/driver-watchdog.log 2>&1 ${tag}" ) | crontab -
+    ( crontab -l 2>/dev/null | grep -vF "${tag}"; mkdir -p "${root}/logs"; echo "*/10 * * * * CAMPAIGN_ID=${campaign_id} ${here}/driver-watchdog.sh >> ${root}/logs/driver-watchdog.log 2>&1 ${tag}" ) | crontab -
     echo "installed on $(hostname -s): $(crontab -l | grep -F "${tag}")"; exit 0 ;;
   remove)
     crontab -l 2>/dev/null | grep -vF "${tag}" | crontab -; echo "removed on $(hostname -s)"; exit 0 ;;
@@ -30,7 +31,7 @@ if [[ -f "${log}" ]] && (( $(stat -c %s "${log}") > 52428800 )); then
 fi
 tmux="$(command -v tmux || echo /sw/lux/spack/envs/env_1/opt/gcc-11.5.0/tmux-3.6a-bhkl4ujbs5xg7mmgmqt42wtjacbtv7gs/bin/tmux)"
 "${tmux}" kill-session -t walloy-driver 2>/dev/null || true
-"${tmux}" new -d -s walloy-driver "cd ${repo} && env -u MATSIM_AGENTS_REPO ${here}/run-hypotheses-driver.sh >> ${log} 2>&1"
+"${tmux}" new -d -s walloy-driver "cd ${repo} && env -u MATSIM_AGENTS_REPO CAMPAIGN_ID=${campaign_id} ${here}/run-hypotheses-driver.sh >> ${log} 2>&1"
 echo "$(date -u +%FT%TZ) $(hostname -s): driver (re)started"
 if [[ -f "${root}/agents/driver.heartbeat" ]]; then
   to="${DRIVER_MAIL_TO:-$(git -C "${repo}" config user.email 2>/dev/null)}"

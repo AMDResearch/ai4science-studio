@@ -747,7 +747,7 @@ def test_watchdog_restarts_only_when_no_driver_holds_the_lock(tmp_path):
     fake.mkdir()
     (fake / "tmux").write_text('#!/bin/sh\necho "$@" >> "$TMUX_CALLS"\n')
     (fake / "tmux").chmod(0o755)
-    env = {"PATH": f"{fake}:/usr/bin:/bin", "DRIVER_ROOT": str(root), "TMUX_CALLS": str(tmp_path / "calls"),
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "DRIVER_ROOT": str(root), "CAMPAIGN_ID": "test", "TMUX_CALLS": str(tmp_path / "calls"),
            "DRIVER_MAIL_TO": ""}
     with open(root / "agents" / "driver.lock", "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
@@ -776,3 +776,9 @@ def test_agent_instructions_carry_the_session_rules():
     for md in ("AGENTS.md", "CLAUDE.md"):
         text = (repo / md).read_text()
         assert "session_claim.sh check" in text and "STOP" in text, md
+
+
+def test_driver_and_watchdog_take_the_run_from_campaign_id_not_a_fixed_path():
+    for name in ("run-hypotheses-driver.sh", "driver-watchdog.sh"):
+        text = (CAMP / "deployments-lux" / name).read_text()
+        assert "CAMPAIGN_ID:?" in text and "walloy-full-campaign-20261208" not in text, name

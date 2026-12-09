@@ -22,8 +22,9 @@ pin="$(sed -n 's/^  commit: *\([0-9a-f]\{40\}\).*/\1/p' "${campaign}" | head -1)
 engine="${DRIVER_ENGINE:-$(dirname "${repo}")/matsim-agents-pin-${pin:0:8}}"
 [[ "$(git -C "${engine}" rev-parse HEAD 2>/dev/null)" == "${pin}" ]] || {
   echo "FAIL: ${engine} is not a checkout of the pin ${pin}; create it with: git -C ../matsim-agents worktree add --detach ${engine} ${pin}" >&2; exit 7; }
-root="${DRIVER_ROOT:-${repo}/../runs/walloy-full-campaign-20261208}"
-campaign_id="${CAMPAIGN_ID:-$(basename "${root}")}"
+# One run directory per campaign: DarioDemo/runs/<CAMPAIGN_ID> (CAMPAIGN_ID from the watchdog or the environment).
+campaign_id="${CAMPAIGN_ID:?set CAMPAIGN_ID (e.g. walloy-20261209)}"
+root="${DRIVER_ROOT:-$(dirname "${repo}")/runs/${campaign_id}}"
 # The Python of the pin: a frozen venv next to the pinned engine; the shared ../matsim-agents/.venv only as fallback.
 py="${engine}/.venv/bin/python"
 [[ -x "${py}" ]] || py="$(dirname "${repo}")/matsim-agents/.venv/bin/python"
