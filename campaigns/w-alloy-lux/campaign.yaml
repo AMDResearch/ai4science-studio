@@ -72,13 +72,23 @@ engine:
 
 site: lux
 
-# Role/stage -> named site binding (sites/lux.yaml). The engine at the pinned
-# commit takes ONE endpoint per process from env (the default binding); the
-# others are rendered as named external servers in the engine `llm` resource
-# pool. These stages are non-LLM today, so only `default` is exported.
+# Every scientific and oversight agent role uses the same configured muse-spark
+# binding. Deterministic validators still enforce output contracts, budgets and approvals.
 llm:
   default: muse-spark
   roles:
+    setup: muse-spark
+    radiation: muse-spark
+    dft: muse-spark
+    model: muse-spark
+    physics: muse-spark
+    kinetics: muse-spark
+    classification: muse-spark
+    reviewer: muse-spark
+    reporter: muse-spark
+    clerk: muse-spark
+    hpo: muse-spark
+    scf_tuning: muse-spark
     active_learning: muse-spark
 
 resources:

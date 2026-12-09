@@ -55,7 +55,7 @@ def main(argv=None) -> int:
     ap.add_argument("args", nargs="*")
     ap.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR"))
     ap.add_argument("--plan-only", action="store_true")
-    ap.add_argument("--llm", action="store_true", help="let the role's LLM propose the next batch")
+    ap.add_argument("--no-llm", action="store_true", help="disable LLM proposals/review explanations for offline diagnostics")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--data"); ap.add_argument("--init"); ap.add_argument("--labels")
     ap.add_argument("--models", nargs="+")
@@ -86,21 +86,21 @@ def main(argv=None) -> int:
                           "account": approval.account, "max_node_hours": approval.max_node_hours}))
         return 0
     if a.command == "al-select":
-        choice = al_agent.ALAgent(cdir, out).select_cycle(campaign.data, use_llm=a.llm)
+        choice = al_agent.ALAgent(cdir, out).select_cycle(campaign.data, use_llm=not a.no_llm)
         print(json.dumps(choice, sort_keys=True))
         return 0
 
     if a.command == "status":
         _table(coordinator.status(campaign_yaml, out))
     elif a.command == "tick":
-        _table(coordinator.tick(campaign_yaml, out, plan_only=a.plan_only, use_llm=a.llm))
+        _table(coordinator.tick(campaign_yaml, out, plan_only=a.plan_only, use_llm=not a.no_llm))
     elif a.command == "hpo":
         action = (a.args or ["plan"])[0]
         agent = hpo.HPO(cdir, out, Path(a.data or out / "finetune" / "data"),
                         Path(a.init or os.environ.get("MATSIM_HYDRAGNN_LOGDIR", "")))
         if action in ("plan", "submit"):
             with state.AgentSlots(out, "hpo", int(slot_limits.get("hpo", 1))):
-                batch = agent.next_batch(campaign_data=campaign.data, use_llm=a.llm)
+                batch = agent.next_batch(campaign_data=campaign.data, use_llm=not a.no_llm)
             for b in batch:
                 print(json.dumps(b, sort_keys=True))
             if action == "submit":
@@ -124,7 +124,7 @@ def main(argv=None) -> int:
         agent = scf_tuning.SCFTuning(cdir, out)
         if action in ("plan", "submit"):
             with state.AgentSlots(out, "scf_tuning", int(slot_limits.get("scf_tuning", 1))):
-                batch = agent.next_batch(group, campaign_data=campaign.data, use_llm=a.llm)
+                batch = agent.next_batch(group, campaign_data=campaign.data, use_llm=not a.no_llm)
             for b in batch:
                 print(json.dumps(b, sort_keys=True))
             if action == "submit":

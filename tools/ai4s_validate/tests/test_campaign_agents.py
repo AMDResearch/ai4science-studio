@@ -19,6 +19,11 @@ from campaign_agents import approvals, coordinator, graph, hpo, launch, policy, 
 class GraphTest(unittest.TestCase):
     def test_w_alloy_graph_loads_and_mlip_stages_wait_for_the_gate(self):
         c = graph.load(CAMP / "campaign.yaml")
+        roles = c.data["llm"]["roles"]
+        expected = {"setup", "radiation", "dft", "model", "physics", "kinetics", "classification",
+                    "reviewer", "reporter", "clerk", "hpo", "scf_tuning", "active_learning"}
+        self.assertTrue(expected <= set(roles))
+        self.assertTrue(all(roles[role] == "muse-spark" for role in expected))
         self.assertIn("finetune_ensemble", c.stages)
         for sid in ("host_properties", "cascades", "defect_neb_mlip", "alloy_elastic", "competing_phases"):
             self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)
