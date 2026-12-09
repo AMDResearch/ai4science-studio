@@ -131,8 +131,9 @@ active_learning:
   agents_per_temperature: 10
   structures_per_agent: 100
   structure_tiers: [54, 128, 250, 432, 1024]
-  structures_per_tier_per_agent: 20
-  max_dft_per_tier_run: 200
+  # Pyramid: many cheap small cells, progressively fewer as the cell grows, never zero at 1,024 atoms (P11).
+  structures_per_tier: {"54": 40, "128": 25, "250": 15, "432": 12, "1024": 8}
+  dft_labels_per_tier: {"54": 400, "128": 250, "250": 150, "432": 120, "1024": 80}
   max_concurrent_temperatures: 20
   hpo_agents: 10
   max_concurrent_llm_agents: 32

@@ -268,6 +268,28 @@ def test_al_seed_generator_makes_selected_tier_and_composition(tmp_path):
     assert record["temperature_K"] == 1000 and record["n_structures"] == 3
 
 
+def test_active_learning_fanout_is_a_pyramid_and_rejects_inverted_splits():
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    alloy = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
+    plan = fanout.build_plan(campaign, alloy)
+    tiers = sorted(int(t) for t in plan["structures_per_tier"])
+    for key in ("structures_per_tier", "dft_labels_per_tier"):
+        counts = [plan[key][str(t)] for t in tiers]
+        assert counts == sorted(counts, reverse=True) and counts[-1] > 0, key
+    assert plan["structure_count"] == 20000
+    bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    bad["active_learning"]["structures_per_tier"] = {"54": 8, "128": 12, "250": 15, "432": 25, "1024": 40}
+    try:
+        fanout.build_plan(bad, alloy)
+    except ValueError as exc:
+        assert "pyramid" in str(exc)
+    else:
+        raise AssertionError("an inverted split was accepted")
+
+
 def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_seeds(tmp_path):
     from ase.io import read
 
@@ -278,7 +300,8 @@ def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_see
         "agents_per_temperature": 2,
         "structures_per_agent": 5,
         "structure_tiers": [54],
-        "structures_per_tier_per_agent": 5,
+        "structures_per_tier": {54: 5},
+        "dft_labels_per_tier": {54: 20},
     })
     alloy = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
     hypotheses = [

@@ -385,18 +385,22 @@ def _trainer_log(vals, terms_at, best, serialized=False):
 
 class ShardAgentTest(unittest.TestCase):
     TIERS = [54, 128, 250, 432, 1024]
+    PYRAMID = {54: 400, 128: 250, 250: 150, 432: 120, 1024: 80}
 
     def _plan(self, n):
         return {"shards": [{"shard_id": f"T{i // 10:02d}-A{i % 10:02d}", "temperature_K": 1273.15,
-                            "tiers": [{"tier_sites": t} for t in self.TIERS]} for i in range(n)]}
+                            "tiers": [{"tier_sites": t, "max_dft_labels": self.PYRAMID[t]} for t in self.TIERS]}
+                           for i in range(n)]}
 
     def test_bounds_reject_bad_replies(self):
         from campaign_agents import al_shard
-        ok = {"decision": "continue", "labels_per_tier": {"54": 100, "128": 200, "250": 200, "432": 200, "1024": 300}}
+        ok = {"decision": "continue", "labels_per_tier": {"54": 400, "128": 250, "250": 150, "432": 120, "1024": 80}}
         self.assertEqual(sum(al_shard.validate(ok, self.TIERS, 1000, 40).values()), 1000)
         self.assertEqual(al_shard.validate({"decision": "stop"}, self.TIERS, 1000, 40), {})
         for bad, msg in [({**ok, "labels_per_tier": {**ok["labels_per_tier"], "1024": 10}}, "floor"),
                          ({**ok, "labels_per_tier": {**ok["labels_per_tier"], "54": 900}}, "exceeds"),
+                         ({**ok, "labels_per_tier": {"54": 100, "128": 150, "250": 200, "432": 250, "1024": 300}},
+                          "pyramid"),
                          ({**ok, "labels_per_tier": {"54": 10}}, "cover exactly")]:
             with self.assertRaisesRegex(ValueError, msg):
                 al_shard.validate(bad, self.TIERS, 1000, 40)
@@ -408,7 +412,7 @@ class ShardAgentTest(unittest.TestCase):
         def fake(_data, role, _system, user, **_kw):
             calls.append(json.loads(user)["shard"])
             return {"decision": "continue", "pillars": ["P11"],
-                    "labels_per_tier": {"54": 160, "128": 200, "250": 200, "432": 200, "1024": 240}}
+                    "labels_per_tier": {"54": 360, "128": 240, "250": 160, "432": 120, "1024": 120}}
 
         with tempfile.TemporaryDirectory() as d, patch("campaign_agents.llm.propose_json", side_effect=fake):
             out = Path(d)
@@ -420,24 +424,25 @@ class ShardAgentTest(unittest.TestCase):
             self.assertEqual(al_shard.run_cycle(self._plan(200), {}, **kw)["ran_now"], 0)
             self.assertTrue((out / "agents" / "al-shards.sqlite").is_file())
 
-    def test_rejected_reply_falls_back_to_even_split(self):
+    def test_rejected_reply_falls_back_to_the_planned_pyramid(self):
         from campaign_agents import al_shard
         bad = {"decision": "continue", "labels_per_tier": {"54": 1000, "128": 0, "250": 0, "432": 0, "1024": 0}}
         with patch("campaign_agents.llm.propose_json", return_value=bad):
             row = al_shard.decide(self._plan(1)["shards"][0], {}, budget=1000, floor=40, campaign_data={},
                                   campaign_dir=CAMP, use_llm=True)
-        self.assertEqual(row["source"], "even split")
+        self.assertEqual(row["source"], "planned pyramid")
         self.assertIn("floor", row["reason"])
-        self.assertEqual(row["labels_per_tier"]["1024"], 200)
+        self.assertEqual(row["labels_per_tier"], {str(t): n for t, n in self.PYRAMID.items()})
 
 
     def test_collect_decide_apply_closes_the_loop(self):
         import yaml as _y
         from campaign_agents import al_shard
         plan = {"shards": [{"shard_id": sid, "temperature_K": 1273.15, "tiers": [
-            {"tier_sites": t, "run_dir": f"{sid}/t{t}/run", "config_file": f"{sid}/t{t}/al-run.yaml"}
+            {"tier_sites": t, "max_dft_labels": self.PYRAMID[t], "run_dir": f"{sid}/t{t}/run",
+             "config_file": f"{sid}/t{t}/al-run.yaml"}
             for t in self.TIERS]} for sid in ("T00-A00", "T00-A01")]}
-        split = {"54": 100, "128": 150, "250": 200, "432": 250, "1024": 300}
+        split = {"54": 300, "128": 250, "250": 200, "432": 150, "1024": 100}
         with tempfile.TemporaryDirectory() as d:
             fan, out = Path(d) / "fan", Path(d) / "out"
             for s in plan["shards"]:
@@ -457,7 +462,7 @@ class ShardAgentTest(unittest.TestCase):
                                    budget=1000, floor=40, max_concurrent=2, use_llm=True)
             self.assertEqual(al_shard.apply(plan, fan, out, 2), {"cycle": 2, "applied": 1, "stopped": 1})
             cfg = _y.safe_load((fan / "T00-A00/t1024/al-run.yaml").read_text())
-            self.assertEqual((cfg["loop"]["max_dft_calculations"], cfg["vars"]["AL_MAX_DFT"]), (300, "300"))
+            self.assertEqual((cfg["loop"]["max_dft_calculations"], cfg["vars"]["AL_MAX_DFT"]), (100, "100"))
             self.assertTrue((fan / "T00-A01/t54/.stop").is_file())
             self.assertFalse((fan / "T00-A00/t54/.stop").exists())
 

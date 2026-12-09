@@ -95,7 +95,7 @@ def main(argv=None) -> int:
         observations = al_shard.collect(plan, fanout) if cycle > 1 else {}
         result = al_shard.run_cycle(
             plan, observations, cycle=cycle, output_dir=out, campaign_dir=cdir, campaign_data=campaign.data,
-            budget=int(al["max_dft_per_tier_run"]) * len(al["structure_tiers"]),
+            budget=sum(int(v) for v in al["dft_labels_per_tier"].values()),
             floor=int(al["large_tier_label_floor"]), max_concurrent=int(al["max_concurrent_llm_agents"]),
             use_llm=not a.no_llm)
         result["apply"] = al_shard.apply(plan, fanout, out, cycle)

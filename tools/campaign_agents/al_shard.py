@@ -1,9 +1,9 @@
 """Per-shard active-learning LLM agents: one agent per (temperature, agent slot) shard of the AL fanout.
 
 After each cycle, a shard's agent reads only its own shard's measurements and decides how to split the next cycle's
-DFT label budget over the shard's cell-size tiers, or to stop. Plain code bounds every decision: the 1,024-atom tier
-keeps its floor (pillar P11), the total stays inside the shard's cap, and a reply that breaks a bound is replaced by
-the deterministic even split and recorded as rejected.
+DFT label budget over the shard's cell-size tiers, or to stop. Plain code bounds every decision: labels never grow
+with cell size (the pyramid), the 1,024-atom tier keeps its floor (pillar P11), the total stays inside the shard's
+cap, and a reply that breaks a bound is replaced by the campaign's planned pyramid and recorded as rejected.
 
 Scale: shards run concurrently in a thread pool (LLM calls are network-bound) capped at `max_concurrent`, and every
 decision goes into one SQLite file, not one directory per agent, so 10^4 shards stay cheap on Lustre.
@@ -23,11 +23,9 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS decisions (
   PRIMARY KEY (cycle, shard))"""
 
 
-def even_split(tiers: list[int], budget: int, floor: int) -> dict[int, int]:
-    split = {t: budget // len(tiers) for t in tiers}
-    if LARGE_TIER in split:
-        split[LARGE_TIER] = max(split[LARGE_TIER], floor)
-    return split
+def planned_split(shard: dict) -> dict[int, int]:
+    """The campaign's pyramid: each tier's planned label cap (many small cells, fewer large ones)."""
+    return {int(t["tier_sites"]): int(t["max_dft_labels"]) for t in shard["tiers"]}
 
 
 def validate(reply: dict, tiers: list[int], budget: int, floor: int) -> dict[int, int]:
@@ -46,6 +44,9 @@ def validate(reply: dict, tiers: list[int], budget: int, floor: int) -> dict[int
         raise ValueError(f"total {sum(split.values())} exceeds shard budget {budget}")
     if LARGE_TIER in split and split[LARGE_TIER] < floor:
         raise ValueError(f"1,024-atom tier below its floor {floor} (P11)")
+    ordered = sorted(split)
+    if any(split[a] < split[b] for a, b in zip(ordered, ordered[1:])):
+        raise ValueError("labels must not grow with cell size (pyramid)")
     return split
 
 
@@ -53,19 +54,21 @@ def decide(shard: dict, observations: dict, *, budget: int, floor: int, campaign
            campaign_dir: Path, use_llm: bool) -> dict:
     """One shard agent's decision for one cycle. Pure apart from the LLM call; never raises on a bad reply."""
     tiers = [int(t["tier_sites"]) for t in shard["tiers"]]
-    split, source, reason, pillars, digest = even_split(tiers, budget, floor), "even split", "LLM disabled", [], None
+    split, source, reason, pillars, digest = planned_split(shard), "planned pyramid", "LLM disabled", [], None
     if use_llm and campaign_data is not None:
         from . import llm
         payload = {"shard": shard["shard_id"], "temperature_K": shard["temperature_K"],
                    "composition_hypothesis": shard.get("composition_hypothesis"), "tiers": tiers,
-                   "label_budget": budget, "large_tier_floor": floor, "observations": observations}
+                   "label_budget": budget, "large_tier_floor": floor, "planned_pyramid": planned_split(shard),
+                   "observations": observations}
         try:
             reply = llm.propose_json(
                 campaign_data, "al_shard",
                 "You are the active-learning agent of ONE shard. From its own measurements only, return JSON "
                 '{"decision": "continue"|"stop", "labels_per_tier": {"<tier>": int}, "reason": str, "pillars": []}. '
-                "Spend labels where the model is most uncertain, keep every tier covered, never drop the 1,024-atom "
-                "tier below its floor, and stay inside the label budget. Do not change physics settings.",
+                "Keep the pyramid: never give a larger cell more labels than a smaller one, and never drop the "
+                "1,024-atom tier below its floor. Spend labels where the model is most uncertain and stay inside the "
+                "label budget. Do not change physics settings.",
                 json.dumps(payload, sort_keys=True, default=str), campaign_dir=campaign_dir)
             split = validate(reply, tiers, budget, floor)
             source, reason = "llm", str(reply.get("reason", ""))[:500]

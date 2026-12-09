@@ -89,12 +89,19 @@ def build_plan(campaign: dict, al_config: dict, hypotheses: list[dict] | None = 
     per_agent = int(active["structures_per_agent"])
     if sum(TIERS[t] <= 0 for t in tiers) or not tiers:
         raise ValueError("unknown or empty structure tier list")
-    if per_agent % len(tiers):
-        raise ValueError("structures_per_agent must divide evenly across structure_tiers")
-    per_tier = per_agent // len(tiers)
-    if agents < 1 or per_tier < 1:
-        raise ValueError("agent and per-tier structure counts must be positive")
-    labels_per_cycle = int(active["max_dft_per_tier_run"])
+    per_tier = {int(k): int(v) for k, v in active["structures_per_tier"].items()}
+    labels = {int(k): int(v) for k, v in active["dft_labels_per_tier"].items()}
+    if set(per_tier) != set(tiers) or set(labels) != set(tiers):
+        raise ValueError("structures_per_tier and dft_labels_per_tier must name exactly the structure_tiers")
+    if sum(per_tier.values()) != per_agent:
+        raise ValueError(f"structures_per_tier sums to {sum(per_tier.values())}, not structures_per_agent {per_agent}")
+    ordered = sorted(tiers)
+    for name, counts in (("structures_per_tier", per_tier), ("dft_labels_per_tier", labels)):
+        if any(counts[a] < counts[b] for a, b in zip(ordered, ordered[1:])):
+            raise ValueError(f"{name} must not grow with cell size (pyramid)")
+    if agents < 1:
+        raise ValueError("agents_per_temperature must be positive")
+    per_agent_labels = sum(labels.values())
     shards = []
     for temp_i, (temp_c, temp_k) in enumerate(zip(temperatures_c, temperatures_k, strict=True)):
         for agent_i in range(agents):
@@ -103,7 +110,8 @@ def build_plan(campaign: dict, al_config: dict, hypotheses: list[dict] | None = 
             for tier in tiers:
                 tier_runs.append({
                     "tier_sites": tier,
-                    "structures": per_tier,
+                    "structures": per_tier[tier],
+                    "max_dft_labels": labels[tier],
                     "kpoints": KPOINTS[tier],
                     "nodes": NODES[tier],
                     "seed_dir": f"temperatures/T{temp_i:02d}/agents/A{agent_i:02d}/tier-{tier}/seeds",
@@ -119,20 +127,20 @@ def build_plan(campaign: dict, al_config: dict, hypotheses: list[dict] | None = 
                 "agent_index": agent_i,
                 "structures": per_agent,
                 "composition_hypothesis": hypotheses[agent_i % len(hypotheses)] if hypotheses else None,
-                "max_dft_labels_per_tier_run": labels_per_cycle,
+                "max_dft_labels_per_cycle": per_agent_labels,
                 "tiers": tier_runs,
             })
     return {
-        "schema": "w-alloy-active-learning-fanout.v1",
+        "schema": "w-alloy-active-learning-fanout.v2",
         "temperature_count": count,
         "agents_per_temperature": agents,
         "structures_per_agent": per_agent,
         "structure_count": len(shards) * per_agent,
         "tier_sites": tiers,
-        "structures_per_tier_per_agent": per_tier,
-        "max_dft_labels_per_tier_run": labels_per_cycle,
-        "max_dft_labels_per_agent_cycle": labels_per_cycle * len(tiers),
-        "max_dft_labels_all_shards_one_cycle": len(shards) * labels_per_cycle * len(tiers),
+        "structures_per_tier": {str(t): per_tier[t] for t in tiers},
+        "dft_labels_per_tier": {str(t): labels[t] for t in tiers},
+        "max_dft_labels_per_agent_cycle": per_agent_labels,
+        "max_dft_labels_all_shards_one_cycle": len(shards) * per_agent_labels,
         "shards": shards,
     }
 
@@ -209,11 +217,11 @@ def generate(plan: dict, output: Path, composition_config: dict) -> None:
             al_template["md"]["temperature_K"] = float(tier["temperature_K"])
             al_template["vars"]["AL_KPTS"] = str(tier["kpoints"])
             al_template["vars"]["AL_T_K"] = str(tier["temperature_K"])
-            al_template["vars"]["AL_N_SELECT"] = "100"
-            al_template["vars"]["AL_MAX_DFT"] = str(plan["max_dft_labels_per_tier_run"])
+            al_template["vars"]["AL_N_SELECT"] = str(max(1, int(tier["max_dft_labels"]) // 2))
+            al_template["vars"]["AL_MAX_DFT"] = str(tier["max_dft_labels"])
             al_template["vars"]["AL_OUT"] = str(run_dir / "run")
             al_template["loop"]["out_dir"] = str(run_dir / "run")
-            al_template["loop"]["max_dft_calculations"] = int(plan["max_dft_labels_per_tier_run"])
+            al_template["loop"]["max_dft_calculations"] = int(tier["max_dft_labels"])
             (run_dir / "al-run.yaml").write_text(yaml.safe_dump(al_template, sort_keys=False))
 
 
