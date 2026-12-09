@@ -53,7 +53,7 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
     alog = AgentLog(output_dir, "coordinator", MONITORS, campaign_dir=campaign_yaml.parent)
     cycle = alog.next_cycle()
     report = []
-    for sid in campaign.order:
+    for sid in _topological_order(campaign):
         st = campaign.stages[sid]
         current = state.stage(sid)["state"]
         if current in ("done", "skipped") or current in policy.HALT_STATES:
@@ -106,6 +106,23 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
     state.save()
     stage_agents.report(output_dir, campaign, cycle)
     return report
+
+
+def _topological_order(campaign: graph.Campaign) -> list[str]:
+    """Preserve declaration order where possible while running every producer before its consumers."""
+    remaining = set(campaign.order)
+    done: set[str] = set()
+    order = []
+    while remaining:
+        ready_ids = [sid for sid in campaign.order
+                     if sid in remaining and campaign.stages[sid].prereqs <= done]
+        if not ready_ids:
+            cycle = sorted(remaining)
+            raise ValueError(f"campaign dependency cycle among stages: {cycle}")
+        order.extend(ready_ids)
+        done.update(ready_ids)
+        remaining.difference_update(ready_ids)
+    return order
 
 
 def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, current: str):

@@ -20,10 +20,36 @@ EXECUTE_FLAGS = {
 }
 DEFAULT_EXECUTE = {"RUN": "1"}
 
+HANDOFFS = {
+    "mlip_qualification": "finetune/handoff.env",
+}
+
+
+def _load_handoff(path: Path, env: dict[str, str]) -> dict[str, str]:
+    if not path.is_file():
+        return {}
+    result = subprocess.run(
+        ["bash", "-c", 'set -a; source "$1"; env -0', "campaign-handoff", str(path)],
+        env=env, check=True, capture_output=True,
+    )
+    values = {}
+    for item in result.stdout.split(b"\0"):
+        if b"=" in item:
+            key, value = item.split(b"=", 1)
+            name = key.decode(errors="replace")
+            if name.startswith(("MATSIM_HYDRAGNN_", "MATSIM_FT_", "AL_MODEL_", "AL_CHECKPOINT")):
+                values[name] = value.decode(errors="replace")
+    return values
+
 
 def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool, env_extra: dict | None = None,
               log_dir: Path) -> tuple[int, Path]:
     env = dict(os.environ, OUTPUT_DIR=str(output_dir))
+    if execute and sid in HANDOFFS:
+        env.update(_load_handoff(Path(output_dir) / HANDOFFS[sid], env))
+    if execute and sid == "active_learning":
+        for handoff in ("finetune-ensemble/ensemble.env", "agents/al-agent/next-cycle.env"):
+            env.update(_load_handoff(Path(output_dir) / handoff, env))
     cmd = [str(LAUNCHER), str(campaign_yaml), "--stage", sid]
     if execute:
         env.update(EXECUTE_FLAGS.get(sid, DEFAULT_EXECUTE))

@@ -42,7 +42,11 @@ JOB=deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh
 for f in "${BUILDER}" "${JOB}" src/matsim_agents/backends/mlip/training/finetune_hydragnn_newhead.py; do
   [[ -f "${f}" ]] || { echo "BLOCKED: engine checkout has no ${f}; the pin must include engine #101/#144" >&2; exit 6; }
 done
-: "${FT_ROUNDS:?set FT_ROUNDS to finished round dirs (each with labelled.extxyz from near_equilibrium_qe.py collect)}"
+if [[ -z "${FT_ROUNDS:-}" ]]; then
+  mapfile -t discovered_rounds < <(find "${OUTPUT_DIR}" -type f -name labelled.extxyz -printf '%h\n' | sort -u)
+  FT_ROUNDS="${discovered_rounds[*]}"
+fi
+: "${FT_ROUNDS:?no finished labelled rounds found; set FT_ROUNDS or run/collect DFT/AL labels into OUTPUT_DIR}"
 DEST="${OUTPUT_DIR}/finetune"
 DATA="${DEST}/data"; MODELS="${DEST}/models"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"

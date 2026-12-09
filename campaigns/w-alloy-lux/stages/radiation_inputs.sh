@@ -24,6 +24,40 @@ if [ -n "${PKA_SPECTRUM_FILE:-}" ]; then
   echo "RADIATION INPUTS: SKIPPED (PKA_SPECTRUM_FILE is set; stage pka_spectra imports it, no SPECTRA-PKA or OpenMC needed)"
   exit 0
 fi
+RADIATION_ARTIFACTS="${WALLOY_RADIATION_ARTIFACTS:-${PROJECT_ROOT}/../walloy-run-pka/radiation}"
+if [[ -s "${RADIATION_ARTIFACTS}/demo-sector/neutron-spectrum.json" \
+   && -s "${RADIATION_ARTIFACTS}/pka-spectrum.json" \
+   && -s "${RADIATION_ARTIFACTS}/pka-spectrum-reaction.json" \
+   && -s "${RADIATION_ARTIFACTS}/pka-spectrum-cascade.json" ]]; then
+  mkdir -p "${RAD}/demo-sector/geometry"
+  for name in pka-spectrum.json pka-spectrum.json.notes.json pka-spectrum-reaction.json \
+              pka-spectrum-cascade.json pka-spectrum-full.json spectra-pka-campaign.yaml; do
+    [[ ! -s "${RADIATION_ARTIFACTS}/${name}" ]] || cp -n "${RADIATION_ARTIFACTS}/${name}" "${RAD}/"
+  done
+  for name in neutron-spectrum.json geometry/dagmc.h5m geometry/geometry.json; do
+    [[ ! -s "${RADIATION_ARTIFACTS}/demo-sector/${name}" ]] || \
+      cp -n "${RADIATION_ARTIFACTS}/demo-sector/${name}" "${RAD}/demo-sector/${name}"
+  done
+  RADIATION_ARTIFACTS="${RADIATION_ARTIFACTS}" RAD="${RAD}" "${MATSIM_PY}" - <<'PY'
+import hashlib, json, os, pathlib
+source, dest = pathlib.Path(os.environ["RADIATION_ARTIFACTS"]), pathlib.Path(os.environ["RAD"])
+names = ("demo-sector/neutron-spectrum.json", "pka-spectrum.json", "pka-spectrum-reaction.json", "pka-spectrum-cascade.json")
+files = {}
+for name in names:
+    src, out = source / name, dest / name
+    json.loads(src.read_text())
+    if not out.is_file():
+        raise SystemExit(f"radiation import failed: {out} is missing")
+    files[name] = {"sha256": hashlib.sha256(src.read_bytes()).hexdigest()}
+    if hashlib.sha256(out.read_bytes()).hexdigest() != files[name]["sha256"]:
+        raise SystemExit(f"radiation import mismatch for {name}; use a fresh OUTPUT_DIR")
+(dest / "imported-artifacts.json").write_text(json.dumps(
+    {"source": str(source.resolve()), "status": "EXPLORATORY_UNVALIDATED", "files": files},
+    indent=2, sort_keys=True) + "\n")
+print(f"RADIATION INPUTS: imported completed 3D transport and PKA artifacts from {source}")
+PY
+  exit $?
+fi
 export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${PROJECT_ROOT}/.hpc-build/lux/SPECTRA-PKA/spectra-pka}"
 export PKA_DATA_DIRECTORY="${PKA_DATA_DIRECTORY:-${PROJECT_ROOT}/../spectra-pka-data/TENDL2023n-pka}"
 OPENMC_ROOT="${OPENMC_ROOT:-${PROJECT_ROOT}/.hpc-build/lux/openmc}"

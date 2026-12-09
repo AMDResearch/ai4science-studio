@@ -44,6 +44,10 @@ ENS_ENV="${OUTPUT_DIR}/finetune-ensemble/ensemble.env"
 if [[ -f "${ENS_ENV}" ]]; then
   # shellcheck disable=SC1090
   source "${ENS_ENV}"
+  NEXT="${OUTPUT_DIR}/agents/al-agent/next-cycle.env"
+  if [[ -f "${NEXT}" ]]; then
+    source "${NEXT}"
+  fi
   models=(); for ((m = 0; ; m++)); do v="AL_MODEL_${m}"; [[ -n "${!v:-}" ]] || break; models+=("${!v}"); done
   if [[ -f "${models[0]}/${AL_CHECKPOINT:-ft_model.pk}" ]]; then
     rc=0
@@ -57,5 +61,8 @@ if [[ -f "${ENS_ENV}" ]]; then
     NEXT="${OUTPUT_DIR}/agents/al-agent/next-cycle.env"
     [[ -f "${NEXT}" ]] && echo "AL budget for this cycle (AL agent): source ${NEXT} before the AL run ($(grep -h '^export AL_' "${NEXT}" | tr '\n' ' '))"
   fi
+else
+  echo "BLOCKED: ${ENS_ENV} missing; finetune_ensemble must produce the model handoff before AL can run" >&2
+  exit 3
 fi
 echo "active_learning (prepare only) done: ${AL_DIR}; the AL loop was not started"

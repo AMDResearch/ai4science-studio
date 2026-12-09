@@ -13,6 +13,19 @@ require_engine_pin
 mkdir -p "${OUTPUT_DIR}/logs"
 LOGS="${OUTPUT_DIR}/logs"; CFG="${OUTPUT_DIR}/radiation/spectra-pka-campaign.yaml"
 
+if [[ -s "${OUTPUT_DIR}/radiation/pka-spectrum.json" \
+   && -s "${OUTPUT_DIR}/radiation/pka-spectrum-reaction.json" \
+   && -s "${OUTPUT_DIR}/radiation/pka-spectrum-cascade.json" ]]; then
+  "${MATSIM_PY}" - "${OUTPUT_DIR}/radiation" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+for name in ("pka-spectrum.json", "pka-spectrum-reaction.json", "pka-spectrum-cascade.json"):
+    json.loads((root / name).read_text())
+print(f"PKA SPECTRA: reusing completed, structurally readable bundle in {root}; provenance is retained")
+PY
+  exit $?
+fi
+
 # PKA_SPECTRUM_FILE: use your own reaction-labelled PKA spectrum; SPECTRA-PKA, OpenMC and radiation_inputs are not needed.
 if [ -n "${PKA_SPECTRUM_FILE:-}" ]; then
   [ -f "${PKA_SPECTRUM_FILE}" ] || { echo "FAIL: PKA_SPECTRUM_FILE not found: ${PKA_SPECTRUM_FILE}"; exit 3; }

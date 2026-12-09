@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
 CAMP = ROOT / "campaigns" / "w-alloy-lux"
 
-from campaign_agents import approvals, coordinator, graph, hpo, policy, scf_tuning, search, stage_agents, state, uq_calibration  # noqa: E402
+from campaign_agents import approvals, coordinator, graph, hpo, launch, policy, scf_tuning, search, stage_agents, state, uq_calibration  # noqa: E402
 
 
 class GraphTest(unittest.TestCase):
@@ -38,6 +38,16 @@ class AgentSlotsTest(unittest.TestCase):
                             self.fail("third slot unexpectedly acquired")
             with state.AgentSlots(Path(d), "hpo", 2):
                 pass
+
+
+class HandoffTest(unittest.TestCase):
+    def test_load_handoff_exports_only_campaign_runtime_values(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "handoff.env"
+            path.write_text("export AL_MODEL_0=/models/member-0\nexport AL_MODEL_1=/models/member-1\n"
+                            "export AL_N_SELECT=200\nexport API_TOKEN=do-not-forward\n")
+            values = launch._load_handoff(path, dict(os.environ))
+            self.assertEqual(values, {"AL_MODEL_0": "/models/member-0", "AL_MODEL_1": "/models/member-1"})
 
 
 class CoordinatorTest(unittest.TestCase):
@@ -119,6 +129,13 @@ class CoordinatorTest(unittest.TestCase):
             ready, reason = coordinator.ready(campaign, state.State(out), "physics")
             self.assertFalse(ready)
             self.assertIn("mlip_qualification", reason)
+
+    def test_tick_runs_producers_before_earlier_declared_consumers(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            camp = self._campaign(tmp, {"consumer": (0, "[]", False), "producer": (0, "[consumer]", False)})
+            rows = [row[0] for row in coordinator.tick(camp, tmp / "out")]
+            self.assertEqual(rows, ["producer", "consumer"])
 
     def test_reviewer_holds_dependents_clerk_drafts_and_reporter_writes(self):
         with tempfile.TemporaryDirectory() as d:
