@@ -22,7 +22,7 @@ groups:
       dft_validation: {outputs: [dft-validation]}
   model:
     stages:
-      active_learning: {outputs: [al-campaign/al-production.yaml]}
+      active_learning: {outputs: [al-labels/labelled.extxyz, al-labels/manifest.json]}
       finetune: {outputs: [finetune/models/model-mag/ft_model.pk, finetune/models/model-ctl/ft_model.pk, finetune/handoff.env]}
       finetune_ensemble: {outputs: [finetune-ensemble/models/model-m0/ft_model.pk, finetune-ensemble/models/model-m9/ft_model.pk, finetune-ensemble/ensemble.env]}
       hpo: {outputs: [finetune-hpo/trials.jsonl]}

@@ -1212,6 +1212,69 @@ class DriverStatusTest(unittest.TestCase):
             self.assertTrue(hypotheses.driver_status(root, 3).startswith("running cycle=1"))
 
 
+class Fix4Test(unittest.TestCase):
+    def _envelope(self, out, total=100, per_job=None):
+        (out / "agents" / "approvals").mkdir(parents=True, exist_ok=True)
+        caps = f"caps:\n  per_job: {per_job}\n" if per_job else ""
+        (out / "agents" / "approvals" / "envelope.yaml").write_text(
+            f"scope: envelope\napproved_by: owner\napproved_on: {dt.date.today()}\n"
+            f"expires: {dt.date.today() + dt.timedelta(days=2)}\naccount: lrn130\nmax_node_hours: {total}\n" + caps)
+
+    def test_stale_lock_from_another_host_is_taken_over(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            lock = out / "agents" / "coordinator.lock"
+            lock.parent.mkdir(parents=True)
+            old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=5)).isoformat()
+            lock.write_text(json.dumps({"host": "login1-elsewhere", "pid": 1, "since": old}))
+            with state.Lock(out):
+                self.assertEqual(json.loads(lock.read_text())["pid"], os.getpid())
+            fresh = dt.datetime.now(dt.timezone.utc).isoformat()
+            lock.write_text(json.dumps({"host": "login1-elsewhere", "pid": 1, "since": fresh}))
+            with self.assertRaises(state.LockError):
+                with state.Lock(out):
+                    pass
+
+    def test_exhausted_budget_pauses_the_stage_instead_of_halting(self):
+        self.assertIn("waiting_budget", policy.RETRY_STATES)
+        self.assertNotIn("waiting_budget", policy.HALT_STATES)
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out, total=1)
+            st = graph.load(CAMP / "campaign.yaml").stages["finetune"]
+            execute, _, note = coordinator._execute_decision(st, out, False, "awaiting_approval")
+            self.assertFalse(execute)
+            self.assertTrue(note.startswith(coordinator.BUDGET_WAIT), note)
+
+    def test_per_job_cap_applies_to_each_slurm_job_of_a_stage(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            self._envelope(out, total=1000, per_job=384)
+            with self.assertRaises(approvals.ApprovalError):
+                approvals.Authority(out).reserve("active_learning", "one-job", 552)
+            approvals.Authority(out).reserve("active_learning", "five-arrays", 552, jobs=5)
+        self.assertEqual(graph.load(CAMP / "campaign.yaml").stages["active_learning"].raw["slurm_jobs"], 5)
+
+    def test_driver_status_separates_running_jobs_from_an_idle_campaign(self):
+        from campaign_agents import hypotheses
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            run = root / "hypotheses" / "cycle-001" / "H00" / "run"
+            (run / "agents").mkdir(parents=True)
+            (run.parent / "hypothesis.json").write_text(json.dumps({"hypothesis_id": "H00", "composition": {}}))
+            sfile = run / "agents" / "state.json"
+            for stage_state, word in (("submitted", "running"), ("waiting_budget", "waiting_budget"),
+                                      ("blocked_upstream", "idle")):
+                sfile.write_text(json.dumps({"stages": {"finetune": {"state": stage_state}}}))
+                self.assertTrue(hypotheses.driver_status(root, 3).startswith(word), stage_state)
+
+    def test_active_learning_is_done_only_with_collected_labels(self):
+        spec = stage_agents.load_groups(CAMP)[1]["specs"]["active_learning"]
+        self.assertEqual(spec["outputs"], ["al-labels/labelled.extxyz", "al-labels/manifest.json"])
+        src = (Path(coordinator.__file__)).read_text()
+        self.assertIn('"AL_FANOUT_MODE": "collect"', src)
+
+
 if __name__ == "__main__":
     unittest.main()
 

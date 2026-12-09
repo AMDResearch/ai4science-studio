@@ -101,8 +101,8 @@ class Lock:
                 fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
             except FileExistsError:
                 holder = self._holder()
-                if holder and self._dead(holder):
-                    self.path.unlink(missing_ok=True)  # left by a crashed coordinator on this host
+                if holder and (self._dead(holder) or self._expired(holder)):
+                    self.path.unlink(missing_ok=True)  # crashed coordinator, or one older than any tick
                     continue
                 raise LockError(f"another coordinator holds {self.path}: {holder}") from None
             with os.fdopen(fd, "w") as fh:
@@ -118,6 +118,16 @@ class Lock:
             return json.loads(self.path.read_text())
         except (OSError, ValueError):
             return None
+
+    @staticmethod
+    def _expired(holder: dict) -> bool:
+        """A tick takes minutes; a lock older than LOCK_MAX_AGE_S (any host) was left by a killed coordinator."""
+        try:
+            since = dt.datetime.fromisoformat(holder["since"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        return (dt.datetime.now(dt.timezone.utc) - since).total_seconds() > float(
+            os.environ.get("LOCK_MAX_AGE_S", "3600"))
 
     @staticmethod
     def _dead(holder: dict) -> bool:

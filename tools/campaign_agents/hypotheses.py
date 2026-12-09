@@ -164,7 +164,10 @@ def driver_status(root: Path, max_cycles: int) -> str:
     if branches and len(halted) == len(branches):
         return "halted " + ",".join(halted)
     summary = {b: sorted(f"{k}={v}" for k, v in states.get(b, {}).items()) for b in branches}
-    return f"running cycle={cycle} " + json.dumps(summary, sort_keys=True, separators=(",", ":"))
+    active = any(s in {"submitted", "running"} for b in branches for s in states.get(b, {}).values())
+    budget = any(s == "waiting_budget" for b in branches for s in states.get(b, {}).values())
+    word = "running" if active else "waiting_budget" if budget else "idle"
+    return f"{word} cycle={cycle} " + json.dumps(summary, sort_keys=True, separators=(",", ":"))
 
 
 def advance(campaign_yaml: Path, root: Path, *, campaign_data: dict, count: int, max_concurrent: int,

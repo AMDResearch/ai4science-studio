@@ -267,8 +267,8 @@ def collect_labels(plan: dict, fanout: Path, out: Path) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     write(out / "labelled.extxyz", frames, format="extxyz")
     digest = hashlib.sha256((out / "labelled.extxyz").read_bytes()).hexdigest()
-    manifest = {"source": "active_learning_fanout collect", "frames": {f.info["frame_id"]: {"split": "train"}
-                                                                        for f in frames},
+    manifest = {"source": "active_learning_fanout collect",
+                "frames": {f.info["frame_id"]: {"training": True, "family": "active_learning"} for f in frames},
                 "datasets": sources, "labelled_sha256": digest}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     return {"frames": len(frames), "datasets": len(sources), "out": str(out)}

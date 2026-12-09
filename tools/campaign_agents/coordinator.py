@@ -98,6 +98,12 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 state.record(sid, state="failed", note=f"Slurm accounting reconciliation failed: {exc}")
                 report.append((sid, "failed", f"Slurm accounting reconciliation failed: {exc}"))
                 continue
+            if sid == "active_learning" and not (Path(output_dir) / "al-labels" / "labelled.extxyz").is_file():
+                rc_c, log_c = launch.run_stage(campaign_yaml, sid, output_dir=output_dir, execute=False,
+                                               env_extra={**(branch_env or {}), "AL_FANOUT_MODE": "collect"},
+                                               log_dir=output_dir / "agents" / "stage-logs")
+                if rc_c != 0:
+                    why = f"{why}; label collection exited {rc_c} (see {log_c})"
             spec = stage_agents.load_groups(campaign_yaml.parent)[1]["specs"].get(sid, {})
             missing = [item for item in spec.get("outputs", []) if not (Path(output_dir) / item).exists()]
             if missing:
@@ -127,6 +133,11 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             report.append((sid, "waiting", why))
             continue
         execute, env_extra, note = _execute_decision(st, output_dir, plan_only, current)
+        if note.startswith(BUDGET_WAIT):
+            # Out of budget: pause this stage, keep everything else (and the queue) going; retried next tick.
+            state.record(sid, state="waiting_budget", note=note)
+            report.append((sid, "waiting_budget", note))
+            continue
         if not plan_only and not (st.needs_approval or st.compute):
             execute = True
         env_extra = {**(branch_env or {}), **env_extra}
@@ -250,6 +261,9 @@ def _poll_jobs(output_dir: Path, sid: str) -> tuple[str, str]:
     return "failed", f"Slurm jobs {jobs} ended in states {states}"
 
 
+BUDGET_WAIT = "waiting for budget: "
+
+
 def _topological_order(campaign: graph.Campaign) -> list[str]:
     """Preserve declaration order where possible while running every producer before its consumers."""
     remaining = set(campaign.order)
@@ -287,7 +301,7 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
         try:
             auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", left)
         except approvals.ApprovalError as exc:
-            return False, {}, str(exc)
+            return False, {}, f"{BUDGET_WAIT}{exc}"
         extra = {"MATSIM_MAX_NODE_HOURS": f"{left:g}", "ACCOUNT": own.account,
                  "BUDGET_RESERVATION_ID": str(own.ledger_job or ""),
                  "BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": f"{left:g}"}
@@ -300,9 +314,10 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
     if st.node_hours is None:
         return False, {}, f"{st.id} declares no node_hours in campaign.yaml, so the envelope cannot cover it"
     try:
-        env = auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", st.node_hours)
+        env = auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", st.node_hours,
+                           jobs=int(st.raw.get("slurm_jobs", 1)))
     except approvals.ApprovalError as exc:
-        return False, {}, str(exc)
+        return False, {}, f"{BUDGET_WAIT}{exc}"
     extra = {"MATSIM_MAX_NODE_HOURS": f"{st.node_hours:g}", "ACCOUNT": env.account,
              "BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": f"{st.node_hours:g}",
              "BUDGET_RESERVATION_ID": str(env.ledger_job or "")}

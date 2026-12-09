@@ -203,12 +203,14 @@ class Authority:
             except ApprovalError as env:
                 raise ApprovalError(f"no approval for {scope} and no usable envelope ({env})") from None
 
-    def reserve(self, scope: str, job: str, node_hours: float, *, outside_envelope: bool = False) -> Approval:
-        """Check every cap, then reserve under the authority's scope. Refuses; never trims a job to fit."""
+    def reserve(self, scope: str, job: str, node_hours: float, *, outside_envelope: bool = False,
+                jobs: int = 1) -> Approval:
+        """Check every cap, then reserve under the authority's scope. Refuses; never trims a job to fit.
+        ``jobs``: Slurm jobs the reservation covers (per_job applies to each)."""
         with self.ledger.locked():
-            return self._reserve(scope, job, node_hours, outside_envelope=outside_envelope)
+            return self._reserve(scope, job, node_hours, outside_envelope=outside_envelope, jobs=jobs)
 
-    def _reserve(self, scope: str, job: str, node_hours: float, *, outside_envelope: bool) -> Approval:
+    def _reserve(self, scope: str, job: str, node_hours: float, *, outside_envelope: bool, jobs: int = 1) -> Approval:
         appr = self.resolve(scope, outside_envelope=outside_envelope)
         if appr.scope != ENVELOPE:
             try:
@@ -229,7 +231,7 @@ class Authority:
         problems = []
         if self.ledger.used(ENVELOPE) + node_hours > appr.max_node_hours + 1e-9:
             problems.append(f"envelope total {appr.max_node_hours} (used or reserved {self.ledger.used(ENVELOPE):.1f})")
-        if caps.get("per_job") is not None and node_hours > float(caps["per_job"]) + 1e-9:
+        if caps.get("per_job") is not None and node_hours > float(caps["per_job"]) * max(1, jobs) + 1e-9:
             problems.append(f"per_job cap {caps['per_job']}")
         day = dt.datetime.now(dt.timezone.utc).date().isoformat()
         today_used = sum(r["node_hours"] for r in env_rows if r["kind"] == "reserved" and r["at"].startswith(day))

@@ -613,3 +613,33 @@ def test_driver_stops_instead_of_requeueing_forever():
     assert "hypotheses-status" in drv and "DRIVER_MAX_REQUEUES" in drv and "DRIVER_IDLE_TICKS" in drv
     assert "matsim-agents-pin-" in drv and 'rev-parse HEAD' in drv
     assert "== 10" not in drv and "latest == 3" not in drv
+
+
+def test_collected_labels_are_accepted_by_the_engine_builder(tmp_path):
+    import importlib.util
+
+    import pytest
+    from ase import Atoms
+    from ase.calculators.singlepoint import SinglePointCalculator
+    from ase.io import write
+
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    run = tmp_path / "temperatures" / "T00" / "agents" / "A00" / "tier-54" / "run"
+    run.mkdir(parents=True)
+    atoms = Atoms("W2", positions=[[0, 0, 0], [1.6, 1.6, 1.6]], cell=[3.2] * 3, pbc=True)
+    atoms.calc = SinglePointCalculator(atoms, energy=-1.0, forces=[[0, 0, 0]] * 2)
+    write(run / "dataset.extxyz", [atoms, atoms], format="extxyz")
+    plan = {"shards": [{"shard_id": "T00-A00", "tiers": [{"tier_sites": 54, "run_dir": str(run.relative_to(tmp_path))}]}]}
+    result = fanout.collect_labels(plan, tmp_path, tmp_path / "al-labels")
+    assert result["frames"] == 2
+    engine = os.environ.get("MATSIM_AGENTS_REPO")
+    builder = Path(engine or "") / "scripts" / "datasets" / "finetune_training_set.py"
+    if not builder.is_file():
+        pytest.skip("MATSIM_AGENTS_REPO not set")
+    spec = importlib.util.spec_from_file_location("fts", builder)
+    fts = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fts)
+    frames = fts.load_rounds([(tmp_path / "al-labels" / "labelled.extxyz", tmp_path / "al-labels" / "manifest.json")])
+    assert len(frames) == 2

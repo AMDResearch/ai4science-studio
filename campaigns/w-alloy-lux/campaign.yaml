@@ -307,6 +307,7 @@ stages:
     needs_approval: false
     outside_envelope: false
     node_hours: 552   # = active_learning.pilots: ((4+4+3+3) x 1 node + 2 x 16 nodes) x 12 h; checked by the fanout
+    slurm_jobs: 5     # one pilot array per cell size; the envelope's per_job cap applies to each
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     mode: wrapper
   - id: hpo

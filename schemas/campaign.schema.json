@@ -188,6 +188,7 @@
           "walltime": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$"},
           "needs_approval": {"type": "boolean"},
           "outside_envelope": {"type": "boolean", "description": "The campaign budget envelope never covers this stage: each run needs its own signed approval (single runs of hundreds of node-hours)."},
+          "slurm_jobs": {"type": "integer", "minimum": 1, "description": "Slurm jobs one execute-mode run submits; the envelope per_job cap applies to each."},
           "node_hours": {"type": "number", "exclusiveMinimum": 0, "description": "Node-hours one execute-mode run of the stage reserves from the budget envelope. Without it the envelope cannot cover the stage."},
           "mlip_backend": {"enum": ["hydragnn", "mace", "uma"], "description": "MLIP backend the stage uses. Lets site overlays that belong to one backend (e.g. the MACE overlay) be skipped when no active mlip stage needs them. Omitted = unknown, assumed to need every overlay."},
           "llm": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}

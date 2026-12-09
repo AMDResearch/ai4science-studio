@@ -35,7 +35,6 @@ case "${MODE}" in
         echo "waiting: label source ${AL_LABEL_SOURCE} has no collected labels yet" >&2; exit 3; }
       mkdir -p "${OUTPUT_DIR}/al-labels"
       cp -f "${src}/labelled.extxyz" "${src}/manifest.json" "${OUTPUT_DIR}/al-labels/"
-      mkdir -p "${OUTPUT_DIR}/al-campaign"; : > "${OUTPUT_DIR}/al-campaign/al-production.yaml"
       echo "reused AL labels of ${AL_LABEL_SOURCE}"; exit 0
     fi
     [[ -f "${FANOUT}/fanout-plan.json" ]] || "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
@@ -49,6 +48,9 @@ case "${MODE}" in
     pools="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --pilot-pools "${BUDGET_NODE_HOURS:-0}")" || exit 5
     : > "${FANOUT}/submitted-jobs.txt"
     while read -r tier pilots nodes hours; do
+      [[ "${BUDGET_RESERVED:-0}" == 1 ]] || PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" \
+        "${MATSIM_PY}" -m campaign_agents reserve "${CAMPAIGN}" --output-dir "${OUTPUT_DIR}" --scope active_learning \
+        --job "al-t${tier}-$(date -u +%Y%m%dT%H%M%S)" --node-hours "$((pilots * nodes * hours))" || exit 5
       job="$(sbatch --parsable --array="0-$(( pilots - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
         -t "${hours}:00:00" -J "walloy-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
@@ -60,6 +62,7 @@ case "${MODE}" in
     ;;
   collect)
     # After the pilots: merge every shard's labelled frames into one round for the fine-tune stages.
+    [[ -n "${AL_LABEL_SOURCE:-}" ]] && exec env -u AL_FANOUT_MODE AL_RUN=1 "${BASH_SOURCE[0]}"
     exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --collect "${OUTPUT_DIR}/al-labels"
     ;;
   pilot)

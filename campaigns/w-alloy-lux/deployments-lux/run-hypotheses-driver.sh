@@ -30,8 +30,10 @@ while ((SECONDS < deadline)); do
     complete) echo "campaign complete"; exit 0 ;;
     halted) echo "every branch is halted or blocked; a person acts (no requeue)" >&2; exit 3 ;;
   esac
-  if [[ "${verdict}" == "${last}" ]]; then idle=$((idle + 1)); else idle=0; last="${verdict}"; fi
-  ((idle < idle_limit)) || { echo "no branch changed state in ${idle} ticks; stopping (no requeue)" >&2; exit 4; }
+  # Jobs in the queue or a budget wait are progress; only an idle campaign that stops changing ends the driver.
+  if [[ "${verdict%% *}" == idle && "${verdict}" == "${last}" ]]; then idle=$((idle + 1)); else idle=0; fi
+  last="${verdict}"
+  ((idle < idle_limit)) || { echo "no job queued and no branch changed state in ${idle} ticks; stopping (no requeue)" >&2; exit 4; }
   sleep "${interval}"
 done
 restarts="$(scontrol show job "${SLURM_JOB_ID:?driver must run under Slurm}" | sed -n 's/.*Restarts=\([0-9]*\).*/\1/p')"
