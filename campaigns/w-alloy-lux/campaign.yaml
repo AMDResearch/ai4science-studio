@@ -71,13 +71,15 @@ description: >
   so jobs run from the pinned engine worktree, which has no .venv).
   Pin bumped 2026-12-09 to f2ac7798 (ORNL main; #184 docs only: README and workflow docs describe the framework
   directly). No code, job-script or dependency change since 916e6858.
+  Pin bumped 2026-12-09 to ee089a13 (ORNL main; #185: qe_physics_sha256 ignores the SCF path (mixing, electron_maxstep),
+  AL frames carry it, finetune_training_set.py build compares on it and takes --qe-config for older rounds).
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: f2ac7798ee809f18fc95ba1aa4b106660d1145e3
+  commit: ee089a1357f65b3582750b3e391d0d60d48a94e1
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it
