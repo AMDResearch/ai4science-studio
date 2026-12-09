@@ -40,6 +40,7 @@ EPOCH_VAL = re.compile(r"Epoch (\d+)/\d+: train=[0-9.eE+-]+ val=([0-9.eE+-]+)")
 VAL_TERMS = re.compile(r"Epoch (\d+)/\d+ terms: val (.*)")
 TERM_RMSE = re.compile(r"(energy|forces|stress|moments)=[0-9.eE+-]+ \(rmse ([0-9.eE+-]+) ")
 SERIALIZED = "step creation temporarily disabled"
+DIVERGED = "the fine-tune diverged"  # engine #180: no finite val loss, nothing saved
 SPIKE_RATIO = 2.0  # an epoch whose validation loss is more than twice the previous one
 LAST_OVER_BEST = 1.2  # 2026-12-08 sweep: settled runs end at 1.00x their best, failed ones at 1.3-1.9x
 EARLY_BEST = 0.1  # a best epoch in the first 10 % of the run, then no recovery: diverged
@@ -162,6 +163,9 @@ class HPO:
             if BEST_EPOCH.search(text):
                 status, metrics = assess(text)
                 self.trials.add({"trial": row["trial"], "status": status, "metrics": metrics})
+                n += 1
+            elif DIVERGED in text:
+                self.trials.add({"trial": row["trial"], "status": "diverged", "metrics": {"error": text[-400:]}})
                 n += 1
             elif "Traceback" in text:
                 self.trials.add({"trial": row["trial"], "status": "failed", "metrics": {"error": text[-400:]}})

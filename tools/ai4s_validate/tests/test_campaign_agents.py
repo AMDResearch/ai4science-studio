@@ -415,6 +415,18 @@ class HPOAssessTest(unittest.TestCase):
             self.assertEqual({r["trial"]: r["status"] for r in agent.trials.all()}, {0: "done", 1: "diverged"})
             self.assertEqual(agent.best()["winner"]["config"], base)
 
+    def test_engine_divergence_error_is_a_diverged_trial(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            agent = hpo.HPO(CAMP, out, out / "data", out / "init")
+            agent.trials.add({"trial": 0, "config": agent.space.default(), "seed": 0, "status": "submitted", "reason": "t"})
+            log = out / "finetune-hpo" / "models" / "train-t0.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text("Traceback (most recent call last):\nRuntimeError: no finite validation loss in 12 epochs "
+                           "(last [nan]): the fine-tune diverged; not saving its weights\n")
+            self.assertEqual(agent.collect(), 1)
+            self.assertEqual(agent.trials.all()[-1]["status"], "diverged")
+
     def test_every_batch_carries_a_baseline_run(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)

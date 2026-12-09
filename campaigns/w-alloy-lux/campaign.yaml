@@ -59,13 +59,17 @@ description: >
   per-epoch fine-tune checkpoints, Lux job skip/resume/requeue, neb mlip --resume used by defect_neb_mlip).
   Pin bumped 2026-12-08 to 83f4effd (ORNL main; #179 adaptive fine-tuning early stopping and validation-driven
   ReduceLROnPlateau scheduling).
+  Pin bumped 2026-12-08 to 28c99756 (ORNL main; #180 fixes #179: FT_WARMUP_FRAC applied again (warmup, then
+  plateau), no training past an early stop on resume, a diverged fine-tune raises instead of being saved,
+  checkpoint format 2 (older train-checkpoint.pt files are refused), Lux job knobs FT_EARLY_STOPPING_PATIENCE
+  (0: off), FT_EARLY_STOPPING_MIN_DELTA, FT_PLATEAU_FACTOR, FT_PLATEAU_PATIENCE). FT_EPOCHS is a ceiling.
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 83f4effd8396e787e0a87bc12fb08502d3982bfe
+  commit: 28c99756e3d0df1765fe17aaa97f7dac9525fc0c
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it
