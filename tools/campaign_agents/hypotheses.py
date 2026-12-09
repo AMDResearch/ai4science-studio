@@ -20,6 +20,7 @@ SPECIES = ["W", "Ta", "Cr", "V", "Hf", "Mo"]
 BOUNDS = {"W": (0.45, 0.75), "Ta": (0.05, 0.25), "Cr": (0.02, 0.12), "V": (0.03, 0.16), "Hf": (0.01, 0.08),
           "Mo": (0.02, 0.12)}
 SCORE = "material-classification/material-classification.json"
+DAMAGE = "radiation/demo-sector/armour-damage.json"
 
 
 def cycle_dir(root: Path, cycle: int) -> Path:
@@ -49,12 +50,25 @@ def validate(rows: list, count: int) -> list[dict]:
 
 
 def scores(root: Path, cycle: int) -> dict[str, dict]:
-    """Material-classification result of every branch of a cycle that has one."""
+    """Classification and armour-damage evidence for each scored branch."""
     found = {}
     for branch in sorted(cycle_dir(root, cycle).glob("H*")):
         path = branch / "run" / SCORE
         if path.is_file():
-            found[branch.name] = json.loads(path.read_text())
+            damage = branch / "run" / DAMAGE
+            if not damage.is_file():
+                continue
+            evidence = json.loads(damage.read_text())
+            composition = json.loads((branch / "hypothesis.json").read_text())["composition"]
+            if (set(evidence.get("armour_composition", {})) != set(composition) or
+                any(not math.isclose(evidence["armour_composition"][element], fraction, abs_tol=1e-6)
+                    for element, fraction in composition.items()) or
+                any(not isinstance(evidence.get(key), (int, float)) or
+                    not math.isfinite(evidence[key]) or evidence[key] < 0
+                    for key in ("armour_nrt_dpa_per_fpy", "armour_nrt_dpa_per_s"))):
+                continue
+            found[branch.name] = {"material_classification": json.loads(path.read_text()),
+                                  "armour_damage": evidence}
     return found
 
 
@@ -65,7 +79,8 @@ def propose(campaign_data: dict, campaign_dir: Path, count: int, history: list[d
         campaign_data, "hypothesis",
         "You choose the composition hypotheses of the next campaign cycle. Each hypothesis becomes a full campaign "
         "branch (spectrum, active learning, HPO, physics, kinetics, material scoring). Use the measured material "
-        "scores of earlier cycles: keep and refine compositions that scored well, drop ones that scored badly, and "
+        "scores of earlier cycles and the separate armour NRT dpa/FPY evidence: keep and refine compositions "
+        "that scored well, drop ones that scored badly; NRT dpa is not a classifier risk score or surviving defects. "
         "test one clear idea per hypothesis. Return JSON {\"hypotheses\": [{\"composition\": {element: fraction}, "
         "\"rationale\": str}], \"pillars\": [ids]}. A score marked not assessable is missing evidence, not a result.",
         json.dumps({"number_of_hypotheses": count, "allowed_elements": SPECIES, "bounds": BOUNDS,

@@ -500,6 +500,11 @@ class HypothesisLevelTest(unittest.TestCase):
             seen_env.append(env_extra)
             (out / "material-classification").mkdir(parents=True, exist_ok=True)
             (out / hypotheses.SCORE).write_text(json.dumps({"risk": 40, "alloy": env_extra["ALLOY_ID"]}))
+            (out / "radiation/demo-sector").mkdir(parents=True, exist_ok=True)
+            (out / hypotheses.DAMAGE).write_text(json.dumps({
+                "armour_composition": json.loads(env_extra["ALLOY_COMPOSITION_JSON"]),
+                "armour_nrt_dpa_per_fpy": 3.6, "armour_nrt_dpa_per_s": 1.14e-7,
+                "seeds": 1, "note": "NRT estimate"}))
             return [("material_classification", "done", "")]
 
         def fake_llm(_data, role, _system, user, **_kw):
@@ -519,6 +524,9 @@ class HypothesisLevelTest(unittest.TestCase):
             role, payload = prompts[-1]
             self.assertEqual(role, "hypothesis")
             self.assertEqual(sorted(payload["history"][0]["scores"]), ["H00", "H01"])
+            score = payload["history"][0]["scores"]["H00"]
+            self.assertEqual(score["material_classification"]["risk"], 40)
+            self.assertEqual(score["armour_damage"]["armour_nrt_dpa_per_fpy"], 3.6)
             link = root / "hypotheses/cycle-001/H00/run/agents/ledger.jsonl"
             self.assertTrue(link.is_symlink() and link.resolve() == (root / "agents/ledger.jsonl").resolve())
             self.assertTrue((root / "hypotheses/cycle-002/H01/hypothesis.json").is_file())

@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -150,6 +151,17 @@ def main(argv: list[str]) -> int:
     notes["temperature_K"] = (
         "taken from the cluster-dynamics result; no finite-temperature quantity enters, c44 is 0 K"
     )
+    damage_path = root / "radiation" / "demo-sector" / "armour-damage.json"
+    damage = None
+    if damage_path.is_file():
+        damage = json.loads(damage_path.read_text())
+        if not all(math.isfinite(damage[key]) and damage[key] >= 0 for key in
+                   ("armour_nrt_dpa_per_s", "armour_nrt_dpa_per_fpy")):
+            raise ValueError(f"{damage_path}: invalid NRT dpa rate")
+        notes["armour_nrt_dpa_per_fpy"] = (
+            f"{damage_path}: OpenMC armour damage-energy NRT estimate, "
+            "not an arc-dpa or surviving-defect rate; not included in classifier risk scores"
+        )
     (dest / "finite_temperature.json").write_text(json.dumps(ft, indent=2))
     (dest / "provenance.json").write_text(
         json.dumps(
@@ -157,6 +169,7 @@ def main(argv: list[str]) -> int:
                 "cascade_report": str(report),
                 "n_usable_task_records": cascades["n_usable_task_records"],
                 "cluster_dynamics": str(cd),
+                "armour_damage": damage,
                 "notes": notes,
             },
             indent=2,
