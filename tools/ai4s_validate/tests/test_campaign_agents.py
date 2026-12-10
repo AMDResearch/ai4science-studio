@@ -30,7 +30,7 @@ class GraphTest(unittest.TestCase):
         self.assertTrue(all(roles[role] == "claude-opus-amazon" for role in scientific))
         self.assertTrue(all(roles[role] == "claude-haiku-amazon" for role in ("setup", "scf_tuning")))
         self.assertTrue(all(roles[role] == "muse-spark" for role in ("reporter", "clerk")))
-        self.assertEqual(roles["al_shard"], ["claude-haiku-amazon", "muse-spark", "ml4"])
+        self.assertEqual(roles["al_shard"], ["muse-spark", "ml4"])
         self.assertEqual(c.data["llm"]["default"], "claude-opus-amazon")
         self.assertIn("finetune_ensemble", c.stages)
         for sid in ("host_properties", "cascades", "defect_neb_mlip", "alloy_elastic", "competing_phases"):

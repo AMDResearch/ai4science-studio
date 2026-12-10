@@ -105,7 +105,7 @@ llm:
     classification: claude-opus-amazon
     hpo: claude-opus-amazon
     active_learning: claude-opus-amazon
-    al_shard: [claude-haiku-amazon, muse-spark, ml4]   # split by shard id over three rate limits (ml4 = le-chonk)
+    al_shard: [muse-spark, ml4]   # split by shard id (ml4 = le-chonk); Haiku hit RateLimitError under the 100k fanout
     scf_tuning: claude-haiku-amazon
     setup: claude-haiku-amazon
     reporter: muse-spark
