@@ -13,7 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 LARGE_TIER = 1024
@@ -190,7 +190,7 @@ def run_cycle(plan: dict, observations: dict[str, dict], *, cycle: int, output_d
                                campaign_data=campaign_data, campaign_dir=campaign_dir, use_llm=use_llm)
                    for s in todo]
         from . import lessons
-        for future in futures:
+        for future in as_completed(futures):
             row = future.result()
             store.put(cycle, row)
             if fanout is not None:
