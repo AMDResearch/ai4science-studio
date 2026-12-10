@@ -71,6 +71,8 @@ def decide(shard: dict, observations: dict, *, budget: int, floor: int, campaign
                 "label budget. Do not change physics settings.",
                 json.dumps(payload, sort_keys=True, default=str), campaign_dir=campaign_dir, key=shard["shard_id"])
             split = validate(reply, tiers, budget, floor)
+            if not split and not observations:
+                raise ValueError("stop needs this shard's measurements; none yet")
             source, reason = "llm", str(reply.get("reason", ""))[:500]
             pillars, digest = reply.get("pillars", []), reply.get("_pillars_sha256")
         except Exception as exc:  # noqa: BLE001 - a bad reply falls back, and the rejection is recorded
@@ -177,12 +179,11 @@ def run_cycle(plan: dict, observations: dict[str, dict], *, cycle: int, output_d
               fanout: Path | None = None) -> dict:
     """Run every shard agent that has no decision for this cycle yet; safe to re-run after a crash.
 
-    Cycle 1 has no measurements, so its agents take the planned pyramid without an LLM call. With ``fanout``
-    each decision is written to its shard's cap.json as it arrives, so running pilots pick it up."""
+    With ``fanout`` each decision is written to its shard's cap.json as it arrives, so running pilots pick it up;
+    a pilot that reaches a shard first uses the planned pyramid."""
     import yaml
     store = Store(output_dir)
     todo = [s for s in plan["shards"] if s["shard_id"] not in store.done(cycle)]
-    use_llm = use_llm and cycle > 1
     by_id = {s["shard_id"]: s for s in todo}
     with ThreadPoolExecutor(max_workers=max(1, max_concurrent)) as pool:
         futures = [pool.submit(decide, s, observations.get(s["shard_id"], {}), budget=budget, floor=floor,
@@ -191,8 +192,6 @@ def run_cycle(plan: dict, observations: dict[str, dict], *, cycle: int, output_d
         from . import lessons
         for future in futures:
             row = future.result()
-            if not use_llm:
-                row["reason"] = "cycle 1: no measurements yet, planned pyramid"
             store.put(cycle, row)
             if fanout is not None:
                 apply_one(by_id[row["shard"]], row["decision"], row["labels_per_tier"], fanout, cycle, yaml)

@@ -468,7 +468,7 @@ class ShardAgentTest(unittest.TestCase):
             self.assertEqual(len(set(calls)), 200)
             self.assertEqual(al_shard.run_cycle(self._plan(200), {}, **kw)["ran_now"], 0)
             self.assertTrue((out / "agents" / "al-shards.sqlite").is_file())
-            with patch("campaign_agents.llm.propose_json", side_effect=AssertionError("cycle 1 must not call")):
+            with patch("campaign_agents.llm.propose_json", return_value={"decision": "stop", "pillars": ["P6"]}):
                 r1 = al_shard.run_cycle(self._plan(3), {}, **{**kw, "cycle": 1})
             self.assertEqual(r1["decisions"], {"planned pyramid/continue": 3})
 
