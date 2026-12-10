@@ -75,13 +75,14 @@ description: >
   AL frames carry it, finetune_training_set.py build compares on it and takes --qe-config for older rounds).
   Pin bumped 2026-12-09 to 484127dc (ORNL main; #186: build-openmc.sh installs pydantic in the OpenMC venv, needed by
   transmutation_timeline's OpenMC depletion step). Installer only; no engine code change since ee089a13.
+  Pin bumped 2026-12-09 to ba6d2ff0 (ORNL main; #187: the OpenMC installer requires pydantic>=2.7, the pyproject floor).
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: 484127dcebbad406055b9328e5e4cdb8f5ef8cb8
+  commit: ba6d2ff02d43b8639a849e10d518edd212236670
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it
