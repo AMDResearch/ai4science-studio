@@ -41,8 +41,10 @@ if [[ -f "${log}" ]] && (( $(stat -c %s "${log}") > 52428800 )); then
   mv "${log}" "${log}.$(date -u +%Y%m%dT%H%M%S)"; ls -1t "${log}".* 2>/dev/null | tail -n +6 | xargs -r rm -f
 fi
 tmux="$(command -v tmux || echo /sw/lux/spack/envs/env_1/opt/gcc-11.5.0/tmux-3.6a-bhkl4ujbs5xg7mmgmqt42wtjacbtv7gs/bin/tmux)"
-"${tmux}" kill-session -t walloy-driver 2>/dev/null || true
-"${tmux}" new -d -s walloy-driver "cd ${repo} && env -u MATSIM_AGENTS_REPO CAMPAIGN_ID=${campaign_id} ${here}/run-hypotheses-driver.sh >> ${log} 2>&1"
+# One tmux session per campaign, matched exactly: restarting one driver must not kill another campaign's.
+session="walloy-driver-${campaign_id}"
+"${tmux}" kill-session -t "=${session}" 2>/dev/null || true
+"${tmux}" new -d -s "${session}" "cd ${repo} && env -u MATSIM_AGENTS_REPO CAMPAIGN_ID=${campaign_id} ${here}/run-hypotheses-driver.sh >> ${log} 2>&1"
 echo "$(date -u +%FT%TZ) $(hostname -s): driver (re)started"
 if [[ -f "${root}/agents/driver.heartbeat" ]]; then
   to="${DRIVER_MAIL_TO:-$(git -C "${repo}" config user.email 2>/dev/null)}"
