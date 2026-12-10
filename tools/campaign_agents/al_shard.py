@@ -146,32 +146,44 @@ def apply(plan: dict, fanout: Path, output_dir: Path, cycle: int) -> dict:
         if shard["shard_id"] not in rows:
             continue
         decision, labels = rows[shard["shard_id"]]
-        for tier in shard["tiers"]:
-            path = fanout / tier["config_file"]
-            stop = path.with_name(".stop")
-            if decision == "stop":
-                stop.write_text(f"cycle {cycle}\n")
-                continue
-            stop.unlink(missing_ok=True)
-            cap = int(labels[str(tier["tier_sites"])])
-            path.parent.mkdir(parents=True, exist_ok=True)
-            # Pilots write al-run.yaml when they prepare the tier; the cap file is read there.
-            path.with_name("cap.json").write_text(json.dumps({"cycle": cycle, "max_dft": cap}) + "\n")
-            if path.is_file():
-                cfg = yaml.safe_load(path.read_text())
-                cfg["loop"]["max_dft_calculations"] = cap
-                cfg["vars"]["AL_MAX_DFT"] = str(cap)
-                path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+        apply_one(shard, decision, labels, fanout, cycle, yaml)
         applied += decision != "stop"
         stopped += decision == "stop"
     return {"cycle": cycle, "applied": applied, "stopped": stopped}
 
 
+def apply_one(shard: dict, decision: str, labels: dict, fanout: Path, cycle: int, yaml) -> None:
+    for tier in shard["tiers"]:
+        path = fanout / tier["config_file"]
+        stop = path.with_name(".stop")
+        if decision == "stop":
+            stop.parent.mkdir(parents=True, exist_ok=True)
+            stop.write_text(f"cycle {cycle}\n")
+            continue
+        stop.unlink(missing_ok=True)
+        cap = int(labels[str(tier["tier_sites"])])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Pilots write al-run.yaml when they prepare the tier; the cap file is read there.
+        path.with_name("cap.json").write_text(json.dumps({"cycle": cycle, "max_dft": cap}) + "\n")
+        if path.is_file():
+            cfg = yaml.safe_load(path.read_text())
+            cfg["loop"]["max_dft_calculations"] = cap
+            cfg["vars"]["AL_MAX_DFT"] = str(cap)
+            path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+
+
 def run_cycle(plan: dict, observations: dict[str, dict], *, cycle: int, output_dir: Path, campaign_dir: Path,
-              campaign_data: dict | None, budget: int, floor: int, max_concurrent: int, use_llm: bool) -> dict:
-    """Run every shard agent that has no decision for this cycle yet; safe to re-run after a crash."""
+              campaign_data: dict | None, budget: int, floor: int, max_concurrent: int, use_llm: bool,
+              fanout: Path | None = None) -> dict:
+    """Run every shard agent that has no decision for this cycle yet; safe to re-run after a crash.
+
+    Cycle 1 has no measurements, so its agents take the planned pyramid without an LLM call. With ``fanout``
+    each decision is written to its shard's cap.json as it arrives, so running pilots pick it up."""
+    import yaml
     store = Store(output_dir)
     todo = [s for s in plan["shards"] if s["shard_id"] not in store.done(cycle)]
+    use_llm = use_llm and cycle > 1
+    by_id = {s["shard_id"]: s for s in todo}
     with ThreadPoolExecutor(max_workers=max(1, max_concurrent)) as pool:
         futures = [pool.submit(decide, s, observations.get(s["shard_id"], {}), budget=budget, floor=floor,
                                campaign_data=campaign_data, campaign_dir=campaign_dir, use_llm=use_llm)
@@ -179,7 +191,11 @@ def run_cycle(plan: dict, observations: dict[str, dict], *, cycle: int, output_d
         from . import lessons
         for future in futures:
             row = future.result()
+            if not use_llm:
+                row["reason"] = "cycle 1: no measurements yet, planned pyramid"
             store.put(cycle, row)
+            if fanout is not None:
+                apply_one(by_id[row["shard"]], row["decision"], row["labels_per_tier"], fanout, cycle, yaml)
             lessons.record(output_dir, "al_shard", "split", outcome=row["decision"], shard=row["shard"],
                            al_cycle=cycle, source=row["source"], labels_per_tier=row["labels_per_tier"],
                            observations={k: v for k, v in (row.get("observations") or {}).items()

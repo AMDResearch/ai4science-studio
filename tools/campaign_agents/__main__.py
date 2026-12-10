@@ -148,7 +148,7 @@ def main(argv=None) -> int:
             plan, observations, cycle=cycle, output_dir=out, campaign_dir=cdir, campaign_data=campaign.data,
             budget=sum(int(v) for v in al["dft_labels_per_tier"].values()),
             floor=int(al["large_tier_label_floor"]), max_concurrent=int(al["max_concurrent_llm_agents"]),
-            use_llm=not a.no_llm)
+            use_llm=not a.no_llm, fanout=fanout)
         result["apply"] = al_shard.apply(plan, fanout, out, cycle)
         print(json.dumps(result, sort_keys=True))
         return 0

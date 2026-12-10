@@ -461,13 +461,16 @@ class ShardAgentTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d, patch("campaign_agents.llm.propose_json", side_effect=fake):
             out = Path(d)
-            kw = dict(cycle=1, output_dir=out, campaign_dir=CAMP, campaign_data={}, budget=1000, floor=40,
+            kw = dict(cycle=2, output_dir=out, campaign_dir=CAMP, campaign_data={}, budget=1000, floor=40,
                       max_concurrent=16, use_llm=True)
             r = al_shard.run_cycle(self._plan(200), {}, **kw)
             self.assertEqual((r["ran_now"], r["decisions"]), (200, {"llm/continue": 200}))
             self.assertEqual(len(set(calls)), 200)
             self.assertEqual(al_shard.run_cycle(self._plan(200), {}, **kw)["ran_now"], 0)
             self.assertTrue((out / "agents" / "al-shards.sqlite").is_file())
+            with patch("campaign_agents.llm.propose_json", side_effect=AssertionError("cycle 1 must not call")):
+                r1 = al_shard.run_cycle(self._plan(3), {}, **{**kw, "cycle": 1})
+            self.assertEqual(r1["decisions"], {"planned pyramid/continue": 3})
 
     def test_rejected_reply_falls_back_to_the_planned_pyramid(self):
         from campaign_agents import al_shard

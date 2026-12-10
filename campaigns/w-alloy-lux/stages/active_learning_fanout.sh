@@ -29,8 +29,11 @@ case "${MODE}" in
     ;;
   submit)
     [[ -f "${FANOUT}/fanout-plan.json" ]] || "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
-    PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents al-shards \
-      "${CAMPAIGN}" "${AL_CYCLE:-1}" --output-dir "${OUTPUT_DIR}" --data "${FANOUT}"
+    # Shard agents run beside the pilots, not before them: a shard without cap.json uses the planned pyramid.
+    mkdir -p "${OUTPUT_DIR}/logs"
+    PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" setsid flock -n "${FANOUT}/.al-shards.lock" \
+      "${MATSIM_PY}" -m campaign_agents al-shards "${CAMPAIGN}" "${AL_CYCLE:-1}" --output-dir "${OUTPUT_DIR}" \
+      --data "${FANOUT}" </dev/null >> "${OUTPUT_DIR}/logs/al-shards-cycle${AL_CYCLE:-1}.log" 2>&1 &
     : "${ACCOUNT:?set ACCOUNT in the site environment}"
     : "${BUDGET_RESERVED:?coordinator must reserve node-hours before execute}"
     [[ "${BUDGET_RESERVED}" == 1 ]] || { echo "BLOCKED: coordinator did not reserve the campaign node-hour budget" >&2; exit 5; }
