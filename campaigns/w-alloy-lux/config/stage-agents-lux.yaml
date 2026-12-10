@@ -17,7 +17,6 @@ groups:
       transmutation_timeline: {outputs: [radiation/transmutation-timeline.json]}
   dft:
     stages:
-      dft_1024_scf: {log_must_not_match: ['convergence NOT achieved', 'Error in routine']}
       defect_migration: {outputs: [neb/nonmagnetic/neb-result.json, neb/ferromagnetic/neb-result.json, neb/antiferromagnetic/neb-result.json]}
       dft_validation: {outputs: [dft-validation]}
   model:

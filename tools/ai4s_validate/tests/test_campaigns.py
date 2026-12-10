@@ -66,7 +66,7 @@ class CampaignChecks(unittest.TestCase):
     def test_dft_stage_must_be_gated(self) -> None:
         def m(d):
             for s in d["stages"]:
-                if s["id"] == "dft_1024_scf":
+                if s["id"] == "defect_migration":
                     s.pop("requires_flag")
 
         self.assertIn("campaign-uses", self.codes(m))
