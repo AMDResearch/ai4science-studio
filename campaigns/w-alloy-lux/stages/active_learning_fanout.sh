@@ -47,7 +47,7 @@ case "${MODE}" in
         --job "al-t${tier}-$(date -u +%Y%m%dT%H%M%S)" --node-hours "$((pilots * nodes * hours))" || exit 5
       job="$(sbatch --parsable --array="0-$(( pilots - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
-        -t "${hours}:00:00" --time-min="${AL_TIME_MIN_H:-${hours}}:00:00" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
+        -t "${AL_JOB_MINUTES:-20}" --time-min="${AL_JOB_MINUTES:-20}" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
         --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/active_learning-t${tier}" \
         "${STAGE_DIR}/gpu_telemetry_job.sh" "${STAGE_DIR}/active_learning_fanout.sh")"
