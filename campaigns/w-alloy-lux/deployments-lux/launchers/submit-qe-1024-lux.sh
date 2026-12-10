@@ -23,7 +23,7 @@ NODES="${NODES:-16}"   # 1,024-atom cells run on 16 nodes / 128 GPU ranks (owner
 WALLTIME="${WALLTIME:-03:00:00}"
 QOS_ARGS=()
 [[ -n "${QOS:-}" ]] && QOS_ARGS=(-q "${QOS}")
-CMD=(sbatch --parsable -A "${ACCOUNT}" "${QOS_ARGS[@]}" -N "${NODES}" -t "${WALLTIME}"
+CMD=(sbatch --parsable -A "${ACCOUNT}" -p "${PARTITION:-batch}" --gpus-per-node=8 "${QOS_ARGS[@]}" -N "${NODES}" -t "${WALLTIME}"
      --export="ALL,PROJECT_ROOT=${PROJECT_ROOT},LUX_DIR=${LUX_DIR},CALC_DIR=${CALC_DIR},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/dft_1024_scf"
      "${LUX_DIR}/../stages/gpu_telemetry_job.sh" "${LUX_DIR}/campaigns/qe-1024/qe_1024_job.sbatch")
 if [[ "${SUBMIT:-0}" == "1" ]]; then
