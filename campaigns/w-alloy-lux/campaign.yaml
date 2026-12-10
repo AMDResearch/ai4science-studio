@@ -171,8 +171,8 @@ active_learning:
   # Pilot pools (one array job per cell size; each pilot claims shards until the queue is empty or its wall time
   # ends). The pool size, not the ledger, bounds the spend: nodes x pilots x walltime_h per tier.
   pilots:
-    walltime_h: 11
-    time_min_h: 4            # backfill: a pilot may start with as little as 4 h and claims shards while it lasts
+    walltime_h: 3    # fits before ces-dec10 (420 nodes, 2026-12-10 00:00); 11 h pilots were refused
+    time_min_h: 2            # backfill: a pilot may start with as little as 2 h and claims shards while it lasts
     claim_stale_s: 1800      # a claim without a heartbeat for 30 min is re-claimed (pilot died)
     shard_retries: 1
     per_tier:
@@ -180,7 +180,7 @@ active_learning:
       "128": {pilots: 4, nodes: 1}
       "250": {pilots: 3, nodes: 1}
       "432": {pilots: 3, nodes: 1}
-      "1024": {pilots: 2, nodes: 16}
+      "1024": {pilots: 2, nodes: 8}    # 16-node pilots could not be placed
 
 execution_policy:
   allow_unqualified_mlip: true
@@ -343,7 +343,7 @@ stages:
     compute: true
     needs_approval: false
     outside_envelope: false
-    node_hours: 506   # = active_learning.pilots: ((4+4+3+3) x 1 node + 2 x 16 nodes) x 11 h; checked by the fanout
+    node_hours: 90    # = active_learning.pilots: ((4+4+3+3) x 1 node + 2 x 8 nodes) x 3 h; checked by the fanout
     slurm_jobs: 5     # one pilot array per cell size; the envelope's per_job cap applies to each
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     mode: wrapper
