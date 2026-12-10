@@ -94,7 +94,8 @@
       "properties": {
         "admission": {"type": "object", "additionalProperties": false,
           "properties": {"max_jobs": {"type": "integer", "minimum": 1}, "max_nodes": {"type": "integer", "minimum": 1},
-                         "max_llm_calls": {"type": "integer", "minimum": 1}}},
+                         "max_llm_calls": {"type": "integer", "minimum": 1},
+                         "max_llm_calls_per_model": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}}},
         "cycle_shared_stages": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stageId"}},
         "resubmit_states": {"type": "array", "items": {"type": "string"}},
         "max_resubmits": {"type": "integer", "minimum": 0},

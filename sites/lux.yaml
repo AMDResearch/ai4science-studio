@@ -115,10 +115,10 @@ llm:
         default: le-chonk
       base_url:
         env: MATSIM_LLM_ML4_URL
-        default: "http://login1:18180/v1"
+        default: "https://ml4.apps.ignite.olcf.ornl.gov/v1"
       max_tokens: 4096
-      key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
-      verified: false     # 2026-12-03: the :18181 proxy lists muse-spark only (ml4 not listed there); port 18180 from login nodes only (nb2o5 recipe); compute-node reach, served id, token cap unconfirmed
+      key: {env: IGNITE_TOKEN}
+      verified: true      # 2026-12-09: /v1/models lists le-chonk with IGNITE_TOKEN (the same key as muse-spark)
     # Generic binding for any OpenAI-compatible endpoint (your own vLLM, another site's proxy).
     # Select at run time: MATSIM_LLM_BINDING=custom. Base URL and model have NO defaults and are
     # required when selected. Model-agnostic env names on purpose.

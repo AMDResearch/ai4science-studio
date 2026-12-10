@@ -30,7 +30,7 @@ class GraphTest(unittest.TestCase):
         self.assertTrue(all(roles[role] == "claude-opus-amazon" for role in scientific))
         self.assertTrue(all(roles[role] == "claude-haiku-amazon" for role in ("setup", "scf_tuning")))
         self.assertTrue(all(roles[role] == "muse-spark" for role in ("reporter", "clerk")))
-        self.assertEqual(roles["al_shard"], ["muse-spark", "claude-haiku-amazon"])
+        self.assertEqual(roles["al_shard"], ["claude-haiku-amazon", "muse-spark", "ml4"])
         self.assertEqual(c.data["llm"]["default"], "claude-opus-amazon")
         self.assertIn("finetune_ensemble", c.stages)
         for sid in ("host_properties", "cascades", "defect_neb_mlip", "alloy_elastic", "competing_phases"):
@@ -1958,3 +1958,27 @@ class ScaleInstrumentationTest(unittest.TestCase):
             self.assertTrue((root / "performance-report.json").is_file())
             agents = json.loads((root / "agents/performance/agents.json").read_text())["agents"]
             self.assertEqual({a["agent"] for a in agents}, {"T00-A000", "T00-A001"})
+
+
+class PerModelSlotTest(unittest.TestCase):
+    def test_each_model_has_its_own_concurrency_cap(self):
+        import threading
+        from campaign_agents import llm
+        data = {"agents": {"admission": {"max_llm_calls": 1, "max_llm_calls_per_model": {"a": 2, "b": 3}}}}
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"CAMPAIGN_ROOT": d}):
+            held, peak, lock, go = {"a": 0, "b": 0}, {"a": 0, "b": 0}, threading.Lock(), threading.Event()
+
+            def call(model):
+                with llm._llm_slot(data, model):
+                    with lock:
+                        held[model] += 1
+                        peak[model] = max(peak[model], held[model])
+                    go.wait(0.3)
+                    with lock:
+                        held[model] -= 1
+
+            ts = [threading.Thread(target=call, args=(m,)) for m in "aaaaabbbbb"]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+            self.assertEqual(peak, {"a": 2, "b": 3})
+            self.assertTrue((Path(d) / "agents/llm-slots-a").is_dir() and (Path(d) / "agents/llm-slots-b").is_dir())

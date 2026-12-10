@@ -90,14 +90,20 @@ def chat_model(campaign_data: dict, role: str, key: str | None = None):
 
 
 @contextlib.contextmanager
-def _llm_slot(campaign_data: dict):
-    """One of agents.admission.max_llm_calls flock slots shared by every process of the campaign."""
-    limit = int(((campaign_data.get("agents") or {}).get("admission") or {}).get("max_llm_calls") or 0)
+def _llm_slot(campaign_data: dict, model: str | None = None):
+    """A flock slot shared by every process of the campaign: per model (admission.max_llm_calls_per_model) when the
+    model has its own cap, else one of the shared admission.max_llm_calls slots."""
+    admission = (campaign_data.get("agents") or {}).get("admission") or {}
+    per_model = admission.get("max_llm_calls_per_model") or {}
+    if model and model in per_model:
+        limit, pool = int(per_model[model]), f"llm-slots-{model}"
+    else:
+        limit, pool = int(admission.get("max_llm_calls") or 0), "llm-slots"
     root = os.environ.get("CAMPAIGN_ROOT") or os.environ.get("OUTPUT_DIR")
     if limit < 1 or not root:
         yield
         return
-    slots = Path(root) / "agents" / "llm-slots"
+    slots = Path(root) / "agents" / pool
     slots.mkdir(parents=True, exist_ok=True)
     while True:
         for i in range(limit):
@@ -126,7 +132,7 @@ def _invoke_bounded(campaign_data: dict, role: str, messages, *, attempts: int =
         stats["attempts"] = i + 1
         try:
             waited = time.monotonic()
-            with _llm_slot(campaign_data):
+            with _llm_slot(campaign_data, binding_name(campaign_data, role, key)):
                 stats["waited_s"] += time.monotonic() - waited
                 return chat_model(campaign_data, role, key).invoke(messages)
         except Exception as exc:  # noqa: BLE001 - provider errors (rate limit, timeout) are retried
@@ -137,7 +143,7 @@ def _invoke_bounded(campaign_data: dict, role: str, messages, *, attempts: int =
                 delay *= 2
     fallback = (campaign_data.get("llm") or {}).get("fallback")
     if fallback:
-        with _llm_slot(campaign_data):
+        with _llm_slot(campaign_data, fallback):
             reply = chat_model({**campaign_data, "llm": {**campaign_data["llm"], "roles": {}, "default": fallback}},
                               role).invoke(messages)
             try:

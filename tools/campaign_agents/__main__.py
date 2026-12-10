@@ -106,7 +106,8 @@ def main(argv=None) -> int:
         return 0
     if a.command == "ramp":
         from . import ramp
-        print(json.dumps(ramp.run(campaign.data, out, step=(a.args or ["sweep"])[0]), indent=2, sort_keys=True))
+        step = (a.args or ["sweep"])[0]
+        print(json.dumps(ramp.run(campaign.data, out, step=step, models=a.models), indent=2, sort_keys=True))
         return 0
     if a.command == "perf-report":
         from .performance import report

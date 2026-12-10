@@ -53,7 +53,7 @@ def _level(shards, campaign_data, budget, floor, model, conc) -> dict:
 
 
 def run(campaign_data: dict, out: Path, *, step: str, levels=(24, 48, 96), per_level: int = 80,
-        max_error_rate: float = 0.02) -> dict:
+        max_error_rate: float = 0.02, models: list[str] | None = None) -> dict:
     """Run one ramp step; writes OUT/ramp/<step>.json and returns it."""
     import os
     os.environ.setdefault("CAMPAIGN_ROOT", str(out))
@@ -62,7 +62,7 @@ def run(campaign_data: dict, out: Path, *, step: str, levels=(24, 48, 96), per_l
     budget = sum(int(v) for v in al["dft_labels_per_tier"].values())
     floor = int(al["large_tier_label_floor"])
     roles = campaign_data["llm"]["roles"]["al_shard"]
-    models = roles if isinstance(roles, list) else [roles]
+    models = models or (roles if isinstance(roles, list) else [roles])
     shards = plan["shards"]
     result: dict = {"step": step, "models": models, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     if step == "sweep":
@@ -72,10 +72,15 @@ def run(campaign_data: dict, out: Path, *, step: str, levels=(24, 48, 96), per_l
                 batch = shards[cursor:cursor + per_level]
                 cursor += per_level
                 rows.append(_level(batch, campaign_data, budget, floor, model, conc))
-        clean = [r["concurrency"] for r in rows if r["error_rate"] is not None and r["error_rate"] <= max_error_rate]
-        # The models are queried together in the run, so each keeps the level it sustained on its own.
-        per_model = {m: max([r["concurrency"] for r in rows if r["model"] == m and r["concurrency"] in clean] or [0])
-                     for m in models}
+        # A model's safe level is the highest one below its first failing level, never above it.
+        per_model = {}
+        for m in models:
+            safe = 0
+            for r in sorted((r for r in rows if r["model"] == m), key=lambda r: r["concurrency"]):
+                if r["error_rate"] is None or r["error_rate"] > max_error_rate:
+                    break
+                safe = r["concurrency"]
+            per_model[m] = safe
         result.update(levels=rows, recommended_max_llm_calls=sum(per_model.values()), per_model_clean=per_model,
                       agents=sum(r["agents"] for r in rows))
     elif step == "branch":

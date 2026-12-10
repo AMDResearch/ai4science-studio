@@ -105,7 +105,7 @@ llm:
     classification: claude-opus-amazon
     hpo: claude-opus-amazon
     active_learning: claude-opus-amazon
-    al_shard: [muse-spark, claude-haiku-amazon]   # split by shard id over both rate limits
+    al_shard: [claude-haiku-amazon, muse-spark, ml4]   # split by shard id over three rate limits (ml4 = le-chonk)
     scf_tuning: claude-haiku-amazon
     setup: claude-haiku-amazon
     reporter: muse-spark
@@ -133,7 +133,9 @@ agents:
   admission:
     max_jobs: 150            # lrn130 allows 200 submitted jobs; leaves room for manual work
     max_nodes: 160
-    max_llm_calls: 96        # concurrent LLM requests over all branches and agents; set from the ramp probe
+    max_llm_calls: 24        # concurrent calls to any model without its own cap (opus roles)
+    # Ramp probe 2026-12-09 (runs/walloy-20261210/ramp): each model is clean at 24; haiku and ml4 hit 429 at 48.
+    max_llm_calls_per_model: {claude-haiku-amazon: 24, muse-spark: 24, ml4: 24}
   # Composition-independent setup runs once per cycle, in the first branch; the others link its outputs. Every
   # model and label stage (finetune, ensemble, AL, HPO, qualification, ...) runs in every branch.
   cycle_shared_stages: [stage_pseudopotentials, offline_checks, generate_inputs, pooled_base_model, pooled_qualification]
