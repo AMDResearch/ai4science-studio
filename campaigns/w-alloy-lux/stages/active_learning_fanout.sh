@@ -111,6 +111,11 @@ case "${MODE}" in
     # Structures are built here, at runtime, for this cycle only.
     config="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${AL_FANOUT_DIR}" \
       --prepare "${temp_key}-${agent_key}" "${AL_TIER}" "${AL_CYCLE:-1}")"
+    # The branch's 10 fine-tuned members (AL_MODEL_0..9, AL_CHECKPOINT), written by finetune_ensemble.
+    ens="${OUTPUT_DIR}/finetune-ensemble/ensemble.env"
+    [[ -f "${ens}" ]] || { echo "BLOCKED: ${ens} missing (finetune_ensemble not done)" >&2; exit 3; }
+    # shellcheck disable=SC1090
+    source "${ens}"
     source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh"
     hydragnn_export_pythonpath
     export MATSIM_QE_GPU_TELEMETRY_DIR="${run}/run/qe-gpu-telemetry"

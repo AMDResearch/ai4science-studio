@@ -141,12 +141,9 @@ loop:
   dataset_format: extxyz
   resume: true
   fail_fast: false
-  benchmark_sets:
-    - {name: t054, dataset: "${AL_BENCH_DIR:?set the frozen benchmark directory}/t054.extxyz"}
-    - {name: t128, dataset: "${AL_BENCH_DIR}/t128.extxyz"}
-    - {name: t250, dataset: "${AL_BENCH_DIR}/t250.extxyz"}
-    - {name: t432, dataset: "${AL_BENCH_DIR}/t432.extxyz"}
-    - {name: t1024, dataset: "${AL_BENCH_DIR}/t1024.extxyz"}
+  # No frozen benchmark sets: none exist at 128-1,024 atoms. They only score learning curves (engine promotion.py);
+  # acquisition, labelling and promotion never read them.
+  benchmark_sets: []
 
 resources:
   preset: lux
