@@ -333,6 +333,7 @@ stages:
     needs_approval: true
     outside_envelope: true
     node_hours: 32
+    walltime: "04:00:00"   # 8 nodes x 4 h = node_hours; Lux refuses sbatch without -t
   - id: active_learning
     kind: task
     ref: "matsim-agents:w-alloy-lux-active-learning"
