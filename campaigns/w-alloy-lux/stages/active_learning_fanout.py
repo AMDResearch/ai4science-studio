@@ -230,16 +230,15 @@ def prepare_tier(plan: dict, output: Path, composition_config: dict, shard_id: s
 
 
 def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, int, int, int]]:
-    """(tier, pilots, nodes, walltime_h) per tier; refuses a pool whose node-hours differ from the reservation."""
+    """(tier, pilots, nodes, minutes) per tier; refuses a pool whose node-hours differ from the reservation."""
     active = campaign["active_learning"]
     spec = active["pilots"]
-    hours = int(spec["walltime_h"])
     tiers = [int(t) for t in active["structure_tiers"]]
     per = {int(k): v for k, v in spec["per_tier"].items()}
     if sorted(per) != sorted(tiers):
         raise ValueError("active_learning.pilots.per_tier must name exactly the structure_tiers")
-    pools = [(t, int(per[t]["pilots"]), int(per[t]["nodes"]), hours) for t in tiers]
-    total = sum(p * n * h for _, p, n, h in pools)
+    pools = [(t, int(per[t]["pilots"]), int(per[t]["nodes"]), int(per[t]["minutes"])) for t in tiers]
+    total = sum(p * n * m / 60 for _, p, n, m in pools)
     declared = next(float(s["node_hours"]) for s in campaign["stages"] if s["id"] == "active_learning")
     if abs(total - declared) > 1e-6:
         raise ValueError(f"pilot pools use {total:g} node-hours, the active_learning stage declares {declared:g}")
@@ -297,7 +296,7 @@ def main() -> None:
     parser.add_argument("--reuse-hypotheses", action="store_true",
                         help="reuse OUTPUT/composition-hypotheses.json instead of a new LLM proposal")
     parser.add_argument("--pilot-pools", type=float, metavar="RESERVED_NODE_HOURS",
-                        help="print 'tier pilots nodes walltime_h' per tier, checked against the reservation")
+                        help="print 'tier pilots nodes minutes' per tier, checked against the reservation")
     parser.add_argument("--collect", type=Path, metavar="OUT", help="merge shard labels into OUT/labelled.extxyz")
     parser.add_argument("--prepare", nargs=3, metavar=("SHARD", "TIER", "CYCLE"),
                         help="runtime: build one tier's structures for one cycle from the saved plan")

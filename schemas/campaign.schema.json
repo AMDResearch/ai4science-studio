@@ -139,16 +139,14 @@
         "pilots": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["walltime_h", "per_tier"],
-          "description": "AL pilot pools: per cell size, pilots x nodes for walltime_h; their node-hours must equal the active_learning stage node_hours.",
+          "required": ["per_tier"],
+          "description": "AL pilot pools: per cell size, pilots x nodes x minutes; their node-hours must equal the active_learning stage node_hours.",
           "properties": {
-            "walltime_h": {"type": "number", "exclusiveMinimum": 0, "maximum": 24},
-            "time_min_h": {"type": "number", "exclusiveMinimum": 0, "maximum": 24},
             "claim_stale_s": {"type": "integer", "minimum": 60},
             "shard_retries": {"type": "integer", "minimum": 0},
             "per_tier": {"type": "object", "propertyNames": {"enum": ["54", "128", "250", "432", "1024"]},
-                         "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["pilots", "nodes"],
-                                                  "properties": {"pilots": {"type": "integer", "minimum": 1}, "nodes": {"type": "integer", "minimum": 1}}}}
+                         "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["pilots", "nodes", "minutes"],
+                                                  "properties": {"pilots": {"type": "integer", "minimum": 1}, "nodes": {"type": "integer", "minimum": 1}, "minutes": {"type": "integer", "minimum": 1, "maximum": 1440}}}}
           }
         },
         "full_al_branches": {"type": "integer", "minimum": 1, "description": "Hypothesis branches per cycle that run their own active learning."},
