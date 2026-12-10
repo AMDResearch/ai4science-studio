@@ -1982,3 +1982,22 @@ class PerModelSlotTest(unittest.TestCase):
             [t.join() for t in ts]
             self.assertEqual(peak, {"a": 2, "b": 3})
             self.assertTrue((Path(d) / "agents/llm-slots-a").is_dir() and (Path(d) / "agents/llm-slots-b").is_dir())
+
+
+class StrandedReservationTest(unittest.TestCase):
+    def test_pending_jobs_of_an_ended_reservation_go_to_the_normal_queue(self):
+        calls = []
+
+        def fake(cmd, **_kw):
+            calls.append(cmd)
+            if cmd[0] == "squeue":
+                return type("R", (), {"stdout": "101|ces-old\n102|(null)\n103|ces-live\n", "returncode": 0})()
+            if cmd[:3] == ["scontrol", "show", "res"]:
+                return type("R", (), {"stdout": "ReservationName=ces-live StartTime=x\n", "returncode": 0})()
+            return type("R", (), {"stdout": "", "returncode": 0})()
+
+        with patch("campaign_agents.coordinator.subprocess.run", side_effect=fake):
+            moved = coordinator.release_stranded_reservations(["101", "102", "103"])
+        self.assertEqual(moved, ["101"])
+        self.assertIn(["scontrol", "update", "JobId=101", "Reservation="], calls)
+        self.assertEqual(coordinator.release_stranded_reservations([]), [])

@@ -142,6 +142,10 @@ def tick_branches(campaign_yaml: Path, root: Path, cycle: int, *, max_concurrent
     for jobs_file in cycle_dir(root, cycle).glob("H*/run/agents/jobs.json"):
         job_ids += [j for row in json.loads(jobs_file.read_text()).values()
                     if row.get("status") == "submitted" for j in row.get("job_ids", [])]
+    moved = coordinator.release_stranded_reservations(job_ids)
+    if moved:
+        from .events import emit
+        emit(root, "reservation_released", job_ids=moved)
     coordinator.prefetch_sacct(job_ids)
     with ThreadPoolExecutor(max_workers=max(1, max_concurrent)) as pool:
         results = dict(pool.map(one, branches))

@@ -402,6 +402,26 @@ def ops(campaign: graph.Campaign) -> dict:
     return campaign.data.get("agents") or {}
 
 
+def release_stranded_reservations(job_ids: list[str]) -> list[str]:
+    """Pending jobs tied to a reservation that no longer exists are moved to the normal queue."""
+    ids = sorted({str(j) for j in job_ids})
+    if not ids:
+        return []
+    r = subprocess.run(["squeue", "-h", "-t", "PD", "-j", ",".join(ids), "-o", "%i|%v"],
+                       capture_output=True, text=True, check=False)
+    held = [(j, v) for j, _, v in (line.partition("|") for line in r.stdout.split()) if v and v != "(null)"]
+    if not held:
+        return []
+    active = subprocess.run(["scontrol", "show", "res", "-o"], capture_output=True, text=True, check=False).stdout
+    moved = []
+    for job, resv in held:
+        if f"ReservationName={resv} " not in active + " ":
+            if subprocess.run(["scontrol", "update", f"JobId={job}", "Reservation="],
+                              capture_output=True, text=True, check=False).returncode == 0:
+                moved.append(job)
+    return moved
+
+
 def prefetch_sacct(job_ids: list[str]) -> None:
     """One sacct call for every job of every branch; _poll_jobs reads it instead of one call per job."""
     _SACCT_CACHE.clear()
