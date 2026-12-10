@@ -549,6 +549,9 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
         left = own.max_node_hours - auth.ledger.used(st.id)
         if left <= 1e-9:
             return False, {}, f"approval budget of {own.max_node_hours} node-hours is used"
+        # A stage approval is shared by every branch: each run takes only its declared share.
+        if st.node_hours is not None:
+            left = min(left, st.node_hours)
         try:
             auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", left)
         except approvals.ApprovalError as exc:

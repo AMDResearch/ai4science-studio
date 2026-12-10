@@ -9,6 +9,12 @@ LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns
 PROJECT_ROOT="${PROJECT_ROOT:-${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO (engine checkout at the campaign pin)}}"
 ACCOUNT="${ACCOUNT:-csc709}"   # default csc709 (ven136 Lustre degraded 2026-12); ven136 also allowed
 case "${ACCOUNT}" in ven136|csc709|lrn130) ;; *) echo "ACCOUNT must be csc709, ven136 or lrn130, got: ${ACCOUNT}" >&2; exit 2 ;; esac
+if [[ -z "${CALC_DIR:-}" && -f "${OUTPUT_DIR:-}/campaign-inputs.tgz" ]]; then
+  # generate_inputs wrote the campaign-lux.yaml cells (180/2160 Ry, k 3x3x3); the guide's SCF is the pristine nonmagnetic one
+  [[ -f "${OUTPUT_DIR}/campaign-inputs/pristine_nonmagnetic/pw.in" ]] || { mkdir -p "${OUTPUT_DIR}/campaign-inputs" &&
+    tar -xzf "${OUTPUT_DIR}/campaign-inputs.tgz" -C "${OUTPUT_DIR}/campaign-inputs" --strip-components=1; }
+  CALC_DIR="${OUTPUT_DIR}/campaign-inputs/pristine_nonmagnetic"
+fi
 CALC_DIR="${CALC_DIR:?set CALC_DIR}"
 OUTPUT_DIR="${OUTPUT_DIR:-${LUX_DIR}/../../../walloy-run-$(date +%Y%m%d)}}"
 MATSIM_PY="${MATSIM_PY:-${LUX_DIR}/../../../.venv/bin/python}"
