@@ -164,6 +164,7 @@ def _seed_structure(parent, size: int, repeats: int, species: list[str], fractio
             symbols[index] = element
         cursor += amount
     atoms.set_chemical_symbols(symbols)
+    atoms.set_initial_magnetic_moments([1.4 if symbol == "Cr" else 0.0 for symbol in symbols])
     return atoms
 
 

@@ -477,6 +477,8 @@ def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_see
     manifest = json.loads((tmp_path / "temperatures/T00/agents/A000/tier-54/seeds/cycle-001/seed-manifest.json").read_text())
     frame = read(manifest["seed_paths"][0])
     assert len(frame) == 54
+    assert all(moment == (1.4 if symbol == "Cr" else 0.0)
+               for symbol, moment in zip(frame.get_chemical_symbols(), frame.get_initial_magnetic_moments()))
     hypothesis_info = json.loads(frame.info["composition_hypothesis_json"])
     assert hypothesis_info["hypothesis_id"] == "H00"
     assert cfg == tmp_path / "temperatures/T00/agents/A000/tier-54/al-run.yaml" and cfg.is_file()
