@@ -58,6 +58,7 @@ def _reset(run: Path, stage: str, reason: str) -> None:
             dest = fan / f"claims-reset-{dt.datetime.now():%Y%m%dT%H%M%S}"
             (fan / "claims").rename(dest)
             (fan / "claims").mkdir()
+    Ledger(run).reset_failure_window(f"{stage}: {reason}")
     State(run).record(stage, state="planned", note=f"supervisor reset: {reason}")
 
 

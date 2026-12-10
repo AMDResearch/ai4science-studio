@@ -156,6 +156,9 @@ class Ledger:
             for scope in sorted({r["scope"] for r in self._rows() if r.get("job") == job and r["kind"] == "reserved"}):
                 self._append({"scope": scope, "kind": "released", "job": job, "node_hours": 0.0, "reason": reason})
 
+    def reset_failure_window(self, reason: str) -> None:
+        self._append({"scope": ENVELOPE, "kind": "failure_window_reset", "job": "", "node_hours": 0.0, "reason": reason})
+
     def consume(self, scope: str, job: str, node_hours: float) -> None:
         self._append({"scope": scope, "kind": "consumed", "job": job, "node_hours": node_hours})
 
@@ -265,7 +268,9 @@ class Authority:
             used = sum(r["node_hours"] for r in env_rows if r["kind"] == "reserved" and r.get("for") == scope)
             if used + node_hours > float(per_scope[scope]) + 1e-9:
                 problems.append(f"per_scope cap {scope}={per_scope[scope]} (used {used:.1f})")
-        recent = [r for r in rows if r["kind"] == "outcome"][-20:]
+        # Outcomes before a failure-window reset were caused by fixed defects; they say nothing about current jobs.
+        window = max([r["at"] for r in rows if r["kind"] == "failure_window_reset"] or [""])
+        recent = [r for r in rows if r["kind"] == "outcome" and r.get("at", "") >= window][-20:]
         if appr.max_failed_fraction is not None and len(recent) >= 5:
             failed = sum(not r["ok"] for r in recent) / len(recent)
             if failed > float(appr.max_failed_fraction):
