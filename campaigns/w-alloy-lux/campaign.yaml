@@ -320,7 +320,7 @@ stages:
     outside_envelope: true
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
     mode: wrapper
-    node_hours: 24    # one 8-node, 3 h job per branch, from the shared dft_1024_scf approval
+    node_hours: 48    # one 16-node, 3 h job, once per cycle, from the shared dft_1024_scf approval
   - id: defect_migration
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-migration"
