@@ -100,6 +100,13 @@ while ((SECONDS < deadline)); do
     notify "stopped by STOP file" "$(cat "${root}/STOP" 2>/dev/null)"; exit 0
   fi
   date -u +%FT%TZ > "${root}/agents/driver.heartbeat"
+  # ROOT/agents/reservation (name:END_EPOCH) routes every sbatch into the reservation until END; then the normal queue.
+  DRIVER_RESERVATION="$(cat "${root}/agents/reservation" 2>/dev/null || true)"
+  if [[ -n "${DRIVER_RESERVATION}" && "$(date +%s)" -lt "${DRIVER_RESERVATION#*:}" ]]; then
+    export SBATCH_RESERVATION="${DRIVER_RESERVATION%%:*}"
+  else
+    unset SBATCH_RESERVATION
+  fi
   "${MATSIM_PY}" -m campaign_agents hypotheses "${campaign}" --output-dir "${root}" "${llm_flag[@]}"
   verdict="$("${MATSIM_PY}" -m campaign_agents hypotheses-status "${campaign}" --output-dir "${root}")"
   echo "$(date -u +%FT%TZ) ${verdict}"
