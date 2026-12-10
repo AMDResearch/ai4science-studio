@@ -82,6 +82,7 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             job_row = json.loads(jobs_path.read_text()).get(sid, {}) if jobs_path.is_file() else {}
             reservations = job_row.get("reservation_keys", [])
             if status in ("failed", "completed"):
+                _mark_jobs_ended(output_dir, sid, status)
                 rec = events.job_record(output_dir, sid, job_row.get("job_ids", []), end_state=status,
                                         reserved=float(env_reserved) if (env_reserved := job_row.get("node_hours")) else None,
                                         declared=st.node_hours, resubmits=int(job_row.get("resubmits", 0)))
@@ -92,6 +93,14 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                                                               "queue_wait_h", "run_h", "resubmits")})
                 if status == "failed":
                     events.emit(output_dir, "job_failed", stage=sid, why=why[:300], signature=events.signature(why))
+            if status == "failed" and _pilots_timed_out_with_work_left(output_dir, sid, why):
+                if reservations:
+                    approvals.Authority(output_dir).reconcile_job(sid, reservations[0],
+                                                                  sacct_job=job_row.get("job_ids", []))
+                state.record(sid, state="planned", note=f"AL pilots reached their wall time with shards left; "
+                                                        f"new pilots claim the rest: {why}")
+                report.append((sid, "planned", f"AL pilots timed out with shards left: {why}"))
+                continue
             if status == "failed" and _resubmittable(campaign, output_dir, sid, why):
                 state.record(sid, state="planned", note=f"transient Slurm end, resubmitting: {why}")
                 report.append((sid, "planned", f"resubmit after {why}"))
@@ -306,6 +315,32 @@ def _record_job(output_dir: Path, sid: str, job_ids: list[str], note: str = "",
                  "nodes": int(nodes), "node_hours": node_hours}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+
+
+def _mark_jobs_ended(output_dir: Path, sid: str, status: str) -> None:
+    """Record that a stage's Slurm jobs ended, so admission and afterok dependencies stop counting them."""
+    path = Path(output_dir) / "agents" / "jobs.json"
+    rows = json.loads(path.read_text()) if path.is_file() else {}
+    if rows.get(sid, {}).get("status") == "submitted":
+        rows[sid]["status"] = status
+        path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+
+
+def _pilots_timed_out_with_work_left(output_dir: Path, sid: str, why: str) -> bool:
+    """AL pilots end at their wall time by design; unfinished shards go to the next pilots, not to a failure."""
+    if sid != "active_learning" or "TIMEOUT" not in why:
+        return False
+    states = re.findall(r"'([A-Z_]+)'", why.split("ended in states", 1)[-1])
+    if not states or any(s not in ("TIMEOUT", "COMPLETED") for s in states):
+        return False
+    fanout = Path(output_dir) / "active-learning-fanout"
+    plan_path = fanout / "fanout-plan.json"
+    if not plan_path.is_file():
+        return False
+    plan = json.loads(plan_path.read_text())
+    total = sum(len(shard["tiers"]) for shard in plan["shards"])
+    done = len(list((fanout / "claims").glob("t*-*/done")))
+    return done < total
 
 
 def _poll_jobs(output_dir: Path, sid: str) -> tuple[str, str]:

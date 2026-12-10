@@ -1831,6 +1831,39 @@ class AgentHistoryTest(unittest.TestCase):
             self.assertNotIn("HISTORY:", seen["user"])
 
 
+class JobStateFixTest(unittest.TestCase):
+    """Ended jobs stop counting against admission; AL pilot timeouts are not failures."""
+
+    def test_ended_stage_jobs_are_no_longer_counted(self):
+        camp = graph.load(CAMP / "campaign.yaml")
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "hypotheses").mkdir()
+            run = root / "hypotheses" / "cycle-001" / "H00" / "run"
+            run.mkdir(parents=True)
+            coordinator._record_job(run, "active_learning", [str(700000 + i) for i in range(camp.data["agents"]["admission"]["max_jobs"])])
+            self.assertTrue(coordinator.admission_full(camp, run)[0])
+            coordinator._mark_jobs_ended(run, "active_learning", "completed")
+            self.assertFalse(coordinator.admission_full(camp, run)[0])
+
+    def test_pilot_timeout_with_shards_left_is_not_a_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            fan = out / "active-learning-fanout"
+            (fan / "claims").mkdir(parents=True)
+            (fan / "fanout-plan.json").write_text(json.dumps({"shards": [{"tiers": [{}, {}]}, {"tiers": [{}, {}]}]}))
+            (fan / "claims" / "t54-0" / "done").parent.mkdir()
+            (fan / "claims" / "t54-0" / "done").touch()
+            why = "Slurm job 472286 ended in states ['TIMEOUT']"
+            self.assertTrue(coordinator._pilots_timed_out_with_work_left(out, "active_learning", why))
+            self.assertFalse(coordinator._pilots_timed_out_with_work_left(out, "finetune", why))
+            self.assertFalse(coordinator._pilots_timed_out_with_work_left(out, "active_learning", "Slurm job 1 ended in states ['FAILED']"))
+            for shard in range(1, 4):
+                (fan / "claims" / f"t54-{shard}").mkdir()
+                (fan / "claims" / f"t54-{shard}" / "done").touch()
+            self.assertFalse(coordinator._pilots_timed_out_with_work_left(out, "active_learning", why))
+
+
 if __name__ == "__main__":
     unittest.main()
 
