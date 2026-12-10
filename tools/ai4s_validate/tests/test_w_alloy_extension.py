@@ -569,13 +569,13 @@ def test_pilot_pools_match_the_active_learning_reservation():
     import active_learning_fanout as fanout
 
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    pools = fanout.pilot_pools(campaign, 90)
-    assert sum(p * n * h for _, p, n, h in pools) == 90
+    pools = fanout.pilot_pools(campaign, 30)
+    assert sum(p * n * h for _, p, n, h in pools) == 30
     assert all(h <= 24 for *_, h in pools)
     try:
-        fanout.pilot_pools(campaign, 89)
+        fanout.pilot_pools(campaign, 29)
     except ValueError as exc:
-        assert "only 89" in str(exc)
+        assert "only 29" in str(exc)
     else:
         raise AssertionError("a pool larger than the reservation was accepted")
     bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
@@ -583,7 +583,7 @@ def test_pilot_pools_match_the_active_learning_reservation():
     try:
         fanout.pilot_pools(bad, 10000)
     except ValueError as exc:
-        assert "declares 90" in str(exc)
+        assert "declares 30" in str(exc)
     else:
         raise AssertionError("pools that disagree with the stage node_hours were accepted")
 
