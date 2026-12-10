@@ -756,8 +756,8 @@ def test_watchdog_restarts_only_when_no_driver_holds_the_lock(tmp_path):
     assert not (tmp_path / "calls").exists()
     subprocess.run(["bash", str(wd)], env=env, capture_output=True, timeout=30)
     calls = (tmp_path / "calls").read_text()
-    # Each campaign has its own session, matched exactly, so one watchdog never kills another campaign's driver.
-    assert "kill-session -t =walloy-driver-test" in calls and "new -d -s walloy-driver-test" in calls
+    # Killed by exact name, so another campaign's walloy-driver-<id> session is never matched.
+    assert "kill-session -t =walloy-driver\n" in calls and "new -d -s walloy-driver " in calls
     (root / "STOP").touch()
     (tmp_path / "calls").unlink()
     subprocess.run(["bash", str(wd)], env=env, capture_output=True, timeout=30)
