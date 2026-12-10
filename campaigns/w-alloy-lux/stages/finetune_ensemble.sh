@@ -51,13 +51,13 @@ elif [[ ! -f "${SETS}/bootstrap.json" ]]; then
   echo "plan: bootstrap sets and per-member env files (BUILD=1 builds them): ${SETS}, ${ENVS}"
 fi
 jobs=()
-echo "Ensemble fine-tune: ${N} members, 8 per Lux node (one GPU each), ~4 h per node-job:"
+echo "Ensemble fine-tune: ${N} members, 8 per Lux node (one GPU each), 1 h per node-job:"
 for ((first = 0; first < N; first += 8)); do
   variants=""
   for ((m = first; m < N && m < first + 8; m++)); do variants+="m${m}:${SW}:2 "; done
-  CMD=(sbatch --parsable -A "${ACCOUNT:-}" -p "${PARTITION:-batch}" -N 1 --gpus-per-node="${GPUS_PER_NODE:-8}" -t "${FT_WALLTIME:-04:00:00}"
+  CMD=(sbatch --parsable -A "${ACCOUNT:-}" -p "${PARTITION:-batch}" -N 1 --gpus-per-node="${GPUS_PER_NODE:-8}" -t "${FT_WALLTIME:-01:00:00}"
     -J "${SLURM_JOB_PREFIX:-walloy}-ensemble-${first}" -o "${DEST}/%x-${first}-%j.out" -e "${DEST}/%x-${first}-%j.err"
-    --export="ALL,PROJECT_ROOT=${MATSIM_AGENTS_REPO},FT_DATA=${SETS}/member-0,FT_INIT=${INIT},FT_OUT=${DEST}/models,FT_VARIANT_ENV_DIR=${ENVS},FT_SKIP_EVAL=1,FT_VARIANTS=${variants% },FT_MAGNETIC_ELEMENTS=${MAG_EL},FT_READOUT=node_sum,MATSIM_MAX_NODE_HOURS=4"
+    --export="ALL,PROJECT_ROOT=${MATSIM_AGENTS_REPO},FT_DATA=${SETS}/member-0,FT_INIT=${INIT},FT_OUT=${DEST}/models,FT_VARIANT_ENV_DIR=${ENVS},FT_SKIP_EVAL=1,FT_VARIANTS=${variants% },FT_MAGNETIC_ELEMENTS=${MAG_EL},FT_READOUT=node_sum,MATSIM_MAX_NODE_HOURS=1"
     "${STAGE_DIR}/monitor_finetune.sh")
   if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
     : "${ACCOUNT:?set ACCOUNT via campaign launcher}"
