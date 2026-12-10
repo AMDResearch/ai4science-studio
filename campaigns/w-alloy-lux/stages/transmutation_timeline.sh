@@ -42,7 +42,9 @@ fi
 # The bundled chain is ENDF/B-VIII.0 PWR (thermal); the engine then reports the table as advisory, not validated.
 SPECTRUM_KIND="${SPECTRUM_KIND:-demo-sector}"
 TIMELINE_CITATION="${TIMELINE_CITATION:-OpenMC $(basename "${OPENMC_CHAIN_FILE:-chain_endfb80_pwr.xml}") + ENDF/B-VIII.0; spectrum: engine generic EU-DEMO HCPB sector (demo_sector_transport)}"
-DEP=(); if [[ "${WRITE_DEPLETION:-0}" == 1 ]]; then
+# The engine writes the depletion source term only from a chain accepted for a declared `hard` spectrum; the bundled
+# ENDF/B-VIII.0 PWR chain is thermal, so with another SPECTRUM_KIND the stage writes the advisory table alone.
+DEP=(); if [[ "${WRITE_DEPLETION:-0}" == 1 && "${SPECTRUM_KIND}" == hard ]]; then
   DEP=(--depletion-output "${R}/depletion.json" --depletion-elements Re,Os --n-target-atoms "${N_TARGET_ATOMS:-54}" --reservoir bulk)
 fi
 matsim_agents inventory transmutation-timeline "${INVENTORY_JSON}" --spectrum-kind "${SPECTRUM_KIND}" \
