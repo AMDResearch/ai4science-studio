@@ -146,7 +146,7 @@ agents:
   resubmit_states: [NODE_FAIL, PREEMPTED, BOOT_FAIL]
   max_resubmits: 2
   # MLIP stages without a wrapper run as their own 1-node jobs, not on the driver's GPU.
-  mlip_stage_job: {nodes: 1, walltime: "04:00:00", time_min: "01:00:00"}
+  mlip_stage_job: {nodes: 1, walltime: "01:00:00", time_min: "00:30:00"}
   max_concurrent_per_task:
     hpo: 10
     scf_tuning: 1
@@ -321,8 +321,8 @@ stages:
     compute: true
     needs_approval: true
     outside_envelope: true
-    node_hours: 32
-    walltime: "04:00:00"   # 8 nodes x 4 h = node_hours; Lux refuses sbatch without -t
+    node_hours: 8
+    walltime: "01:00:00"   # 8 nodes x 1 h = node_hours; short enough for the ces-lrn130 window; Lux refuses sbatch without -t
   - id: active_learning
     kind: task
     ref: "matsim-agents:w-alloy-lux-active-learning"
