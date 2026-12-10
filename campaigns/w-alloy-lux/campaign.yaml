@@ -521,6 +521,7 @@ stages:
     compute: false
     script: campaigns/w-alloy-lux/stages/transmutation_timeline.sh
     mode: login
+    optional: true    # skipped when no OpenMC depletion inventory exists (exit 3); nothing depends on it
   - id: defect_catalog
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-catalog"
