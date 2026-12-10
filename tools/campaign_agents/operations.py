@@ -78,3 +78,44 @@ def review(campaign_data: dict, root: Path, campaign_dir: Path) -> dict | None:
     events.emit(root, "operations_decision", action=row["action"], reason=row["reason"],
                 input_sha256=digest_sha, pillars_sha256=row.get("pillars_sha256"))
     return row
+
+def decide_optional(campaign_data: dict, output_dir: Path, st, campaign_dir: Path, *, use_llm: bool = True) -> dict:
+    """Run or skip an optional approval stage, decided once by the operations supervisor; "wait" retries next tick."""
+    output_dir = Path(output_dir)
+    path = output_dir / "agents" / "operations" / f"optional-{st.id}.json"
+    if path.is_file():
+        return json.loads(path.read_text())
+    from . import approvals
+    budget = approvals.Authority(output_dir).status() or {}
+    need = float(st.node_hours or 0)
+    digest_path = events.campaign_root(output_dir) / "ops-digest.json"
+    evidence = {"stage": st.id, "description": st.raw.get("description", ""), "node_hours_per_job": need,
+                "walltime_per_job": "03:00:00", "budget": budget,
+                "digest": json.loads(digest_path.read_text()) if digest_path.is_file() else None}
+    if not use_llm:
+        return {"action": "wait", "reason": "operations LLM disabled"}
+    from . import llm
+    try:
+        reply = llm.propose_json(
+            campaign_data, "operations",
+            "You supervise the campaign's compute. Decide whether to run ONE optional stage, from the evidence only: "
+            "its measured run time, node-hours per job, the remaining envelope budget, the queue and campaign progress. "
+            "Run it only if its expected total cost fits the budget without starving the active-learning pyramid. "
+            'Return JSON {"action":"run|skip","reason":"...","pillars":[ids]}.',
+            json.dumps(evidence, sort_keys=True, default=str), campaign_dir=campaign_dir)
+        if reply.get("action") not in {"run", "skip"}:
+            raise ValueError(f"invalid action {reply.get('action')!r}")
+    except Exception as exc:  # noqa: BLE001
+        return {"action": "wait", "reason": f"operations LLM unavailable: {type(exc).__name__}"}
+    row = {"action": reply["action"], "reason": str(reply.get("reason", ""))[:500], "pillars": reply.get("pillars"),
+           "pillars_sha256": reply.get("_pillars_sha256")}
+    remaining = float(budget.get("remaining") or 0)
+    if row["action"] == "run" and remaining < need:
+        row.update(action="skip", reason=f"bound: {remaining:g} node-hours left < {need:g}; {row['reason']}")
+    row.update(stage=st.id, budget=budget, created_at=dt.datetime.now(dt.timezone.utc).isoformat())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(row, indent=2, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+    events.emit(output_dir, "optional_stage_decision", stage=st.id, action=row["action"], reason=row["reason"])
+    return row

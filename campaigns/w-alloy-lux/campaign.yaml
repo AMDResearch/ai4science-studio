@@ -138,7 +138,7 @@ agents:
     max_llm_calls_per_model: {claude-haiku-amazon: 24, muse-spark: 24, ml4: 24}
   # Composition-independent setup runs once per cycle, in the first branch; the others link its outputs. Every
   # model and label stage (finetune, ensemble, AL, HPO, qualification, ...) runs in every branch.
-  cycle_shared_stages: [stage_pseudopotentials, offline_checks, generate_inputs, pooled_base_model, pooled_qualification]
+  cycle_shared_stages: [stage_pseudopotentials, offline_checks, generate_inputs, pooled_base_model, pooled_qualification, dft_1024_scf]
   # Transient Slurm ends are resubmitted (per stage, per cycle) before the stage is marked failed.
   resubmit_states: [NODE_FAIL, PREEMPTED, BOOT_FAIL]
   max_resubmits: 2
@@ -310,8 +310,9 @@ stages:
   - id: dft_1024_scf
     kind: task
     ref: "matsim-agents:w-alloy-lux-dft-1024"
-    description: "Guide step 5: full 1,024-atom SCF. Needs explicit node-hour approval."
-    required_for_next: [defect_migration]
+    description: "Guide step 5: full 1,024-atom SCF of the pristine cell (composition-independent reference, not a training label). Optional: the operations supervisor runs or skips it. Measured on Lux at 180/2160 Ry, k 3x3x3: 16 nodes ~7.7 min per SCF iteration (3 iterations in 23 min, job 470252); 8 nodes timed out at 2 h (job 467391). A metallic SCF typically needs 30-60 iterations, so a full run is several checkpointed 3 h jobs."
+    required_for_next: []
+    optional: true
     requires_flag: resources.dft.enabled
     uses: [dft]   # QE pw.x on GPUs through the dft pool
     compute: false

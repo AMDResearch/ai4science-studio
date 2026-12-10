@@ -180,6 +180,14 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 state.record(sid, state="waiting_capacity", note=why_full)
                 report.append((sid, "waiting_capacity", why_full))
                 continue
+        if not plan_only and st.optional and st.needs_approval and current in ("awaiting_approval", "planned"):
+            from . import operations
+            choice = operations.decide_optional(campaign.data, output_dir, st, campaign_yaml.parent, use_llm=use_llm)
+            if choice["action"] != "run":
+                new = "skipped" if choice["action"] == "skip" else current
+                state.record(sid, state=new, note=f"supervisor: {choice['reason']}")
+                report.append((sid, new, choice["reason"]))
+                continue
         execute, env_extra, note = _execute_decision(st, output_dir, plan_only, current)
         if note.startswith(BUDGET_WAIT):
             # Out of budget: pause this stage, keep everything else (and the queue) going; retried next tick.
@@ -497,6 +505,8 @@ def _dependency_jobs(output_dir: Path, st: graph.Stage) -> list[str]:
 def _link_shared_stage(campaign_yaml: Path, source: Path, output_dir: Path, sid: str) -> tuple[str, str]:
     """A cycle-shared stage of a non-source branch: done once the source branch has it, by linking its outputs."""
     src_state = State(source).stage(sid)["state"] if (source / "agents" / "state.json").is_file() else "pending"
+    if src_state == "skipped":
+        return "skipped", f"cycle-shared: {source.parent.name} skipped {sid}"
     if src_state != "done":
         return "waiting_shared", f"cycle-shared: waits for {source.parent.name} ({sid} {src_state})"
     spec = stage_agents.load_groups(campaign_yaml.parent)[1]["specs"].get(sid, {})
