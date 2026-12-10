@@ -39,7 +39,7 @@ class GraphTest(unittest.TestCase):
             self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)
         self.assertIn("pka_spectra", c.stages["cascades"].prereqs)
         self.assertNotIn("mlip_qualification", c.stages["finetune"].prereqs)
-        self.assertIn("generate_inputs", c.stages["dft_1024_scf"].prereqs)
+        self.assertNotIn("dft_1024_scf", c.stages)
 
 
 class AgentSlotsTest(unittest.TestCase):
@@ -1267,7 +1267,7 @@ class EnvelopeTest(unittest.TestCase):
                 auth.reserve("dft_1024_scf", "scf", 80, outside_envelope=True)
             self.assertEqual(auth.ledger.used("dft_1024_scf"), 32)
         c = graph.load(CAMP / "campaign.yaml")
-        self.assertTrue(c.stages["dft_1024_scf"].outside_envelope and c.stages["defect_migration"].outside_envelope)
+        self.assertTrue(c.stages["defect_migration"].outside_envelope)
         for sid, st in c.stages.items():
             if st.needs_approval and not st.outside_envelope:
                 self.assertIsNotNone(st.node_hours, sid)
