@@ -154,7 +154,12 @@ def tick_branches(campaign_yaml: Path, root: Path, cycle: int, *, max_concurrent
     if use_llm:
         from . import events, operations
         events.write_digest(root)
-        operations.review(coordinator.graph.load(campaign_yaml).data, root, campaign_yaml.parent)
+        data = coordinator.graph.load(campaign_yaml).data
+        operations.review(data, root, campaign_yaml.parent)
+        from . import supervisor
+        supervisor.remediate(data, root, campaign_yaml.parent)
+        if os.environ.get("SUPERVISOR_REPAIR", "1") == "1":
+            supervisor.repair(data, root, campaign_yaml.parent, campaign_yaml.parents[2])
     return status
 
 

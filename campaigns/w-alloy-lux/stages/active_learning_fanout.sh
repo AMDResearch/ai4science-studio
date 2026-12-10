@@ -63,6 +63,8 @@ case "${MODE}" in
     : "${AL_TIER:?pilot mode requires AL_TIER}"
     read -r shards agents < <("${MATSIM_PY}" -c 'import json,sys; p=json.load(open(sys.argv[1])); print(len(p["shards"]), p["agents_per_temperature"])' "${AL_FANOUT_DIR}/fanout-plan.json")
     stale_s="${AL_CLAIM_STALE_S:-1800}" retries="${AL_SHARD_RETRIES:-1}"
+    # A pilot whose first shards all fail stops and fails its job, so the failure reaches Slurm and the supervisor.
+    fail_fast="${AL_PILOT_FAIL_FAST:-3}" ok=0 failed=0
     for ((index = 0; index < shards; index++)); do
       [[ -e "${CAMPAIGN_ROOT:-/nonexistent}/STOP" ]] && { echo "STOP file: pilot exits after its current shard" >&2; break; }
       claim="${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}"
@@ -86,15 +88,22 @@ case "${MODE}" in
       started="$(date +%s)"
       if AL_FANOUT_MODE=worker SLURM_ARRAY_TASK_ID="${index}" "${BASH_SOURCE[0]}" > "${log}" 2>&1; then
         printf '%s %s %s %s\n' "${started}" "$(date +%s)" "0" "${log}" > "${log%.log}.timing"
-        touch "${claim}/done"
+        touch "${claim}/done"; ok=$((ok + 1))
         echo "shard ${temp_key}-${agent_key} tier ${AL_TIER}: ${log}"
       else
         printf '%s %s %s %s\n' "${started}" "$(date +%s)" "1" "${log}" > "${log%.log}.timing"
         # A failed shard is released for one retry by another pilot (attempts counts it).
         rm -f "${claim}/heartbeat"; touch -d '@0' "${claim}" 2>/dev/null || true
         echo "shard ${temp_key}-${agent_key} tier ${AL_TIER} failed (see ${log}); released for retry" >&2
+        failed=$((failed + 1))
+        printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "${log}" "$(grep -m1 -iE 'error|blocked|traceback' "${log}" | cut -c1-300)" \
+          >> "${AL_FANOUT_DIR}/shard-failures.tsv"
       fi
       kill "${beat_pid}" 2>/dev/null || true; wait "${beat_pid}" 2>/dev/null || true
+      if (( ok == 0 && failed >= fail_fast )); then
+        echo "FAIL-FAST: the first ${failed} shards of this pilot failed and none succeeded; see ${AL_FANOUT_DIR}/shard-failures.tsv" >&2
+        exit 7
+      fi
     done
     ;;
   worker)
