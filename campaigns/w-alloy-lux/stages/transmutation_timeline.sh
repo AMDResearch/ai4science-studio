@@ -30,7 +30,11 @@ if [[ ! -f "${INVENTORY_JSON}" ]]; then
   SPEC="${R}/demo-sector/neutron-spectrum.json"; ARM="${OUTPUT_DIR}/alloy-config/armour.json"
   [[ -f "${OMC_ENV}" && -f "${SPEC}" && -f "${ARM}" ]] \
     || { echo "BLOCKED (exit 3): no INVENTORY_JSON and no OpenMC env/spectrum/armour to make one (${OMC_ENV}, ${SPEC}, ${ARM})"; exit 3; }
-  ( set +u; source "${OMC_ENV}"; PYTHONPATH="${PROJECT_ROOT}/src" python "${STAGE_DIR}/transmutation_inventory_openmc.py" \
+  # Fast-spectrum chain (ENDF/B-VII.1, openmc-dev/data commit 33177226, sha256 7810731b...): the DEMO sector spectrum is hard,
+  # and the bundled PWR chain is a thermal-fission chain the engine refuses for a hard spectrum.
+  FAST_CHAIN="${OPENMC_FAST_CHAIN:-${HPC_BUILD_ROOT}/lux/openmc/data/chain_endfb71_fast.xml}"
+  [[ -f "${FAST_CHAIN}" ]] && export OPENMC_CHAIN_FILE="${FAST_CHAIN}"
+  ( set +u; source "${OMC_ENV}"; [[ -f "${FAST_CHAIN}" ]] && export OPENMC_CHAIN_FILE="${FAST_CHAIN}"; PYTHONPATH="${PROJECT_ROOT}/src" python "${STAGE_DIR}/transmutation_inventory_openmc.py" \
       "${ARM}" "${SPEC}" "${R}/openmc-depletion" ${TIMELINE_YEARS:-0.5 1 2 5} ) 2>&1 | tee "${OUTPUT_DIR}/logs/openmc-depletion.log"
   "${MATSIM_PY}" -c 'import sys; from pathlib import Path
 from matsim_agents.backends.external.openmc_activation.inventory import parse_inventory
@@ -40,8 +44,9 @@ import json; inv = parse_inventory(json.loads(Path(sys.argv[1]).read_text())); P
   [[ -f "${INVENTORY_JSON}" ]] || { echo "FAILED: OpenMC depletion wrote no inventory"; exit 1; }
 fi
 # The bundled chain is ENDF/B-VIII.0 PWR (thermal); the engine then reports the table as advisory, not validated.
-SPECTRUM_KIND="${SPECTRUM_KIND:-demo-sector}"
-TIMELINE_CITATION="${TIMELINE_CITATION:-OpenMC $(basename "${OPENMC_CHAIN_FILE:-chain_endfb80_pwr.xml}") + ENDF/B-VIII.0; spectrum: engine generic EU-DEMO HCPB sector (demo_sector_transport)}"
+# hard only with the fast chain; with the PWR chain the declaration would be false, so it stays advisory.
+if [[ -f "${FAST_CHAIN:-/nonexistent}" ]]; then SPECTRUM_KIND="${SPECTRUM_KIND:-hard}"; else SPECTRUM_KIND="${SPECTRUM_KIND:-demo-sector}"; fi
+TIMELINE_CITATION="${TIMELINE_CITATION:-OpenMC depletion chain chain_endfb71_fast.xml (ENDF/B-VII.1 fast spectrum, openmc-dev/data 33177226) with ENDF/B-VIII.0 cross sections; spectrum: engine generic EU-DEMO HCPB sector (demo_sector_transport), one-group collapse}"
 # The engine writes the depletion source term only from a chain accepted for a declared `hard` spectrum; the bundled
 # ENDF/B-VIII.0 PWR chain is thermal, so with another SPECTRUM_KIND the stage writes the advisory table alone.
 DEP=(); if [[ "${WRITE_DEPLETION:-0}" == 1 && "${SPECTRUM_KIND}" == hard ]]; then

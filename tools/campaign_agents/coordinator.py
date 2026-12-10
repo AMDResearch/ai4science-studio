@@ -105,8 +105,10 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                     except (approvals.ApprovalError, OSError, ValueError) as exc:
                         why = f"{why}; accounting: {exc}"
                     auth.ledger.outcome(sid, reservations[0], ok=False)
-                state.record(sid, state="failed", note=why)
-                report.append((sid, "failed", why))
+                # A failed optional stage is skipped, not a halt: nothing downstream needs it.
+                end_state = "skipped" if st.optional else "failed"
+                state.record(sid, state=end_state, note=why)
+                report.append((sid, end_state, why))
                 continue
             try:
                 auth = approvals.Authority(output_dir)
@@ -202,6 +204,10 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             env_extra.update(STAGE_AS_JOB="1", STAGE_JOB_NODES=str(job.get("nodes", 1)),
                              STAGE_JOB_WALLTIME=str(job.get("walltime", "04:00:00")),
                              STAGE_JOB_TIME_MIN=str(job.get("time_min", job.get("walltime", "04:00:00"))))
+        elif execute and st.raw.get("as_job") and st.raw.get("mode", "login") == "login":
+            # A long CPU stage runs as its own 1-node job, so the driver does not wait for it.
+            wall = str(st.raw.get("walltime", "01:00:00"))
+            env_extra.update(STAGE_AS_JOB="1", STAGE_JOB_NODES="1", STAGE_JOB_WALLTIME=wall, STAGE_JOB_TIME_MIN=wall)
         deps = _dependency_jobs(output_dir, st)
         if deps:
             env_extra["SLURM_DEPENDENCY"] = "afterok:" + ":".join(deps)

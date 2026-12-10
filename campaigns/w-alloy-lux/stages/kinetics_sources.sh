@@ -48,6 +48,8 @@ fi
 CSPEC="${CASCADE_SPECTRUM:-${OUTPUT_DIR}/radiation/pka-spectrum-cascade.json}"
 [[ -f "${CSPEC}" ]] || { echo "FAIL: ${CSPEC} missing (the spectrum the cascades sampled; set CASCADE_SPECTRUM)"; exit 3; }
 matsim_agents kinetics write-yields "${REPORT}" --spectrum "${CSPEC}" --out "${K}/yields.json"
+# transmutation_timeline writes radiation/depletion.json (Re/Os from the OpenMC depletion) when its chain is accepted for a hard spectrum.
+[[ -z "${DEPLETION:-}" && -f "${OUTPUT_DIR}/radiation/depletion.json" ]] && DEPLETION="${OUTPUT_DIR}/radiation/depletion.json"
 DEP=(); [[ -n "${DEPLETION:-}" ]] && DEP=(--depletion "${DEPLETION}")
 matsim_agents kinetics build-sources "${SPEC}" --yields "${K}/yields.json" --config "${K}/build-sources.json" \
   --out "${K}/sources.json" "${DEP[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/kinetics-build-sources.log"

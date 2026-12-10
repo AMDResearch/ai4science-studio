@@ -522,10 +522,13 @@ stages:
     description: "Re/Os (and Ta, Hf, H, He) atoms versus irradiation time from a STORED OpenMC depletion inventory with several irradiated steps, engine `inventory transmutation-timeline` (engine PR #164, in engine.commit; exit 6 on an engine checkout without it). Needs INVENTORY_JSON, a declared hard SPECTRUM_KIND and a TIMELINE_CITATION (exit 3 otherwise). WRITE_DEPLETION=1 also writes the DepletionInput for kinetics_sources (DEPLETION=). CPU, seconds; bulk average at constant flux, one-group cross sections; OpenMC is not run."
     required_for_next: []
     uses: []
-    compute: false
+    compute: true     # reserves its node-hours from the envelope
     script: campaigns/w-alloy-lux/stages/transmutation_timeline.sh
     mode: login
-    optional: true    # skipped when no OpenMC depletion inventory exists (exit 3); nothing depends on it
+    as_job: true      # OpenMC depletion takes minutes: its own 1-node job, not the driver's login node
+    walltime: "01:00:00"
+    node_hours: 1
+    optional: true    # skipped if the job fails; nothing depends on it
   - id: defect_catalog
     kind: task
     ref: "matsim-agents:w-alloy-lux-defect-catalog"
