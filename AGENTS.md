@@ -50,3 +50,17 @@ Validators live in `tools/ai4s_validate/` and return structured findings (import
 
 - Cursor: `.cursor/skills/` — keep `SKILL.md` short; load `reference/` when debugging HPC or a specific model.
 - Claude Code: `.claude/commands/` plus [`CLAUDE.md`](CLAUDE.md) (pointer to this file)
+- Campaigns (pinned engine + site overlay): `/run-campaign <name>`, design in `docs/campaign-layering.md`, `campaigns/*/campaign.yaml`, `sites/*.yaml`; AI4Science Studio vs engine ownership: `docs/architecture/studio-engine-boundary.md`
+- matsim-agents E3-QE on Lux: `/run-matsim-e3-qe-lux`, skill `ai4science-matsim-agents`, docs in `material_science/models/matsim-agents/recipes/e3-qe-lux/` (start with `TAKEOVER.md`)
+\n
+## Shared checkouts and running campaigns (agent sessions)
+
+Several agent sessions (Copilot, Claude Code) work in this tree and its worktrees at once.
+
+- Before editing a file in a shared checkout, run `tools/hpc/session_claim.sh check <path>`; if it is claimed, do
+  not edit it. Claim what you edit: `session_claim.sh claim <your-session-id> <path> --hours 4`, release when done.
+- Never edit, check out or reset a worktree claimed by `driver-*`: a campaign driver runs from it.
+- Work on a new branch in its own worktree (`git worktree add`), push to the PR branch, then fast-forward shared
+  checkouts. Never leave uncommitted edits in a shared checkout.
+- Stop a running campaign with `touch <run-root>/STOP` (no new submissions; pilots finish their shard), never by
+  killing jobs one by one. All its Slurm jobs are named `walloy-<campaign-id>-*`.

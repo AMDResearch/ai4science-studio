@@ -1,0 +1,162 @@
+# Engine production AL config (campaigns/wtacrvhfmo/al.yaml at engine.commit, PR #165) with two campaign changes
+# (owner, 2026-12-08): a 10-member ensemble (AL_MODEL_0..9, was 4) and mixing_beta 0.1 + mixing_ndim 12.
+# Everything else is identical to the pin.
+# Stage 10 only prepares the loop: set the AL_* variables listed below and run it by hand after approval.
+
+# Production active learning for the W-Ta-Cr-V-Hf-Mo campaign. docs/hydragnn-finetune-dataset-
+# protocol.md, "Production active learning", gives the reason for every number and the table
+# of values to export for each (tier, temperature) run of a cycle.
+#
+# One `al run` is one iteration at ONE cell-size tier and ONE temperature (loop.n_iterations 1).
+# It scores the 10-member ensemble on MD frames, selects frames and labels them with QE. It does
+# not retrain: after a cycle the 10 members are fine-tuned on the accumulated dataset
+# (job-hydragnn-formation-ft-lux.sh, FT_SEED=0..9 and bootstrap resamples, stages/finetune_ensemble.sh, variant magnetic = 2, all from the
+# campaign starting model FT_INIT = fine-tune 1 'mh', docs/STARTING_MODEL_2026-12-08.md), and their log directories become AL_MODEL_0..9
+# of the next cycle.
+# trainer.enabled is therefore false.
+#
+# Per-run values (defaults are tier 54 at 1000 K):
+#   AL_KPTS AL_N_SELECT AL_MAX_DFT AL_MD_STEPS AL_SAMPLE_EVERY AL_T_K AL_DLM_FS AL_MAG_STATES
+# k-points are ceil(18 / r) per axis for the r x r x r conventional cell (2 r^3 sites): 6, 5, 4,
+# 3 for 54, 128, 250, 432 sites.
+# Required, no default: AL_OUT (a fresh directory per run), AL_SEED_FILES, AL_MODEL_0..9,
+# AL_CHECKPOINT, AL_BENCH_DIR, AL_REFERENCE_MANIFEST, HYDRAGNN_DIR, PW_BIN, PW_WRAPPER,
+# PSEUDO_DIR.
+vars:
+  AL_KPTS: "[6, 6, 6]"
+  AL_N_SELECT: "100"       # frames selected per run; each frame gets 2 labels. Minimum 100 (owner, 2026-12-08); the AL
+                           # agent sets it per cycle (config/al-agent-lux.yaml)
+  AL_MAX_DFT: "200"        # 2 x AL_N_SELECT. The AL agent raises it after a failed check
+  AL_MD_STEPS: "5000"
+  AL_SAMPLE_EVERY: "250"   # fs: about 1.5 phonon periods, so frames are decorrelated
+  AL_T_K: "1000"           # 300, 1000, 1500, 2000
+  AL_DLM_FS: "5.0"         # null at 300 K (ordered NM + AFM labels instead)
+  AL_MAG_STATES: "[nonmagnetic]"   # 300 K: [nonmagnetic, antiferromagnetic]
+  AL_TARGET_FORCE_ERR: "0.02"  # eV/A, per-frame force MAE above which a frame must be labelled. Owner decision
+                               # 2026-12-08: fixed accuracy target, never changed to save DFT.
+  AL_MIN_UNC: "0.02"       # eV/A, ensemble force disagreement threshold. Owner decision 2026-12-08: FIXED at 0.02 for
+                           # every cycle and ensemble; never derived, recalibrated or changed. `campaign_agents uq`
+                           # only checks it on held-out and new labels and refuses a cycle when it fails.
+  AL_SEED: "0"
+
+random_seed: ${AL_SEED}
+
+# The model of this campaign (examples/mlip/hydragnn-walloy-moment-head.yaml): branch-7 (OMat24),
+# moment-size head, node-sum readout, stress weight 1. AL_MODEL_0..9 are the 10 fine-tuned
+# seed members (same checkpoint file name); their newhead.json records the moment head.
+mlip:
+  backend: hydragnn
+  logdir: ${AL_MODEL_0:?set the log directory of seed member 0}
+  checkpoint: ${AL_CHECKPOINT:?set the checkpoint file name of the fine-tuned members}
+  inference_head: OMat24
+  hydragnn_root: ${HYDRAGNN_DIR:?set the pinned HydraGNN source checkout}
+  precision: fp32
+  device: cuda
+  fine_tune_readout: node_sum
+  fine_tune_stress_weight: 1.0
+  magnetic:
+    cutoff: 4.5
+    magnetizable_elements: [Cr]
+    moment_head: true
+    induced_moments: true
+    sign_threshold: 0.1
+    moment_size_weight: 1.0
+  ensemble_models:
+    - ${AL_MODEL_1:?set the log directory of seed member 1}
+    - ${AL_MODEL_2:?set the log directory of seed member 2}
+    - ${AL_MODEL_3:?set the log directory of seed member 3}
+    - ${AL_MODEL_4:?set the log directory of seed member 4}
+    - ${AL_MODEL_5:?set the log directory of seed member 5}
+    - ${AL_MODEL_6:?set the log directory of seed member 6}
+    - ${AL_MODEL_7:?set the log directory of seed member 7}
+    - ${AL_MODEL_8:?set the log directory of seed member 8}
+    - ${AL_MODEL_9:?set the log directory of seed member 9}
+
+md:
+  seed_source:
+    kind: paths
+    paths: ${AL_SEED_FILES:?set a YAML list of seed structures of this tier and composition strata}
+  timestep_fs: 1.0
+  n_steps: ${AL_MD_STEPS}
+  temperature_K: ${AL_T_K}
+  thermostat: langevin
+  sample_every: ${AL_SAMPLE_EVERY}
+  dlm_spin_flip_fs: ${AL_DLM_FS}
+
+acquisition:
+  strategy: ensemble
+  n_select: ${AL_N_SELECT}
+  diversity_filter: true
+  min_uncertainty_eV_per_A: ${AL_MIN_UNC}
+
+# Same physics settings as round 0 (protocol section 2): PBE PAW pslibrary 1.0.0, 180/2160 Ry,
+# MV 0.01 Ry, conv_thr 1e-9. kpts is per tier and not part of qe_settings_sha256.
+dft:
+  backend: qe
+  qe:
+    pw_bin: ${PW_BIN:?path to pw.x}
+    pw_wrapper: ${PW_WRAPPER:?site QE step launcher}
+    pseudo_dir: ${PSEUDO_DIR:?pseudopotential library}
+    ecutwfc_ry: 180.0
+    ecutrho_ry: 2160.0
+    kpts: ${AL_KPTS}
+    koffset: [0, 0, 0]
+    occupations: smearing
+    smearing: mv
+    degauss_ry: 0.01
+    pseudopotentials:
+      W: W.pbe-spn-kjpaw_psl.1.0.0.UPF
+      Ta: Ta.pbe-spn-kjpaw_psl.1.0.0.UPF
+      Cr: Cr.pbe-spn-kjpaw_psl.1.0.0.UPF
+      V: V.pbe-spnl-kjpaw_psl.1.0.0.UPF
+      Hf: Hf.pbe-spn-kjpaw_psl.1.0.0.UPF
+      Mo: Mo.pbe-spn-kjpaw_psl.1.0.0.UPF
+    functional: PBE
+    # mixing_beta 0.1 and mixing_ndim 12: owner decision 2026-12-08, the hard-metal-conservative values (template: beta 0.3)
+    extra_electrons: {conv_thr: 1.0e-09, mixing_beta: 0.1, mixing_ndim: 12, electron_maxstep: 300}
+    timeout_sec: 86400
+    checkpoint: {enabled: true, margin_sec: 900}
+
+# Collinear labels: NM and one spin-polarized state per frame. Below T_N (311 K) the second label
+# is the two-sublattice AFM; above it the DLM pattern the MD sampled (md.dlm_spin_flip_fs).
+# FM is left to rounds 0-2: in Cr-rich cells it collapses and costs 2-10 h per run.
+magnetism:
+  survey:
+    elements:
+      Cr: {moment_muB: 1.4, qe_starting_magnetization: 0.1}
+  states: ${AL_MAG_STATES}
+  nn_cutoff_A: 3.0
+  dlm_patterns: 0
+
+# No retraining here (see the header). The frozen benchmarks need the elemental references.
+trainer:
+  enabled: false
+  validation_reference_set: ${AL_REFERENCE_MANIFEST:?set the DFT elemental reference manifest}
+
+# One iteration per run; the budget and plateau rules of the protocol are applied across runs.
+loop:
+  n_iterations: 1
+  max_dft_calculations: ${AL_MAX_DFT}
+  out_dir: ${AL_OUT:?set a fresh output directory for this iteration and tier}
+  dataset_format: extxyz
+  resume: true
+  fail_fast: false
+  # No frozen benchmark sets: none exist at 128-1,024 atoms. They only score learning curves (engine promotion.py);
+  # acquisition, labelling and promotion never read them.
+  benchmark_sets: []
+
+resources:
+  preset: lux
+  pools:
+    dft:
+      nodes: all
+      devices: all
+      share_with: [training, mlip]
+    training:
+      nodes: 1
+      devices: 1
+      share_with: [dft, mlip]
+    mlip:
+      nodes: 1
+      devices: all
+      share_with: [dft, training]

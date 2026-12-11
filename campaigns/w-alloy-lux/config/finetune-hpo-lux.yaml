@@ -1,0 +1,20 @@
+# Search space of the HPO agent (tools/campaign_agents/hpo.py): fine-tuning of the campaign model (magnetic-2 variant).
+# Owner decisions 2026-12-08: the stress weight is tuned; energy weight, force weight and warmup are exposed.
+# Defaults are the current campaign settings (the baseline trial). Ranges are the agent's bounds, not physics.
+# Trials are scored per term (hpo.py docstring): the weights below change the total loss's scale, not the score.
+search:
+  lr:            {kind: log,   low: 1.0e-6, high: 1.0e-3, default: 3.0e-5}   # engine default since #171 (1e-4 diverged on round 0)
+  epochs:        {kind: int,   low: 20,     high: 200,    default: 150}      # engine default since #171; a ceiling since #179 (early stop after 12 flat epochs)
+  batch_size:    {kind: choice, choices: [4, 8, 16],      default: 8}        # 16: GPU memory not measured
+  stress_weight: {kind: log,   low: 0.1,    high: 10.0,   default: 1.0}      # owner rule 1.0 is the baseline
+  moment_weight: {kind: log,   low: 0.1,    high: 10.0,   default: 1.0}      # moment-size head weight
+  energy_weight: {kind: log,   low: 0.1,    high: 10.0,   default: 1.0}      # normalised loss: energy at 1 by default
+  force_weight:  {kind: log,   low: 0.1,    high: 10.0,   default: 1.0}      # normalised loss: forces at 1 by default
+  warmup_frac:   {kind: float, low: 0.0,    high: 0.2,    default: 0.05}     # trainer default 0.05 (warmup, then plateau)
+# Fixed by the engine protocol or the campaign: never searched.
+fixed:
+  readout: node_sum
+  energy_labels: formation
+  magnetic_variant: 2
+  max_neighbours: 80
+  strategy: unfrozen

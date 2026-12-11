@@ -188,6 +188,18 @@ rm -f "$LOCAL_OVERLAY"
 - ORBIT-2 (pytorch-lightning + xformers + wandb + mpi4py + ...): 7 GB overlay, ~2 GB content
 - HydraGNN (torch-scatter + torch-geometric + mpi4py + ...): 4 GB overlay, ~522 MB content
 - StormCast (earth2studio + cartopy): 4 GB overlay, ~1.7 GB content
+- MACE/e3nn on ROCm 7.14.1 (torch-ema + torchmetrics + mace-torch + e3nn, `--no-deps` throughout): 4 GB overlay, 591 MB content
+
+**AMD's newer ROCm-PyTorch packaging (ROCm 7.14+) ships `_rocm_sdk_libraries`/`_rocm_sdk_core` — avoid even with `--no-deps`.**
+
+Newer `--extra-index-url https://download.pytorch.org/whl/rocm7.14`-style indices split torch into device-specific shim packages (`amd-torch-device-gfx942`, `amd-torch-device-gfx950`) plus shared `_rocm_sdk_libraries`/`_rocm_sdk_core` packages bundling MIOpen kernel DBs for *every* gfx target (~16 GB combined). Any `pip install <pkg-that-loosely-depends-on-torch>` against that index — even one you intend to install with `--no-deps` — can still transitively resolve these if the invocation touches the index at all (e.g. installing a second package without `--no-deps` in the same session). Symptom: overlay staging dir balloons past its budget and `tar`/`cp` into the overlay fails with "No space left on device" well before the real payload should be anywhere near full.
+
+Fix: never pass `--extra-index-url .../whl/rocm7.14+` for pure-Python packages that merely *list* torch as a dependency (torch-ema, torchmetrics, mace-torch, e3nn, ...) — install those with `--no-deps` against the default PyPI index only, and add explicit non-torch deps (`lightning-utilities`, `packaging`, etc.) by name. As defense-in-depth, add `_rocm_sdk_libraries`, `_rocm_sdk_core`, `cuda`, and `amd_torch_device-*`/`amd-torch-device-*` to the strip list alongside `torch/torchvision/torchaudio/torchgen/functorch/nvidia/triton`.
+
+**`pip install --target` + multi-package namespace families (e.g. LangGraph): install the whole family in one invocation, not sequentially.**
+
+`langgraph`'s `cache`/`checkpoint`/`store` submodules are contributed by the separate `langgraph-checkpoint` wheel into the same `langgraph/` namespace directory. Installing `langgraph==X` and `langgraph-checkpoint`/`langgraph-prebuilt`/`langgraph-sdk` in two separate `pip install --target` calls (even back-to-back in the same shell) can silently fail to merge the namespace package — the dist-info metadata lands, but the actual submodule files don't, so `from langgraph.cache.base import BaseCache` raises `ModuleNotFoundError` despite `pip show` claiming the package is installed. Fix: `rm -rf` the whole family's dirs/dist-infos and reinstall all of them together in one `pip install --target ... pkg1 pkg2 pkg3` call. Same risk applies to any other namespace-package family (check for `Requires:`/cross-referencing submodules via `pip show` before assuming a `--target` install is complete).
+
 
 ## Local cluster config
 
@@ -355,6 +367,31 @@ setup_ddp (hydragnn/utils/distributed/distributed.py:254)
 3. **Print the verify info on rank 0 from the launching shell only**, never from a python that imports mpi4py-bearing modules.
 
 This bit us once on the HydraGNN perf-analysis recipe. Watch for it whenever you add `python3 -c "..."` scaffolding around an `srun` that uses `--mpi=pmix`.
+
+## MPI launcher exit code is not always a success signal — check the job's own output
+
+Some HPC MPI installs are **debug builds** that exit nonzero even after a
+fully successful run. Confirmed on OLCF Lux: Open MPI 5.0.10 (the one
+providing `qe/develop_omp5_76omp-lux-tuned`'s multi-node launch path) exits
+**134** after Quantum ESPRESSO's `pw.x` prints `"JOB DONE."` and completes
+correctly — matching a real 2-node AUSURF112 benchmark against the reference
+energy.
+
+Any downstream code that gates success/convergence on `return_code == 0`
+will silently misreport every successful run on such a cluster as failed.
+This actually happened here: `matsim-agents`' `qe.py` `_parse_pw_out`
+required `return_code == 0 AND "JOB DONE." in tail` to mark a QE run
+converged, so every real QE success on Lux was reported as
+`converged=False` until fixed.
+
+**Fix pattern:** derive success from the job's own printed completion
+marker (e.g. `"JOB DONE."`, a trainer's final checkpoint line, etc.), not
+the launcher's exit code. Still record the raw exit code on the result for
+diagnostics — just don't let it gate correctness. Check this on any new
+cluster/module combination before trusting `$?`/`return_code` anywhere in a
+success check, especially for QE, VASP, or other MPI-launched scientific
+codes wrapped in `srun`/`mpiexec` on a module stack you haven't profiled
+before.
 
 ---
 
@@ -729,3 +766,15 @@ A `status: blocked` lever in one model's `lever_catalog.yaml` is evidence about 
 **Case study (TunableOp, 2026-06-13):** HydraGNN MLIP marked `tunable_op_*` as `blocked` because all 16 GPUs hit `Memory access fault by GPU node-N` during hipBLASLt autotuning (perf-analysis SKILL #8/#15) — a real, validated failure for that workload (MACE double-backward shapes, full 16-GPU distributed tuning). The verdict was carried into ORBIT-2's catalog as a precaution. A cheap isolated probe (single GPU, ~2 min, `earth_science/models/ORBIT-2/perf-runs/tunableop-probe/`, jobs 10595/10596) **disproved it for ORBIT-2**: `PYTORCH_TUNABLEOP_TUNING=1` over 17 GEMMs — including the large-M bf16 `mm`/`F.linear`(TN+bias) class the sbatch comment claims faults — tuned cleanly with **0 memory faults** and wrote a valid `tunableop_results.csv`. All gfx950 Tensile logic libs are present in the container (`/opt/rocm/lib/{hipblaslt,rocblas}/library`, 439+156 gfx950 files) — **no missing prerequisites**. ORBIT-2's lever is now `experimental` (perf-analysis SKILL #28).
 
 **Rule for any model:** before trusting an inherited `blocked` verdict for a compute/BLAS-side lever (`tunable_op_*`, `torch_compile_*`, precision), run the smallest possible isolated probe on this exact stack first. Reserve `blocked` for failures *you* reproduced on *this* model. Probe template: 1-GPU `srun … apptainer exec … bash -c "source /opt/venv/bin/activate && python3 probe.py"` with the feature's env vars set. Note: `torch.cuda.tunable.write_file()` does not exist in PyTorch 2.10 — the cache auto-writes on process exit; use `set_filename()` + `get_results()`.
+
+## Lux: multi-rank QE/Open MPI launch settings (2026-12-04)
+- `OMP_PLACES` + `OMP_PROC_BIND` (or an unset `OMP_NUM_THREADS`) made 4-rank offloaded `pw.x` 9-12x slower; use `OMP_NUM_THREADS=1` with both unset.
+- 16 ranks on one node hang under UCC collectives; export `OMPI_MCA_coll_ucc_enable=0` (a login shell already has it from the OLCF site file, jobs may not).
+- Threads > 1 (W-alloy 128 atoms, 2026-12-04): need `srun -c <threads> --cpu-bind=cores` with `OMP_PLACES`/`OMP_PROC_BIND` still UNSET (`--cpu-bind=none` lets all ranks' threads share one floating mask). The host-side force/stress tail was 37 min at 1 thread and 8-10 min at 8-16; total 65 -> 27-28 min, results identical (each config run once). Small cases (phosphorene) stay at 1 thread. `lux_srun_pw` has the `SRUN_CPU_BIND` hook.
+- Details and tables: `material_science/models/matsim-agents/recipes/e3-qe-lux/QE-LAUNCH-FIX.md`.
+
+## matsim-agents torch container overlay (Lux, 2026-12-04)
+- Build with `material_science/models/matsim-agents/recipes/w-alloy-lux/build-torch-overlay.sh` (pull on a login node into project scratch, `APPTAINER_CACHEDIR`/`APPTAINER_TMPDIR` off NFS home; 7.14.1 image = 19.6 GB SIF, ~40 min).
+- An import check of the top-level package is not enough: verify `from matsim_agents.cli import app` (the engine imports `click` without declaring it; recent `typer` no longer installs it).
+- A `pip --target` overlay from the engine's declared deps is ~1.1 GB and pulls no torch when no declared dep needs it and no ROCm index is passed.
+- HydraGNN on top (`build-hydragnn-overlay.sh`): the image has no `rocm[devel]` SDK, so torch-scatter/-sparse/-cluster cannot be compiled (a pure-torch `torch_scatter` shim covers HydraGNN's `scatter`/`scatter_add`); mpi4py 4.1 needs `MPI4PY_LIBMPI` and a libmpi (PyPI `mpich` via `pip --prefix`, not `--target`); torch-dependent packages (`opt_einsum_fx`, e3nn, torch-ema, torchmetrics) must be `--no-deps` or pip pulls the CUDA torch stack and fills the overlay. Details: `recipes/w-alloy-lux/torch-container.md`.

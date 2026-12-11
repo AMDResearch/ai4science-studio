@@ -1,0 +1,95 @@
+# OLCF Lux port of campaign.yaml (same physics and cutoffs as the engine pin 55aa12ef, ORNL main after #159); only site and SCF-stability
+# fields differ: campaign_id, mixing_beta, slurm block, pseudo-dir comment).
+# Production 1,024-atom W-Ta-Cr-V-Hf-Mo QE campaign. Validated by
+# matsim_agents.workflows.full_supercell_campaign before any input is written.
+campaign_id: wtacrvhfmo-1024-lux
+parent_supercell:
+  lattice: bcc
+  conventional_repeats: [8, 8, 8]
+  expected_parent_atoms: 1024
+  lattice_parameter: 3.16
+  ordering: random
+  seed: 1
+  composition: {W: 640, Ta: 128, Cr: 64, V: 96, Hf: 32, Mo: 64}
+numerical_qualification:
+  require_full_parent_supercell: true
+  prohibit_smaller_cell_substitution: true
+# Every listed element is tried nonmagnetic, ferromagnetic and antiferromagnetic (two-sublattice
+# collinear) in the parent and in each defect cell; the lowest converged energy per structure
+# is its reference. Starting values only: DFT decides the final moments. 0.1 matches the Frontier
+# Cr smearing scans (examples/qe_convergence/frontier_cr_magnetic.yaml).
+magnetism:
+  elements:
+    Cr: {moment_muB: 1.0, qe_starting_magnetization: 0.1}
+defects:
+  vacancy_site: 0
+  interstitial_site: 0
+  interstitial_species: W
+  interstitial_site_type: octahedral
+  frenkel_site: 5
+  frenkel_anchor: 40
+  divacancy_site: 0
+  divacancy_shell: 1
+qe:
+  # pslibrary 1.0.0 PBE PAW, downloaded 2026-11-24; checksums in SHA256SUMS next to the files.
+  # Lux copy: stage with deployments/lux/setup/stage-pseudopotentials-lux.sh into a Lux project-space
+  # directory, then export MATSIM_PSEUDO_DIR. Hashes must match deployments/common/pseudopotentials/pslibrary-1.0.0-pbe-paw.yaml.
+  # Retrieve: curl -sfS -O https://pseudopotentials.quantum-espresso.org/upf_files/<file>
+  # then `sha256sum -c SHA256SUMS`. Provenance in SOURCE.txt (see docs/radiation-damage-status.md).
+  pseudo_dir: ${MATSIM_PSEUDO_DIR}
+  pseudopotentials:
+    W: W.pbe-spn-kjpaw_psl.1.0.0.UPF
+    Ta: Ta.pbe-spn-kjpaw_psl.1.0.0.UPF
+    Cr: Cr.pbe-spn-kjpaw_psl.1.0.0.UPF
+    V: V.pbe-spnl-kjpaw_psl.1.0.0.UPF
+    Hf: Hf.pbe-spn-kjpaw_psl.1.0.0.UPF
+    Mo: Mo.pbe-spn-kjpaw_psl.1.0.0.UPF
+    # Transmutation products and gas species for the radiation campaign.
+    Re: Re.pbe-spn-kjpaw_psl.1.0.0.UPF
+    Os: Os.pbe-spn-kjpaw_psl.1.0.0.UPF
+    H: H.pbe-kjpaw_psl.1.0.0.UPF
+    He: He.pbe-kjpaw_psl.1.0.0.UPF
+  # Cutoff classes, kept apart on purpose:
+  #  1. Pseudopotential-recommended minima (UPF headers, this library): wfc max 53.8 Ry (Os),
+  #     rho max 645 Ry (V). Enforced by backends.dft.pseudo_validation; below these is rejected.
+  #  2. Owner decision (2026-12-05), for every campaign calculation, labels and this 1,024-site
+  #     production alike, not conditional on a test run (engine #143-#145, same values as the engine
+  #     examples/fusion_bcc_1024/campaign.yaml at the pin):
+  #       cutoff 180/2160 Ry. On 2-atom cells at 12x12x12, 140/1680 - 100/1200 was -1.1 to -5.4
+  #         meV/atom and up to 0.18 GPa, above the 1 meV/atom and 0.1 GPa criteria.
+  #       k-points fixed by cell size (owner decision 2026-12-05): 54-atom (3x3x3 bcc, 9.48 A) 6x6x6,
+  #         n*L 56.9 A; 1,024-atom (8x8x8 bcc, 25.28 A) 3x3x3, n*L 75.8 A. kpts below applies to every
+  #         structure of this campaign (parent and defect cells).
+  #     Evidence: engine docs/hydragnn-finetune-dataset-protocol.md ("Round-0 k-point and cutoff checks")
+  #     and examples/fusion_bcc_1024/dft-parameterization.md. conv_thr is qualified; mv 0.010 Ry stays
+  #     until the smearing scan reports.
+  # The former 100/1200 Ry (and the 80/960 Ry side of the old cutoff check) are retired. The former
+  # 51/650 Ry sat below the Os wfc recommendation and is diagnostic-only; the former 60/720 Ry, 2x2x2,
+  # degauss 0.02, conv_thr 1e-6 pre-dated the scans. conv_thr 1e-7 is retired in favor of 1e-9.
+  ecutwfc_ry: 180.0
+  ecutrho_ry: 2160.0
+  smearing: mv
+  degauss_ry: 0.010
+  kpts: [3, 3, 3]
+  conv_thr_ry: 1.0e-9   # owner decision 2026-12-06: tighter than the former 1e-7
+  # 0.1 (not 0.2): GPU pw.x on large metallic cells on Lux needed beta 0.1 (+ mixing_ndim 12). campaign.yaml selects the
+  # engine profile hard-metal-conservative (same beta, plus mixing_ndim 12), which is consistent with this value; without a
+  # profile prepare-walloy-lux.sh falls back to apply_scf_overrides.py.
+  mixing_beta: 0.1
+  neb_images: 5
+slurm:
+  # Metadata only (the code never submits). The real account is always passed on the sbatch command line.
+  account: ven136          # or csc709
+  qos: normal              # the only QoS seen via sacctmgr for this user; re-check before submitting
+  partition: batch         # the only Lux partition seen via sinfo (24 h limit); re-check
+  nodes: 16                # 1,024-atom cells, pristine or defected: 16 nodes / 128 GPU ranks (owner, 2026-12-08)
+  walltime: "12:00:00"
+  job_name: qe-1024-lux
+  max_concurrent_jobs: 1
+transmutation:
+  # Synthetic W -> Re/Os substitutions for the radiation campaign (counts are not an inventory).
+  host: W
+  examples:
+    - {name: Re5, products: {Re: 5}, seed: 1}
+    - {name: Re3Os2, products: {Re: 3, Os: 2}, seed: 2}
+    - {name: Re2Os1, products: {Re: 2, Os: 1}, seed: 3, with_vacancy_he: true}

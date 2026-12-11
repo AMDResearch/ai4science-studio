@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AMDResearch/ai4science-studio/schemas/campaign.schema.json",
+  "title": "AI4Science Studio campaign declaration (layered format)",
+  "description": "Declares WHICH engine campaign to run, pinned by commit, plus deployment bindings (site, LLM binding names, resource pools, stages). It never carries physics values (protocol, DFT settings, gates): those live in the engine's application/campaign files.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "engine", "site", "stages"],
+  "$defs": {
+    "envName": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "bindingName": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "stageId": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+  },
+  "properties": {
+    "schema_version": {"const": "2"},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "description": {"type": "string"},
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "commit"],
+      "properties": {
+        "repo": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "Full 40-char sha. The launcher refuses to run when the checkout at $MATSIM_AGENTS_REPO is not at this commit."},
+        "application": {"type": "string", "description": "Engine-relative path of the application file this campaign runs (selects, never overrides)."},
+        "workflow_config": {"type": "string", "description": "Engine-relative path of the engine campaign/workflow file."},
+        "scf_profile": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Name of an engine-owned SCF-solver profile (matsim_agents.backends.dft.qe_scf_profiles), selected by name only. The engine owns the values (mixing_beta, mixing_ndim, electron_maxstep) and records them; AI4Science Studio never carries or applies them. Exported to stages as AI4S_SCF_PROFILE. Omit for the engine default. The name must exist at engine.commit (an unknown name fails loudly in the engine)."}
+      }
+    },
+    "site": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Name of sites/<name>.yaml."},
+    "llm": {
+      "description": "Maps roles/stages to named site bindings. The engine at the pinned commit selects one endpoint per process via env (the `default` binding); roles/stages are rendered into the engine's `llm` resource pool as named external servers.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {"$ref": "#/$defs/bindingName"},
+        "fallback": {"$ref": "#/$defs/bindingName", "description": "Binding used once when a role's model keeps failing."},
+        "roles": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"}, "additionalProperties": {"oneOf": [{"$ref": "#/$defs/bindingName"}, {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/bindingName"}}]}},
+        "stages": {"type": "object", "propertyNames": {"$ref": "#/$defs/stageId"}, "additionalProperties": {"$ref": "#/$defs/bindingName"}}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dft": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "job_groups": {"type": "integer", "minimum": 1, "description": "Concurrent DFT job slots of nodes_per_job nodes each."},
+            "nodes_per_job": {"type": "integer", "minimum": 1},
+            "max_concurrent": {"type": "integer", "minimum": 1},
+            "ranks_per_device": {"type": "integer", "minimum": 1},
+            "threads_per_rank": {"type": "integer", "minimum": 1}
+          }
+        },
+        "mlip": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "gpus": {"type": "integer", "minimum": 1, "description": "MLIP relaxation workers (one per GPU) on the driver node."},
+            "max_concurrent": {"type": "integer", "minimum": 1},
+            "gpus_env": {"type": "array", "items": {"$ref": "#/$defs/envName"}, "description": "Engine/script env vars that receive the gpus value (e.g. MATSIM_E3_GPUS_PER_NODE)."},
+            "shares_nodes_with": {"type": "array", "items": {"enum": ["dft", "train"]}, "uniqueItems": true}
+          }
+        },
+        "train": {
+          "description": "Training pool (engine pool `training`): one fine-tune process, e.g. the built-in HydraGNN fine-tuner (needs exactly 1 device unless the engine al.yaml sets trainer.train_launcher). Used only when the engine's trainer.enabled is true.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "gpus": {"type": "integer", "minimum": 1},
+            "nodes": {"type": "integer", "minimum": 1, "description": "Nodes of a dedicated (non-shared) training pool; default 1."},
+            "shares_nodes_with": {"type": "array", "items": {"enum": ["mlip", "dft"]}, "uniqueItems": true, "description": "Must be present (possibly []) when enabled; mlip sharing must also be declared on resources.mlip."}
+          }
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_node_hours"],
+      "properties": {
+        "max_node_hours": {"const": 50000}
+      }
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "admission": {"type": "object", "additionalProperties": false,
+          "properties": {"max_jobs": {"type": "integer", "minimum": 1}, "max_nodes": {"type": "integer", "minimum": 1},
+                         "max_llm_calls": {"type": "integer", "minimum": 1},
+                         "max_llm_calls_per_model": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}}},
+        "cycle_shared_stages": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stageId"}},
+        "resubmit_states": {"type": "array", "items": {"type": "string"}},
+        "max_resubmits": {"type": "integer", "minimum": 0},
+        "mlip_stage_job": {"type": "object", "additionalProperties": false,
+          "properties": {"nodes": {"type": "integer", "minimum": 1}, "walltime": {"type": "string"}, "time_min": {"type": "string"}}},
+        "max_concurrent_per_task": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+          "additionalProperties": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "active_learning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["temperature_sweep", "agents_per_temperature", "structures_per_agent", "structure_tiers", "structures_per_tier", "dft_labels_per_tier", "max_concurrent_temperatures", "hpo_agents", "max_concurrent_llm_agents", "large_tier_label_floor", "execution"],
+      "properties": {
+        "temperature_sweep": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["minimum_C", "maximum_C", "replicas"],
+          "properties": {
+            "minimum_C": {"type": "number"},
+            "maximum_C": {"type": "number"},
+            "replicas": {"type": "integer", "minimum": 1}
+          }
+        },
+        "agents_per_temperature": {"type": "integer", "minimum": 1},
+        "structures_per_agent": {"type": "integer", "minimum": 1},
+        "structure_tiers": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": [54, 128, 250, 432, 1024]}},
+        "structures_per_tier": {"type": "object", "propertyNames": {"enum": ["54", "128", "250", "432", "1024"]}, "additionalProperties": {"type": "integer", "minimum": 1}, "description": "Starting structures per agent at each cell size; must sum to structures_per_agent and shrink as the cell grows (pyramid)."},
+        "dft_labels_per_tier": {"type": "object", "propertyNames": {"enum": ["54", "128", "250", "432", "1024"]}, "additionalProperties": {"type": "integer", "minimum": 1}, "description": "DFT-label cap per agent per cycle at each cell size; shrinks as the cell grows (pyramid)."},
+        "max_concurrent_temperatures": {"type": "integer", "minimum": 1},
+        "hpo_agents": {"type": "integer", "minimum": 1},
+        "max_concurrent_llm_agents": {"type": "integer", "minimum": 1, "description": "Shard LLM agents in flight at once; cap it at the MAG rate limit."},
+        "hypotheses_per_cycle": {"type": "integer", "minimum": 1, "description": "Composition hypotheses per cycle; each is a full campaign branch."},
+        "max_hypothesis_cycles": {"type": "integer", "minimum": 1, "description": "Hard limit on full-campaign hypothesis cycles."},
+        "max_concurrent_hypotheses": {"type": "integer", "minimum": 1, "description": "Hypothesis branches advanced at once."},
+        "large_tier_label_floor": {"type": "integer", "minimum": 0, "description": "Minimum 1,024-atom labels per shard per cycle (pillar P11)."},
+        "execution": {"enum": ["automatic"]},
+        "pilots": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["per_tier"],
+          "description": "AL pilot pools: per cell size, pilots x nodes x minutes; their node-hours must equal the active_learning stage node_hours.",
+          "properties": {
+            "claim_stale_s": {"type": "integer", "minimum": 60},
+            "shard_retries": {"type": "integer", "minimum": 0},
+            "per_tier": {"type": "object", "propertyNames": {"enum": ["54", "128", "250", "432", "1024"]},
+                         "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["pilots", "nodes", "minutes"],
+                                                  "properties": {"pilots": {"type": "integer", "minimum": 1}, "nodes": {"type": "integer", "minimum": 1}, "minutes": {"type": "integer", "minimum": 1, "maximum": 1440}}}}
+          }
+        },
+        "full_al_branches": {"type": "integer", "minimum": 1, "description": "Hypothesis branches per cycle that run their own active learning."},
+        "label_source": {"type": "string", "pattern": "^H[0-9]{2}$", "description": "Branch whose AL labels the other branches of a cycle reuse."}
+      }
+    },
+    "execution_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow_unqualified_mlip": {"type": "boolean", "default": false}
+      }
+    },
+    "inputs": {
+      "description": "Environment variables the run needs (names only, never values). Secrets are named here but only read from the environment.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/envName"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {"enum": ["path", "string"]},
+          "required": {"type": "boolean"},
+          "env": {"$ref": "#/$defs/envName"},
+          "default": {"type": "string", "description": "Overridable default (CLI environment wins)."},
+          "description": {"type": "string"}
+        }
+      }
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "ref", "uses"],
+        "properties": {
+          "id": {"$ref": "#/$defs/stageId"},
+          "kind": {"enum": ["task"]},
+          "ref": {"type": "string", "pattern": "^matsim-agents:[a-z0-9-]+$"},
+          "description": {"type": "string"},
+          "required_for_next": {"type": "array", "items": {"$ref": "#/$defs/stageId"}},
+          "requires_flag": {"enum": ["resources.dft.enabled"], "description": "Stage is declared but skipped unless the flag is true."},
+          "script": {"type": ["string", "null"], "description": "Studio-owned stage script (repo-relative). null = declared TODO, not yet integrated."},
+          "uses": {"type": "array", "uniqueItems": true, "items": {"enum": ["mlip", "cpu-mlip", "dft", "llm", "train"]}, "description": "Compute the stage needs. mlip = GPU MLIP workers on the driver node (needs resources.mlip.gpus > 0); cpu-mlip = MLIP on CPU; dft = QE pool (stage must be gated by resources.dft.enabled); train = training pool (needs resources.train.enabled and gpus > 0); llm = hosted LLM binding. Empty = CPU/no-LLM work."},
+          "mode": {"enum": ["login", "sbatch", "wrapper"], "description": "login = run the script on a login node; sbatch = the launcher builds an sbatch for the script; wrapper = the script submits for itself (launcher passes SUBMIT=1 only with --submit). Default: sbatch if compute else login."},
+          "blocked": {"type": "string", "description": "Declared blocker (with date/evidence). The launcher refuses the stage (exit 5) and prints this."},
+          "optional": {"type": "boolean", "description": "Pre-step outside the required_for_next chain."},
+          "compute": {"type": "boolean", "description": "True when the stage needs compute nodes (sbatch); false for login-node work."},
+          "walltime": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$"},
+          "needs_approval": {"type": "boolean"},
+          "outside_envelope": {"type": "boolean", "description": "The campaign budget envelope never covers this stage: each run needs its own signed approval (single runs of hundreds of node-hours)."},
+          "as_job": {"type": "boolean", "description": "Run a login-mode stage as its own 1-node Slurm job (walltime from the stage)."},
+          "slurm_jobs": {"type": "integer", "minimum": 1, "description": "Slurm jobs one execute-mode run submits; the envelope per_job cap applies to each."},
+          "node_hours": {"type": "number", "exclusiveMinimum": 0, "description": "Node-hours one execute-mode run of the stage reserves from the budget envelope. Without it the envelope cannot cover the stage."},
+          "mlip_backend": {"enum": ["hydragnn", "mace", "uma"], "description": "MLIP backend the stage uses. Lets site overlays that belong to one backend (e.g. the MACE overlay) be skipped when no active mlip stage needs them. Omitted = unknown, assumed to need every overlay."},
+          "llm": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}
+        }
+      }
+    }
+  }
+}

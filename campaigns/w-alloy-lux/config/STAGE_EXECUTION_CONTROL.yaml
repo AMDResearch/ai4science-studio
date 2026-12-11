@@ -1,0 +1,56 @@
+# EXECUTION CONTROL for the w-alloy-lux campaign
+#
+# Nothing in this campaign is dispatched by a single switch. Each stage is launched by hand from its own
+# script, and the stages marked needs_approval in campaign.yaml wait for an explicit owner decision.
+#
+# What this file actually controls: only stages/material_classification.sh reads it. That script takes
+#   RUN_MODE from the environment, else stage_16_material_classification.run_mode below, else the top-level
+#   RUN_MODE below. plan and validate write inputs only; dispatch and run execute the classification (CPU).
+# No other stage reads RUN_MODE or this file. Setting RUN_MODE=dispatch does not start the DFT, AL or
+# fine-tune stages, and there is no `resume stage` command in this repo.
+#
+# How each costly stage is launched (all default to plan or print-only; see the stage header):
+#   dft_1024_scf (8)      deployments-lux/launchers/submit-qe-1024-lux.sh   (prints; SUBMIT=1 submits)
+#   defect_migration (9)  stages/defect_migration.sh
+#   active_learning (10)  stages/active_learning.sh                         (AL_* variables per run)
+#   finetune (11)         stages/finetune.sh                                (BUILD=1 builds the set;
+#                                                                            the training sbatch is printed)
+# Decisions and costs: docs/APPROVAL_DECISIONS_REQUIRED.md and docs/APPROVAL_CHECKLIST_2026-12-06.md.
+# Last reviewed: 2026-12-07
+
+RUN_MODE: plan
+
+stage_16_material_classification:
+  run_mode: null                         # null = inherit RUN_MODE above (CPU only; no approval needed)
+
+  # Reads the cascade report and cluster-dynamics result (required) and alloy_elastic's c44 (optional);
+  # exits 3 until the required ones exist. Swelling and embrittlement stay "not assessable" with the campaign's models.
+
+competing_phases:
+  # competing_phases.sh and transmutation_timeline.sh take RUN=1 (competing_phases, GPU, approval) and the environment
+  # variables documented in their headers; they do not read run_mode. Both need engine PR #164 (in engine.commit; exit 6 on an engine without it).
+  note: "plan by default; RUN=1 relaxes with the MLIP"
+transmutation_timeline:
+  note: "needs INVENTORY_JSON, SPECTRUM_KIND=hard, TIMELINE_CITATION; WRITE_DEPLETION=1 writes the depletion input"
+
+# Reference only: nothing reads the blocks below. Costs come from the campaign runbook; see the approval docs.
+stage_notes:
+
+  dft_1024_scf:                          # stage 8, needs approval
+    settings: "180/2160 Ry, k 3x3x3, mv degauss 0.010 Ry, conv_thr 1e-9, hard-metal-conservative (beta 0.1, ndim 12)"
+    cost: "16 nodes / 128 GPU ranks (owner 2026-12-08). 5a probe up to 32 node-hours (2 h); one 1,024-atom SCF 240-1,800 node-hours (15-113 h wall; 1-day partition limit, so chained jobs by checkpoint exit 75). Table: docs/APPROVAL_DECISIONS_REQUIRED.md Decision 1"
+    status: "5a probe submitted 2026-12-07: job 467354 FAILED at start (no pw.x), job 467391 TIMEOUT at 2 h on 8 nodes before SCF iteration 1 (~16 node-hours, 5a allowance spent). New 5a probe approved 2026-12-08 (up to 32 node-hours): job 470277, 16 nodes, 2 h, lrn130, engine build 2a3c7844, submitted 2026-12-08 17:06; 5b not submitted"
+
+  defect_migration:                      # stage 9, needs approval; depends on dft_1024_scf
+    cost: "stage script prepares inputs only (CPU); NEB energies are dispatched separately after approval, 10^3-10^5 node-hours, very low confidence (runbook)"
+    status: "not started"
+
+  active_learning:                       # stage 10, needs approval
+    settings: "AL_* variables per run (tier, temperature, labels); engine production AL config (PR #165); branch-7 only"
+    cost: "not estimated; one run per (tier, temperature)"
+    status: "not started; first-cycle choices are open decision 2 in the approval docs"
+
+  finetune:                              # stage 11, needs approval
+    settings: "FT_ROUNDS per run; FT_STRESS_WEIGHT 1.0 (owner, 2026-12-07); magnetic 2 plus control 0; node_sum readout"
+    cost: "1 node, about 4 h per training job"
+    status: "not started; the training job is printed, never submitted by the stage"

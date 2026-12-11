@@ -1,0 +1,49 @@
+# Layered campaign declaration (schema_version 2); see docs/campaign-layering.md.
+schema_version: "2"
+name: nb2o5-discovery
+description: >
+  Single-stage campaign running matsim-agents' three-round Nb2O5 discovery
+  smoke test. Each invocation is one run of one LLM binding (muse-spark or
+  ml4); sweep over binding and run index externally (see
+  material_science/models/matsim-agents/recipes/nb2o5-discovery/README.md)
+  to reproduce the 5-runs-per-model comparison. No LLM is provisioned: the
+  task talks to the site's hosted proxy. To switch model, set llm.default to
+  another site binding or export MATSIM_LLM_MODEL / MATSIM_VLLM_BASE_URL
+  (CLI environment wins over the binding). NOTE: not re-run at the pinned
+  upstream main commit.
+
+engine:
+  repo: ORNL/matsim-agents
+  commit: b09096cf98ca353cd41fad91d5df46834c86f76e   # upstream main, 2026-12-04 (pin bumped with W-alloy; NOT re-run at this commit)
+
+site: lux
+
+llm:
+  default: muse-spark
+
+resources:
+  dft:
+    enabled: false
+
+inputs:
+  MATSIM_AGENTS_REPO:
+    type: path
+    required: true
+    description: Path to a matsim-agents checkout at engine.commit.
+  MATSIM_VENV:
+    type: path
+    required: true
+    description: Python venv with matsim-agents' deps installed.
+  OUTPUT_DIR:
+    type: path
+    required: false
+    description: Overrides the run output directory; defaults under AI4S_OUTPUT_DIR.
+
+stages:
+  - id: nb2o5_discovery
+    kind: task
+    ref: "matsim-agents:nb2o5-discovery"
+    required_for_next: []
+    script: material_science/models/matsim-agents/examples/run_nb2o5_discovery.sh
+    uses: [cpu-mlip, llm]
+    compute: false

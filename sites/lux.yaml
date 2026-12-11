@@ -1,0 +1,136 @@
+# Site overlay: OLCF Lux (AMD MI355X, ROCm, Slurm, Apptainer).
+# Reusable by every campaign (`site: lux`). Deployment details only: no physics
+# values, no literal Slurm account, no API keys. See docs/campaign-layering.md.
+schema_version: "1"
+name: lux
+description: OLCF Lux, 8x MI355X per node, Slurm partition batch, Apptainer --rocm.
+
+scheduler:
+  type: slurm
+  partition: batch
+  gpus_per_node: 8
+  exclusive: true
+  # The account is a per-job parameter: the launcher prints `sbatch -A "$ACCOUNT"`.
+  # Never hard-code it in a script. Default csc709 (user decision 2026-12-04): ven136
+  # Lustre is degraded (minutes per metadata op, 2026-12) and csc709 is healthy. Switch
+  # back per job with ACCOUNT=ven136. lrn130 is the LRN W-alloy project account (set ACCOUNT=lrn130
+  # explicitly). Only the allowed values are accepted.
+  account:
+    param: ACCOUNT
+    default: csc709
+    allowed: [ven136, csc709, lrn130]
+
+# Rendered into the engine's resources `geometry:` block (upstream has no Lux
+# preset). cores_per_node (128, matches the Lux launcher docs) and device_memory_gb are UNVERIFIED estimates (set
+# verified: false); confirm with `scontrol show node` / `rocm-smi` on a compute node.
+node_geometry:
+  vendor: rocm
+  devices_per_node: 8
+  cores_per_node: 128
+  device_memory_gb: 288
+  device_unit: gpu
+  launcher: srun
+  verified: false
+
+containers:
+  runtime: apptainer
+  flags: ["--rocm"]          # never --nv on AMD
+  # Image: pulled on a login node when the SIF is missing (never during a dry run).
+  # Preferred = the image used for E3 (public on Docker Hub, ~20 GB); fallback = the
+  # validated ROCm 7.2.2 image, used only if the preferred pull fails.
+  image:
+    env: MATSIM_IMAGE_REF
+    default: "docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0"
+  fallback_image:
+    env: MATSIM_FALLBACK_IMAGE
+    default: "docker://rocm/pytorch:rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0"
+  # Where SIFs are cached. Without MATSIM_SITE_ROOT or AI4S_IMAGE_CACHE this is a per-user
+  # path under $HOME; a ~20 GB image can exceed a home quota, so prefer setting
+  # AI4S_IMAGE_CACHE (or MATSIM_SITE_ROOT) to project or scratch space.
+  cache_dir:
+    env: AI4S_IMAGE_CACHE
+    default: "${MATSIM_SITE_ROOT:-${HOME}/.cache/ai4s}/images"
+  # Set MATSIM_SIF to use an existing image anywhere.
+  sif:
+    env: MATSIM_SIF
+    default: "${AI4S_IMAGE_CACHE:-${MATSIM_SITE_ROOT:-${HOME}/.cache/ai4s}/images}/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif"
+  # Overlays are only exported/checked when a stage uses mlip or cpu-mlip.
+  overlays:
+    mace:
+      env: MATSIM_MACE_OVERLAY
+      default: "${MATSIM_SITE_ROOT}/overlays/mace-overlay.img"
+      backend: mace
+      needed_for: [mlip, cpu-mlip]
+  # srun/scontrol must be visible inside the container or placement falls back to
+  # the placeholder node name slurm-node-0 (see e3-qe-lux KNOWLEDGE-BASE 1.6).
+  host_binds: [/usr/bin/srun, /usr/bin/scontrol, /usr/lib64/slurm, /run/munge]
+  env:
+    MIOPEN_USER_DB_PATH: "/tmp/miopen-${USER}"        # node-local, not NFS
+    MIOPEN_CUSTOM_CACHE_DIR: "/tmp/miopen-${USER}"
+
+# Facts (2026-12-03): the proxy at login1:18181 lists ONLY muse-spark (ml4 is not listed there);
+# `module load qe/develop_omp5_76omp-lux-tuned` took >25 s (killed, cause unknown) while rocm/amd-llvm/openmpi
+# load in <5 s; compute stages should expect slow module loads.
+# Hosted LLMs. Studio does NOT launch them; it only declares client bindings.
+# The proxy on login1 is reachable from compute nodes by the login1 hostname
+# (not 127.0.0.1). Keys: env var MATSIM_VLLM_API_KEY, or a file named by
+# MATSIM_VLLM_KEY_FILE. Only the key length is ever printed.
+llm:
+  bindings:
+    claude-haiku-amazon:
+      description: Claude Haiku 5.5 on Amazon Bedrock through the AmSC Model Access Gateway (MAG).
+      provider: mag
+      model: claude-haiku-5-5@amazon
+      base_url:
+        env: MATSIM_MAG_BASE_URL
+        default: "https://mag.genesis.americansciencecloud.org/v1"
+      max_tokens: 32768
+      key: {env: AMSC_TOKEN}
+      verified: true      # MAG request returned OK, 2026-12-09
+    claude-opus-amazon:
+      description: Claude Opus 5.5 on Amazon Bedrock through the AmSC Model Access Gateway (MAG).
+      provider: mag
+      model: claude-opus-5-5@amazon
+      base_url:
+        env: MATSIM_MAG_BASE_URL
+        default: "https://mag.genesis.americansciencecloud.org/v1"
+      max_tokens: 32768
+      key: {env: AMSC_TOKEN}
+      verified: true      # listed by MAG /v1/models for this account, 2026-12-08
+    muse-spark:
+      description: Ignite-hosted muse-spark via the direct OpenAI-compatible API.
+      provider: vllm
+      model: muse-spark
+      base_url:
+        env: MATSIM_LLM_MUSE_SPARK_URL
+        default: "https://muse-spark.apps.ignite.olcf.ornl.gov/v1"
+      max_tokens: 32768
+      key: {env: IGNITE_TOKEN}
+      verified: false
+    ml4:
+      description: Ignite-hosted ml4, served as model id le-chonk.
+      provider: vllm
+      model:
+        env: MATSIM_LLM_ML4_MODEL
+        default: le-chonk
+      base_url:
+        env: MATSIM_LLM_ML4_URL
+        default: "https://ml4.apps.ignite.olcf.ornl.gov/v1"
+      max_tokens: 4096
+      key: {env: IGNITE_TOKEN}
+      verified: true      # 2026-12-09: /v1/models lists le-chonk with IGNITE_TOKEN (the same key as muse-spark)
+    # Generic binding for any OpenAI-compatible endpoint (your own vLLM, another site's proxy).
+    # Select at run time: MATSIM_LLM_BINDING=custom. Base URL and model have NO defaults and are
+    # required when selected. Model-agnostic env names on purpose.
+    custom:
+      description: Bring-your-own OpenAI-compatible endpoint (env-configured; selected with MATSIM_LLM_BINDING=custom).
+      provider: vllm
+      model:
+        env: MATSIM_LLM_MODEL
+      base_url:
+        env: MATSIM_LLM_BASE_URL
+      max_tokens:
+        env: MATSIM_LLM_MAX_TOKENS
+        default: "8192"
+      key: {env: MATSIM_VLLM_API_KEY, file_env: MATSIM_VLLM_KEY_FILE}
+      verified: false

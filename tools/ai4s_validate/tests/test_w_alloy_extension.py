@@ -1,0 +1,797 @@
+"""Static checks for the w-alloy-lux stage 3-7 extension (nothing here runs the engine)."""
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[3]
+CAMP = ROOT / "campaigns" / "w-alloy-lux"
+NEW = ["host_properties", "alloy_sro_mc", "finite_temperature", "cascades", "defect_catalog", "defect_neb_mlip", "kmc"]
+
+
+def _stages():
+    return {s["id"]: s for s in yaml.safe_load((CAMP / "campaign.yaml").read_text())["stages"]}
+
+
+def test_new_stages_declared_with_executable_scripts():
+    stages = _stages()
+    for sid in NEW:
+        assert sid in stages
+        script = ROOT / stages[sid]["script"]
+        assert script.is_file() and script.stat().st_mode & 0o111
+
+
+def test_chain_references_existing_stages():
+    stages = _stages()
+    for sid in NEW:
+        for nxt in stages[sid]["required_for_next"]:
+            assert nxt in stages
+    assert stages["host_properties"]["required_for_next"] == ["alloy_sro_mc", "finite_temperature"]
+
+
+def test_dft_flag_is_boolean_and_compute_stages_need_approval():
+    # resources.dft.enabled is a user decision (off/on 2026-12-04); only its type is checked here.
+    c = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    assert isinstance(c["resources"]["dft"]["enabled"], bool)
+    for sid in NEW:
+        s = _stages()[sid]
+        if s["compute"]:
+            assert s.get("needs_approval") is True
+
+
+FIX = Path(__file__).parent / "fixtures" / "engine_w_properties"   # built from the engine's own result models, see gen_engine_fixtures.py
+
+
+def _host_dir(tmp_path):
+    d = tmp_path / "host" / "W"
+    d.mkdir(parents=True)
+    for f in FIX.glob("*.json"):
+        (d / f.name).write_text(f.read_text())
+    return d
+
+
+def test_fixture_uses_engine_stage_file_names():
+    assert {f.stem for f in FIX.glob("*.json")} >= {
+        "equilibrium", "phonons", "surface_110", "surface_100", "stacking_fault_gsf_110_111",
+        "grain_boundary_sigma5_310", "diffusion_dumbbell", "alloy"}
+
+
+def test_literature_checker_reads_real_engine_files(tmp_path):
+    d = _host_dir(tmp_path)
+    r = subprocess.run([sys.executable, str(CAMP / "stages" / "check_w_literature.py"), str(d)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+    assert "NOT FOUND" not in r.stdout and "OUTSIDE" not in r.stdout
+    assert "alpha(300K): 4.5e-06" in r.stdout and "Sigma5(310) GB: 2.4" in r.stdout
+    (d / "surface_110.json").unlink()
+    r = subprocess.run([sys.executable, str(CAMP / "stages" / "check_w_literature.py"), str(d)], capture_output=True, text=True)
+    assert r.returncode == 1 and "gamma(110): NOT FOUND" in r.stdout
+
+
+def test_alloy_fit_check_flags_unqualified(tmp_path):
+    d = tmp_path / "alloy"
+    d.mkdir()
+    a = json.loads((FIX / "alloy.json").read_text())
+    (d / "alloy.json").write_text(json.dumps(a))
+    run = lambda thr: subprocess.run([sys.executable, str(CAMP / "stages" / "check_alloy_fit.py"), str(d / "alloy.json"), thr], capture_output=True, text=True)
+    ok = run("5")
+    assert ok.returncode == 0 and "multi-body" in ok.stdout
+    bad = run("2")      # fixture LOO is 2.5 meV/atom
+    assert bad.returncode == 1 and "UNQUALIFIED" in bad.stdout
+    assert json.loads((d / "alloy-qualification.json").read_text())["mc_qualified"] is False
+
+
+def test_mlip_stages_declare_backend_and_hydragnn_skips_mace_overlay():
+    stages = _stages()
+    for sid in ("host_properties", "alloy_sro_mc", "cascades", "defect_neb_mlip"):
+        assert stages[sid]["mlip_backend"] == "hydragnn"
+    sys.path.insert(0, str(ROOT / "tools"))
+    from ai4s_validate.campaign_render import summarize
+    info = summarize(CAMP / "campaign.yaml", {"HOME": "/h"}, ROOT)["container"]
+    assert info["overlays"]["mace"]["needed"] is False
+
+
+def test_overlay_needed_when_backend_unspecified_or_mace():
+    sys.path.insert(0, str(ROOT / "tools"))
+    from ai4s_validate.campaign_render import overlay_needed
+    ov = {"needed_for": ["mlip"], "backend": "mace"}
+    mk = lambda **kw: {"stages": [{"uses": ["mlip"], **kw}]}
+    assert overlay_needed(ov, mk()) and overlay_needed(ov, mk(mlip_backend="mace"))
+    assert not overlay_needed(ov, mk(mlip_backend="hydragnn"))
+
+
+def _git(repo, *a):
+    return subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _pin_run(repo, want):
+    script = f'export MATSIM_AGENTS_REPO={repo} MATSIM_PY={sys.executable} ENGINE_COMMIT={want}; source {CAMP}/stages/_common.sh; require_engine_pin; echo PIN_OK'
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+
+
+def test_pin_check_with_fake_repo(tmp_path):
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "a")
+    pin = _git(repo, "rev-parse", "HEAD")
+    r = _pin_run(repo, pin)
+    assert "PIN_OK" in r.stdout and "WARNING" not in r.stderr
+    (repo / "x.txt").write_text("x"); _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "b")
+    r = _pin_run(repo, pin)
+    assert "PIN_OK" in r.stdout and "DESCENDANT" in r.stderr
+    _git(repo, "checkout", "-q", "--orphan", "other"); _git(repo, "commit", "-q", "-m", "c", "--allow-empty")
+    r = _pin_run(repo, pin)
+    assert r.returncode == 7 and "PIN_OK" not in r.stdout
+
+
+PINNED_STAGES = ("active_learning", "defect_migration", "demo_sector_transport", "generate_inputs", "higher_level_dry_runs", "offline_checks", "pka_spectra", "radiation_inputs")
+
+
+def test_engine_pinned_stage_scripts_refuse_a_checkout_that_is_not_the_pin(tmp_path):
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "a")
+    pin = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "--orphan", "other"); _git(repo, "commit", "-q", "-m", "c", "--allow-empty")
+    env = {**os.environ, "MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable, "ENGINE_COMMIT": pin, "OUT": str(tmp_path / "out")}
+    for name in PINNED_STAGES:
+        src = (CAMP / "stages" / f"{name}.sh").read_text()
+        assert re.search(r'source "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/_common\.sh"\nrequire_engine_pin\n', src), name
+        r = subprocess.run(["bash", str(CAMP / "stages" / f"{name}.sh")], capture_output=True, text=True, env=env, cwd=tmp_path)
+        assert r.returncode == 7, (name, r.returncode, r.stderr[-400:])
+
+
+def test_demo_sector_stage_fails_with_exit_5_when_the_environments_are_missing(tmp_path):
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "a")
+    env = {**os.environ, "MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable, "ENGINE_COMMIT": _git(repo, "rev-parse", "HEAD"), "OUTPUT_DIR": str(tmp_path / "out"),
+           "HPC_BUILD_ROOT": str(tmp_path / "no-builds")}
+    r = subprocess.run(["bash", str(CAMP / "stages" / "demo_sector_transport.sh")], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert r.returncode == 5 and "CAD/DAGMC environment missing" in r.stdout, (r.returncode, r.stdout, r.stderr[-300:])
+
+
+def test_radiation_inputs_requires_the_3d_sector_spectrum_unless_the_slab_is_requested():
+    src = (CAMP / "stages" / "radiation_inputs.sh").read_text()
+    gate = '[ "${RADIATION_SPECTRUM_MODEL:-sector}" != slab ]'
+    assert src.index('[ -n "${SPECTRUM}" ]') < src.index('[ -f "${SECTOR_SPECTRUM}" ]') < src.index(gate) < src.index('[ -f "${OPENMC_ROOT}/activate.sh" ]')
+    assert "exit 3" in src[src.index(gate):src.index('[ -f "${OPENMC_ROOT}/activate.sh" ]')]
+
+
+def test_competing_phases_target_defaults_to_1024_sites(tmp_path):
+    from ase.io import read
+
+    alloy = CAMP / "config" / "alloy-sro-six-element-lux.yaml"
+    target = tmp_path / "target.extxyz"
+    result = subprocess.run([sys.executable, str(CAMP / "stages" / "build_competing_target.py"),
+                             str(alloy), str(target)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    atoms = read(target)
+    config = yaml.safe_load(alloy.read_text())
+    expected = {element: round(fraction * 1024) for element, fraction in
+                zip(config["species"], config["mc_composition"], strict=True)}
+    assert len(atoms) == 1024
+    assert dict(Counter(atoms.get_chemical_symbols())) == expected
+    assert '"${CELLS:-8}"' in (CAMP / "stages" / "competing_phases.sh").read_text()
+
+
+def test_competing_phases_target_realizes_off_grid_hypothesis(tmp_path):
+    from ase.io import read
+
+    config = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
+    config["mc_composition"] = [0.594, 0.125, 0.094, 0.094, 0.031, 0.062]
+    alloy = tmp_path / "alloy.yaml"
+    alloy.write_text(yaml.safe_dump(config))
+    target = tmp_path / "target.extxyz"
+    result = subprocess.run([sys.executable, str(CAMP / "stages" / "build_competing_target.py"),
+                             str(alloy), str(target)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    atoms = read(target)
+    assert len(atoms) == 1024
+    assert dict(Counter(atoms.get_chemical_symbols())) == {
+        "W": 608, "Ta": 128, "Cr": 96, "V": 96, "Hf": 32, "Mo": 64,
+    }
+
+
+def test_qe_curvature_probe_keeps_complete_pairs_within_magnetic_budget():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import numpy as np
+    from ase import Atoms
+
+    sys.path.insert(0, str(CAMP / "stages"))
+    from phonon_al import curvature_report, probe_candidates
+
+    atoms = Atoms("H54", positions=np.zeros((54, 3)))
+    original = SimpleNamespace(candidate_id="parent", atoms=atoms, sampling_method="md", parent_id=None)
+    from matsim_agents.workflows.active_learning.candidates import Candidate
+
+    original = Candidate(candidate_id="parent", atoms=atoms)
+    assert probe_candidates([original], remaining=2) == [original]
+    with patch("phonon_al.expand_magnetic_states") as expand, patch("phonon_al.fit_states_to_budget") as fit:
+        expand.side_effect = lambda trial, _: [SimpleNamespace(metadata={"magnetic_parent_candidate_id": c.candidate_id}) for c in trial]
+        fit.side_effect = lambda expanded, _: expanded[:2]
+        assert probe_candidates([original], remaining=3, magnetism=object()) == [original]
+        fit.side_effect = lambda expanded, _: expanded
+        selected = probe_candidates([original], remaining=3, magnetism=object())
+    assert len(selected) == 3
+    assert selected[1].atoms.positions[0, 0] == 0.01
+    assert selected[2].atoms.positions[0, 0] == -0.01
+
+    expanded = [SimpleNamespace(candidate_id=f"{c.candidate_id}-nonmagnetic", parent_id=c.parent_id,
+                                sampling_method=c.sampling_method) for c in selected]
+    results = [SimpleNamespace(converged=True, forces_eV_per_A=np.full((54, 3), force))
+               for force in (0, -0.02, 0.02)]
+    report = curvature_report(expanded, results)
+    assert report["stiffness_eV_per_A2"] == 2.0 and report["stationary_reference"]
+    assert curvature_report(expanded, results[:2] + [SimpleNamespace(converged=False, forces_eV_per_A=None)])["status"] == "incomplete"
+
+
+def test_finetune_monitor_records_exit_and_preserves_failure(tmp_path):
+    engine = tmp_path / "engine"
+    job = engine / "deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh"
+    sampler = engine / "deployments/common/qe_gpu_telemetry.py"
+    job.parent.mkdir(parents=True)
+    sampler.parent.mkdir(parents=True)
+    job.write_text("#!/bin/bash\nexit \"${TEST_EXIT_CODE:-0}\"\n")
+    sampler.write_text("import sys, time\nfrom pathlib import Path\n"
+                       "Path(sys.argv[sys.argv.index('--output') + 1]).write_text("
+                       "'sample=t1\\nGPU[0] : GPU use (%): 27\\n')\n"
+                       "time.sleep(30)\n")
+    for code in (0, 7):
+        output = tmp_path / f"model-{code}"
+        result = subprocess.run(["bash", str(CAMP / "stages/monitor_finetune.sh")],
+                                env={**os.environ, "MATSIM_AGENTS_REPO": str(engine), "FT_OUT": str(output),
+                                     "TEST_EXIT_CODE": str(code)}, capture_output=True, text=True)
+        assert result.returncode == code, result.stderr
+        records = list((output / "performance").glob("*.timing"))
+        assert len(records) == 1 and records[0].read_text().split()[2] == str(code)
+
+
+def test_performance_keeps_process_metrics_distinct(tmp_path):
+    from campaign_agents.performance import collect
+
+    seed = tmp_path / "radiation/demo-sector/seeds/seed-1.timing"
+    summary = tmp_path / "radiation/demo-sector/seeds/seed-1/transport-summary.json"
+    pka = tmp_path / "logs/spectra-pka-run.timing"
+    kmc = tmp_path / "kmc/run.timing"
+    training = tmp_path / "finetune-ensemble/models/performance/gpu-12-0.timing"
+    gpu = training.with_suffix(".log")
+    for path in (seed, summary, pka, kmc, training):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    seed.write_text("100 112 0 /tmp/openmc.log\n")
+    summary.write_text(json.dumps({"armour_nrt_dpa_per_s": 1.1e-7, "armour_nrt_dpa_per_fpy": 3.47}))
+    pka.write_text("120 125 0 /tmp/pka.log\n")
+    kmc.write_text("200 215 0 /tmp/kmc.log\n")
+    training.write_text(f"130 220 0 {gpu}\n")
+    gpu.write_text("sample=t1\nGPU[0] : GPU use (%): 27\nsample=t2\nGPU[0] : GPU use (%): 37\n")
+    rows = {row["kind"]: row for row in collect(tmp_path)["records"]}
+    assert rows["openmc_seed"]["wall_seconds"] == 12
+    assert rows["openmc_seed"]["armour_nrt_dpa_per_fpy"] == 3.47
+    assert rows["spectra_pka_run"]["wall_seconds"] == 5
+    assert rows["kmc_process"]["step"] == "run" and rows["kmc_process"]["wall_seconds"] == 15
+    assert rows["finetune_job"]["wall_seconds"] == 90
+    assert rows["finetune_job"]["gpu"]["mean_gpu_use_percent"] == 32
+    assert rows["finetune_job"]["gpu"]["samples"] == 2
+
+
+def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
+    d = _host_dir(tmp_path)
+    (d / "phonons.json").write_text(json.dumps({"n_atoms": 54, "n_imaginary": 0, "frequencies_THz": [0.0, 3.0, 5.0]}))
+    out = tmp_path / "bundle.json"
+    subprocess.run([sys.executable, str(CAMP / "stages" / "assemble_ft_bundle.py"), str(tmp_path), str(out), "300,600"], check=True)
+    b = json.loads(out.read_text())
+    assert b["schema"] == "matsim_agents.finite_temperature_bundle.v1"
+    assert len(b["entries"]) == 1 and b["entries"][0]["vibrational_frequencies_hz"] == [3e12, 5e12]
+    assert b["entries"][0]["temperature_K"] == 300.0   # one entry per element; the engine re-evaluates it at 300 and 600
+
+
+def test_every_mlip_stage_requires_the_qualified_model():
+    camp = (CAMP / "campaign.yaml").read_text()
+    gate = camp.split("- id: mlip_qualification")[1].split("\n  - id:")[0]
+    for stage in ("host_properties", "alloy_sro_mc", "cascades", "defect_neb_mlip", "cascade_tde"):
+        assert stage in gate.split("required_for_next:")[1].split("\n")[0], stage
+        text = (CAMP / "stages" / f"{stage}.sh").read_text()
+        assert "\nrequire_qualified_model" in text, stage
+    helper = (CAMP / "stages" / "_common.sh").read_text().split("require_qualified_model()")[1]
+    assert "SKIP" not in helper.upper().replace("SKIPPED", "")
+
+
+def _model_gate_run(tmp_path, body, env_extra=None, current=None):
+    """Run `body` after sourcing _common.sh against a stub engine whose verify accepts only a logdir named good."""
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True, exist_ok=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    diag = repo / "scripts" / "diagnostics"
+    diag.mkdir(parents=True, exist_ok=True)
+    (diag / "mlip_qualify.py").write_text(
+        "import sys, yaml\n"
+        "cfg = yaml.safe_load(open(sys.argv[sys.argv.index('--mlip-config') + 1]))\n"
+        "sys.exit(0 if cfg['mlip']['logdir'].endswith('/good') else 1)\n")
+    for n in ("good", "other"):
+        (tmp_path / "models" / n).mkdir(parents=True, exist_ok=True)
+    out = tmp_path / "out"
+    (out / "mlip-qualification").mkdir(parents=True, exist_ok=True)
+    (out / "mlip-qualification" / "model-qualification.json").write_text("{}")
+    (out / "mlip-qualification" / "mlip-eval.yaml").write_text(f"mlip:\n  logdir: {tmp_path}/models/good\n")
+    if current:
+        (out / "current-model.env").write_text(f"export MATSIM_HYDRAGNN_LOGDIR={tmp_path}/models/{current}\nexport MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MATSIM_")}
+    env.update({"MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable, "OUTPUT_DIR": str(out), **(env_extra or {})})
+    return subprocess.run(["bash", "-c", f"source {CAMP}/stages/_common.sh; {body}"], capture_output=True, text=True, env=env, cwd=tmp_path)
+
+
+def test_current_model_env_overrides_the_environment_unless_qualifying_a_candidate(tmp_path):
+    other = {"MATSIM_HYDRAGNN_LOGDIR": str(tmp_path / "models" / "other")}
+    r = _model_gate_run(tmp_path, 'echo "LOGDIR=${MATSIM_HYDRAGNN_LOGDIR}"', other, current="good")
+    assert f"LOGDIR={tmp_path}/models/good" in r.stdout and "ignored; using the qualified model" in r.stderr
+    r = _model_gate_run(tmp_path, 'echo "LOGDIR=${MATSIM_HYDRAGNN_LOGDIR}"', {**other, "MATSIM_QUALIFYING_CANDIDATE": "1"}, current="good")
+    assert f"LOGDIR={tmp_path}/models/other" in r.stdout and "ignored" not in r.stderr
+
+
+def test_stages_run_the_model_that_was_qualified_not_a_stale_one(tmp_path):
+    run = {"RUN": "1", "ALLOW_UNQUALIFIED_MLIP": "0"}
+    assert _model_gate_run(tmp_path, "require_qualified_model", run, current="good").returncode == 0
+    r = _model_gate_run(tmp_path, "require_qualified_model", run, current="other")
+    assert r.returncode == 8 and "not the qualified one" in r.stderr
+    r = _model_gate_run(tmp_path, "require_qualified_model", {**run, "MATSIM_HYDRAGNN_LOGDIR": str(tmp_path / "models" / "other")})
+    assert r.returncode == 8
+
+
+def test_active_learning_requires_pre_reserved_cycle_budget_and_reports_missing_inputs(tmp_path):
+    text = (CAMP / "stages" / "active_learning.sh").read_text()
+    gate = text.split('if [[ "${AL_RUN:-0}" != 1 ]]; then')[1].split("fi", 1)[1]
+    assert 'BUDGET_RESERVED:-0' in gate
+    assert 'BUDGET_NODE_HOURS:-0' in gate and ">= 1300" in gate
+    assert gate.index("BUDGET_RESERVED") < gate.index("active-learning run")
+
+
+def test_defect_migration_dispatch_requires_relaxed_endpoints_and_signed_resources(tmp_path):
+    repo = tmp_path / "eng"
+    (repo / "src" / "matsim_agents").mkdir(parents=True)
+    (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
+    _git(repo, "init", "-q"); _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "stub")
+    env = {**os.environ, "MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable,
+           "ENGINE_COMMIT": _git(repo, "rev-parse", "HEAD"), "OUTPUT_DIR": str(tmp_path / "out"),
+           "MATSIM_PSEUDO_DIR": str(tmp_path / "pseudo"), "DISPATCH": "1", "ACCOUNT": "lrn130",
+           "BUDGET_NODE_HOURS": "32", "NEB_NODES": "1", "NEB_WALLTIME": "01:00:00",
+           "BUDGET_RESERVED": "1"}
+    r = subprocess.run(["bash", str(CAMP / "stages" / "defect_migration.sh")], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert r.returncode == 5
+    assert "NEB_ENDPOINTS_RELAXED=1" in r.stderr
+
+
+def test_al_seed_generator_makes_selected_tier_and_composition(tmp_path):
+    import subprocess
+
+    repo = ROOT.parent / "matsim-agents"
+    python = repo / ".venv" / "bin" / "python"
+    selection = tmp_path / "selection.json"
+    selection.write_text('{"tier_sites":54,"temperature_K":1000}')
+    output = tmp_path / "seeds"
+    r = subprocess.run([str(python), str(CAMP / "stages" / "prepare_al_seeds.py"), str(CAMP),
+                        str(output), str(selection)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    record = json.loads((output / "seeds-t54.json").read_text())
+    assert record["realized_counts"] == {"W": 34, "Ta": 7, "Cr": 3, "V": 5, "Hf": 2, "Mo": 3}
+    assert record["temperature_K"] == 1000 and record["n_structures"] == 3
+
+
+def test_branch_composition_reaches_alloy_openmc_and_dft_configs(tmp_path):
+    comp = {"W": 0.594, "Ta": 0.125, "Cr": 0.094, "V": 0.094, "Hf": 0.031, "Mo": 0.062}
+    env = {**os.environ, "OUTPUT_DIR": str(tmp_path), "MATSIM_AGENTS_REPO": str(tmp_path), "MATSIM_PY": sys.executable,
+           "ALLOY_COMPOSITION_JSON": json.dumps(comp)}
+    env.pop("RADIATION_SPECTRUM_MODEL", None)
+    env.pop("CAMPAIGN", None)
+    r = subprocess.run(["bash", "-c", f"source {CAMP}/stages/_common.sh; echo \"model=${{RADIATION_SPECTRUM_MODEL:-sector}}\""],
+                       capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().endswith("model=sector")
+    d = tmp_path / "alloy-config"
+    sector = json.loads((d / "armour.json").read_text())
+    assert abs(sum(sector["composition"].values()) - 1) < 1e-9 and sector["density_g_cm3"] > 0
+    stage = (CAMP / "stages" / "demo_sector_transport.sh").read_text()
+    assert '"${ARMOUR[@]}"' in stage and "--armour-composition" in stage
+    assert '-z "${ALLOY_COMPOSITION_JSON:-}"' in (CAMP / "stages" / "radiation_inputs.sh").read_text()
+    alloy = yaml.safe_load((d / "alloy-sro-six-element.yaml").read_text())
+    armour = yaml.safe_load((d / "radiation-transport.yaml").read_text())["model"]["layers"][0]["components"][0]["composition"]
+    parent = yaml.safe_load((d / "campaign-lux.yaml").read_text())["parent_supercell"]["composition"]
+    mc = dict(zip(alloy["species"], alloy["mc_composition"]))
+    assert sum(parent.values()) == 1024 and parent["Cr"] == 96
+    for e in alloy["species"]:
+        assert abs(mc[e] - armour[e]) < 1e-12 and abs(mc[e] - parent[e] / 1024) < 1e-12
+    from ase.io import read
+
+    target = tmp_path / "target.extxyz"
+    built = subprocess.run([sys.executable, str(CAMP / "stages" / "build_competing_target.py"),
+                            str(d / "alloy-sro-six-element.yaml"), str(target)],
+                           capture_output=True, text=True)
+    assert built.returncode == 0, built.stderr
+    assert dict(Counter(read(target).get_chemical_symbols())) == parent
+
+
+def test_active_learning_fanout_is_a_pyramid_and_rejects_inverted_splits():
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    alloy = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
+    plan = fanout.build_plan(campaign, alloy)
+    tiers = sorted(int(t) for t in plan["structures_per_tier"])
+    for key in ("structures_per_tier", "dft_labels_per_tier"):
+        counts = [plan[key][str(t)] for t in tiers]
+        assert counts == sorted(counts, reverse=True) and counts[-1] > 0, key
+    assert plan["structure_count"] == 20 * 167 * 10
+    bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    bad["active_learning"]["structures_per_tier"] = {"54": 1, "128": 1, "250": 2, "432": 3, "1024": 3}
+    try:
+        fanout.build_plan(bad, alloy)
+    except ValueError as exc:
+        assert "pyramid" in str(exc)
+    else:
+        raise AssertionError("an inverted split was accepted")
+
+
+def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_seeds(tmp_path):
+    from ase.io import read
+
+    helper = CAMP / "stages" / "active_learning_fanout.py"
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    campaign["active_learning"].update({
+        "temperature_sweep": {"minimum_C": 1000, "maximum_C": 1000, "replicas": 1},
+        "agents_per_temperature": 2,
+        "structures_per_agent": 5,
+        "structure_tiers": [54],
+        "structures_per_tier": {54: 5},
+        "dft_labels_per_tier": {54: 20},
+    })
+    alloy = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
+    hypotheses = [
+        {"hypothesis_id": "H00", "composition": dict(zip(alloy["species"], [0.60, 0.13, 0.07, 0.10, 0.04, 0.06])),
+         "rationale": "Cr-enriched magnetic contrast", "pillars": ["P1", "P11"], "pillars_sha256": "0" * 64},
+        {"hypothesis_id": "H01", "composition": dict(zip(alloy["species"], [0.65, 0.11, 0.05, 0.10, 0.03, 0.06])),
+         "rationale": "Ta-shifted control", "pillars": ["P1", "P11"], "pillars_sha256": "1" * 64},
+    ]
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    plan = fanout.build_plan(campaign, alloy, hypotheses)
+    assert plan["temperature_count"] == 1
+    assert plan["agents_per_temperature"] == 2
+    assert plan["structure_count"] == 10
+    assert [shard["composition_hypothesis"]["hypothesis_id"] for shard in plan["shards"]] == ["H00", "H01"]
+    fanout.generate({**plan, "composition_hypotheses": hypotheses}, tmp_path, alloy)
+    assert not (tmp_path / "temperatures").exists()  # nothing is built offline
+    cfg = fanout.prepare_tier(plan, tmp_path, alloy, "T00-A000", 54, 1)
+    manifest = json.loads((tmp_path / "temperatures/T00/agents/A000/tier-54/seeds/cycle-001/seed-manifest.json").read_text())
+    frame = read(manifest["seed_paths"][0])
+    assert len(frame) == 54
+    assert all(moment == (1.4 if symbol == "Cr" else 0.0)
+               for symbol, moment in zip(frame.get_chemical_symbols(), frame.get_initial_magnetic_moments()))
+    hypothesis_info = json.loads(frame.info["composition_hypothesis_json"])
+    assert hypothesis_info["hypothesis_id"] == "H00"
+    assert cfg == tmp_path / "temperatures/T00/agents/A000/tier-54/al-run.yaml" and cfg.is_file()
+    fanout.prepare_tier(plan, tmp_path, alloy, "T00-A000", 54, 2)
+    second = json.loads((tmp_path / "temperatures/T00/agents/A000/tier-54/seeds/cycle-002/seed-manifest.json").read_text())
+    assert read(second["seed_paths"][0]).get_chemical_symbols() != frame.get_chemical_symbols()
+
+
+def test_qualification_publishes_current_model_only_after_the_record_passes():
+    text = (CAMP / "stages" / "mlip_qualification.sh").read_text()
+    assert "MATSIM_QUALIFYING_CANDIDATE=1" in text
+    assert text.index('"${record_cmd[@]}" 2>&1') < text.index("${CURRENT_MODEL_ENV}.tmp")
+
+
+def test_relaxed_defect_catalog_requires_the_qualified_model():
+    text = (CAMP / "stages" / "defect_catalog.sh").read_text()
+    relax = text.split('if [[ "${RELAX:-0}" == 1 ]]; then')[1].split("\nfi")[0]
+    assert "RUN=1 require_qualified_model" in relax
+
+
+def test_generate_inputs_defaults_the_scf_profile_from_campaign_yaml():
+    import yaml
+
+    text = (CAMP / "stages" / "generate_inputs.sh").read_text()
+    assert "AI4S_SCF_PROFILE" in text and "scf_profile" in text
+    assert text.index("export AI4S_SCF_PROFILE") < text.index('launchers/prepare-walloy-lux.sh" full')
+    assert yaml.safe_load((CAMP / "campaign.yaml").read_text())["engine"]["scf_profile"]
+
+
+def test_dft_validation_is_gated_on_the_dft_flag():
+    import yaml
+
+    doc = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    stage = next(s for s in doc["stages"] if s["id"] == "dft_validation")
+    assert stage["requires_flag"] == "resources.dft.enabled"
+
+
+def test_new_check_stages_declared_and_use_the_model_record():
+    stages = _stages()
+    for sid in ("md_thermal_expansion", "ood_committee", "cascade_tde"):
+        assert stages[sid]["uses"] == ["mlip"]
+        script = ROOT / stages[sid]["script"]
+        assert script.stat().st_mode & 0o111
+        assert "\nrequire_qualified_model" in script.read_text()
+    assert "provenance.json" in (CAMP / "stages" / "cascades.sh").read_text()
+
+
+def _start_model_run(tmp_path, model_dir):
+    env = dict(os.environ, MATSIM_AGENTS_REPO=str(tmp_path), MATSIM_PY=sys.executable, OUTPUT_DIR=str(tmp_path / "out"))
+    body = f"source {CAMP}/stages/_common.sh; STARTING_MODEL_SHA256=(\"{model_dir}:$(sha256sum {model_dir}/ft_model.pk.ref | cut -d' ' -f1)\"); require_start_model {model_dir}"
+    return subprocess.run(["bash", "-c", body], capture_output=True, text=True, env=env, cwd=tmp_path)
+
+
+def test_recorded_starting_model_is_checksum_verified(tmp_path):
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "ft_model.pk").write_bytes(b"weights")
+    (model / "ft_model.pk.ref").write_bytes(b"weights")
+    r = _start_model_run(tmp_path, model)
+    assert r.returncode == 0 and "verified" in r.stdout, r.stderr
+    (model / "ft_model.pk").write_bytes(b"edited")
+    r = _start_model_run(tmp_path, model)
+    assert r.returncode == 8 and "FAIL: starting model" in r.stderr
+
+
+def test_campaign_starting_model_inputs_match_the_recorded_checksums():
+    camp = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    common = (CAMP / "stages" / "_common.sh").read_text()
+    for name in ("FT_INIT", "FT_CONTROL_INIT"):
+        default = camp["inputs"][name]["default"]
+        assert f'"{default}:' in common, name
+    assert "STARTING_MODEL_2026-12-08.md" in camp["inputs"]["FT_INIT"]["description"]
+    assert (CAMP / "docs" / "STARTING_MODEL_2026-12-08.md").is_file()
+
+
+def test_active_learning_budget_gate_accepts_an_approval_larger_than_one_cycle(tmp_path):
+    import subprocess
+
+    text = (CAMP / "stages" / "active_learning.sh").read_text()
+    line = next(x for x in text.splitlines() if x.startswith("if [[ \"${BUDGET_RESERVED:-0}\" != 1 ]]"))
+    probe = line + " echo blocked; else echo ok; fi"
+    run = lambda h: subprocess.run(["bash", "-c", probe], env={"BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": h,
+                                                                "PATH": "/usr/bin:/bin"},
+                                   capture_output=True, text=True).stdout.strip()
+    assert [run(h) for h in ("1300", "2500.5", "1299", "")] == ["ok", "ok", "blocked", "blocked"]
+
+
+def test_pilot_pools_match_the_active_learning_reservation():
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    pools = fanout.pilot_pools(campaign, 16.5)
+    assert sum(p * n * m / 60 for _, p, n, m in pools) == 16.5
+    assert all(m <= 1440 for *_, m in pools)
+    try:
+        fanout.pilot_pools(campaign, 16.4)
+    except ValueError as exc:
+        assert "only 16.4" in str(exc)
+    else:
+        raise AssertionError("a pool larger than the reservation was accepted")
+    bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    bad["active_learning"]["pilots"]["per_tier"]["54"]["minutes"] = 1440
+    try:
+        fanout.pilot_pools(bad, 10000)
+    except ValueError as exc:
+        assert "declares 16.5" in str(exc)
+    else:
+        raise AssertionError("pools that disagree with the stage node_hours were accepted")
+
+
+def test_campaign_fits_the_budget_with_every_branch_running_its_own_al():
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    al = campaign["active_learning"]
+    stages = {s["id"]: s for s in campaign["stages"]}
+    assert "full_al_branches" not in al and "label_source" not in al
+    per_branch = sum(float(s.get("node_hours") or 0) for s in stages.values() if not s.get("outside_envelope"))
+    branches, cycles = int(al["hypotheses_per_cycle"]), int(al["max_hypothesis_cycles"])
+    assert cycles * branches * per_branch <= float(campaign["budget"]["max_node_hours"])
+    assert cycles * branches * float(stages["active_learning"]["node_hours"]) <= 16000  # envelope per_scope cap
+
+
+def test_coordinator_execute_flags_reach_the_fanout_and_hpo():
+    fan = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
+    assert '"${AL_RUN:-0}" == 1 ]] && MODE=submit' in fan
+    assert "--pilot-pools" in fan and "AL_PILOTS" not in fan
+    hpo_sh = (CAMP / "stages" / "hpo.sh").read_text()
+    assert '"${RUN:-0}" != 1 ]] && HPO_MODE=plan' in hpo_sh
+
+
+def test_driver_stops_instead_of_requeueing_forever():
+    drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
+    assert "hypotheses-status" in drv and "DRIVER_MAX_REQUEUES" in drv and "DRIVER_IDLE_TICKS" in drv
+    assert "matsim-agents-pin-" in drv and 'rev-parse HEAD' in drv
+    assert "--no-llm" in drv and "SLURM_JOB_ID:-" in drv  # login-node driver; no LLM from compute nodes
+    assert "== 10" not in drv and "latest == 3" not in drv
+
+
+def test_collected_labels_are_accepted_by_the_engine_builder(tmp_path):
+    import importlib.util
+
+    import pytest
+    from ase import Atoms
+    from ase.calculators.singlepoint import SinglePointCalculator
+    from ase.io import write
+
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    run = tmp_path / "temperatures" / "T00" / "agents" / "A00" / "tier-54" / "run"
+    run.mkdir(parents=True)
+    atoms = Atoms("W2", positions=[[0, 0, 0], [1.6, 1.6, 1.6]], cell=[3.2] * 3, pbc=True)
+    atoms.calc = SinglePointCalculator(atoms, energy=-1.0, forces=[[0, 0, 0]] * 2)
+    write(run / "dataset.extxyz", [atoms, atoms], format="extxyz")
+    plan = {"shards": [{"shard_id": "T00-A000", "tiers": [{"tier_sites": 54, "run_dir": str(run.relative_to(tmp_path))}]}]}
+    result = fanout.collect_labels(plan, tmp_path, tmp_path / "al-labels")
+    assert result["frames"] == 2
+    engine = os.environ.get("MATSIM_AGENTS_REPO")
+    builder = Path(engine or "") / "scripts" / "datasets" / "finetune_training_set.py"
+    if not builder.is_file():
+        pytest.skip("MATSIM_AGENTS_REPO not set")
+    spec = importlib.util.spec_from_file_location("fts", builder)
+    fts = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fts)
+    frames = fts.load_rounds([(tmp_path / "al-labels" / "labelled.extxyz", tmp_path / "al-labels" / "manifest.json")])
+    assert len(frames) == 2
+
+
+def _run_pilot_claims(tmp_path, stale_s, retries, prepare):
+    import subprocess
+
+    fan = tmp_path / "fanout"
+    (fan / "claims").mkdir(parents=True)
+    (fan / "fanout-plan.json").write_text(json.dumps({"shards": [{}, {}], "agents_per_temperature": 10}))
+    prepare(fan)
+    text = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
+    body = text.split("  pilot)\n", 1)[1].split("\n    ;;\n", 1)[0]
+    worker = tmp_path / "worker.sh"
+    worker.write_text("#!/usr/bin/env bash\nexit 0\n")
+    worker.chmod(0o755)
+    script = tmp_path / "pilot.sh"
+    script.write_text("#!/usr/bin/env bash\nset -uo pipefail\nBASH_SOURCE_OVERRIDE=1\n"
+                      + body.replace('"${BASH_SOURCE[0]}"', f'"{worker}"').replace("sleep 300", "sleep 3600") + "\n")
+    env = {"PATH": "/usr/bin:/bin", "AL_TIER": "54", "AL_FANOUT_DIR": str(fan), "MATSIM_PY": sys.executable,
+           "AL_CLAIM_STALE_S": str(stale_s), "AL_SHARD_RETRIES": str(retries)}
+    subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=60)
+    return fan
+
+
+def test_pilot_reclaims_stale_shards_and_marks_done(tmp_path):
+    def stale(fan):
+        claim = fan / "claims" / "t54-1"
+        claim.mkdir()
+        (claim / "heartbeat").touch()
+        os.utime(claim / "heartbeat", (0, 0))
+        (claim / "attempts").write_text("1\n")
+
+    fan = _run_pilot_claims(tmp_path, stale_s=60, retries=1, prepare=stale)
+    assert (fan / "claims" / "t54-0" / "done").is_file()
+    assert (fan / "claims" / "t54-1" / "done").is_file()
+
+
+def test_pilot_skips_live_claims_and_exhausted_retries(tmp_path):
+    def live(fan):
+        for i, attempts in ((0, "1"), (1, "2")):
+            claim = fan / "claims" / f"t54-{i}"
+            claim.mkdir()
+            (claim / "attempts").write_text(attempts + "\n")
+            (claim / "heartbeat").touch()
+            if i == 1:
+                os.utime(claim / "heartbeat", (0, 0))
+
+    fan = _run_pilot_claims(tmp_path, stale_s=60, retries=1, prepare=live)
+    assert not (fan / "claims" / "t54-0" / "done").exists()
+    assert not (fan / "claims" / "t54-1" / "done").exists()
+
+
+def test_session_claims_block_other_owners(tmp_path):
+    import subprocess
+
+    sh = Path(__file__).resolve().parents[3] / "tools" / "hpc" / "session_claim.sh"
+    env = {"PATH": "/usr/bin:/bin", "SESSION_CLAIMS_DIR": str(tmp_path / "claims")}
+    target = tmp_path / "file.yaml"
+    run = lambda *a: subprocess.run(["bash", str(sh), *a], env=env, capture_output=True, text=True)
+    assert run("claim", "agent-a", str(target)).returncode == 0
+    assert run("claim", "agent-b", str(target)).returncode == 1
+    assert "agent-a" in run("check", str(target)).stdout
+    assert run("release", "agent-a", str(target)).returncode == 0
+    assert run("check", str(target)).returncode == 0
+
+
+def _sh(*args, env=None):
+    import subprocess
+    return subprocess.run(["bash", *map(str, args)], capture_output=True, text=True, timeout=60,
+                          env={"PATH": "/usr/bin:/bin", **(env or {})})
+
+
+def test_session_claim_expires_and_never_reports_a_missing_claim(tmp_path):
+    sh = Path(__file__).resolve().parents[3] / "tools" / "hpc" / "session_claim.sh"
+    env = {"SESSION_CLAIMS_DIR": str(tmp_path / "claims")}
+    target = tmp_path / "wt"
+    assert _sh(sh, "check", target, env=env).returncode == 0
+    assert _sh(sh, "claim", "driver-1", target, "--hours", "0", env=env).returncode == 0
+    assert _sh(sh, "claim", "driver-2", target, env=env).returncode == 0  # expired claim is replaced
+    r = _sh(sh, "claim", "driver-3", target, env=env)
+    assert r.returncode == 1 and "driver-2" in r.stderr
+
+
+def test_driver_is_single_instance_stoppable_and_records_a_manifest():
+    drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
+    assert 'flock -n 9' in drv and "driver.lock" in drv
+    assert '"${root}/STOP"' in drv and "driver.heartbeat" in drv and "campaign_agents.env_guard record" in drv
+    assert "sendmail" in drv and "SLURM_JOB_PREFIX" in drv
+    assert '"${engine}/.venv/bin/python"' in drv
+
+
+def test_watchdog_restarts_only_when_no_driver_holds_the_lock(tmp_path):
+    import fcntl
+    import subprocess
+
+    wd = CAMP / "deployments-lux" / "driver-watchdog.sh"
+    text = wd.read_text()
+    assert "install)" in text and "*/10 * * * *" in text and "flock -n 8" in text
+    root = tmp_path / "run"
+    (root / "agents").mkdir(parents=True)
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "tmux").write_text('#!/bin/sh\necho "$@" >> "$TMUX_CALLS"\n')
+    (fake / "tmux").chmod(0o755)
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "DRIVER_ROOT": str(root), "CAMPAIGN_ID": "test", "TMUX_CALLS": str(tmp_path / "calls"),
+           "DRIVER_MAIL_TO": ""}
+    with open(root / "agents" / "driver.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        subprocess.run(["bash", str(wd)], env=env, capture_output=True, timeout=30)
+    assert not (tmp_path / "calls").exists()
+    subprocess.run(["bash", str(wd)], env=env, capture_output=True, timeout=30)
+    calls = (tmp_path / "calls").read_text()
+    # Killed by exact name, so another campaign's walloy-driver-<id> session is never matched.
+    assert "kill-session -t =walloy-driver\n" in calls and "new -d -s walloy-driver " in calls
+    (root / "STOP").touch()
+    (tmp_path / "calls").unlink()
+    subprocess.run(["bash", str(wd)], env=env, capture_output=True, timeout=30)
+    assert not (tmp_path / "calls").exists()
+
+
+def test_campaign_checks_are_cycle_shared_and_jobs_carry_the_campaign_prefix():
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    shared = set(campaign["agents"]["cycle_shared_stages"])
+    assert {"offline_checks", "generate_inputs", "stage_pseudopotentials"} <= shared
+    assert shared.isdisjoint({"finetune", "finetune_ensemble", "hpo", "mlip_qualification", "host_properties",
+                              "active_learning"})
+    for rel in ("stages/active_learning_fanout.sh", "stages/finetune.sh", "stages/finetune_ensemble.sh"):
+        assert "${SLURM_JOB_PREFIX:-walloy}" in (CAMP / rel).read_text(), rel
+    fan = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
+    assert 'CAMPAIGN_ROOT:-/nonexistent}/STOP' in fan
+
+
+def test_agent_instructions_carry_the_session_rules():
+    repo = Path(__file__).resolve().parents[3]
+    for md in ("AGENTS.md", "CLAUDE.md"):
+        text = (repo / md).read_text()
+        assert "session_claim.sh check" in text and "STOP" in text, md
+
+
+def test_driver_and_watchdog_take_the_run_from_campaign_id_not_a_fixed_path():
+    for name in ("run-hypotheses-driver.sh", "driver-watchdog.sh"):
+        text = (CAMP / "deployments-lux" / name).read_text()
+        assert "CAMPAIGN_ID:?" in text and "walloy-full-campaign-20261208" not in text, name
+
+
+def test_driver_guards_the_environment_and_the_watchdog_upgrades_it():
+    drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
+    wd = (CAMP / "deployments-lux" / "driver-watchdog.sh").read_text()
+    assert "campaign_agents.env_guard record" in drv and "DRIVER_ALLOW_ENV_DRIFT" in drv and '> "${root}/STOP"' in drv
+    assert "accept-env" in wd and "env-status" in wd and "campaign_agents.env_guard" in wd
+

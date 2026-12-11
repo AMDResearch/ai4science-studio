@@ -1,0 +1,57 @@
+{
+ "converged": true,
+ "dynamically_stable": true,
+ "force_calculations": 6,
+ "force_constants_converged": true,
+ "frequencies_THz": [
+  0.0,
+  0.0,
+  0.0,
+  3.0,
+  5.0,
+  8.0
+ ],
+ "harmonic": [],
+ "kind": "bulk",
+ "limitations": [],
+ "max_frequency_THz": 8.0,
+ "mean_frequency_THz": 4.0,
+ "n_atoms": 54,
+ "n_imaginary": 0,
+ "problems": [],
+ "qha": [
+  {
+   "bulk_modulus_GPa": 300.0,
+   "extrapolated": false,
+   "free_energy_eV": -1.0,
+   "heat_capacity_p_eV_K": null,
+   "heat_capacity_v_eV_K": 0.001,
+   "lattice_parameter_A": 3.17,
+   "temperature_K": 100.0,
+   "thermal_expansion_per_K": 4.5e-06,
+   "volume_A3": 858.6
+  },
+  {
+   "bulk_modulus_GPa": 300.0,
+   "extrapolated": false,
+   "free_energy_eV": -1.0,
+   "heat_capacity_p_eV_K": null,
+   "heat_capacity_v_eV_K": 0.001,
+   "lattice_parameter_A": 3.17,
+   "temperature_K": 300.0,
+   "thermal_expansion_per_K": 4.5e-06,
+   "volume_A3": 858.6
+  },
+  {
+   "bulk_modulus_GPa": 300.0,
+   "extrapolated": false,
+   "free_energy_eV": -1.0,
+   "heat_capacity_p_eV_K": null,
+   "heat_capacity_v_eV_K": 0.001,
+   "lattice_parameter_A": 3.17,
+   "temperature_K": 600.0,
+   "thermal_expansion_per_K": 4.5e-06,
+   "volume_A3": 858.6
+  }
+ ]
+}

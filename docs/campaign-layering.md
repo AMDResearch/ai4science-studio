@@ -1,0 +1,228 @@
+# Campaign declaration and site layering
+
+Studio declares and deploys a campaign; the engine (`ORNL/matsim-agents`) owns
+the science. Research and engineering use only.
+
+## What lives where
+
+| Studio (this repo) | Engine (matsim-agents, pinned) |
+|---|---|
+| Which engine campaign/application to run, and the pin | Protocol, target cell, DFT settings, gates, qualification rules |
+| Site: Lux scheduler, accounts, containers, hosted-LLM bindings | Agent roles (Python), workflow code |
+| Pool sizes: DFT job groups, nodes per job, `max_concurrent`, MLIP GPUs, `dft.enabled` | The resource plan schema and placement checks |
+| Stage scripts/launchers (Lux-specific) | Science scripts the stages call |
+
+Studio never overrides physics values: `make check` rejects physics-value keys
+(`ecutwfc`, `kpts`, `conv_thr`, `composition`, ...) in campaigns and sites.
+Science changes are matsim-agents branches that bump the pin.
+
+See also: [`docs/architecture/studio-engine-boundary.md`](architecture/studio-engine-boundary.md) (ownership table, blurry spots, the contract for the infrastructure agent).
+
+## File layout
+
+```
+sites/<site>.yaml                  # reusable overlay (schemas/site.schema.json)
+campaigns/<name>/campaign.yaml     # declaration (schemas/campaign.schema.json)
+tools/hpc/campaign_launch.sh       # dry-run launcher; load_llm_key.sh for stage scripts
+tools/ai4s_validate/campaigns.py   # validation (part of `make check`)
+tools/ai4s_validate/campaign_render.py  # merge + render env / engine resources plan
+```
+
+## Precedence
+
+site overlay < campaign.yaml < CLI environment. A variable already set in your
+shell wins over the rendered value (`MATSIM_LLM_MODEL`, `MATSIM_SIF`, ...). The
+engine pin, physics values and the account allowlist are not overridable.
+
+## Engine pin
+
+`engine: {repo, commit}` with a full 40-char sha, no submodules. The launcher
+runs `git -C "$MATSIM_AGENTS_REPO" rev-parse HEAD` and exits 3 on any mismatch;
+it also exits 3 if tracked files are modified (`AI4S_ALLOW_DIRTY_ENGINE=1`
+accepts that). Dry-run mode checks the pin too. Bump = edit `engine.commit`.
+Current pins (first pin was `501f117`, 2026-12-03):
+
+- `e3-mlip-lux`, `nb2o5-discovery`: `b09096cf98ca353cd41fad91d5df46834c86f76e` (upstream main, 2026-12-04; not re-run at it).
+- `w-alloy-lux`: `55aa12ef0225bdebddde6300228cd7ef91095989` (ORNL main after #159, 2026-12-06: optional second QE start, DLM-MD labels in their sampled pattern; on 2995ab16, #158: #156 DLM labels, #157 MD spin flips every 5 fs, #158 induced-moment head; on 9d4a9967, #155: per-site moment patterns, AL start-pattern labels, FT_CONTROL_INIT; on 565fed5f, #154: #153 hcp extensivity gate, #154 moment-size-head fine-tune rule; on 9ad83ee8, #152: #149 magnetic extensivity gate, #150 cascade yields with write-yields, #152 composition apportionment; on #148, 2026-12-05: 180/2160 Ry, k-points
+  fixed per cell size, QE checkpoint/restart; #146 and #147 are docs only; #148 adds an optional QE checkpoint segment cap,
+  `segment_sec`, off unless a QE config sets it, and `w-alloy-lux` sets none). This engine has no named SCF profiles, so `w-alloy-lux` selects none; its
+  Lux solver settings are applied by `deployments-lux/campaigns/qe-1024/apply_scf_overrides.py`.
+
+## SCF-solver profile (selected by name)
+
+Solver-stability settings (`mixing_beta`, `mixing_ndim`, `electron_maxstep`) are neither AI4Science Studio config nor a
+per-run physics override: the engine owns them as a NAMED profile (`matsim_agents.backends.dft.qe_scf_profiles`) and
+writes the values into `pw.in` and the manifest. A campaign selects one with `engine.scf_profile: <name>`
+(for example `hard-metal-conservative`, in engine main since PR #163; `w-alloy-lux` selects it). The launcher exports the name as `AI4S_SCF_PROFILE`; the Lux stages pass it
+to the engine (`scripts/qe_kpoint_convergence.py prepare --scf-profile`, `FullSupercellCampaign.with_scf_profile`).
+Omitting the key keeps the engine default (byte-identical inputs). An unknown name fails in the engine, so the name must
+exist at `engine.commit`. AI4Science Studio never edits a generated input; the validator still rejects any
+`mixing_beta`/`mixing` key, because a profile is selected by name, not carried as a value.
+
+## Accounts and keys
+
+The Slurm account is a per-job parameter, never config: the site names the env
+var (`scheduler.account.param: ACCOUNT`), an allowlist (`ven136`, `csc709`) and a
+default (`csc709`); the launcher prints `sbatch -A "$ACCOUNT"` (with an `ACCOUNT=csc709`
+prefix when the site default applies). The account is still never an `#SBATCH`
+literal, and `make check` rejects a default outside the allowlist.
+Why `csc709` is the default (user decision 2026-12-04): ven136 Lustre was degraded in
+2026-12 (minutes per metadata operation) and csc709 is healthy; the default Lustre
+paths follow (`/lustre/orion/csc709/scratch/$USER/...` for run directories,
+`/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/...` for stable
+data, including the pslibrary pseudopotentials that `MATSIM_PSEUDO_DIR` defaults to).
+To switch back for one job: `ACCOUNT=ven136 tools/hpc/campaign_launch.sh ...`; the
+shell value always wins over the default. The LLM key comes from
+`MATSIM_VLLM_API_KEY` or a file named by `MATSIM_VLLM_KEY_FILE`; only its length
+is printed. Stage scripts `source tools/hpc/load_llm_key.sh`.
+
+## LLM bindings and what the engine supports
+
+LLMs are hosted, not launched by Studio. `sites/lux.yaml` declares named
+bindings (provider, model id, endpoint, token cap, key source): `muse-spark`
+(`http://login1:18181/v1`, cap 32768) and `ml4` (model id `le-chonk`,
+`http://login1:18180/v1`, cap 4096, unverified, see open items). The campaign
+maps `llm.default`, `llm.roles.<role>` and `llm.stages.<stage>` to binding
+names.
+
+Run-time selection: `llm.default` in the campaign is the declared default (muse-spark for the owner). Env `MATSIM_LLM_BINDING=<name>`
+overrides it; the value must be a binding declared in the site overlay (otherwise the launcher exits 2 with the declared names), and
+the launcher prints `ACTIVE LLM binding: <name> (source) host=<host:port> model=<id> cap=<n>` (never the key).
+
+At commit b09096cf (unchanged from 501f117 for these items) the engine supports:
+
+- One endpoint per process from env: `MATSIM_LLM_PROVIDER`, `MATSIM_LLM_MODEL`,
+  `MATSIM_VLLM_BASE_URL`, `MATSIM_VLLM_API_KEY`, `MATSIM_VLLM_MAX_TOKENS`
+  (process-wide; there is no per-server token cap).
+- Several named endpoints through the resources plan's `llm` pool (`kind:
+  external`, `base_url`, `served_name`, `api_key_env`), exported as the
+  `MATSIM_LLM_ENDPOINTS` JSON by `matsim-agents resources serve`. Which workflow
+  role uses which server is decided in engine workflow code (e.g. interactive
+  chat proposer/critics), not by a generic role map.
+
+Rendering: the `default` binding becomes the env vars above; every referenced
+binding becomes an external server in the rendered plan. Only the default
+binding's token cap is enforced. Roles/stages are recorded in the campaign for
+when the engine can consume them.
+
+## Container image
+
+`containers.image` (env `MATSIM_IMAGE_REF`, public `docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0`,
+~20 GB) and `containers.fallback_image` (7.2.2, used only if the preferred pull fails) name what to pull. `containers.sif`
+(env `MATSIM_SIF`) defaults to `<cache>/pytorch_<tag>.sif`, where the cache is `AI4S_IMAGE_CACHE`, else
+`$MATSIM_SITE_ROOT/images`, else `$HOME/.cache/ai4s/images` (home quota can be too small for 20 GB: point
+`AI4S_IMAGE_CACHE` at project or scratch space). The launcher reports a missing SIF and prints the `apptainer pull`
+command with `APPTAINER_CACHEDIR`/`APPTAINER_TMPDIR` under the cache; it never pulls. `/run-campaign` pulls on a login
+node after asking. Overlays carry `needed_for` and are exported/checked only when a stage that would actually run
+(DFT-gated stages excluded while DFT is off) uses one of those; the W-alloy campaign with DFT off needs no MACE overlay. An overlay may name a `backend` (MACE overlay: `mace`); it is also skipped when every matching stage declares a different stage-level `mlip_backend` (the W-alloy HydraGNN stages declare `hydragnn`).
+
+## Stage scripts and modes
+
+Stage fields: `script` (repo-relative, must be executable), `mode` (`login` runs the script on a login node, `sbatch` builds an
+sbatch line, `wrapper` runs a script that prints or submits for itself; `SUBMIT=1` only with `--submit`), `blocked` (declared
+blocker with date: the launcher exits 5 and prints it, after the DFT gate exit 4), `optional` (pre-step outside the chain).
+Campaign `inputs` may carry an overridable `default` (e.g. the verified `MATSIM_PSEUDO_DIR`). Login-node stages use `MATSIM_PY`
+(engine Python env) and need no container. W-alloy stage scripts live in `campaigns/w-alloy-lux/{stages,deployments-lux,config}`
+and expect `MATSIM_AGENTS_REPO` (as `PROJECT_ROOT`) plus Studio's own `LUX_DIR`; generation runs under node-local `/tmp` and
+writes a tarball because Lustre small-file latency stalls `prepare_campaign`.
+
+## Using your own LLM
+
+The `custom` binding in `sites/<site>.yaml` takes any OpenAI-compatible (vLLM) endpoint through model-agnostic env names; it has
+no defaults for the URL and model, so selecting it without them fails with a clear message:
+
+```bash
+export MATSIM_LLM_BINDING=custom
+export MATSIM_LLM_BASE_URL=<url>/v1
+export MATSIM_LLM_MODEL=<model id>
+export MATSIM_VLLM_KEY_FILE=<file holding the key>   # or MATSIM_VLLM_API_KEY; only its length is printed
+# optional: MATSIM_LLM_MAX_TOKENS (default 8192)
+```
+
+Rendered engine env follows the active binding: `MATSIM_LLM_PROVIDER=vllm`, `MATSIM_LLM_MODEL`, `MATSIM_VLLM_BASE_URL`,
+`MATSIM_VLLM_MAX_TOKENS`; the key stays in `MATSIM_VLLM_API_KEY` (or a file read by `tools/hpc/load_llm_key.sh`). Precedence for
+engine-native variables: if you set `MATSIM_LLM_MODEL`, `MATSIM_VLLM_BASE_URL` or `MATSIM_VLLM_MAX_TOKENS` yourself, your value wins
+over any binding (the launcher only exports a variable that is unset), and the rendered resources plan uses the same effective values.
+The `/run-campaign` preflight one-token test uses this rendered env, not a fixed URL. `custom` is `verified: false`.
+
+## Resources rendering
+
+`resources:` in the campaign (`dft.{enabled,job_groups,nodes_per_job,max_concurrent}`,
+`mlip.{gpus,max_concurrent,shares_nodes_with}`) plus the site `node_geometry`
+renders to the engine plan (`resources: {launcher, geometry, pools}`, plus
+`preview.nodes`) because upstream has no Lux preset. With `dft.enabled: false`
+the `dft` pool is omitted and DFT-gated stages (`requires_flag:
+resources.dft.enabled`) are refused by the launcher (exit 4). Allocation nodes:
+`job_groups * nodes_per_job` when MLIP shares DFT nodes, plus one otherwise.
+Pools that share a node are rendered with `share_with` on every overlapping pair (transitively). The W-alloy plans were checked with the engine at the pin (`matsim-agents resources validate`): DFT off fits 1 node; DFT on fits 8 nodes (`--nodes 8`, the launcher passes the allocation size). When `matsim-agents` is on PATH the launcher runs `matsim-agents resources
+validate` on the rendered plan; otherwise that check is skipped and printed.
+
+## Per-stage compute (`uses`)
+
+Every stage declares `uses:` from `mlip` (GPU MLIP workers on the driver node),
+`cpu-mlip`, `dft` (QE pool), `train` (training pool) and `llm`; `[]` means CPU, no-LLM work. `make check`
+enforces: `mlip` needs `resources.mlip.gpus > 0` and a site MIOpen cache on
+node-local `/tmp` (`containers.env.MIOPEN_USER_DB_PATH`, the e3-mlip-lux relax
+slowdown fix); `dft` needs `requires_flag: resources.dft.enabled`; `llm` needs a
+mapped binding; and with `dft.enabled` plus an MLIP pool,
+`resources.mlip.shares_nodes_with` must be present (`[dft]` shares nodes, `[]`
+keeps them separate). The MLIP pool is always one node, the driver's node (the
+engine rejects a pool placed on a different node than the driver). MLIP worker
+count env names (e.g. `MATSIM_E3_GPUS_PER_NODE`) go in `mlip.gpus_env`.
+
+`resources.train` (`enabled`, `gpus`, `nodes`, `shares_nodes_with`) renders to the engine's
+`training` pool (`nodes`, `devices`, `share_with`). At the pin the engine's AL loop
+trains only when its own `al.yaml` sets `trainer.enabled: true` (default false;
+that is science config and stays in the engine), and then requires a `training`
+pool. The built-in HydraGNN fine-tuner runs as one local process (1 device, on
+the driver's node) unless `trainer.train_launcher` is set; Studio does not render
+that launcher. Checks: `uses: [train]` needs `train.enabled` with `gpus > 0`;
+`shares_nodes_with` must be explicit (`[]` = dedicated node) when an mlip or dft
+pool exists; mlip/train sharing must be declared on both sides (the engine
+requires mutual `share_with`); on a node shared by mlip and train,
+`mlip.gpus + train.gpus` must not exceed the site's GPUs per node (stricter than
+the engine, which allows declared overlap).
+
+W-alloy audit at the pinned commit (guide `docs/workflows/w-alloy-first-test.md`):
+
+| Stage | Uses | Basis |
+|---|---|---|
+| `offline_checks` | none | validate/plan and synthetic mock tests, CPU |
+| `generate_inputs` | none | structure build and QE input writing, CPU |
+| `demo_sector_transport` | none | DAGMC OpenMC transport, CPU |
+| `radiation_inputs` | none | SPECTRA-PKA is a 1-node no-GPU job; OpenMC has no GPU path |
+| `higher_level_dry_runs` | none | dry runs submit nothing; an MLIP appears only if a cascade `PotentialSpec` selects backend `mlip` (not configured by the guide) |
+| `dft_1024_scf`, `defect_migration` | dft | QE pw.x/neb.x on GPUs; no MLIP in the guide path |
+| `active_learning` | mlip, dft, llm, train | MLIP MD, DFT labels, fine-tune only if the engine `trainer.enabled` |
+
+So no W-alloy stage at this pin is MLIP-only: the non-DFT runnable stages are
+all CPU. MLIP-only GPU stages exist in `e3-mlip-lux` (`uses: [mlip, llm]`).
+Unverified: whether defect generation or radiation chains will be configured
+with an MLIP potential in a later pin (those need a new stage and a pin bump).
+
+## Running a campaign
+
+`/run-campaign <name>` (Claude Code; Cursor skill `ai4science-matsim-agents`)
+walks: read campaign and site, ask only for missing parameters, verify the pin,
+preflight, dry-run non-DFT stages in order, then a hard approval gate before any
+`--submit`. DFT-gated stages are reported as skipped while `dft.enabled` is false.
+
+## Validation commands
+
+```bash
+make fix && make check          # includes schemas/campaign|site checks
+make test                       # tools/ai4s_validate/tests/test_campaigns.py
+ACCOUNT=csc709 MATSIM_AGENTS_REPO=/path/to/matsim-agents \
+  tools/hpc/campaign_launch.sh campaigns/w-alloy-lux/campaign.yaml --stage offline_checks
+PYTHONPATH=tools python -m ai4s_validate.campaign_render campaigns/w-alloy-lux/campaign.yaml resources
+```
+
+`check` errors: `campaign-pin`, `campaign-physics-value`,
+`campaign-account-hardcoded`, `campaign-site`, `campaign-binding`,
+`campaign-stage-id`, `campaign-script`, `campaign-resources`, `campaign-uses`.
+
+## Future (tabled, not implemented)
+
+An `agents:` section in the engine's ApplicationConfig (currently
+`extra="forbid"`) mapping roles planner/analyst/executor to model bindings and
+limits. Studio's `llm.roles` is shaped to feed it if the engine adds it.

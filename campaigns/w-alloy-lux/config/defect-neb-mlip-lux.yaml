@@ -1,0 +1,15 @@
+# Template for `matsim-agents neb mlip` (dry run by default; --dispatch needs approval and a GPU). Rendered by stages/defect_neb_mlip.sh:
+# @@CATALOG@@ is the catalog output dir and @@ENTRY_*@@ are entry_ids read from its manifest.json (never guessed labels).
+# MLIP-grade barriers only (DFT disabled); the same HydraGNN branch-7 block as the properties config.
+mlip:
+  backend: hydragnn
+  logdir: ${MATSIM_HYDRAGNN_LOGDIR}
+  checkpoint: ${MATSIM_HYDRAGNN_CHECKPOINT:-}
+  inference_head: OMat24
+  max_neighbours: 80
+  spin: 1.0
+  device: cuda
+catalog: @@CATALOG@@
+neb: {n_images: 7, interpolation: idpp, climbing_image: true, fmax_eV_per_A: 0.05}
+transitions:
+@@TRANSITIONS@@

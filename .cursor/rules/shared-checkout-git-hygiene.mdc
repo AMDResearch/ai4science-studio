@@ -1,0 +1,37 @@
+---
+description: Guard against cross-branch git contamination when multiple agents/forks share one physical checkout directory.
+alwaysApply: true
+---
+
+# Shared working-directory git hazard
+
+Multiple subagents/forks working on the **same physical git checkout path**
+(no `git worktree` isolation) can switch the checked-out branch out from
+under each other. Staged-but-uncommitted changes from one agent's branch
+persist across a `git checkout <other-branch>` if the destination branch's
+tracked content doesn't conflict — they just silently ride along in the
+index.
+
+**This caused a real incident**: while committing an unrelated one-line fix
+with `git add <my_file> && git commit`, a different subagent's in-progress,
+uncommitted `presets.py` edits (staged for a *different* branch) were
+already sitting in the shared index. The commit — and a subsequent push —
+swept up both files onto the wrong branch before anyone noticed.
+
+## Rules
+
+1. **Before any `git add`/`git commit` in a checkout another agent might
+   also be using, run `git status --short` first** and read the *whole*
+   output, not just the file you intend to touch. If anything unexpected is
+   staged, stop and figure out whose it is before committing.
+2. **When dispatching concurrent subagents/forks that will touch the same
+   repository, give each one an isolated `git worktree`** (`git worktree
+   add <path> <branch>`) instead of pointing them at the same checkout
+   directory. This is cheap and removes the hazard entirely.
+3. If contamination is discovered after a commit (and possibly a push),
+   **do not force-push/rewrite history as the default fix.** Prefer a
+   forward-only correction: use an isolated `git worktree` for the
+   contaminated branch, `git checkout <good-ref> -- <contaminated-file>`,
+   commit that as an explicit revert, and push normally. This avoids
+   disturbing whatever the other agent may still be doing in the shared
+   directory, and avoids a surprise force-push.
