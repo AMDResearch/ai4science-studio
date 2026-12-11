@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ai4s-campaign-event/1",
+  "title": "Campaign monitor event (one element of a POST /api/events body, one line of <root>/<campaign>/events.jsonl)",
+  "description": "Posted by anything that reports to tools/campaign_monitor: the engine (MATSIM_MONITOR_URL), the monitor's own run-dir importers, stage scripts. `kind` is open: the dashboard ignores kinds it does not know. Research and engineering use only; no secrets, no patient data.",
+  "type": "object",
+  "required": [
+    "ts",
+    "source",
+    "kind",
+    "data"
+  ],
+  "properties": {
+    "campaign": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$",
+      "description": "Event log the event is filed under; `default` when missing."
+    },
+    "ts": {
+      "type": "number",
+      "description": "Epoch seconds (UTC) at the reporter."
+    },
+    "source": {
+      "type": "string",
+      "description": "Who reports: an agent or graph node name, `workflow`, `ai4s-telemetry`, `studio-overview`."
+    },
+    "kind": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]*$",
+      "description": "Dotted event name. Reported today: run.state, agent.step.start, agent.step.end, agent.reasoning, workflow.phase.start, workflow.phase.end (engine); job.start, job.end, job.mark, job.heartbeat (telemetry import); studio.overview."
+    },
+    "job": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Slurm job id, or `local`."
+    },
+    "stage": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "campaign.yaml stage id."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Position in the campaign's log; assigned by the monitor, ignored on POST."
+    },
+    "data": {
+      "type": "object",
+      "description": "Fields of this kind of event."
+    }
+  }
+}
