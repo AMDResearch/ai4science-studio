@@ -78,13 +78,15 @@ description: >
   Pin bumped 2026-12-09 to ba6d2ff0 (ORNL main; #187: the OpenMC installer requires pydantic>=2.7, the pyproject floor).
   Pin bumped 2026-12-10 to f34b22d8 (ORNL main; #188 ChatVLLM closes its per-call client (connection leak), #189 mock client
   fixtures, #190 nine failing tests fixed).
+  Pin bumped 2026-12-11 to 18a2b118 (ORNL main; #191: comment at the HydraGNN import on the torch_scatter CXXABI
+  failure). Comment only; no engine code change since f34b22d8.
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: f34b22d817515ea6f9aa060726c85edb8bf105ac
+  commit: 18a2b1187c1e05c3edd10a2ebd525e4731f5add8
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it
