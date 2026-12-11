@@ -18,7 +18,8 @@ The default bind address is loopback; compute nodes can post only when `--host` 
 | Source | How | Events |
 |---|---|---|
 | Engine (matsim-agents) | `campaign_launch.sh` turns `AI4S_MONITOR_URL` into `MATSIM_MONITOR_URL`, `MATSIM_MONITOR_CAMPAIGN` (default: the campaign directory name), `MATSIM_MONITOR_STAGE` and `MATSIM_MONITOR_TOKEN`. Needs an engine pin that has `core/monitor.py`; older pins ignore the variables. | `run.state`, `agent.step.start/end`, `agent.reasoning`, `workflow.phase.start/end` |
-| `tools/hpc/telemetry.sh` files | `--run-dir`: the monitor follows `telemetry/<jobid>/{events,heartbeat}.jsonl` | `job.start`, `job.end`, `job.mark`, `job.heartbeat`, step markers as phases |
+| `tools/hpc/telemetry.sh` files | `--run-dir`: the monitor follows `telemetry/<jobid>/{events,heartbeat}.jsonl` | `job.start`, `job.end`, `job.mark`, `job.heartbeat`, step markers as phases, `omnistat.status` (from the helper's `verify` event: nodes with GPU data and with labels, against the job's node count) |
+| Omnistat | `--run-dir`: while a job that started Omnistat through `telemetry.sh` is running, the monitor queries that job's user-mode database (`vm_host` and `port` of the `start` event) every 10 s. The monitor must be able to reach that port; a job whose database does not answer is skipped with one log line. | `omnistat.sample`: per GPU (`node/card`) utilization, power, memory used (%) and temperature |
 | Agent overview | `--campaign-yaml`: the monitor runs `ai4s_agents.overview` every 30 s (add `--no-slurm` to skip `squeue`/`sacct`) | `studio.overview`: stage graph, node-hours, and per stage the number of `outcome.json` files and how many say `converged` |
 
 Event shape: [`schemas/campaign-event.schema.json`](../schemas/campaign-event.schema.json). `kind` is open; the dashboard ignores kinds
@@ -33,7 +34,15 @@ it does not know. `agent.reasoning` carries the first 2000 characters of an LLM 
 | `GET /api/campaigns` | name, event count, first and last time per campaign |
 | `GET /` | the dashboard (`?campaign=NAME&view=campaign|job|hardware&t=SECONDS`) |
 
+## Dashboard
+
+A campaign that spans several Slurm jobs, one after another or at the same time, gets a job chooser next to the title (`&job=ID`, or
+`&job=all` for the jobs together); the Campaign page always covers the whole campaign.
+
+With Omnistat samples and no scheduler reports, the Job page shows the job's nodes and GPUs coloured by measured utilization, and the
+Hardware page shows the per-GPU traces and GPU-hours by workflow phase.
+
 ## Not in this version
 
-The Job page's GPU map and the Hardware page stay empty: nothing in Studio reports GPU placement or per-GPU samples yet (that is the
-scheduler, health-test and Omnistat-label work). Forwarding to a second monitor off the cluster is also not included.
+Nothing in Studio reports which task runs on which GPU, so resource pools, task counts and per-GPU benchmark results are not shown
+(that is the scheduler and health-test work). Forwarding to a second monitor off the cluster is also not included.

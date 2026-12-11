@@ -12,13 +12,16 @@ import unittest
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from jsonschema import Draft202012Validator
 
 from ai4s_agents import runs, slurm
 from ai4s_validate.discover import repo_root_from
 from campaign_monitor import TOKEN_HEADER
+from campaign_monitor.omnistat import OmnistatSampler
 from campaign_monitor.run_dir import AgentsWriter, OverviewPoller, TelemetryImporter
 from campaign_monitor.server import serve
 from campaign_monitor.store import Store
@@ -180,6 +183,65 @@ class RunDirTests(Tmp):
         self.assertTrue(poller.poll(jobs, NOW))
         stages = {s["id"]: s for s in store.after("c1", 1)[0]["data"]["stages"]}
         self.assertEqual(stages["dft_128atom_test"]["outcomes"], {"n": 2, "converged": 1})
+
+
+class FakeVM(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        q = parse_qs(urlparse(self.path).query)
+        start, end, step = (float(q[k][0]) for k in ("start", "end", "step"))
+        times = [start + i * step for i in range(int((end - start) // step) + 1)]
+        series = [{"metric": {"instance": f"{host}.lux:8001", "card": card}, "values": [[t, "50"] for t in times]} for host in ("lux101", "lux102") for card in ("0", "1")]
+        body = json.dumps({"status": "success", "data": {"result": series}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
+class OmnistatTests(Tmp):
+    T0 = 1796637607.0  # the start event of fixture job 900002
+
+    def job_dir(self, vm_port: int, ended: bool = False) -> Path:
+        d = self.tmp / "run" / "telemetry" / "900002"
+        d.mkdir(parents=True)
+        start = {"event": "start", "ts": "2026-12-07T10:00:07Z", "slurm_jobid": "900002", "stage_id": "dft_128atom_test", "source": "omnistat",
+                 "hosts": ["lux101", "lux102"], "vm_host": "127.0.0.1", "interval_s": 10, "port": vm_port}
+        end = {"event": "end", "ts": "2026-12-07T10:05:00Z", "slurm_jobid": "900002"}
+        (d / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ([start, end] if ended else [start])))
+        return self.tmp / "run"
+
+    def vm(self) -> int:
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeVM)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        return httpd.server_address[1]
+
+    def test_samples_of_a_running_job_are_stored_once(self) -> None:
+        store = Store(self.tmp / "root")
+        sampler = OmnistatSampler(self.job_dir(self.vm()), "c1", store)
+        self.assertEqual(sampler.poll(now=self.T0 + 120), 10)
+        events = store.after("c1", 0)
+        for e in events:
+            self.assertEqual([x.message for x in EVENT.iter_errors(e)], [], e["kind"])
+        self.assertEqual({(e["kind"], e["source"], e["job"]) for e in events}, {("omnistat.sample", "omnistat", "900002")})
+        self.assertEqual(events[0]["data"]["gpus"]["lux101/1"], {"util": 50.0, "power": 50.0, "mem": 50.0, "temp": 50.0})
+        self.assertEqual(sampler.poll(now=self.T0 + 120), 0)
+        self.assertEqual(OmnistatSampler(self.tmp / "run", "c1", store).poll(now=self.T0 + 150), 3)
+
+    def test_finished_and_unreachable_jobs_store_nothing(self) -> None:
+        store = Store(self.tmp / "root")
+        self.assertEqual(OmnistatSampler(self.job_dir(self.vm(), ended=True), "c1", store).poll(now=self.T0 + 120), 0)
+        shutil.rmtree(self.tmp / "run")
+        self.assertEqual(OmnistatSampler(self.job_dir(1), "c1", store).poll(now=self.T0 + 120), 0)
+
+    def test_verify_event_becomes_an_omnistat_status(self) -> None:
+        importer = TelemetryImporter(self.tmp / "run", "c1", Store(self.tmp / "root"))
+        kind, data = importer.convert({"event": "verify", "ok": True, "gpu_nodes": 2, "label_nodes": 2, "expected": 2, "after_s": 31})
+        self.assertEqual((kind, data), ("omnistat.status", {"server": True, "expected": 2, "gpu_nodes": 2, "label_nodes": 2}))
 
 
 class LauncherPassThrough(unittest.TestCase):

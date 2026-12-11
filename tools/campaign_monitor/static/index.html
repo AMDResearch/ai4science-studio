@@ -99,6 +99,8 @@ main > .card.agentcard { overflow-y: auto; }
 .gpu.busy.under { background: color-mix(in srgb, var(--c) 22%, var(--wash)); box-shadow: inset 0 0 0 2px var(--c); display: grid; place-items: center; }
 .gpu.busy.under::after { content: "idle"; font-size: 9px; font-weight: 700; color: var(--text); line-height: 1; }
 .legend i.under { background: var(--wash); box-shadow: inset 0 0 0 2px var(--text2); }
+.gpu.obs { background: color-mix(in srgb, var(--accent) var(--p), var(--wash)); box-shadow: none; }
+body.observed .stat.sched { display: none; }
 .gpu.untested { background: none; box-shadow: inset 0 0 0 1px var(--axis); }
 .gpu.testing { background: repeating-linear-gradient(135deg, var(--health) 0 3px, var(--wash) 3px 6px); box-shadow: none; }
 .gpu.bad { background: var(--surface); box-shadow: inset 0 0 0 2px var(--critical); display: grid; place-items: center; }
@@ -267,7 +269,7 @@ table.acct { width: 100%; border-collapse: collapse; font-size: 12px; font-varia
 </head>
 <body>
 <header>
-  <div class="title"><b id="name">Campaign</b><span class="muted" id="sub"></span></div>
+  <div class="title"><b id="name">Campaign</b><span class="muted"><span id="sub"></span><select id="jobpick" title="Slurm job" hidden style="margin:0 2px;padding:0 4px;font-size:12px"></select><span id="sub2"></span></span></div>
   <div class="tabs"><button data-view="campaign">Campaign</button><button data-view="job">Job</button><button data-view="hardware">Hardware</button></div>
   <span class="pill" id="mode"><i></i><span></span></span>
   <div class="stat"><span>Elapsed</span><b id="s-elapsed">–</b></div>
@@ -276,16 +278,16 @@ table.acct { width: 100%; border-collapse: collapse; font-size: 12px; font-varia
   <div class="stat"><span>GPUs in use</span><b id="s-gpus">–</b></div>
   <div class="stat omni"><span>GPU power</span><b id="s-power">–</b></div>
   <div class="stat omni"><span>GPU energy</span><b id="s-energy">–</b></div>
-  <div class="stat"><span>Tasks running</span><b id="s-run">–</b></div>
-  <div class="stat"><span>Queued</span><b id="s-queue">–</b></div>
-  <div class="stat"><span>Completed</span><b id="s-done">–</b></div>
+  <div class="stat sched"><span>Tasks running</span><b id="s-run">–</b></div>
+  <div class="stat sched"><span>Queued</span><b id="s-queue">–</b></div>
+  <div class="stat sched"><span>Completed</span><b id="s-done">–</b></div>
   <select id="pick" title="Campaign"></select>
 </header>
 
 <main>
   <section class="card agentcard"><h2>Agents</h2><div id="agents"></div><div class="infra" id="infra"></div></section>
   <section class="card">
-    <div class="head"><h2>Cluster · resource pools</h2>
+    <div class="head"><h2 id="grid-title">Cluster · resource pools</h2>
       <div class="legend" id="grid-legend"></div>
     </div>
     <div id="grid"></div>
@@ -295,7 +297,7 @@ table.acct { width: 100%; border-collapse: collapse; font-size: 12px; font-varia
 <div id="cview">
   <div class="tiles" id="tiles"></div>
   <section class="card" id="stagecard">
-    <div class="head"><h2>Campaign stages</h2><div class="legend" id="stage-legend"></div></div>
+    <div class="head"><h2>Campaign stages</h2><span class="muted" id="stage-note" style="margin-right:auto;padding-left:12px;font-size:12px"></span><div class="legend" id="stage-legend"></div></div>
     <div id="stagewrap"><svg id="sg"></svg></div>
   </section>
 </div>
@@ -332,6 +334,7 @@ const POOLS = ["llm", "mlip", "dft", "training"];
 const SERIES = [...POOLS, "health"];
 // Comparable health values of one result; older campaigns stored them per test.
 const hvals = m => m?.values ?? Object.fromEntries([["LU GFLOP/s", m?.lu?.gflops], m?.stream?.scale_gbs != null ? ["scale GB/s", m.stream.scale_gbs] : ["triad GB/s", m?.stream?.triad_gbs]].filter(x => x[1] != null));
+const cnt = v => Array.isArray(v) ? v.length : +v || 0;
 const BALIAS = { scale: "Memory BW" }, bname = l => BALIAS[l.split(" ")[0]] || l.split(" ")[0], bunit = l => l.split(" ").slice(1).join(" ");
 const zero = () => Object.fromEntries(SERIES.map(p => [p, 0]));
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -342,7 +345,7 @@ const p2 = n => String(n).padStart(2, "0");
 const mmss = s => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60) % 60, h = Math.floor(s / 3600) % 24, d = Math.floor(s / 86400);
   return s < 6000 ? p2(Math.floor(s / 60)) + ":" + p2(s % 60) : d ? `${d}d ${p2(h)}:${p2(m)}` : `${h}:${p2(m)}:${p2(s % 60)}`; };
 
-let campaign = new URLSearchParams(location.search).get("campaign");
+let campaign = new URLSearchParams(location.search).get("campaign"), jobSel = new URLSearchParams(location.search).get("job");
 let events = [], M = null, T = 0, live = true, playing = false, speed = 4, lastFrame = 0, feedCut = -1, hoverT = null;
 
 // ---------- model: everything derived from the event log
@@ -408,9 +411,9 @@ function build(evs) {
       case "job.heartbeat": m.hb.push({ t, gpu: d.gpu_util_mean, omnistat: d.omnistat }); break;
       case "omnistat.started": m.omnistat = true; m.telemetry = { source: "omnistat" }; m.feed.push({ t, who: "omnistat", tag: "started", text: `User-mode collection every ${d.interval_s}s${d.version ? `, version ${d.version}` : ""}.` }); m.keys.push(t); break;
       case "omnistat.status": {
-        const prev = m.ostat[m.ostat.length - 1], ok = d.server && d.gpu_nodes.length >= d.expected, was = prev && prev.d.server && prev.d.gpu_nodes.length >= prev.d.expected;
+        const prev = m.ostat[m.ostat.length - 1], ok = d.server && cnt(d.gpu_nodes) >= d.expected, was = prev && prev.d.server && cnt(prev.d.gpu_nodes) >= prev.d.expected;
         m.ostat.push({ t, d });
-        if (ok !== was || !prev) { m.feed.push({ t, who: "omnistat", tag: ok ? "verified" : "check", text: !d.server ? `Database not reachable${d.error ? ": " + d.error : ""}.` : `GPU data from ${d.gpu_nodes.length} of ${d.expected} nodes; task labels from ${d.label_nodes.length}.`, alert: prev && !ok }); m.keys.push(t); }
+        if (ok !== was || !prev) { m.feed.push({ t, who: "omnistat", tag: ok ? "verified" : "check", text: !d.server ? `Database not reachable${d.error ? ": " + d.error : ""}.` : `GPU data from ${cnt(d.gpu_nodes)} of ${d.expected} nodes; labels from ${cnt(d.label_nodes)}.`, alert: prev && !ok }); m.keys.push(t); }
         break;
       }
       case "omnistat.stopped": m.feed.push({ t, who: "omnistat", tag: "stopped", text: "Collection stopped and database closed." }); m.keys.push(t); break;
@@ -478,6 +481,8 @@ function build(evs) {
     for (const d of Object.keys(tot)) m.acc[d].push(JSON.parse(JSON.stringify(tot[d])));
     o.fleet = meanCells(Object.values(o.g));
   });
+  // no scheduler or node agents reported: take the nodes and GPUs from the Omnistat samples
+  if (!m.nodes.size && m.omni.length) { m.observed = true; for (const o of m.omni) for (const k in o.g) { const [n, i] = k.split("/"), node = m.nodes.get(n) || { gpus: 0, health: [{ t: m.t0, ok: true, checks: [] }] }; node.gpus = Math.max(node.gpus, +i + 1); m.nodes.set(n, node); } }
   m.nodeNames = [...m.nodes.keys()].sort();
   m.totalGpus = [...m.nodes.values()].reduce((a, n) => a + n.gpus, 0);
   // A step lands on the last event of a burst (events under 0.25 s apart, at most 1 s long), so it never shows a half-applied state.
@@ -621,7 +626,8 @@ function renderAt() {
   const round = M.steps.filter(s => s.step === "planner" && s.t0 <= T).length;
   $("s-elapsed").textContent = mmss(el);
   $("s-round").innerHTML = `${round || "–"}<small> / ${M.rounds ?? "–"}</small>`;
-  $("s-gpus").innerHTML = `${busy}<small> / ${M.totalGpus}</small>`;
+  document.body.classList.toggle("observed", !!M.observed);
+  $("s-gpus").innerHTML = `${M.observed ? (omniAt(T)?.used ?? 0).toFixed(1) : busy}<small> / ${M.totalGpus}</small>`;
   const ja = jobAgentsAt(T), jby = {}, jty = {};
   ja.forEach(a => { jby[a.state] = (jby[a.state] || 0) + 1; jty[a.type] = (jty[a.type] || 0) + 1; });
   $("s-agents").innerHTML = `${jby.running || 0}<small> / ${ja.length}</small>`;
@@ -631,7 +637,7 @@ function renderAt() {
   $("s-power").innerHTML = !on ? "–" : on.kw >= 1000 ? `${(on.kw / 1000).toFixed(2)}<small> MW</small>` : `${on.kw.toFixed(1)}<small> kW</small>`;
   $("s-energy").innerHTML = !ol ? "–" : kwh < 1 ? `${Math.round(kwh * 1000)}<small> Wh</small>` : kwh < 100 ? `${kwh.toFixed(2)}<small> kWh</small>` : `${Math.round(kwh)}<small> kWh</small>`;
   $("s-run").textContent = run.length; $("s-queue").textContent = queued; $("s-done").textContent = done;
-  $("tl-legend").innerHTML = POOLS.map(k => `<span><i style="background:var(--${k})"></i>${k} ${use[k]}</span>`).join("") + `<span><i style="background:var(--health)"></i>health test ${M.tests.filter(([a, b]) => a <= T && T < b).length}</span><span class="muted">GPUs in use at playhead</span>` + (M.omni.length ? `<span><i class="line"></i>measured utilization, in GPUs (Omnistat)</span>` : "");
+  $("tl-legend").innerHTML = (M.observed ? [] : POOLS).map(k => `<span><i style="background:var(--${k})"></i>${k} ${use[k]}</span>`).join("") + (M.observed ? "" : `<span><i style="background:var(--health)"></i>health test ${M.tests.filter(([a, b]) => a <= T && T < b).length}</span><span class="muted">GPUs in use at playhead</span>`) + (M.omni.length ? `<span><i class="line"></i>measured utilization, in GPUs (Omnistat)</span>` : "");
   const atEnd = T >= M.t1 - 1e-6, mode = $("mode");
   mode.className = "pill" + (live && !M.ended ? " live" : "");
   mode.lastElementChild.textContent = live && !M.ended ? "Live" : atEnd && M.ended ? "Complete" : "Replay";
@@ -664,6 +670,12 @@ function renderAt() {
   for (const name of M.nodeNames) {
     const n = M.nodes.get(name), ge = gridEls.get(name); if (!ge) continue;
     if (n.health[0].t > T) { ge.el.classList.remove("bad", "warn"); ge.cells.forEach(c => c.className = "gpu untested"); if (ge.label) ge.label.textContent = "not registered"; continue; }
+    if (M.observed) {
+      const g = omniAt(T)?.g || {}, us = ge.cells.map((c, i) => g[name + "/" + i]?.util);
+      ge.cells.forEach((c, i) => { c.className = "gpu obs"; c.style.setProperty("--p", us[i] == null ? "0%" : (6 + 0.94 * us[i]).toFixed(0) + "%"); });
+      const have = us.filter(u => u != null); if (ge.label) ge.label.textContent = have.length ? Math.round(have.reduce((a, b) => a + b, 0) / have.length) + "% mean" : "no data";
+      continue;
+    }
     known++;
     const h = healthAt(n, T); if (h.ok) healthy++;
     ge.el.classList.toggle("bad", !h.ok);
@@ -688,11 +700,11 @@ function renderAt() {
   }
   const beat = [...M.hb].reverse().find(h => h.t <= T), os = omniAt(T), ost = [...M.ostat].reverse().find(s => s.t <= T);
   const omni = !M.telemetry ? "" : M.telemetry.source !== "omnistat" ? esc(M.telemetry.reason || "not enabled")
-    : "User-mode collection" + (ost ? ` · ${ost.d.gpu_nodes.length}/${ost.d.expected} nodes reporting` : "") + (os ? ` · ${os.used.toFixed(1)} of ${os.n} GPUs busy${under ? ` · ${under} allocated but under ${UNDER_PCT}%` : ""}` : beat && beat.gpu != null ? ` · mean GPU util ${Math.round(beat.gpu)}%` : "");
+    : "User-mode collection" + (ost ? ` · ${cnt(ost.d.gpu_nodes)}/${ost.d.expected} nodes reporting` : "") + (os ? ` · ${os.used.toFixed(1)} of ${os.n} GPUs busy${under ? ` · ${under} allocated but under ${UNDER_PCT}%` : ""}` : beat && beat.gpu != null ? ` · mean GPU util ${Math.round(beat.gpu)}%` : "");
   const blocked = POOLS.filter(p => M.pools[p] && blockedAt(p)), bad = known - healthy, red = t => `<span style="color:var(--critical)">${t}</span>`;
   if (M.agents.has("scheduler")) arow("scheduler", "resource control", run.length > 0, `${run.length} placed`, "", (queued ? `${queued} queued · ` : "") + (blocked.length ? red(`${blocked.join(", ")} pool blocked`) : "places tasks on GPUs that passed their health check"));
   if (M.telemetry || M.nodeNames.length) arow("Omnistat agent", "telemetry", os != null, !M.telemetry ? "not started" : M.telemetry.source !== "omnistat" ? "off" : "collecting", "", omni);
-  if (M.nodeNames.length) arow("node agents", "infrastructure", healthy > 0, `${healthy} reporting`, "", bad ? red(`${bad} failed their node check`) : known ? "heartbeats and GPU-pinned task launch" : "not registered yet");
+  if (M.nodeNames.length && !M.observed) arow("node agents", "infrastructure", healthy > 0, `${healthy} reporting`, "", bad ? red(`${bad} failed their node check`) : known ? "heartbeats and GPU-pinned task launch" : "not registered yet");
   if (M.gh.size) arow("health agents", "infrastructure", gOk > 0, `${gOk === gAgents ? gOk : gOk + "/" + gAgents} passed`, "", gOut || gTest ? [gOut ? red(`${gOut} out of service`) : "", gTest ? `${gTest} testing` : ""].filter(Boolean).join(" · ") : (age => age ? `test at startup, after a failed task, or when the last test is over ${Math.round(age.v / 60)} min old` : "test each GPU at startup and periodically when idle")(M.maxAge.filter(x => x.t <= T).pop()));
   $("agents").innerHTML = html.join("");
   $("infra").innerHTML = dense() || !POOLS.some(p => M.pools[p]) ? "" : `<h3>Pools</h3>` + POOLS.filter(p => M.pools[p]).map(p => `<b>${p}</b><span>${use[p]} / ${M.pools[p].nodes.length * M.pools[p].devices.length} GPUs busy${waiting[p] ? ` · ${waiting[p]} queued` : ""}${blockedAt(p) ? ` · <b style="color:var(--critical)">blocked</b>` : ""}</span>`).join("");
@@ -722,7 +734,7 @@ function jobAgentsAt(t) {
   const add = (id, type, state) => out.push({ agent_id: id + sfx, type, state: fin && state !== "not-started" ? fin : state });
   for (const [name, a] of M.agents) add(name, a.role === "workflow" ? "science" : a.role === "supervisor" ? "supervisor" : "infra", a.role !== "workflow" || M.steps.some(s => s.agent === name && s.t0 <= t) ? "running" : "not-started");
   add("campaign-monitor", "monitor", "running");
-  for (const n of M.nodeNames) { const node = M.nodes.get(n); if (node.health[0].t > t) continue;
+  for (const n of M.observed ? [] : M.nodeNames) { const node = M.nodes.get(n); if (node.health[0].t > t) continue;
     add("infra/" + n, "infra", healthAt(node, t).ok ? "running" : "blocked");
     if (M.gh.size) for (let i = 0; i < node.gpus; i++) { const gs = gpuAt(n + "/" + i, t); add(`gpu-health/${n}/${i}`, "gpu health", gs.ok === false ? "blocked" : gs.ok || gs.testing ? "running" : "not-started"); }
   }
@@ -744,6 +756,7 @@ function renderCampaign() {
   drawStages(o);
 }
 function drawStages(o) {
+  $("stage-note").textContent = o?.d.illustrative ? "Illustration: Studio\u2019s w-alloy-lux stage graph attached to this recording; the job did not run as a Studio stage" : "";
   const svg = $("sg"), width = $("stagewrap").clientWidth;
   if (!o) { svg.setAttribute("width", width); svg.setAttribute("height", 48); svg.innerHTML = `<text class="lanelabel" x="4" y="28">No stage graph yet: the Studio overview poller has not reported for this campaign.</text>`; return; }
   const live = M.stage && M.startT != null && M.startT <= T && (M.endT == null || T < M.endT);
@@ -887,9 +900,10 @@ function drawMap(keys, gs, o) {
   }).join("") + `</div>`).join("") + `</div>`;
 }
 function drawAcct() {
-  const dims = { kind: "task kind", pool: "pool", phase: "phase" }, acc = M.acc[dim][omniIdx(T)] || {}, last = k => k === "idle" || k === "none";
+  if (M.observed) dim = "phase";
+  const dims = M.observed ? { phase: "phase" } : { kind: "task kind", pool: "pool", phase: "phase" }, acc = M.acc[dim][omniIdx(T)] || {}, last = k => k === "idle" || k === "none";
   $("dim-tabs").innerHTML = Object.entries(dims).map(([k, v]) => `<button data-dim="${k}" class="${k === dim ? "on" : ""}">${v}</button>`).join("");
-  $("acct-src").innerHTML = `<span class="muted">${!M.omni.length ? "" : M.labelled ? "measured by Omnistat, grouped by its campaign labels" : "measured by Omnistat, grouped using scheduler events"}</span>`;
+  $("acct-src").innerHTML = `<span class="muted">${!M.omni.length ? "" : M.observed ? "measured by Omnistat, grouped by workflow phase" : M.labelled ? "measured by Omnistat, grouped by its campaign labels" : "measured by Omnistat, grouped using scheduler events"}</span>`;
   const rows = Object.entries(acc).filter(([, a]) => a.s > 0).sort((a, b) => last(a[0]) - last(b[0]) || b[1].s - a[1].s), cap = M.memCap, peak = Math.max(0, ...rows.map(r => r[1].peak)), u = cap ? "GiB" : "%";
   $("acct").innerHTML = !rows.length ? `<div class="muted">${M.omni.length ? "No Omnistat samples yet at this point." : "No Omnistat data in this campaign."}</div>` :
     `<table class="acct"><tr><th>${dims[dim]}</th><th>GPU time</th><th>Util</th><th>Power</th><th>Energy</th><th>Mean mem</th><th>Peak mem</th>${dim === "phase" ? "" : `<th title="GPU memory capacity divided by peak memory; ignores compute contention">Fit / GPU</th>`}</tr>` +
@@ -974,6 +988,8 @@ function drawGrid() {
       POOLS.filter(p => M.pools[p] && !groups.some(g => g[0] === p)).map(p => `<div class="pg"><b>${p}</b><span id="pg-${p}" style="display:contents"></span><span class="muted">· on ${M.pools[p].nodes.map(home).filter((x, i, v) => v.indexOf(x) === i).join(", ")} node${M.pools[p].nodes.length > 1 ? "s" : ""} above</span></div>`).join("");
   }
   gridEls = new Map([...grid.querySelectorAll("[data-node]")].map(el => [el.dataset.node, { el, cells: [...el.querySelectorAll(".gpu")], label: el.querySelector(".nm span") }]));
+  $("grid-title").textContent = M.observed ? "Cluster \u00B7 GPU utilization" : "Cluster \u00B7 resource pools";
+  if (M.observed) { $("grid-legend").innerHTML = `<span>0<i class="ramp"></i>100 % utilization, measured by Omnistat</span><span class="muted">no scheduler reports, so pools and tasks are not shown</span>`; return; }
   $("grid-legend").innerHTML = POOLS.map(p => `<span><i style="background:var(--${p})"></i>${p}</span>`).join("") + `<span><i class="open"></i>no pool or untested</span>` + (M.gh.size ? `<span><i class="testing"></i>health test</span><span><i class="badgpu"></i>failed</span>` : "") + (M.drains.size ? `<span><i class="drainedgpu"></i>drained</span>` : "") + (M.omni.length ? `<span><i class="under"></i>allocated, under ${UNDER_PCT}% used</span>` : "");
 }
 
@@ -993,12 +1009,28 @@ async function poll() {
   } catch (e) { console.warn(e); }
   setTimeout(poll, 1000);
 }
+// A campaign can span several Slurm jobs; the pages show one at a time unless "All jobs" is chosen.
+let jobList = [], jobShown = null;
+function jobEvents() {
+  const seen = new Map();
+  for (const e of events) if (e.job && e.job !== "local" && e.kind !== "studio.overview") { const j = seen.get(e.job) || { id: e.job, t0: e.ts, stage: null }; j.t0 = Math.min(j.t0, e.ts); j.stage = e.stage || j.stage; seen.set(e.job, j); }
+  jobList = [...seen.values()].sort((a, b) => a.t0 - b.t0);
+  const pick = $("jobpick"); pick.hidden = jobList.length < 2;
+  jobShown = jobList.length < 2 || jobSel === "all" ? null : jobList.some(j => j.id === jobSel) ? jobSel : jobList[jobList.length - 1].id;
+  if (!pick.hidden) {
+    const html = `<option value="all">All ${jobList.length} jobs</option>` + jobList.map(j => `<option value="${esc(j.id)}">Job ${esc(j.id)}</option>`).join("");
+    if (pick.dataset.html !== html) { pick.innerHTML = html; pick.dataset.html = html; }
+    pick.value = jobShown || "all";
+  }
+  return jobShown ? events.filter(e => e.job === jobShown || !e.job || e.kind === "studio.overview") : events;
+}
 function refresh() {
   const first = !M, shape = M && M.nodeNames.length + "/" + M.cellPool.size + "/" + (M.gh.size > 0) + "/" + (M.omni.length > 0);
-  M = build(events); curPlan = null;
+  M = build(jobEvents()); curPlan = null;
   document.body.classList.remove("empty");
   $("name").textContent = campaign;
-  $("sub").textContent = `${M.stage ? "Stage " + M.stage + " · " : ""}Slurm job ${[...M.jobs].filter(Boolean).filter((j, _, all) => j !== "local" || all.length === 1).join(", ")} · ${M.nodeNames.length} nodes · ${M.totalGpus} GPUs`;
+  $("sub").textContent = `${M.stage && (jobShown || jobList.length < 2) ? "Stage " + M.stage + " · " : ""}${jobList.length > 1 ? "" : "Slurm job " + [...M.jobs].filter(Boolean).filter((j, _, all) => j !== "local" || all.length === 1).join(", ")}`;
+  $("sub2").textContent = ` · ${M.nodeNames.length} nodes · ${M.totalGpus} GPUs`;
   if (!$("pick").options.length) $("pick").innerHTML = `<option>${esc(campaign)}</option>`;
   $("pick").value = campaign;
   if (first || shape !== M.nodeNames.length + "/" + M.cellPool.size + "/" + (M.gh.size > 0) + "/" + (M.omni.length > 0)) drawGrid();
@@ -1041,6 +1073,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") stepKey(1);
 });
 $("pick").onchange = e => { location.search = "?campaign=" + encodeURIComponent(e.target.value); };
+$("jobpick").onchange = e => { const q = new URLSearchParams({ campaign, view: view || "job", job: e.target.value }); location.search = "?" + q; };
 
 const tl = $("tl"); let dragging = false;
 const tAt = e => tlGeom().inv(e.clientX - tl.getBoundingClientRect().left);

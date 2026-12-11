@@ -1,4 +1,4 @@
-"""qe_kconv_job.sbatch + telemetry: the srun argv is identical with telemetry off / none / omnistat; events, markers and the exit status (fake srun, module, omnistat)."""
+"""qe_kconv_job.sbatch + telemetry: the srun argv is identical with telemetry off / none / omnistat; events, markers and the exit status (fake srun, module, omnistat wrapper)."""
 from __future__ import annotations
 
 import json
@@ -21,7 +21,7 @@ echo "     convergence has been achieved in   3 iterations"
 echo "   JOB DONE."
 exit 134
 """
-FAKE_USERMODE = '#!/bin/bash\necho "usermode $*" >> "${FAKE_LOG}"\nexit 0\n'
+FAKE_WRAPPER = '#!/bin/bash\necho "wrapper $*" >> "${FAKE_LOG}"\nexit 0\n'
 
 
 class KconvJob(unittest.TestCase):
@@ -31,7 +31,7 @@ class KconvJob(unittest.TestCase):
         self.tmp = Path(self._td.name)
         self.bin, self.mbin = self.tmp / "bin", self.tmp / "modbin"
         self.bin.mkdir(), self.mbin.mkdir()
-        for d, name, body in ((self.bin, "srun", FAKE_SRUN), (self.bin, "pw.x", "#!/bin/bash\nexit 0\n"), (self.mbin, "omnistat-usermode", FAKE_USERMODE)):
+        for d, name, body in ((self.bin, "srun", FAKE_SRUN), (self.bin, "pw.x", "#!/bin/bash\nexit 0\n"), (self.mbin, "omnistat-wrapper", FAKE_WRAPPER)):
             f = d / name
             f.write_text(body)
             f.chmod(0o755)
@@ -50,7 +50,7 @@ class KconvJob(unittest.TestCase):
                    AI4S_TELEMETRY_HEARTBEAT_S="0", AI4S_TELEMETRY_TIMEOUT_CMD="")
         env.update(extra)
         # Lmod-style `module` function, exported to the job script
-        prelude = 'module() { case "$1" in load) export OMNISTAT_CONFIG="$FAKE_CFG"; PATH="$FAKE_MBIN:$PATH";; esac; }; export -f module; '
+        prelude = 'module() { case "$1" in load) export OMNISTAT_CONFIG="$FAKE_CFG" OMNISTAT_WRAPPER="$FAKE_MBIN/omnistat-wrapper";; esac; }; export -f module; '
         r = subprocess.run(["bash", "-c", prelude + f'bash "{JOB}"'], env=env, capture_output=True, text=True, cwd=self.tmp)
         return r, kdir
 
@@ -72,18 +72,18 @@ class KconvJob(unittest.TestCase):
             self.assertEqual((k / "k4" / "pw.out").read_text().splitlines()[1:], (k0 / "k4" / "pw.out").read_text().splitlines()[1:])
         self.assertFalse((k0 / "telemetry").exists())
         self.assertFalse((k1 / "telemetry").exists())
-        self.assertEqual([c for c in self.log.read_text().splitlines() if c.startswith("usermode")][0:1],
-                         [f"usermode --configfile {k2}/telemetry/777/omnistat.config --start --interval 1"])
+        self.assertEqual([c for c in self.log.read_text().splitlines() if c.startswith("wrapper")][0:1],
+                         [f"wrapper usermode --configfile {k2}/telemetry/777/omnistat.config --start --interval 1"])
 
     def test_events_markers_and_order_with_omnistat(self) -> None:
         r, k = self.run_job("omni", AI4S_TELEMETRY="omnistat", AI4S_STAGE_ID="dft_128atom_test")
         self.assertEqual(r.returncode, 0, r.stderr)
         ev = [json.loads(line) for line in (k / "telemetry" / "777" / "events.jsonl").read_text().splitlines()]
-        self.assertEqual([(e["event"], e.get("phase")) for e in ev], [("start", None), ("mark", "start"), ("mark", "end"), ("end", None)])
+        self.assertEqual([(e["event"], e.get("phase")) for e in ev], [("start", None), ("mark", "start"), ("mark", "end"), ("verify", None), ("end", None)])
         self.assertEqual((ev[0]["stage_id"], ev[0]["source"], ev[0]["slurm_jobid"], ev[0]["interval_s"]), ("dft_128atom_test", "omnistat", "777", 10))
         self.assertEqual((ev[1]["step"], ev[1]["npool"], ev[2]["rc"]), ("kconv_k4", "8", "134"))
         self.assertTrue((k / "telemetry" / "777" / "heartbeat.jsonl").exists())
-        calls = [c for c in self.log.read_text().splitlines() if c.startswith("usermode")]
+        calls = [c for c in self.log.read_text().splitlines() if c.startswith("wrapper usermode")]
         self.assertTrue(calls[0].endswith("--start --interval 10") and calls[-1].endswith("--stopserver"), calls)
 
     def test_failed_collector_does_not_change_the_job(self) -> None:
