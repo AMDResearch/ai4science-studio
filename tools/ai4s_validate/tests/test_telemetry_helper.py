@@ -25,6 +25,7 @@ victoria_datadir = /lustre/orion/%(SLURM_JOB_ACCOUNT)s/scratch/%(USER)s/omnistat
 FAKE_WRAPPER = """#!/bin/bash
 echo "wrapper $*" >> "${FAKE_LOG}"
 [ "${FAKE_USERMODE_FAIL:-0}" = 1 ] && [[ " $* " == *" --start "* ]] && exit 7
+[ -z "${FAKE_EXPORTERS:-}" ] || [[ " $* " != *" --start "* ]] || echo "${FAKE_EXPORTERS} exporters available (verification took 0.00s)"
 exit 0
 """
 FAKE_CURL = """#!/bin/bash
@@ -242,6 +243,17 @@ class NeverFails(_Base):
         r = self.run_all("good", FAKE_USERMODE_FAIL="1")
         self.check_soft_failure(r, "--start failed")
         self.assertFalse(any("--stopserver" in c for c in self.calls()), "no stop for a collector that never started")
+
+    def test_start_with_no_exporter_is_a_soft_failure_and_stops_the_server(self) -> None:
+        r = self.run_all("good", FAKE_EXPORTERS="0 of 2")
+        self.check_soft_failure(r, "0/2 exporters available")
+        self.assertEqual(sum("--stopserver" in c for c in self.calls()), 1)
+        self.assertFalse(any("--stopexporters" in c for c in self.calls()))
+
+    def test_partial_start_is_recorded_and_collection_goes_on(self) -> None:
+        self.run_all("good", FAKE_EXPORTERS="1 of 2")
+        start = next(e for e in self.events() if e["event"] == "start")
+        self.assertEqual((start["source"], start["exporters"], start["exporters_launched"]), ("omnistat", 1, 2))
 
     def test_unwritable_root_is_silent(self) -> None:
         f = self.tmp / "afile"

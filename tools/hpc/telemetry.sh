@@ -22,7 +22,7 @@
 #   OMNISTAT_MODULE / OMNISTAT_MODULEPATH   Lmod names of the site's Omnistat wrapper (defaults below = sites/lux.yaml telemetry.omnistat)
 #   AI4S_TELEMETRY_PORT         port of the usermode VictoriaMetrics for queries (default 9090: what the Lux omnistat config binds)
 # Output, all under <root>/<slurm_jobid>/ (Lustre): events.jsonl (start/mark/verify/end events), heartbeat.jsonl, omnistat.config (rendered
-# from the site config, which is never edited), labels.prom, omnistat-db/, modload.log, start.log, stop.log, rms_jobinfo.
+# from the site config, which is never edited; a start with no exporter available is recorded as source "none"), labels.prom, omnistat-db/, modload.log, start.log, stop.log, rms_jobinfo.
 # Probe findings applied (2026-12-07, jobs 466745-466747): never pipe `module load` (a pipe runs it in a subshell and the environment
 # change is lost) so output goes to a file; $OMNISTAT_CONFIG is checked afterwards;
 # the usermode VictoriaMetrics listens on :9090; NIC byte counters are cumulative (consumers use rate() or start/end differences).
@@ -94,6 +94,11 @@ _ai4s_tel_labels_config() {
   return 0
 }
 
+# "<available> <launched>" from the last `N of M exporters available` line of start.log, or nothing.
+_ai4s_tel_exporters() {
+  sed -n 's/^\([0-9][0-9]*\) of \([0-9][0-9]*\) exporters available.*/\1 \2/p' "${AI4S_TELEMETRY_JOB_DIR}/start.log" 2>/dev/null | tail -n 1
+  return 0
+}
 # Everything that needs Omnistat's environment runs in this subshell. Args: start|stop. Exit 0 = ok, else a reason word on fd 3.
 _ai4s_tel_usermode() {
   local action="$1" dir="${AI4S_TELEMETRY_JOB_DIR}" cfg
@@ -122,6 +127,11 @@ _ai4s_tel_usermode() {
     if [ "${action}" = start ]; then
       ${AI4S_TELEMETRY_TIMEOUT_CMD-timeout 120} "${OMNISTAT_WRAPPER}" usermode --configfile "${cfg}" --start --interval "$(_ai4s_tel_interval)" --pushinterval "$(awk -v s="$(_ai4s_tel_push)" 'BEGIN { printf "%.4f", s / 60 }')" >> "${dir}/start.log" 2>&1 \
         || { echo "omnistat-usermode --start failed (see start.log)"; exit 17; }
+      # Omnistat's --start returns 0 even when no exporter came up
+      case "$(_ai4s_tel_exporters)" in
+        "0 "*) "${OMNISTAT_WRAPPER}" usermode --configfile "${cfg}" --stopserver >> "${dir}/stop.log" 2>&1
+               echo "$(_ai4s_tel_exporters | tr ' ' /) exporters available (see start.log, exporter.log)"; exit 18 ;;
+      esac
     else
       ${AI4S_TELEMETRY_TIMEOUT_CMD-timeout 60} "${OMNISTAT_WRAPPER}" usermode --configfile "${cfg}" --stopexporters >> "${dir}/stop.log" 2>&1
       ${AI4S_TELEMETRY_TIMEOUT_CMD-timeout 60} "${OMNISTAT_WRAPPER}" usermode --configfile "${cfg}" --stopserver >> "${dir}/stop.log" 2>&1
@@ -150,6 +160,8 @@ ai4s_telemetry_start() {
   t1="$(date +%s 2>/dev/null || echo 0)"
   local extra
   extra=",\"hosts\":$(_ai4s_tel_hosts_json),\"vm_host\":\"$(_ai4s_tel_esc "$(hostname -s 2>/dev/null || hostname 2>/dev/null)")\",\"interval_s\":$(_ai4s_tel_interval),\"push_s\":$(_ai4s_tel_push),\"port\":${AI4S_TELEMETRY_PORT:-9090},\"start_took_s\":$(( t1 - t0 ))"
+  local exp; exp="$(_ai4s_tel_exporters)"
+  [ -z "${exp}" ] || extra="${extra},\"exporters\":${exp% *},\"exporters_launched\":${exp#* }"
   [ "${AI4S_TELEMETRY_SOURCE}" = omnistat ] || extra="${extra},\"reason\":\"$(_ai4s_tel_esc "${reason:-start failed}")\""
   _ai4s_tel_emit events.jsonl start "${extra}"
   ai4s_telemetry_heartbeat "${AI4S_TELEMETRY_SOURCE}-start"
