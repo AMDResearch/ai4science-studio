@@ -1,0 +1,1122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Campaign monitor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --text: #191919; --text2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --mlip: #257de0; --dft: #f47230; --training: #00b894; --llm: #7d7d7d; --health: #b4b4b4;
+  --idle: #ececec; --step: #dcdcdc; --wash: #f3f3f3;
+  --accent: #6747d6;
+  --good: #0aac23; --critical: #dc3c3d; --warning: #fbb315; --serious: #f18a59;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --text: #efefef; --text2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --mlip: #338ced; --dft: #e76624; --training: #00a888; --llm: #8c8c8c; --health: #5c5c5c;
+    --idle: #2c2c2c; --step: #3a3a3a; --wash: #222222; --accent: #7c5ce6;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--page); color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 14px 16px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); margin: 0 0 10px; }
+.muted { color: var(--text2); }
+
+header { display: flex; align-items: center; gap: 22px; }
+header .title span, .stat b { white-space: nowrap; }
+header .title { display: flex; flex-direction: column; }
+header .title b { font-size: 20px; font-weight: 600; }
+.pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: var(--surface); }
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--text2); }
+.pill.live i { background: var(--good); }
+.stat { display: flex; flex-direction: column; }
+body.view-campaign .stat.jobonly, body:not(.has-omni) .stat.omni { display: none; }
+.stat span { font-size: 11px; color: var(--text2); }
+.stat b { font-size: 20px; font-weight: 600; }
+.stat b small { font-size: 12px; font-weight: 400; color: var(--text2); }
+select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; }
+
+main { display: grid; grid-template-columns: 330px minmax(0, 1fr) 400px; gap: 12px; min-height: 0; }
+main > .card { overflow: hidden; display: flex; flex-direction: column; }
+
+#agents { flex: none; }
+main > .card.agentcard { overflow-y: auto; }
+.agent { padding: 8px 0; border-top: 1px solid var(--grid); }
+.agent:first-of-type { border-top: 0; padding-top: 0; }
+.agent .row { display: flex; align-items: baseline; gap: 8px; }
+.agent .name { font-weight: 600; font-size: 14px; }
+.agent .state { margin-left: auto; font-size: 12px; color: var(--text2); white-space: nowrap; }
+.agent.active .state { color: var(--text); font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--axis); flex: none; align-self: center; }
+.agent.active .dot { background: var(--good); }
+.agent .why { font-size: 12px; color: var(--text2); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.agent .use { font-size: 12px; margin-top: 3px; }
+.agent.brief { padding: 6px 0; } .agent.brief .why { -webkit-line-clamp: 1; margin-top: 1px; }
+.infra { flex: none; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--grid); display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12px; }
+.infra b { font-weight: 600; }
+.infra h3 { grid-column: 1 / -1; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); margin: 4px 0 2px; }
+.infra h3:not(:first-child) { border-top: 1px solid var(--grid); padding-top: 10px; margin-top: 7px; }
+.infra h3:first-child { margin-top: 0; }
+.infra:empty { display: none; }
+.agent .state { padding-left: 8px; }
+.agent .name { white-space: nowrap; }
+.agent .name small { font-size: 12px; font-weight: 400; color: var(--text2); }
+.agent .rolechip { --tc: var(--text2); color: var(--tc); border-color: color-mix(in srgb, var(--tc) 35%, transparent); background: color-mix(in srgb, var(--tc) 10%, var(--surface)); font-weight: 600; }
+.rolechip.t-workflow { --tc: #6747d6; } .rolechip.t-resource { --tc: #00857c; } .rolechip.t-telemetry { --tc: #a8590a; } .rolechip.t-infrastructure { --tc: #4a5a78; }
+.infra .agent { grid-column: 1 / -1; border: 0; padding: 0 0 4px; font-size: 13px; }
+.infra b { white-space: nowrap; }
+.infra .dot { display: inline-block; margin-right: 7px; vertical-align: 1px; }
+.infra .dot.on { background: var(--good); }
+.infra .agent .dot { margin-right: 0; }
+.infra .muted { font-weight: 400; }
+.rolechip { font-size: 10px; color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; margin-left: 8px; white-space: nowrap; }
+
+.legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; font-size: 12px; align-items: center; }
+.head h2 { white-space: nowrap; margin-right: 16px; }
+.legend span { white-space: nowrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.head h2 { margin: 0; }
+#grid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 10px; flex: 1; min-height: 0; align-content: start; }
+.node { background: var(--wash); border-radius: 6px; padding: 8px 10px 10px; border: 1px solid transparent; display: flex; flex-direction: column; min-height: 0; max-height: 190px; }
+.node .nm { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+.node .nm span { color: var(--text2); }
+.node.bad { border-color: var(--critical); }
+.node.bad .nm span { color: var(--critical); font-weight: 600; }
+.gpus { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 3px; flex: 1; min-height: 0; }
+.gpu { border-radius: 3px; box-shadow: inset 0 0 0 1px var(--axis); }
+.gpu[data-pool] { box-shadow: none; background: color-mix(in srgb, var(--c) 22%, var(--wash)); }
+.gpu.busy { background: var(--c); }
+.gpu.busy.under { background: color-mix(in srgb, var(--c) 22%, var(--wash)); box-shadow: inset 0 0 0 2px var(--c); display: grid; place-items: center; }
+.gpu.busy.under::after { content: "idle"; font-size: 9px; font-weight: 700; color: var(--text); line-height: 1; }
+.legend i.under { background: var(--wash); box-shadow: inset 0 0 0 2px var(--text2); }
+.gpu.obs { background: color-mix(in srgb, var(--accent) var(--p), var(--wash)); box-shadow: none; }
+body.observed .stat.sched, body.observed #hview > .card:first-child { display: none; }
+body.observed #hview { grid-template-columns: minmax(0, 1fr) 430px; }
+.gpu.untested { background: none; box-shadow: inset 0 0 0 1px var(--axis); }
+.gpu.testing { background: repeating-linear-gradient(135deg, var(--health) 0 3px, var(--wash) 3px 6px); box-shadow: none; }
+.gpu.bad { background: var(--surface); box-shadow: inset 0 0 0 2px var(--critical); display: grid; place-items: center; }
+.gpu.drained { background: var(--surface); box-shadow: inset 0 0 0 2px var(--serious); display: grid; place-items: center; }
+.gpu.drained::after { content: "II"; color: var(--text); font-size: 9px; font-weight: 800; line-height: 1; }
+.legend i.drainedgpu { background: var(--surface); box-shadow: inset 0 0 0 2px var(--serious); }
+.gpu.bad::after { content: "\2715"; color: var(--critical); font-size: 11px; font-weight: 700; line-height: 1; }
+.node.warn .nm span { color: var(--critical); font-weight: 600; }
+.legend i.testing { background: repeating-linear-gradient(135deg, var(--health) 0 3px, var(--wash) 3px 6px); }
+.legend i.badgpu { background: var(--surface); box-shadow: inset 0 0 0 2px var(--critical); }
+.node .nm em { font-style: normal; color: var(--text2); margin: 0 auto 0 8px; }
+.legend i.open { background: none; box-shadow: inset 0 0 0 1px var(--axis); }
+#grid.dense { display: block; overflow-y: auto; }
+.pg { display: flex; align-items: center; gap: 10px; font-size: 12px; margin: 12px 0 6px; white-space: nowrap; }
+.pg:first-child { margin-top: 0; }
+.pg b { font-size: 13px; min-width: 54px; }
+.pbar { width: 140px; height: 6px; border-radius: 3px; background: var(--idle); overflow: hidden; display: flex; flex: none; }
+.pbar u, .pbar s { display: block; height: 100%; background: var(--c); }
+.pbar s { background: var(--critical); margin-left: auto; }
+.nds { display: flex; flex-wrap: wrap; gap: var(--ng); }
+.nd { display: grid; grid-template-columns: repeat(4, var(--s)); grid-auto-rows: var(--s); gap: 1px; padding: 2px; border-radius: 3px; background: var(--wash); }
+.nd.bad { box-shadow: 0 0 0 1.5px var(--critical); }
+.nd .gpu { border-radius: 1.5px; }
+.nd .gpu::after { content: none; }
+.nd .gpu.busy.under { box-shadow: inset 0 0 0 1.5px var(--c); }
+.nd .gpu.bad, .dense-legend i.badgpu { background: var(--critical); box-shadow: none; }
+.nd .gpu.drained, .dense-legend i.drainedgpu { background: var(--serious); box-shadow: none; }
+
+#feed { overflow-y: auto; flex: 1; margin-right: -6px; padding-right: 6px; }
+.ev { display: grid; grid-template-columns: 40px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--grid); font-size: 12px; }
+.ev:first-child { border-top: 0; }
+.long .ev { grid-template-columns: 62px 1fr; }
+.nogrid { grid-column: 1 / -1; align-self: center; margin: auto; text-align: center; color: var(--text2); font-size: 13px; line-height: 1.6; }
+.ev time { color: var(--text2); font-variant-numeric: tabular-nums; }
+.ev b { font-weight: 600; }
+.ev .tag { color: var(--text2); }
+.ev.alert b { color: var(--critical); }
+
+#timeline { padding-bottom: 10px; }
+#tl { display: block; width: 100%; cursor: pointer; user-select: none; }
+#tl text { font: 11px system-ui, sans-serif; fill: var(--text2); }
+#tl .lane { fill: var(--wash); }
+#tl .stepbar { fill: var(--step); }
+#tl .stepbar.on { fill: var(--text); }
+#tl .steplabel { fill: var(--text); pointer-events: none; }
+#tl .steplabel.on { fill: var(--surface); }
+#tl .future { fill: var(--surface); opacity: .62; pointer-events: none; }
+#tl .playhead { stroke: var(--text); stroke-width: 1.5; pointer-events: none; }
+#tl .hover { stroke: var(--axis); stroke-width: 1; pointer-events: none; }
+#tl .gridline { stroke: var(--grid); stroke-width: 1; }
+#tl .fault { fill: var(--critical); }
+#tl .measured { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linejoin: round; pointer-events: none; }
+.legend i.line { height: 2px; border-radius: 0; background: var(--text); vertical-align: 3px; }
+.transport { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.transport button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; min-width: 36px; height: 30px; display: inline-flex; align-items: center; justify-content: center; }
+.transport button svg { fill: currentColor; display: block; pointer-events: none; }
+.transport button svg .ln { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.transport button:hover { background: var(--wash); }
+.transport button.on { background: var(--text); color: var(--surface); }
+.transport .clock { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 600; margin: 0 10px; }
+.transport .sp { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+#tip { position: fixed; pointer-events: none; background: var(--text); color: var(--surface); padding: 6px 9px; border-radius: 6px; font-size: 12px; max-width: 320px; display: none; z-index: 10; }
+#empty { grid-row: 2 / 4; display: none; place-items: center; color: var(--text2); font-size: 15px; }
+body.empty main, body.empty #timeline, body.empty #cview, body.empty #hview { display: none; }
+.tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); margin-right: auto; }
+.tabs button { font: inherit; font-weight: 600; border: 0; background: none; color: var(--text2); padding: 5px 14px; cursor: pointer; }
+.tabs button.on { background: var(--text); color: var(--surface); }
+#cview { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+body:not(.view-campaign) #cview, body.view-campaign main { display: none; }
+.tiles { display: flex; gap: 10px; flex-wrap: wrap; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; min-width: 104px; }
+.tile b { font-size: 22px; font-weight: 600; display: block; line-height: 1.25; }
+.tile span { font-size: 12px; color: var(--text2); display: inline-flex; align-items: center; gap: 5px; }
+.tile.text b { font-size: 14px; line-height: 27.5px; }
+.st { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; font-size: 9px; font-weight: 700; font-style: normal; flex: none; color: var(--text2); box-shadow: inset 0 0 0 1px var(--text2); }
+.legend i.st { display: inline-flex; width: 14px; height: 14px; border-radius: 50%; vertical-align: -3px; }
+.st.running { background: var(--text); color: var(--surface); box-shadow: none; }
+.st.done { background: var(--good); color: #fff; box-shadow: none; }
+.st.failed { background: var(--critical); color: #fff; box-shadow: none; }
+.st.blocked { background: var(--serious); color: #0b0b0b; box-shadow: none; }
+.st.waiting-approval { background: var(--warning); color: #0b0b0b; box-shadow: none; }
+#stagecard { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#stagewrap { flex: 1; min-height: 0; overflow: auto; }
+#sg { display: block; }
+#sg text { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--text); }
+#sg .count { text-anchor: end; fill: var(--text2); }
+#sg .count.short { fill: var(--serious); font-weight: 700; }
+#sg .lanelabel { font: 600 11px system-ui, sans-serif; fill: var(--text2); }
+#sg .lane { fill: var(--wash); }
+#sg .edge { fill: none; stroke: var(--axis); stroke-width: 1; }
+#sg .box { fill: var(--surface); stroke: var(--axis); stroke-width: 1; }
+#sg .box.idle { stroke-dasharray: 3 3; }
+#sg .box.blocked { stroke: var(--serious); stroke-width: 1.5; }
+#sg .box.failed { stroke: var(--critical); stroke-width: 1.5; }
+#sg .box.current { stroke: var(--text); stroke-width: 2; stroke-dasharray: none; }
+#sg .glyph { font: 700 9px system-ui, sans-serif; text-anchor: middle; }
+body.empty #empty { display: grid; }
+#hview { display: grid; grid-template-columns: 420px minmax(0, 1fr) 430px; gap: 12px; min-height: 0; }
+body:not(.view-hardware) #hview, body.view-hardware main { display: none; }
+#hview > .card, .hcol > .card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.hcol { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+.hcol > .card.grow { flex: 1; }
+.scroll { overflow-y: auto; min-height: 0; flex: 1; margin-right: -6px; padding-right: 6px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; font-size: 12px; border: 0; background: none; color: var(--text2); padding: 2px 9px; cursor: pointer; }
+.seg button.on { background: var(--text); color: var(--surface); }
+.head .seg { margin: 0 auto 0 12px; flex: none; }
+#hview .head { align-items: center; }
+.bh { display: flex; align-items: baseline; gap: 6px; font-size: 12px; margin-top: 12px; }
+.bh:first-child { margin-top: 0; }
+.bh b { font-size: 13px; }
+.bh .r { margin-left: auto; color: var(--text2); font-variant-numeric: tabular-nums; }
+#bench svg { display: block; width: 100%; }
+#bench text, #dsvg text { font: 11px system-ui, sans-serif; fill: var(--text2); }
+#dsvg text.v { fill: var(--text); font-weight: 600; }
+.bd { fill: var(--text); fill-opacity: .78; stroke: var(--surface); stroke-width: 2; cursor: pointer; }
+.bd.bad { fill: var(--critical); fill-opacity: 1; }
+.bd.sel, .bd.hl { fill: var(--accent); fill-opacity: 1; r: 6.5px; }
+.flagzone { fill: var(--critical); opacity: .09; }
+.medline { stroke: var(--text2); stroke-width: 1; stroke-dasharray: 3 3; }
+#hm-legend { justify-content: flex-start; margin: 10px 0 0 81px; }
+.hm { display: grid; gap: 3px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.hr { display: grid; grid-template-columns: 78px repeat(8, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.hr.hh { color: var(--text2); text-align: center; }
+.hr > b { font-weight: 600; font-size: 12px; }
+.hc { position: relative; height: var(--h); border-radius: 4px; display: grid; place-items: center; cursor: pointer; overflow: hidden; background: color-mix(in srgb, var(--accent) var(--p), var(--wash)); }
+.hc.dark { color: #fff; }
+.hc.na { background: none; box-shadow: inset 0 0 0 1px var(--grid); color: var(--text2); }
+.hc i { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
+.hc.bad { box-shadow: inset 0 0 0 2px var(--critical); }
+.hc.hl { outline: 1.5px solid var(--text2); outline-offset: 1px; }
+.hc.sel { outline: 2px solid var(--text); outline-offset: 1px; }
+.legend i.ramp { display: inline-block; width: 80px; height: 8px; border-radius: 2px; margin: 0 6px; vertical-align: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 6%, var(--wash)), var(--accent)); }
+table.acct { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.acct th { font-weight: 400; color: var(--text2); text-align: right; padding: 0 0 6px 12px; white-space: nowrap; }
+.acct td { text-align: right; padding: 5px 0 5px 12px; border-top: 1px solid var(--grid); white-space: nowrap; }
+.acct th:first-child, .acct td:first-child { text-align: left; padding-left: 0; }
+.acct td:first-child { font-weight: 600; }
+.acct td i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.cap { display: inline-block; width: 44px; height: 6px; border-radius: 3px; background: var(--wash); margin-left: 8px; vertical-align: 1px; overflow: hidden; }
+.cap u { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.note { font-size: 12px; color: var(--text2); margin-top: 10px; }
+.note b { color: var(--text); }
+#dtitle { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+#dtitle b { font-size: 16px; font-weight: 600; white-space: nowrap; }
+#dsvg { display: block; width: 100%; cursor: pointer; flex: none; }
+#dsvg .ln { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linejoin: round; }
+#dsvg .ar { fill: var(--accent); opacity: .14; }
+#dsvg .base { stroke: var(--grid); stroke-width: 1; }
+#dsvg .ph { stroke: var(--text); stroke-width: 1.5; }
+.hist { font-size: 12px; font-variant-numeric: tabular-nums; }
+.hist div { display: grid; grid-template-columns: 40px 1fr; gap: 8px; padding: 4px 0; border-top: 1px solid var(--grid); }
+.hist time { color: var(--text2); }
+.hist .fail b { color: var(--critical); }
+.hist h3 { font-size: 12px; font-weight: 600; margin: 4px 0 6px; }
+.hist .att { grid-template-columns: 10px 1fr; cursor: pointer; }
+.hist .att i { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; background: var(--c); }
+.hist .att:hover { background: var(--wash); }
+.hbar { fill: var(--text); fill-opacity: .78; }
+#hview.dense #hm-legend { margin-left: 0; }
+.nm2 { display: grid; gap: 2px; }
+.nm2 .hc { height: 14px; border-radius: 2px; }
+.nm2 .hc.na { background: var(--wash); box-shadow: none; }
+.drill { margin-top: 10px; min-height: 52px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title"><b id="name">Campaign</b><span class="muted"><span id="sub"></span><select id="jobpick" title="Slurm job" hidden style="margin:0 2px;padding:0 4px;font-size:12px"></select><span id="sub2"></span></span></div>
+  <div class="tabs"><button data-view="campaign">Campaign</button><button data-view="job">Job</button><button data-view="hardware">Hardware</button></div>
+  <span class="pill" id="mode"><i></i><span></span></span>
+  <div class="stat"><span>Elapsed</span><b id="s-elapsed">–</b></div>
+  <div class="stat"><span>Cycle</span><b id="s-round">–</b></div>
+  <div class="stat jobonly" id="s-agents-box"><span>Agents running</span><b id="s-agents">–</b></div>
+  <div class="stat"><span>GPUs in use</span><b id="s-gpus">–</b></div>
+  <div class="stat omni"><span>GPU power</span><b id="s-power">–</b></div>
+  <div class="stat omni"><span>GPU energy</span><b id="s-energy">–</b></div>
+  <div class="stat sched"><span>Tasks running</span><b id="s-run">–</b></div>
+  <div class="stat sched"><span>Queued</span><b id="s-queue">–</b></div>
+  <div class="stat sched"><span>Completed</span><b id="s-done">–</b></div>
+  <select id="pick" title="Campaign"></select>
+</header>
+
+<main>
+  <section class="card agentcard"><h2>Agents</h2><div id="agents"></div><div class="infra" id="infra"></div></section>
+  <section class="card">
+    <div class="head"><h2 id="grid-title">Cluster · resource pools</h2>
+      <div class="legend" id="grid-legend"></div>
+    </div>
+    <div id="grid"></div>
+  </section>
+  <section class="card"><h2>Activity and reasoning</h2><div id="feed"></div></section>
+</main>
+<div id="cview">
+  <div class="tiles" id="tiles"></div>
+  <section class="card" id="stagecard">
+    <div class="head"><h2>Campaign stages</h2><span class="muted" id="stage-note" style="margin-right:auto;padding-left:12px;font-size:12px"></span><div class="legend" id="stage-legend"></div></div>
+    <div id="stagewrap"><svg id="sg"></svg></div>
+  </section>
+</div>
+
+<div id="hview">
+  <section class="card"><div class="head"><h2>GPU health benchmarks</h2><div class="legend"><span><i style="background:var(--accent);border-radius:50%"></i>selected</span><span><i style="background:var(--critical);border-radius:50%"></i>failed</span></div></div><div id="bench" class="scroll"></div></section>
+  <div class="hcol">
+    <section class="card"><div class="head"><h2>GPU map</h2><div class="seg" id="hm-tabs"></div></div><div id="hmap"></div><div class="legend" id="hm-legend"></div></section>
+    <section class="card grow"><div class="head"><h2>GPU use by label</h2><div class="seg" id="dim-tabs"></div><div class="legend" id="acct-src"></div></div><div id="acct" class="scroll"></div></section>
+  </div>
+  <section class="card"><h2>Selected GPU</h2><div id="dtitle"></div><svg id="dsvg"></svg><div id="hist" class="scroll hist"></div></section>
+</div>
+
+<section class="card" id="timeline">
+  <div class="head"><h2>Campaign timeline</h2><div class="legend" id="tl-legend"></div></div>
+  <svg id="tl" height="236"></svg>
+  <div class="transport">
+    <button id="b-start" title="Back to the start (Home)" aria-label="Back to the start"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2.5" y="3" width="2" height="10" rx="0.5"/><path d="M13.5 3v10L6 8z"/></svg></button>
+    <button id="b-prev" title="Step to the previous event (←)" aria-label="Previous event"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path class="ln" d="M10 3L5 8l5 5"/></svg></button>
+    <button id="b-play" title="Play / pause (space)" aria-label="Play or pause"></button>
+    <button id="b-next" title="Step to the next event (→)" aria-label="Next event"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path class="ln" d="M6 3l5 5-5 5"/></svg></button>
+    <button id="b-live" title="Jump to the end, or follow a live campaign (End)" aria-label="Jump to the end"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 3v10L10 8z"/><rect x="11.5" y="3" width="2" height="10" rx="0.5"/></svg></button>
+    <span class="clock" id="clock">00:00</span>
+    <span class="muted" id="hint">Arrows step between events · click or drag the timeline to scrub</span>
+    <span class="sp"><span class="muted">Speed</span><button data-sp="1">1×</button><button data-sp="4">4×</button><button data-sp="16">16×</button></span>
+  </div>
+</section>
+<div id="empty">Waiting for campaign events…</div>
+<div id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const POOLS = ["llm", "mlip", "dft", "training"];
+const SERIES = [...POOLS, "health"];
+// Comparable health values of one result; older campaigns stored them per test.
+const hvals = m => m?.values ?? Object.fromEntries([["LU GFLOP/s", m?.lu?.gflops], m?.stream?.scale_gbs != null ? ["scale GB/s", m.stream.scale_gbs] : ["triad GB/s", m?.stream?.triad_gbs]].filter(x => x[1] != null));
+const cnt = v => Array.isArray(v) ? v.length : +v || 0;
+const BALIAS = { scale: "Memory BW" }, bname = l => BALIAS[l.split(" ")[0]] || l.split(" ")[0], bunit = l => l.split(" ").slice(1).join(" ");
+const zero = () => Object.fromEntries(SERIES.map(p => [p, 0]));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ICON_PLAY = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5v11L13.5 8z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3.5" y="3" width="3" height="10" rx="0.5"/><rect x="9.5" y="3" width="3" height="10" rx="0.5"/></svg>';
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const p2 = n => String(n).padStart(2, "0");
+const mmss = s => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60) % 60, h = Math.floor(s / 3600) % 24, d = Math.floor(s / 86400);
+  return s < 6000 ? p2(Math.floor(s / 60)) + ":" + p2(s % 60) : d ? `${d}d ${p2(h)}:${p2(m)}` : `${h}:${p2(m)}:${p2(s % 60)}`; };
+
+let campaign = new URLSearchParams(location.search).get("campaign"), jobSel = new URLSearchParams(location.search).get("job");
+let events = [], M = null, T = 0, live = true, playing = false, speed = 4, lastFrame = 0, feedCut = -1, hoverT = null;
+
+// ---------- model: everything derived from the event log
+function build(evs) {
+  evs = [...evs].sort((a, b) => a.ts - b.ts);
+  const m = { t0: evs[0].ts, t1: evs[evs.length - 1].ts, tasks: new Map(), steps: [], feed: [], nodes: new Map(),
+              agents: new Map(), keys: [], ended: false, jobs: new Set(), rounds: null, cells: new Map(), omnistat: false, pools: {}, cellPool: new Map(), hb: [], maxAge: [], telemetry: null, gh: new Map(), tests: [], checks: [], blocks: [], benchLabels: [], starts: [], memCap: null, omni: [], ostat: [], plans: [], drains: new Map(), stage: null, overviews: [], startT: null, endT: null, endStatus: null };
+  const open = new Map();
+  for (const e of evs) {
+    const d = e.data, t = e.ts;
+    m.jobs.add(e.job); if (e.stage) m.stage = e.stage;
+    switch (e.kind) {
+      case "node.registered": m.nodes.set(d.node, { gpus: d.gpus, health: [{ t, ok: true, checks: [] }] }); break;
+      case "node.health": {
+        const n = m.nodes.get(d.node); if (!n) break;
+        n.health.push({ t, ok: d.healthy, checks: d.checks });
+        const why = (d.checks || []).filter(c => !c[1]).map(c => c[0]).join(", ");
+        m.feed.push({ t, who: d.node, tag: d.healthy ? "healthy again" : "unhealthy", text: d.healthy ? "Scheduler resumes placing work here." : `Failed check: ${why}. Scheduler stops placing new work here.`, alert: !d.healthy, grp: [d.healthy ? "nodeok" : "nodebad", d.node] });
+        m.keys.push(t); break;
+      }
+      case "gpu.test.start": { const key = d.node + "/" + d.gpu; if (!m.gh.has(key)) m.gh.set(key, []); m.gh.get(key).push({ t, testing: true }); open.set("test/" + key, t); m.starts.push({ t, node: d.node }); break; }
+      case "gpu.health": {
+        const key = d.node + "/" + d.gpu; if (!m.gh.has(key)) m.gh.set(key, []);
+        const list = m.gh.get(key), prev = [...list].reverse().find(h => !h.testing), t0 = open.get("test/" + key);
+        list.push({ t, ok: d.healthy, checks: d.checks || [], metrics: d.metrics || {} });
+        if (d.tested && t0 != null) { m.tests.push([t0, t, key]); open.delete("test/" + key); }
+        m.memCap ??= d.metrics?.memory_gib ?? null;
+        if (d.tested) { const v = hvals(d.metrics); for (const l in v) if (!m.benchLabels.includes(l)) m.benchLabels.push(l); m.checks.push({ t, node: d.node, ok: d.healthy, v }); }
+        const why = (d.checks || []).filter(c => !c[1]).map(c => `${c[0]} (${c[2]})`).join(", ");
+        if (!d.healthy) { if (!prev || prev.ok) { m.feed.push({ t, who: `${d.node} GPU ${d.gpu}`, tag: "failed health check", text: `${why}. Scheduler stops placing work on this GPU.`, alert: true, grp: ["gpufail", `${d.node} GPU ${d.gpu}`] }); m.keys.push(t); } }
+        else if (prev && !prev.ok) { m.feed.push({ t, who: `${d.node} GPU ${d.gpu}`, tag: "healthy again", text: "Passed its health benchmark; back in service.", grp: ["gpuok", `${d.node} GPU ${d.gpu}`] }); m.keys.push(t); }
+        break;
+      }
+      case "gpu.drain": {
+        const key = d.node + "/" + d.gpu; if (!m.drains.has(key)) m.drains.set(key, []);
+        m.drains.get(key).push({ t, on: d.drained });
+        m.feed.push({ t, who: d.by, tag: d.drained ? "drained a GPU" : "returned a GPU to service", text: `${d.node} GPU ${d.gpu}.`, alert: d.drained, grp: [(d.drained ? "drain|" : "undrain|") + d.by, `${d.node} GPU ${d.gpu}`] }); m.keys.push(t); break;
+      }
+      case "pool.blocked": m.blocks.push({ t, pool: d.pool, on: true }); m.feed.push({ t, who: "scheduler", tag: `${d.pool} pool blocked`, text: `${d.tasks} queued task${d.tasks > 1 ? "s" : ""} cannot be placed: ${d.reason}.`, alert: true }); m.keys.push(t); break;
+      case "pool.unblocked": m.blocks.push({ t, pool: d.pool, on: false }); m.feed.push({ t, who: "scheduler", tag: `${d.pool} pool unblocked`, text: "Its queued work can be placed again." }); m.keys.push(t); break;
+      case "gpu.retest": m.feed.push({ t, who: d.by, tag: "asked for a retest", text: `${d.node} GPU ${d.gpu}.`, grp: ["retest|" + d.by, `${d.node} GPU ${d.gpu}`] }); m.keys.push(t); break;
+      case "agent.registered": m.agents.set(d.agent, d); if (d.health_max_age) m.maxAge.push({ t, v: d.health_max_age }); break;
+      case "plan.changed": case "plan.resolved": {
+        const cellPool = new Map();
+        for (const [name, pl] of Object.entries(d.pools)) for (const n of pl.nodes) for (const g of pl.devices) cellPool.set(n + "/" + g, name);
+        m.plans.push({ t, pools: d.pools, cellPool }); m.pools = d.pools; m.cellPool = cellPool;
+        if (e.kind === "plan.changed") { m.feed.push({ t, who: d.by, tag: "reassigned a node", text: `${d.node}: ${d.frm} pool → ${d.to} pool.`, grp: [`move|${d.by}|${d.frm}|${d.to}`, d.node] }); m.keys.push(t); break; }
+        const txt = Object.entries(d.pools).map(([name, pl]) => `${name}: ${pl.nodes.length} node${pl.nodes.length > 1 ? "s" : ""} × ${pl.devices.length} GPUs`).join(" · ");
+        m.feed.push({ t, who: "scheduler", tag: "resource plan resolved", text: txt }); m.keys.push(t); break;
+      }
+      case "workflow.phase.start": {
+        const ext = e.source === "ai4s-telemetry", lane = ext ? "job step" : "phase";
+        const s = { agent: lane, step: d.phase, t0: t, t1: null }; m.steps.push(s); open.set(lane + "/" + d.phase, s);
+        m.feed.push({ t, who: ext ? `job ${e.job}` : d.cycle != null ? "executor" : "engine", tag: ext ? `${d.phase} · step marker` : d.phase + (d.cycle != null ? ` · cycle ${d.cycle}` : d.iteration != null ? ` · iteration ${d.iteration}` : ""), text: d.detail }); m.keys.push(t); break;
+      }
+      case "workflow.phase.end": { const s = open.get((e.source === "ai4s-telemetry" ? "job step" : "phase") + "/" + d.phase); if (s) { s.t1 = t; s.status = d.status; } break; }
+      case "job.start": {
+        m.telemetry = { source: d.telemetry, reason: d.reason }; m.omnistat = d.telemetry === "omnistat";
+        m.feed.push({ t, who: `job ${e.job}`, tag: "Slurm job started", text: `Stage ${e.stage || "unknown"} on ${(d.hosts || []).length} node(s). Telemetry: ${d.telemetry === "omnistat" ? `Omnistat every ${d.interval_s}s` : `off (${d.reason || "not enabled"})`}.` });
+        m.keys.push(t); break;
+      }
+      case "job.end": m.feed.push({ t, who: `job ${e.job}`, tag: "Slurm job ended", text: "Telemetry stopped." }); m.keys.push(t); break;
+      case "job.heartbeat": m.hb.push({ t, gpu: d.gpu_util_mean, omnistat: d.omnistat }); break;
+      case "omnistat.started": m.omnistat = true; m.telemetry = { source: "omnistat" }; m.feed.push({ t, who: "omnistat", tag: "started", text: `User-mode collection every ${d.interval_s}s${d.version ? `, version ${d.version}` : ""}.` }); m.keys.push(t); break;
+      case "omnistat.status": {
+        const prev = m.ostat[m.ostat.length - 1], ok = d.server && cnt(d.gpu_nodes) >= d.expected, was = prev && prev.d.server && cnt(prev.d.gpu_nodes) >= prev.d.expected;
+        m.ostat.push({ t, d });
+        if (ok !== was || !prev) { m.feed.push({ t, who: "omnistat", tag: ok ? "verified" : "check", text: !d.server ? `Database not reachable${d.error ? ": " + d.error : ""}.` : `GPU data from ${cnt(d.gpu_nodes)} of ${d.expected} nodes; labels from ${cnt(d.label_nodes)}.`, alert: prev && !ok }); m.keys.push(t); }
+        break;
+      }
+      case "omnistat.stopped": m.feed.push({ t, who: "omnistat", tag: "stopped", text: "Collection stopped and database closed." }); m.keys.push(t); break;
+      case "omnistat.sample": { m.telemetry ??= { source: "omnistat" }; const g = d.gpus || {}, v = Object.values(g); m.omni.push({ t, g, n: v.length, used: v.reduce((a, c) => a + (c.util || 0), 0) / 100, kw: v.reduce((a, c) => a + (c.power || 0), 0) / 1000 }); break; }
+      case "studio.overview": m.overviews.push({ t, d }); break;
+      case "settings.changed": if (d.setting === "health_max_age") { m.maxAge.push({ t, v: d.value }); m.feed.push({ t, who: d.by, tag: "changed a setting", text: `Maximum health test age is now ${Math.round(d.value / 60)} min.` }); m.keys.push(t); } break;
+      case "run.state": m.feed.push({ t, who: "engine", tag: `run ${d.state}`, text: `${d.run_kind} run ${d.run_id}${d.blockers ? ` · ${d.blockers} blocker${d.blockers > 1 ? "s" : ""}` : ""}.` }); m.keys.push(t); break;
+      case "campaign.start": m.startT = t; m.rounds = d.cycles; m.feed.push({ t, who: "campaign", tag: "started", text: `${d.system}: up to ${d.cycles} active-learning cycles.` }); m.keys.push(t); break;
+      case "campaign.end": m.ended = true; m.endT = t; m.endStatus = d.status; m.feed.push({ t, who: "campaign", tag: d.status === "ok" ? "finished" : "failed", text: d.summary ? `${d.summary.labels} DFT labels; ensemble force RMSE ${d.summary.force_rmse} eV/Å.` : (d.error || ""), alert: d.status !== "ok" }); m.keys.push(t); break;
+      case "task.requested": m.tasks.set(d.task, { id: d.task, name: d.name, kind: d.task_kind, pool: d.pool, n: 0, who: d.requester, tReq: t, prog: [] }); break;
+      case "task.started": { const k = m.tasks.get(d.task); if (k) { k.tStart = t; k.place = d.placement; k.n = d.placement.reduce((a, p) => a + p.gpus.length, 0); } break; }
+      case "task.progress": { const k = m.tasks.get(d.task); if (k) k.prog.push([t, d.frac]); break; }
+      case "task.finished": {
+        const k = m.tasks.get(d.task); if (!k) break;
+        k.tEnd = t; k.status = d.status;
+        if (d.status === "failed") { m.feed.push({ t, who: "scheduler", tag: "task failed", text: `${k.name}: ${d.reason || "non-zero exit"}`, alert: true }); m.keys.push(t); }
+        break;
+      }
+      case "agent.step.start": { const s = { agent: d.agent, step: d.step, t0: t, t1: null }; m.steps.push(s); open.set(d.agent + "/" + d.step, s); m.keys.push(t); break; }
+      case "agent.step.end": { const s = open.get(d.agent + "/" + d.step); if (s) { s.t1 = t; s.status = d.status; } m.keys.push(t); break; }
+      case "agent.reasoning": m.feed.push({ t, who: d.agent, tag: "reasoning", text: d.text, tokens: (d.tokens_in || 0) + (d.tokens_out || 0) }); m.keys.push(t); break;
+      case "agent.note": m.feed.push({ t, who: d.agent, tag: "note", text: d.text }); m.keys.push(t); break;
+    }
+  }
+  for (const k of m.tasks.values()) for (const p of k.place || []) for (const g of p.gpus) {
+    const key = p.node + "/" + g; if (!m.cells.has(key)) m.cells.set(key, []);
+    m.cells.get(key).push(k);
+  }
+  // one feed entry per round of GPU health tests
+  const span = v => { const x = v.filter(y => y != null); if (!x.length) return "n/a"; const [lo, hi] = [Math.min(...x), Math.max(...x)].map(y => Math.round(y).toLocaleString()); return lo === hi ? lo : `${lo}–${hi}`; };
+  for (let i = 0, j; i < m.checks.length; i = j) {
+    for (j = i + 1; j < m.checks.length && m.checks[j].t - m.checks[j - 1].t < 20; j++);
+    const r = m.checks.slice(i, j), ok = r.filter(c => c.ok).length, t = r[r.length - 1].t; const ns = [...new Set(r.map(c => c.node))];
+    m.feed.push({ t, who: "GPU health agents", tag: r.length === 1 ? (ok ? "1 GPU passed" : "1 GPU failed") : `${ok} of ${r.length} GPUs passed`, text: `${ns.length === 1 ? ns[0] : ns.length + " nodes"}${m.benchLabels.map(l => ` · ${bname(l)} ${span(r.map(c => c.v[l]))} ${bunit(l)}`).join("")}.`, alert: ok < r.length });
+    m.keys.push(t);
+  }
+  for (let i = 0, j; i < m.starts.length; i = j) {
+    for (j = i + 1; j < m.starts.length && m.starts[j].t - m.starts[j - 1].t < 20; j++);
+    const r = m.starts.slice(i, j), ns = [...new Set(r.map(c => c.node))];
+    let w = 0; while (w + 1 < r.length && r[w + 1].t - r[w].t < 3) w++;
+    m.feed.push({ t: r[w].t, who: "GPU health agents", tag: `testing ${r.length} GPU${r.length > 1 ? "s" : ""}`, text: `${ns.length === 1 ? ns[0] : ns.length + " nodes"} · health tests running; no work is placed on a GPU under test.` });
+    m.keys.push(r[w].t);
+  }
+  m.feed.sort((x, y) => x.t - y.t);
+  m.feed = groupFeed(m.feed);
+  m.omni.forEach((o, i) => { const prev = m.omni[i - 1]; o.kwh = prev ? prev.kwh + prev.kw * Math.min(30, o.t - prev.t) / 3600 : 0; });
+  // per-label GPU accounting, cumulative at each Omnistat sample
+  m.labelled = m.omni.some(o => Object.values(o.g).some(c => c.kind));
+  m.kindPool = {}; m.acc = { kind: [], pool: [], phase: [] }; m.dom = { mem: [0, 1], util: [0, 100], power: [0, 1], temp: [Infinity, -Infinity] };
+  const phaseAt = t => m.steps.find(s => s.agent === "phase" && s.t0 <= t && (s.t1 == null || t < s.t1))?.step, tot = { kind: {}, pool: {}, phase: {} };
+  m.omni.forEach((o, i) => {
+    const dt = i ? Math.min(30, o.t - m.omni[i - 1].t) : 0;
+    for (const [key, c] of Object.entries(o.g)) {
+      if (m.labelled) c.lab = { kind: c.kind || "idle", pool: c.pool || "idle", phase: c.phase || "none" };
+      else {
+        const k = (m.cells.get(key) || []).find(k => running(k, o.t)), test = !k && m.tests.some(([a, b, g]) => g === key && a <= o.t && o.t < b);
+        c.lab = { kind: k ? k.kind : test ? "health" : "idle", pool: k ? k.pool : test ? "health" : "idle", phase: phaseAt(o.t) || "none" };
+      }
+      m.kindPool[c.lab.kind] = c.lab.pool;
+      c.gib = c.mem == null ? null : m.memCap ? c.mem / 100 * m.memCap : c.mem;
+      m.dom.mem[1] = Math.max(m.dom.mem[1], c.gib || 0); m.dom.power[1] = Math.max(m.dom.power[1], c.power || 0);
+      if (c.temp != null) { m.dom.temp[0] = Math.min(m.dom.temp[0], c.temp); m.dom.temp[1] = Math.max(m.dom.temp[1], c.temp); }
+      for (const d of Object.keys(tot)) { const a = tot[d][c.lab[d]] ??= { s: 0, mem: 0, peak: 0, util: 0, wh: 0 }; a.s += dt; a.mem += (c.gib || 0) * dt; a.peak = Math.max(a.peak, c.gib || 0); a.util += (c.util || 0) * dt; a.wh += (c.power || 0) * dt / 3600; }
+    }
+    for (const d of Object.keys(tot)) m.acc[d].push(JSON.parse(JSON.stringify(tot[d])));
+    o.fleet = meanCells(Object.values(o.g));
+  });
+  // no scheduler or node agents reported: take the nodes and GPUs from the Omnistat samples
+  if (!m.nodes.size && m.omni.length) { m.observed = true; for (const o of m.omni) for (const k in o.g) { const [n, i] = k.split("/"), node = m.nodes.get(n) || { gpus: 0, health: [{ t: m.t0, ok: true, checks: [] }] }; node.gpus = Math.max(node.gpus, +i + 1); m.nodes.set(n, node); } }
+  m.nodeNames = [...m.nodes.keys()].sort();
+  m.totalGpus = [...m.nodes.values()].reduce((a, n) => a + n.gpus, 0);
+  // A step lands on the last event of a burst (events under 0.25 s apart, at most 1 s long), so it never shows a half-applied state.
+  const ks = m.keys.sort((a, b) => a - b); m.keys = [];
+  for (let i = 0, j; i < ks.length; i = j) { for (j = i + 1; j < ks.length && ks[j] - ks[j - 1] <= 0.25 && ks[j] - ks[i] <= 1; j++); m.keys.push(ks[j - 1]); }
+  // step series of GPUs in use per task kind
+  const ch = [];
+  for (const k of m.tasks.values()) if (k.tStart) { ch.push([k.tStart, k.pool, k.n]); ch.push([k.tEnd ?? Infinity, k.pool, -k.n]); }
+  for (const [a, b] of m.tests) { ch.push([a, "health", 1]); ch.push([b, "health", -1]); }
+  ch.sort((a, b) => a[0] - b[0]);
+  const cur = zero();
+  if (!m.agents.size) for (const st of m.steps) if (!["phase", "job step"].includes(st.agent) && !m.agents.has(st.agent)) m.agents.set(st.agent, { agent: st.agent, role: "workflow" });
+  m.usage = [{ t: m.t0, ...cur }];
+  for (const [t, kind, n] of ch) { if (t === Infinity) break; if (kind in cur) cur[kind] += n; m.usage.push({ t, ...cur }); }
+  return m;
+}
+// Bursts of more than three like entries (same kind, under 20 s apart) become one entry.
+const GROUPS = {
+  nodebad: (n, s) => ({ who: `${n} nodes`, tag: "unhealthy", text: `${s}. Scheduler stops placing new work on them.`, alert: true }),
+  nodeok: (n, s) => ({ who: `${n} nodes`, tag: "healthy again", text: `${s}. Scheduler resumes placing work on them.` }),
+  gpufail: (n, s) => ({ who: `${n} GPUs`, tag: "failed health check", text: `${s}. Scheduler stops placing work on them.`, alert: true }),
+  gpuok: (n, s) => ({ who: `${n} GPUs`, tag: "healthy again", text: `${s}. Back in service.` }),
+  drain: (n, s, by) => ({ who: by, tag: `drained ${n} GPUs`, text: `${s}.`, alert: true }),
+  undrain: (n, s, by) => ({ who: by, tag: `returned ${n} GPUs to service`, text: `${s}.` }),
+  retest: (n, s, by) => ({ who: by, tag: `asked for ${n} retests`, text: `${s}.` }),
+  move: (n, s, by, frm, to) => ({ who: by, tag: `reassigned ${n} nodes`, text: `${frm} pool → ${to} pool: ${s}.` }),
+};
+function meanCells(v) {
+  const mean = k => v.some(x => x[k] != null) ? v.reduce((a, x) => a + (x[k] || 0), 0) / v.length : null;
+  return v.length ? { gib: mean("gib"), util: mean("util"), power: mean("power"), temp: mean("temp") } : null;
+}
+function groupFeed(feed) {
+  const last = new Map(), drop = new Set();
+  for (const f of feed) {
+    if (!f.grp) continue;
+    const run = last.get(f.grp[0]);
+    if (run && f.t - run[0].t < 3) run.push(f); else last.set(f.grp[0], [f]);
+    f.run = last.get(f.grp[0]);
+  }
+  for (const f of feed) {
+    if (!f.run || f.run.length <= 3) continue;
+    if (f !== f.run[0]) { drop.add(f); continue; }
+    const [kind, ...args] = f.grp[0].split("|"), items = f.run.map(x => x.grp[1]);
+    Object.assign(f, GROUPS[kind](items.length, items.slice(0, 4).join(", ") + (items.length > 4 ? ` and ${items.length - 4} more` : ""), ...args));
+  }
+  return feed.filter(f => !drop.has(f));
+}
+const running = (k, t) => k.tStart != null && k.tStart <= t && (k.tEnd == null || t < k.tEnd);
+// A GPU's health agent state at t: ok is null until its first benchmark result.
+function gpuAt(key, t) {
+  let last = null, testing = false;
+  for (const h of M.gh.get(key) || []) { if (h.t > t) break; if (h.testing) testing = true; else { last = h; testing = false; } }
+  let drained = false; for (const x of M.drains.get(key) || []) if (x.t <= t) drained = x.on;
+  return { ok: last ? last.ok : null, testing, last, drained };
+}
+// Latest Omnistat sample at or before t, if recent enough to trust.
+const omniIdx = t => { let lo = 0, hi = M.omni.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (M.omni[mid].t <= t) lo = mid + 1; else hi = mid; } return lo - 1; };
+const omniAt = t => { const o = M.omni[omniIdx(t)]; return o && t - o.t < 30 ? o : null; };
+const UNDER_PCT = 25, UNDER_S = 15;
+// Mean measured utilization of one GPU over the last UNDER_S seconds, or null without enough samples.
+function recentUtil(key, t, i) {
+  let sum = 0, n = 0;
+  for (; i >= 0 && M.omni[i].t > t - UNDER_S; i--) { const c = M.omni[i].g[key]; if (c) { sum += c.util || 0; n++; } }
+  return n >= 2 ? sum / n : null;
+}
+const planAt = t => { let pl = M.plans[0]; for (const x of M.plans) if (x.t <= t) pl = x; return pl; };
+let curPlan = null;
+const lanes = () => [...M.agents].filter(([, a]) => a.role === "workflow" || a.role === "supervisor").map(([k]) => k);
+const healthAt = (n, t) => { let h = n.health[0]; for (const x of n.health) if (x.t <= t) h = x; return h; };
+
+// ---------- timeline (static parts redrawn when the model changes)
+const G = { left: 76, right: 12, laneH: 22, laneGap: 5, healthH: 14, areaH: 92, axisH: 20 };
+function tlGeom() {
+  const w = $("tl").clientWidth, agents = lanes().concat(["phase", "job step"].filter(l => M.steps.some(s => s.agent === l)));
+  const lanesH = agents.length * (G.laneH + G.laneGap), areaTop = lanesH + G.healthH + 14;
+  const span = Math.max(M.t1 - M.t0, 1);
+  return { w, agents, lanesH, areaTop, areaBot: areaTop + G.areaH, x: t => G.left + (t - M.t0) / span * (w - G.left - G.right), inv: px => M.t0 + Math.min(1, Math.max(0, (px - G.left) / (w - G.left - G.right))) * span, span };
+}
+function drawTimeline() {
+  const g = tlGeom(), svg = $("tl"), parts = [];
+  svg.setAttribute("height", g.areaBot + G.axisH);
+  const tick = [5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800].find(s => g.span / s <= (g.span < 6000 ? 12 : 9)) || 2592000;
+  for (let s = 0; s <= g.span; s += tick) {
+    const x = g.x(M.t0 + s);
+    parts.push(`<line class="gridline" x1="${x}" x2="${x}" y1="0" y2="${g.areaBot}"/><text x="${x}" y="${g.areaBot + 14}" text-anchor="middle">${mmss(s)}</text>`);
+  }
+  g.agents.forEach((a, i) => {
+    const y = i * (G.laneH + G.laneGap);
+    parts.push(`<rect class="lane" x="${G.left}" y="${y}" width="${g.w - G.left - G.right}" height="${G.laneH}" rx="3"/><text x="${G.left - 8}" y="${y + 15}" text-anchor="end">${esc(a)}</text>`);
+  });
+  M.steps.forEach((s, i) => {
+    const lane = g.agents.indexOf(s.agent); if (lane < 0) return;
+    const x0 = g.x(s.t0), x1 = g.x(s.t1 ?? M.t1), y = lane * (G.laneH + G.laneGap), w = Math.max(2, x1 - x0 - 2);
+    parts.push(`<rect class="stepbar" data-step="${i}" x="${x0}" y="${y + 2}" width="${w}" height="${G.laneH - 4}" rx="3"/>`);
+    if (!M.agents.has(s.agent) && w > s.step.length * 6.5 + 10) parts.push(`<text class="steplabel" data-label="${i}" x="${x0 + 6}" y="${y + 15}">${esc(s.step)}</text>`);
+  });
+  // stacked step areas, 2px surface gap between layers via stroke
+  const ys = v => g.areaBot - v / (M.totalGpus || 1) * G.areaH;
+  let base = M.usage.map(() => 0);
+  for (const kind of SERIES) {
+    const top = M.usage.map((u, i) => base[i] + u[kind]);
+    let d = `M${g.x(M.usage[0].t)},${ys(base[0])}`;
+    M.usage.forEach((u, i) => { const xn = g.x(M.usage[i + 1]?.t ?? M.t1); d += `L${g.x(u.t)},${ys(top[i])}L${xn},${ys(top[i])}`; });
+    for (let i = M.usage.length - 1; i >= 0; i--) { const xn = g.x(M.usage[i + 1]?.t ?? M.t1); d += `L${xn},${ys(base[i])}L${g.x(M.usage[i].t)},${ys(base[i])}`; }
+    parts.push(`<path d="${d}Z" fill="var(--${kind})" stroke="var(--surface)" stroke-width="1"/>`);
+    base = top;
+  }
+  if (M.omni.length > 1) parts.push(`<path class="measured" d="${M.omni.map((o, i) => `${i ? "L" : "M"}${g.x(o.t).toFixed(1)},${ys(o.used).toFixed(1)}`).join("")}"/>`);
+  parts.push(`<line class="gridline" style="stroke:var(--axis)" x1="${G.left}" x2="${g.w - G.right}" y1="${g.areaBot}" y2="${g.areaBot}"/>`);
+  parts.push(`<text x="${G.left - 8}" y="${g.areaTop + 9}" text-anchor="end">${M.totalGpus}</text><text x="${G.left - 8}" y="${g.areaBot}" text-anchor="end">0</text><text x="${G.left - 8}" y="${(g.areaTop + g.areaBot) / 2 + 4}" text-anchor="end">GPUs</text>`);
+  for (const [name, n] of M.nodes) n.health.forEach((h, i) => {
+    if (h.ok) return; const end = n.health[i + 1]?.t ?? M.t1, x = g.x(h.t);
+    parts.push(`<rect class="fault" data-fault="${esc(name)}" x="${x}" y="${g.lanesH + 4}" width="${Math.max(3, g.x(end) - x)}" height="6" rx="3"/>`);
+  });
+  for (const [key, list] of M.gh) { const [node, gpu] = key.split("/"), res = list.filter(h => !h.testing); res.forEach((h, i) => {
+    if (h.ok || (i && !res[i - 1].ok)) return; const end = res.slice(i).find(x => x.ok)?.t ?? M.t1, x = g.x(h.t);
+    parts.push(`<rect class="fault" data-fault="${esc(node)} GPU ${gpu}" x="${x}" y="${g.lanesH + 11}" width="${Math.max(3, g.x(end) - x)}" height="3" rx="1.5"/>`);
+  }); }
+  parts.push(`<text x="${G.left - 8}" y="${g.lanesH + 12}" text-anchor="end">faults</text>`);
+  parts.push(`<rect class="future" id="future" y="0" height="${g.areaBot}"/><line class="hover" id="hoverline" y1="0" y2="${g.areaBot}" visibility="hidden"/><line class="playhead" id="playhead" y1="0" y2="${g.areaBot + 4}"/>`);
+  svg.innerHTML = parts.join("");
+}
+
+// ---------- everything that depends on the playhead
+function renderAt() {
+  document.body.classList.toggle("long", M.t1 - M.t0 >= 6000);
+  const g = tlGeom(), x = g.x(T), el = T - M.t0;
+  $("playhead").setAttribute("x1", x); $("playhead").setAttribute("x2", x);
+  $("future").setAttribute("x", x); $("future").setAttribute("width", Math.max(0, g.w - G.right - x));
+  $("clock").textContent = mmss(el) + " / " + mmss(M.t1 - M.t0);
+
+  const run = [], by = {}; let queued = 0, done = 0; const use = zero(), waiting = zero();
+  for (const k of M.tasks.values()) {
+    if (k.tReq > T) continue;
+    const a = by[k.who] ??= { gpus: 0, run: 0, queued: 0 };
+    if (running(k, T)) { run.push(k); if (k.pool in use) use[k.pool] += k.n; a.gpus += k.n; a.run++; }
+    else if (k.tEnd != null && k.tEnd <= T) done++;
+    else { queued++; a.queued++; if (k.pool in waiting) waiting[k.pool]++; }
+  }
+  const busy = POOLS.reduce((a, p) => a + use[p], 0);
+  const round = M.steps.filter(s => s.step === "planner" && s.t0 <= T).length;
+  $("s-elapsed").textContent = mmss(el);
+  $("s-round").innerHTML = `${round || "–"}<small> / ${M.rounds ?? "–"}</small>`;
+  document.body.classList.toggle("observed", !!M.observed);
+  $("s-gpus").innerHTML = `${M.observed ? (omniAt(T)?.used ?? 0).toFixed(1) : busy}<small> / ${M.totalGpus}</small>`;
+  const ja = jobAgentsAt(T), jby = {}, jty = {};
+  ja.forEach(a => { jby[a.state] = (jby[a.state] || 0) + 1; jty[a.type] = (jty[a.type] || 0) + 1; });
+  $("s-agents").innerHTML = `${jby.running || 0}<small> / ${ja.length}</small>`;
+  $("s-agents-box").title = [Object.entries(jty).map(([k, v]) => `${v} ${k}`).join(", "), STATE_ORDER.filter(k => jby[k]).map(k => `${jby[k]} ${LABEL[k]}`).join(", ")].join("\n");
+  const on = omniAt(T), ol = M.omni[omniIdx(T)], kwh = ol ? ol.kwh + ol.kw * Math.min(30, T - ol.t) / 3600 : 0;
+  document.body.classList.toggle("has-omni", M.omni.length > 0);
+  $("s-power").innerHTML = !on ? "–" : on.kw >= 1000 ? `${(on.kw / 1000).toFixed(2)}<small> MW</small>` : `${on.kw.toFixed(1)}<small> kW</small>`;
+  $("s-energy").innerHTML = !ol ? "–" : kwh < 1 ? `${Math.round(kwh * 1000)}<small> Wh</small>` : kwh < 100 ? `${kwh.toFixed(2)}<small> kWh</small>` : `${Math.round(kwh)}<small> kWh</small>`;
+  $("s-run").textContent = run.length; $("s-queue").textContent = queued; $("s-done").textContent = done;
+  $("tl-legend").innerHTML = (M.observed ? [] : POOLS).map(k => `<span><i style="background:var(--${k})"></i>${k} ${use[k]}</span>`).join("") + (M.observed ? "" : `<span><i style="background:var(--health)"></i>health test ${M.tests.filter(([a, b]) => a <= T && T < b).length}</span><span class="muted">GPUs in use at playhead</span>`) + (M.omni.length ? `<span><i class="line"></i>measured utilization, in GPUs (Omnistat)</span>` : "");
+  const atEnd = T >= M.t1 - 1e-6, mode = $("mode");
+  mode.className = "pill" + (live && !M.ended ? " live" : "");
+  mode.lastElementChild.textContent = live && !M.ended ? "Live" : atEnd && M.ended ? "Complete" : "Replay";
+  $("b-live").classList.toggle("on", live && !M.ended);
+  if ($("b-play").dataset.icon !== String(playing)) { $("b-play").dataset.icon = playing; $("b-play").innerHTML = playing ? ICON_PAUSE : ICON_PLAY; }
+
+  // agents: one list, every row tagged with its role
+  const html = [], TAG = { workflow: "workflow", supervisor: "resource control" }, TAGGED = { workflow: 1 };
+  const arow = (name, tag, on, state, use, why, n) => html.push(`<div class="agent${on ? " active" : ""}${tag in TAGGED ? "" : " brief"}"><div class="row"><span class="dot"></span><span class="name">${esc(name)}${n ? ` <small>× ${n.toLocaleString()}</small>` : ""}</span><span class="rolechip t-${tag.split(" ")[0]}">${tag}</span><span class="state">${state}</span></div>` +
+    (use ? `<div class="use">${use}</div>` : "") + (why ? `<div class="why">${why}</div>` : "") + `</div>`);
+  for (const [name, a] of [...M.agents].sort((x, y) => (x[1].role === "supervisor") - (y[1].role === "supervisor"))) {
+    if (!(a.role in TAG)) continue;
+    const cur = M.steps.find(s => s.agent === name && s.t0 <= T && (s.t1 == null || T < s.t1));
+    const ph = name === "executor" && M.steps.find(s => s.agent === "phase" && s.t0 <= T && (s.t1 == null || T < s.t1));
+    const why = [...M.feed].reverse().find(f => f.who === name && f.t <= T && f.tokens != null), u = by[name];
+    arow(name, TAG[a.role], cur, cur ? esc(ph ? ph.step : "working") + " · " + mmss(T - (ph || cur).t0) : "idle",
+      u && (u.run || u.queued) ? `<b>${u.gpus}</b> GPUs · ${u.run} running${u.queued ? ` · ${u.queued} queued` : ""}` : "", esc(why ? why.text : a.description || ""));
+  }
+  M.steps.forEach((s, i) => {
+    const on = s.t0 <= T && (s.t1 == null || T < s.t1);
+    document.querySelector(`[data-step="${i}"]`)?.classList.toggle("on", on);
+    document.querySelector(`[data-label="${i}"]`)?.classList.toggle("on", on);
+  });
+
+  // cluster
+  const plan = planAt(T);
+  if (plan && plan !== curPlan) { curPlan = plan; M.pools = plan.pools; M.cellPool = plan.cellPool; drawGrid(); }
+  else if (dense() && view === "job" && gridBox !== $("grid").clientWidth + "x" + $("grid").clientHeight) drawGrid();
+  let healthy = 0, known = 0, gAgents = 0, gOk = 0, gTest = 0, gOut = 0, under = 0; const oi = omniIdx(T), poolOut = zero();
+  for (const name of M.nodeNames) {
+    const n = M.nodes.get(name), ge = gridEls.get(name); if (!ge) continue;
+    if (n.health[0].t > T) { ge.el.classList.remove("bad", "warn"); ge.cells.forEach(c => c.className = "gpu untested"); if (ge.label) ge.label.textContent = "not registered"; continue; }
+    if (M.observed) {
+      const g = omniAt(T)?.g || {}, us = ge.cells.map((c, i) => g[name + "/" + i]?.util);
+      ge.cells.forEach((c, i) => { c.className = "gpu obs"; c.style.setProperty("--p", us[i] == null ? "0%" : (6 + 0.94 * us[i]).toFixed(0) + "%"); });
+      const have = us.filter(u => u != null); if (ge.label) ge.label.textContent = have.length ? Math.round(have.reduce((a, b) => a + b, 0) / have.length) + "% mean" : "no data";
+      continue;
+    }
+    known++;
+    const h = healthAt(n, T); if (h.ok) healthy++;
+    ge.el.classList.toggle("bad", !h.ok);
+    let used = 0, out = 0;
+    ge.cells.forEach((c, i) => {
+      const key = name + "/" + i, k = (M.cells.get(key) || []).find(k => running(k, T)), gs = gpuAt(key, T);
+      c.classList.toggle("busy", !!k); if (k) used++;
+      const ru = k && T - k.tStart >= UNDER_S ? recentUtil(key, T, oi) : null, low = ru != null && ru < UNDER_PCT;
+      c.classList.toggle("under", low); if (low) under++;
+      c.classList.toggle("drained", gs.drained); c.classList.toggle("bad", gs.ok === false && !gs.drained); c.classList.toggle("testing", gs.testing && gs.ok !== false); c.classList.toggle("untested", gs.ok === null && !gs.testing);
+      gAgents++; if (gs.ok && !gs.drained) gOk++; if (gs.testing) gTest++;
+      if (gs.ok === false || gs.drained || !h.ok) { const p = M.cellPool.get(key); if (p in poolOut) poolOut[p]++; }
+      if (gs.ok === false || gs.drained) { out++; gOut++; }
+    });
+    if (ge.label) { ge.el.classList.toggle("warn", h.ok && out > 0); ge.label.textContent = !h.ok ? "⚠ unhealthy" : `${used}/${n.gpus}` + (out ? ` · ${out} out` : ""); }
+  }
+  const blockedAt = p => M.blocks.filter(b => b.pool === p && b.t <= T).pop()?.on;
+  for (const p of POOLS) {
+    const el = $("pg-" + p), pl = M.pools[p]; if (!el || !pl) continue;
+    const tot = pl.nodes.length * pl.devices.length;
+    el.innerHTML = `<span class="pbar" style="--c:var(--${p})"><u style="width:${use[p] / tot * 100}%"></u><s style="width:${poolOut[p] / tot * 100}%"></s></span><span><b style="min-width:0;font-size:12px">${use[p].toLocaleString()}</b> of ${tot.toLocaleString()} GPUs busy · ${pl.nodes.length} node${pl.nodes.length > 1 ? "s" : ""}${poolOut[p] ? ` · <span style="color:var(--critical)">${poolOut[p]} out</span>` : ""}${waiting[p] ? ` · ${waiting[p]} queued` : ""}${blockedAt(p) ? ` · <b style="color:var(--critical);min-width:0">blocked</b>` : ""}</span>`;
+  }
+  const beat = [...M.hb].reverse().find(h => h.t <= T), os = omniAt(T), ost = [...M.ostat].reverse().find(s => s.t <= T);
+  const omni = !M.telemetry ? "" : M.telemetry.source !== "omnistat" ? esc(M.telemetry.reason || "not enabled")
+    : "User-mode collection" + (ost ? ` · ${cnt(ost.d.gpu_nodes)}/${ost.d.expected} nodes reporting` : "") + (os ? ` · ${os.used.toFixed(1)} of ${os.n} GPUs busy${under ? ` · ${under} allocated but under ${UNDER_PCT}%` : ""}` : beat && beat.gpu != null ? ` · mean GPU util ${Math.round(beat.gpu)}%` : "");
+  const blocked = POOLS.filter(p => M.pools[p] && blockedAt(p)), bad = known - healthy, red = t => `<span style="color:var(--critical)">${t}</span>`;
+  if (M.agents.has("scheduler")) arow("scheduler", "resource control", run.length > 0, `${run.length} placed`, "", (queued ? `${queued} queued · ` : "") + (blocked.length ? red(`${blocked.join(", ")} pool blocked`) : "places tasks on GPUs that passed their health check"));
+  if (M.telemetry || M.nodeNames.length) arow("Omnistat agent", "telemetry", os != null, !M.telemetry ? "not started" : M.telemetry.source !== "omnistat" ? "off" : "collecting", "", omni);
+  if (M.nodeNames.length && !M.observed) arow("node agents", "infrastructure", healthy > 0, `${healthy} reporting`, "", bad ? red(`${bad} failed their node check`) : known ? "heartbeats and GPU-pinned task launch" : "not registered yet");
+  if (M.gh.size) arow("health agents", "infrastructure", gOk > 0, `${gOk === gAgents ? gOk : gOk + "/" + gAgents} passed`, "", gOut || gTest ? [gOut ? red(`${gOut} out of service`) : "", gTest ? `${gTest} testing` : ""].filter(Boolean).join(" · ") : (age => age ? `test at startup, after a failed task, or when the last test is over ${Math.round(age.v / 60)} min old` : "test each GPU at startup and periodically when idle")(M.maxAge.filter(x => x.t <= T).pop()));
+  $("agents").innerHTML = html.join("");
+  $("infra").innerHTML = dense() || !POOLS.some(p => M.pools[p]) ? "" : `<h3>Pools</h3>` + POOLS.filter(p => M.pools[p]).map(p => `<b>${p}</b><span>${use[p]} / ${M.pools[p].nodes.length * M.pools[p].devices.length} GPUs busy${waiting[p] ? ` · ${waiting[p]} queued` : ""}${blockedAt(p) ? ` · <b style="color:var(--critical)">blocked</b>` : ""}</span>`).join("");
+
+  // feed, newest first
+  let cut = 0; while (cut < M.feed.length && M.feed[cut].t <= T) cut++;
+  if (view === "campaign") renderCampaign();
+  if (view === "hardware") renderHardware();
+  if (cut !== feedCut) {
+    feedCut = cut;
+    $("feed").innerHTML = M.feed.slice(Math.max(0, cut - 80), cut).reverse().map(f =>
+      `<div class="ev${f.alert ? " alert" : ""}"><time>${mmss(f.t - M.t0)}</time><div><b>${esc(f.who)}</b> <span class="tag">${esc(f.tag)}${f.tokens ? ` · ${f.tokens} tokens` : ""}</span><div>${esc(f.text)}</div></div></div>`).join("")
+      || `<div class="muted">Nothing yet at this point in the campaign.</div>`;
+  }
+}
+
+// ---------- campaign view: agent summary and stage graph, from Studio overview snapshots plus our own agents
+const STATE_ORDER = ["running", "queued", "waiting-approval", "blocked", "failed", "done", "not-started", "unknown"];
+const LABEL = { running: "running", queued: "queued", "waiting-approval": "waiting for approval", blocked: "blocked", failed: "failed", done: "done", "not-started": "not started", unknown: "unknown / not tracked" };
+const GLYPH = { running: "\u25B6\uFE0E", queued: "\u22EF", "waiting-approval": "II", blocked: "!", failed: "\u2715", done: "\u2713", "not-started": "", unknown: "?" };
+const SOLID = { running: ["var(--text)", "var(--surface)"], done: ["var(--good)", "#fff"], failed: ["var(--critical)", "#fff"], blocked: ["var(--serious)", "#0b0b0b"], "waiting-approval": ["var(--warning)", "#0b0b0b"] };
+const WHERE = { login: "Login node", lux_compute: "Lux compute nodes", lux_k8s: "Lux Kubernetes" };
+const badge = s => `<i class="st ${s}">${GLYPH[s] || ""}</i>`;
+const overviewAt = t => { let o = M.overviews[0]; for (const x of M.overviews) if (x.t <= t) o = x; return o; };
+function jobAgentsAt(t) {
+  const sfx = M.stage ? "@" + M.stage : "", out = [], fin = M.endT != null && t >= M.endT ? (M.endStatus === "ok" ? "done" : "failed") : null;
+  const add = (id, type, state) => out.push({ agent_id: id + sfx, type, state: fin && state !== "not-started" ? fin : state });
+  for (const [name, a] of M.agents) add(name, a.role === "workflow" ? "science" : a.role === "supervisor" ? "supervisor" : "infra", a.role !== "workflow" || M.steps.some(s => s.agent === name && s.t0 <= t) ? "running" : "not-started");
+  add("campaign-monitor", "monitor", "running");
+  for (const n of M.observed ? [] : M.nodeNames) { const node = M.nodes.get(n); if (node.health[0].t > t) continue;
+    add("infra/" + n, "infra", healthAt(node, t).ok ? "running" : "blocked");
+    if (M.gh.size) for (let i = 0; i < node.gpus; i++) { const gs = gpuAt(n + "/" + i, t); add(`gpu-health/${n}/${i}`, "gpu health", gs.ok === false ? "blocked" : gs.ok || gs.testing ? "running" : "not-started"); }
+  }
+  return out;
+}
+function agentsAt(t) {
+  const out = jobAgentsAt(t), mine = new Set(out.map(a => a.agent_id)), o = overviewAt(t);
+  for (const r of o ? o.d.rows : []) if (!mine.has(r.agent_id)) out.push(r);
+  return out;
+}
+let stageKey = null;
+function renderCampaign() {
+  const ags = agentsAt(T), by = {}, ty = {}, o = overviewAt(T);
+  ags.forEach(a => { by[a.state] = (by[a.state] || 0) + 1; ty[a.type] = (ty[a.type] || 0) + 1; });
+  $("tiles").innerHTML = `<div class="tile"><b>${ags.length}</b><span>agents</span></div>` +
+    STATE_ORDER.filter(s => s !== "unknown" || by[s]).map(s => `<div class="tile"><b>${by[s] || 0}</b><span>${badge(s)}${LABEL[s]}</span></div>`).join("") +
+    `<div class="tile text"><b>${Object.entries(ty).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${esc(k)}`).join(" \u00B7 ")}</b><span>agents by type</span></div>` +
+    (o ? `<div class="tile"><b>${o.d.burn.consumed_total.toFixed(1)}</b><span>node-hours consumed${o.d.burn.cap_node_hours ? ` of ${o.d.burn.cap_node_hours}` : ""}</span></div>` : "");
+  drawStages(o);
+}
+function drawStages(o) {
+  $("stage-note").textContent = o?.d.illustrative ? "Illustration: Studio\u2019s w-alloy-lux stage graph attached to this recording; the job did not run as a Studio stage" : "";
+  const svg = $("sg"), width = $("stagewrap").clientWidth;
+  if (!o) { svg.setAttribute("width", width); svg.setAttribute("height", 48); svg.innerHTML = `<text class="lanelabel" x="4" y="28">No stage graph yet: the Studio overview poller has not reported for this campaign.</text>`; return; }
+  const live = M.stage && M.startT != null && M.startT <= T && (M.endT == null || T < M.endT);
+  const key = [M.overviews.indexOf(o), live, width].join("/"); if (key === stageKey) return; stageKey = key;
+  const stages = o.d.stages, ids = new Set(stages.map(s => s.id)), depth = new Map(stages.map(s => [s.id, 0]));
+  const edges = o.d.edges.filter(([a, b]) => ids.has(a) && ids.has(b));
+  for (let pass = 0; pass < stages.length; pass++) for (const [a, b] of edges) if (depth.get(b) < depth.get(a) + 1) depth.set(b, depth.get(a) + 1);
+  const cols = Math.max(...depth.values()) + 1, lanes = [...new Set(stages.map(s => s.where))];
+  const pad = 12, gap = 36, bh = 22, rg = 5, W = Math.max(width, cols * 170), bw = Math.min(240, (W - 2 * pad - gap * (cols - 1)) / cols);
+  const pos = new Map(), back = [], front = []; let y = 0;
+  for (const lane of lanes) {
+    const per = Array.from({ length: cols }, () => []);
+    stages.filter(s => s.where === lane).forEach(s => per[depth.get(s.id)].push(s));
+    const h = 28 + Math.max(...per.map(c => c.length)) * (bh + rg) + 3;
+    back.push(`<rect class="lane" x="0" y="${y}" width="${W}" height="${h}" rx="6"/><text class="lanelabel" x="${pad}" y="${y + 18}">${esc(WHERE[lane] || lane)}</text>`);
+    per.forEach((col, c) => col.forEach((s, r) => pos.set(s.id, { x: pad + c * (bw + gap), y: y + 28 + r * (bh + rg) })));
+    y += h + 10;
+  }
+  for (const [a, b] of edges) {
+    const p = pos.get(a), q = pos.get(b), x1 = p.x + bw, y1 = p.y + bh / 2, y2 = q.y + bh / 2, dx = Math.max(gap / 2, (q.x - x1) / 2);
+    back.push(`<path class="edge" d="M${x1},${y1}C${x1 + dx},${y1} ${q.x - dx},${y2} ${q.x},${y2}"/>`);
+  }
+  for (const s of stages) {
+    const oc = s.outcomes, count = oc ? `${oc.converged}/${oc.n}` : "", fit = Math.floor((bw - 34 - (count ? count.length * 6.7 + 10 : 0)) / 6.7);
+    const { x, y: by } = pos.get(s.id), cur = s.id === M.stage;
+    const state = cur && live ? "running" : s.blocked && ["not-started", "unknown"].includes(s.state) ? "blocked" : s.state, fill = SOLID[state];
+    const cls = ["box", state, ["not-started", "unknown", "queued"].includes(state) ? "idle" : "", cur ? "current" : ""].join(" ");
+    front.push(`<g data-stage="${esc(s.id)}" data-state="${state}"><rect class="${cls}" x="${x}" y="${by}" width="${bw}" height="${bh}" rx="4"/>` +
+      `<circle cx="${x + 14}" cy="${by + bh / 2}" r="6.5" fill="${fill ? fill[0] : "none"}" stroke="${fill ? "none" : "var(--text2)"}"/>` +
+      `<text class="glyph" x="${x + 14}" y="${by + bh / 2 + 3.2}" style="fill:${fill ? fill[1] : "var(--text2)"}">${GLYPH[state] || ""}</text>` +
+      `<text x="${x + 27}" y="${by + bh / 2 + 4}">${esc(s.id.length > fit ? s.id.slice(0, fit - 1) + "\u2026" : s.id)}</text>` +
+      (count ? `<text class="count${oc.converged < oc.n ? " short" : ""}" x="${x + bw - 8}" y="${by + bh / 2 + 4}">${count}</text>` : "") + `</g>`);
+  }
+  svg.setAttribute("width", W); svg.setAttribute("height", y);
+  svg.innerHTML = back.join("") + front.join("");
+}
+let view = new URLSearchParams(location.search).get("view"), viewChosen = !!view;
+function setView(v) {
+  view = v; document.body.classList.toggle("view-campaign", v === "campaign"); document.body.classList.toggle("view-hardware", v === "hardware");
+  document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+  if (M) { stageKey = null; renderAt(); }
+}
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { viewChosen = true; setView(b.dataset.view); });
+$("stagewrap").addEventListener("pointermove", e => {
+  const g = e.target.closest("[data-stage]"), o = M && overviewAt(T); if (!g || !o) return tip();
+  const s = o.d.stages.find(s => s.id === g.dataset.stage), text = s.description || "";
+  tip(e, `<b>${esc(s.id)}</b> \u00B7 ${LABEL[g.dataset.state]}<br>${esc(WHERE[s.where] || s.where)}${s.needs_approval ? " \u00B7 needs approval" : ""}${s.optional ? " \u00B7 optional" : ""}${s.outcomes ? `<br>${s.outcomes.converged} of ${s.outcomes.n} calculations converged (outcome.json)` : ""}<br>${esc(text.length > 260 ? text.slice(0, 260) + "\u2026" : text)}`);
+});
+$("stagewrap").addEventListener("pointerleave", () => tip());
+
+// ---------- hardware view: health benchmarks, per-GPU Omnistat readings, accounting by label
+const QS = new URLSearchParams(location.search), num = v => Math.round(v).toLocaleString();
+const HM = { mem: "Memory", util: "Utilization", power: "Power", temp: "Temperature" };
+const hmUnit = k => k.startsWith("b:") ? bunit(k.slice(2)) : { mem: M.memCap ? "GiB" : "%", util: "%", power: "W", temp: "°C" }[k];
+const hmFmt = (k, v) => k === "mem" && v < 10 ? v.toFixed(1) : num(v);
+let hmPicked = false, hmetric = QS.get("metric") || "mem", dim = QS.get("by") || "kind", selKey = QS.get("gpu"), selNode = QS.get("node"), hoverKey = null;
+const nodeKeys = n => Array.from({ length: M.nodes.get(n).gpus }, (_, i) => n + "/" + i);
+const HIST_OVER = 64;
+const swatch = pool => `var(--${POOLS.includes(pool) || pool === "health" ? pool : "idle"})`;
+const median = v => { const x = [...v].sort((a, b) => a - b); return x.length ? (x[(x.length - 1) >> 1] + x[x.length >> 1]) / 2 : null; };
+function gpuVal(k, key, o, gs) {
+  if (k.startsWith("b:")) return hvals(gs.last?.metrics)[k.slice(2)] ?? null;
+  const c = o?.g[key]; return c ? (k === "mem" ? c.gib : c[k]) ?? null : null;
+}
+function renderHardware() {
+  const keys = M.nodeNames.flatMap(nodeKeys);
+  if (!keys.includes(selKey)) selKey = null;
+  if (selKey) selNode = selKey.split("/")[0]; else if (!dense() || !M.nodes.has(selNode)) selNode = null;
+  $("hview").classList.toggle("dense", dense());
+  const gs = new Map(keys.map(k => [k, gpuAt(k, T)])), o = omniAt(T);
+  drawBench(keys, gs); drawMap(keys, gs, o); drawAcct(); drawDetail(selKey ? gs.get(selKey) : null, o, keys, gs);
+}
+// Nodes and GPUs an operator should look at, most urgent first.
+function attention(keys, gs, o) {
+  const out = [], oi = omniIdx(T), temps = {}, failing = g => (g.last?.checks || []).filter(c => !c[1]).map(c => c[2]).join(", ");
+  for (const n of M.nodeNames) { const h = healthAt(M.nodes.get(n), T); if (!h.ok) out.push({ n, sev: 0, what: "unhealthy node", why: (h.checks || []).filter(c => !c[1]).map(c => `${c[0]}: ${c[2]}`).join(", ") }); }
+  for (const k of keys) {
+    const g = gs.get(k), c = o?.g[k], task = (M.cells.get(k) || []).find(t => running(t, T));
+    if (g.drained) out.push({ k, sev: 2, what: "drained", why: failing(g) }); else if (g.ok === false) out.push({ k, sev: 1, what: "failed health check", why: failing(g) });
+    const ru = task && T - task.tStart >= UNDER_S ? recentUtil(k, T, oi) : null;
+    if (ru != null && ru < UNDER_PCT) out.push({ k, sev: 3, what: "allocated but idle", why: `${task.kind} task at ${Math.round(ru)}% utilization` });
+    if (c?.temp != null) (temps[c.lab?.kind || "idle"] ??= []).push([c.temp, k]);
+  }
+  for (const [kind, list] of Object.entries(temps)) {
+    const med = median(list.map(x => x[0]));
+    for (const [v, k] of list) if (v >= med + 10) out.push({ k, sev: 4, what: "running hot", why: `${Math.round(v)} °C; other ${kind === "health" ? "health test" : kind} GPUs are at ${Math.round(med)} °C` });
+  }
+  return out.sort((a, b) => a.sev - b.sev);
+}
+function drawBench(keys, gs) {
+  const w = $("bench").clientWidth, L = 8, R = w - 8, mark = k => (k === selKey ? " sel" : "") + (k === hoverKey ? " hl" : "");
+  $("bench").innerHTML = !M.gh.size ? `<div class="muted">No GPU health agents in this campaign.</div>` : M.benchLabels.map(label => {
+    const title = bname(label), unit = bunit(label), flagged = true;
+    const pts = keys.map(k => ({ k, v: hvals(gs.get(k).last?.metrics)[label], ok: gs.get(k).ok })).filter(p => p.v != null).sort((a, b) => a.v - b.v);
+    if (!pts.length) return `<div class="bh"><b>${title}</b><span class="muted">${unit}</span><span class="r">no results yet</span></div>`;
+    const med = median(pts.map(p => p.v)), min = pts[0].v, max = pts[pts.length - 1].v;
+    const cfg = keys.map(k => gs.get(k).last?.metrics).find(m => m?.values?.[label] != null), ref = cfg?.reference?.[label], frac = cfg?.threshold ?? 0.8, thr = (ref ?? med) * frac;
+    const lo = flagged ? Math.min(min, thr * 0.95) : min - (max - min) * 0.5 - med * 0.01, hi = max + (max - lo) * 0.04, x = v => L + (v - lo) / (hi - lo) * (R - L);
+    if (pts.length > HIST_OVER) {
+      // bulk as a histogram; flagged GPUs and the selection stay individual dots
+      const B = 96, top = 18, base = 92, bins = Array(B).fill(0), bw = (R - L) / B, dots = [], low = pts.filter(p => p.v < thr || p.ok === false), sel = pts.find(p => p.k === selKey);
+      for (const p of pts) if (p.v >= thr) bins[Math.min(B - 1, Math.floor((p.v - lo) / (hi - lo) * B))]++;
+      for (const p of sel && !low.includes(sel) ? [...low, sel] : low) { const px = x(p.v); let lv = 0; while (dots.some(q => Math.abs(q.x - px) < 8 && q.lv === lv)) lv++; dots.push({ ...p, x: px, lv }); }
+      const peak = Math.max(...bins), i5 = pts[Math.floor(pts.length * 0.05)].v, i95 = pts[Math.ceil(pts.length * 0.95) - 1].v;
+      return `<div class="bh"><b>${title}</b><span class="muted">${unit}</span><span class="r">${pts.length.toLocaleString()} GPUs · middle 90% within ${((i95 - i5) / med * 100).toFixed(1)}%${pts.some(p => p.v < thr) ? ` · <span style="color:var(--critical)">${pts.filter(p => p.v < thr).length} flagged</span>` : ""}</span></div>` +
+        `<svg height="${base + 22}"><rect class="flagzone" x="${L}" y="${top - 4}" width="${x(thr) - L}" height="${base - top + 4}" rx="3"/><text x="${L + 4}" y="${base + 16}">flagged below ${num(thr)} (${Math.round(frac * 100)}% of ${ref ? "reference " + num(ref) : "median"})</text><text x="${R}" y="${base + 16}" text-anchor="end">${num(min)}–${num(max)}</text>` +
+        bins.map((c, i) => c ? `<rect class="hbar" data-bin="${c} GPU${c > 1 ? "s" : ""} · ${num(lo + i * (hi - lo) / B)}–${num(lo + (i + 1) * (hi - lo) / B)} ${esc(unit)}" x="${(L + i * bw + 0.5).toFixed(1)}" y="${(base - Math.max(2, c / peak * (base - top))).toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${Math.max(2, c / peak * (base - top)).toFixed(1)}" rx="1"/>` : "").join("") +
+        `<line x1="${L}" x2="${R}" y1="${base}" y2="${base}" stroke="var(--grid)"/><line class="medline" x1="${x(med)}" x2="${x(med)}" y1="${top - 4}" y2="${base}"/><text x="${x(med) - 5}" y="10" text-anchor="end">median ${num(med)}</text>` +
+        dots.map(q => `<circle class="bd${q.ok === false ? " bad" : ""}${mark(q.k)}" data-g="${esc(q.k)}" cx="${q.x.toFixed(1)}" cy="${base - 7 - q.lv * 9}" r="4"/>`).join("") + `</svg>`;
+    }
+    const placed = [], r = pts.length > 40 ? 3.5 : 4.5, gap = 2 * r + 1;
+    for (const p of pts) { const px = x(p.v); let dy = 0; for (let i = 0; placed.some(q => Math.abs(q.x - px) < gap && q.dy === dy); i++) dy = (i % 2 ? 1 : -1) * gap * ((i >> 1) + 1); placed.push({ ...p, x: px, dy }); }
+    const reach = Math.max(10, ...placed.map(q => Math.abs(q.dy) + 10)), mid = 18 + reach, h = mid + reach + 22;
+    placed.sort((a, b) => (a.k === selKey) - (b.k === selKey));
+    return `<div class="bh"><b>${title}</b><span class="muted">${unit}</span><span class="r">${num(min)}–${num(max)} · spread ${((max - min) / med * 100).toFixed(1)}%</span></div>` +
+      `<svg height="${h}">` + (flagged ? `<rect class="flagzone" x="${L}" y="14" width="${x(thr) - L}" height="${h - 34}" rx="3"/><text x="${L + 4}" y="${h - 6}">flagged below ${num(thr)} (${Math.round(frac * 100)}% of ${ref ? "reference " + num(ref) : "median"})</text>` : "") +
+      `<line class="base" x1="${L}" x2="${R}" y1="${h - 20}" y2="${h - 20}" stroke="var(--grid)"/><line class="medline" x1="${x(med)}" x2="${x(med)}" y1="14" y2="${h - 20}"/><text x="${x(med) - 5}" y="10" text-anchor="end">median ${num(med)}</text>` +
+      placed.map(q => `<circle class="bd${q.ok === false ? " bad" : ""}${mark(q.k)}" data-g="${esc(q.k)}" cx="${q.x.toFixed(1)}" cy="${mid + q.dy}" r="${r}"/>`).join("") + `</svg>`;
+  }).join("");
+}
+function drawMap(keys, gs, o) {
+  if (hmetric.startsWith("b:") ? !M.benchLabels.includes(hmetric.slice(2)) : !(hmetric in HM)) hmetric = "mem";
+  if (M.observed && !QS.get("metric") && !hmPicked) hmetric = "util";
+  const vals = new Map(keys.map(k => [k, gpuVal(hmetric, k, o, gs.get(k))])), have = [...vals.values()].filter(v => v != null);
+  const bench = hmetric.startsWith("b:"), med = median(have);
+  const [lo, hi] = bench ? [Math.min(med * 0.8, ...have), Math.max(...have)] : M.dom[hmetric], h = M.nodeNames.length <= 4 ? 44 : M.nodeNames.length <= 8 ? 30 : 20;
+  $("hm-tabs").innerHTML = [...Object.entries(HM), ...M.benchLabels.map(l => ["b:" + l, bname(l)])].map(([k, v]) => `<button data-hm="${k}" class="${k === hmetric ? "on" : ""}">${v}</button>`).join("");
+  $("hm-legend").innerHTML = !have.length ? `<span class="muted">${bench ? "no benchmark results yet" : "no Omnistat data at this time"}</span>` : `<span>${hmFmt(hmetric, lo)}<i class="ramp"></i>${hmFmt(hmetric, hi)} ${hmUnit(hmetric)}${hmetric === "mem" && M.memCap ? ` · capacity ${M.memCap} GiB` : ""}</span>${M.observed ? "" : `<span><i style="background:var(--text2);width:4px"></i>pool of running task</span>`}`;
+  if (dense()) {
+    const how = hmetric === "temp" ? "max" : bench ? "min" : "mean", cols = Math.min(40, Math.max(8, Math.round(Math.sqrt(M.nodeNames.length * 2.4))));
+    const nv = n => { const v = nodeKeys(n).map(k => vals.get(k)).filter(x => x != null); return !v.length ? null : how === "max" ? Math.max(...v) : how === "min" ? Math.min(...v) : v.reduce((a, c) => a + c, 0) / v.length; };
+    const flag = n => !healthAt(M.nodes.get(n), T).ok || nodeKeys(n).some(k => gs.get(k).ok === false || gs.get(k).drained), f = v => Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1)));
+    const gcell = k => { const v = vals.get(k), g = gs.get(k), lab = o?.g[k]?.lab; return `<div class="hc${v == null ? " na" : f(v) > 0.5 ? " dark" : ""}${g.ok === false || g.drained ? " bad" : ""}${k === selKey ? " sel" : ""}" data-g="${esc(k)}" style="--p:${(6 + 94 * (v == null ? 0 : f(v))).toFixed(0)}%">${lab && lab.pool !== "idle" ? `<i style="background:${swatch(lab.pool)}"></i>` : ""}${v == null ? "–" : hmFmt(hmetric, v)}</div>`; };
+    if (have.length) $("hm-legend").innerHTML = `<span>${hmFmt(hmetric, lo)}<i class="ramp"></i>${hmFmt(hmetric, hi)} ${hmUnit(hmetric)} · node ${how}</span><span><i class="badgpu"></i>node or GPU out of service</span><span class="muted">one tile per node</span>`;
+    $("hmap").innerHTML = `<div class="nm2" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">` + M.nodeNames.map(n => { const v = nv(n); return `<div class="hc${v == null ? " na" : ""}${flag(n) ? " bad" : ""}${n === selNode ? " sel" : ""}" data-n="${esc(n)}" style="--p:${(6 + 94 * (v == null ? 0 : f(v))).toFixed(0)}%"></div>`; }).join("") + `</div>` +
+      `<div class="hm drill" style="--h:30px">` + (selNode ? `<div class="hr hh"><span></span>${Array.from({ length: 8 }, (_, i) => `<span>GPU ${i}</span>`).join("")}</div><div class="hr"><b>${esc(selNode)}</b>${nodeKeys(selNode).map(gcell).join("")}</div>` : `<span class="muted" style="font-size:12px">Click a node for its 8 GPUs.</span>`) + `</div>`;
+    return;
+  }
+  $("hmap").innerHTML = `<div class="hm" style="--h:${h}px"><div class="hr hh"><span></span>${Array.from({ length: 8 }, (_, i) => `<span>GPU ${i}</span>`).join("")}</div>` + M.nodeNames.map(n => `<div class="hr"><b>${esc(n)}</b>` + Array.from({ length: M.nodes.get(n).gpus }, (_, i) => {
+    const k = n + "/" + i, v = vals.get(k), f = v == null ? 0 : Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1))), lab = o?.g[k]?.lab, g = gs.get(k);
+    return `<div class="hc${v == null ? " na" : f > 0.5 ? " dark" : ""}${g.ok === false ? " bad" : ""}${k === selKey ? " sel" : ""}${k === hoverKey ? " hl" : ""}" data-g="${esc(k)}" style="--p:${(6 + 94 * f).toFixed(0)}%">${lab && lab.pool !== "idle" ? `<i style="background:${swatch(lab.pool)}"></i>` : ""}${v == null ? "–" : hmFmt(hmetric, v)}</div>`;
+  }).join("") + `</div>`).join("") + `</div>`;
+}
+function drawAcct() {
+  if (M.observed) dim = "phase";
+  const dims = M.observed ? { phase: "phase" } : { kind: "task kind", pool: "pool", phase: "phase" }, acc = M.acc[dim][omniIdx(T)] || {}, last = k => k === "idle" || k === "none";
+  $("dim-tabs").innerHTML = Object.entries(dims).map(([k, v]) => `<button data-dim="${k}" class="${k === dim ? "on" : ""}">${v}</button>`).join("");
+  $("acct-src").innerHTML = `<span class="muted">${!M.omni.length ? "" : M.observed ? "measured by Omnistat, grouped by workflow phase" : M.labelled ? "measured by Omnistat, grouped by its campaign labels" : "measured by Omnistat, grouped using scheduler events"}</span>`;
+  const rows = Object.entries(acc).filter(([, a]) => a.s > 0).sort((a, b) => last(a[0]) - last(b[0]) || b[1].s - a[1].s), cap = M.memCap, peak = Math.max(0, ...rows.map(r => r[1].peak)), u = cap ? "GiB" : "%";
+  $("acct").innerHTML = !rows.length ? `<div class="muted">${M.omni.length ? "No Omnistat samples yet at this point." : "No Omnistat data in this campaign."}</div>` :
+    `<table class="acct"><tr><th>${dims[dim]}</th><th>GPU time</th><th>Util</th><th>Power</th><th>Energy</th><th>Mean mem</th><th>Peak mem</th>${dim === "phase" ? "" : `<th title="GPU memory capacity divided by peak memory; ignores compute contention">Fit / GPU</th>`}</tr>` +
+    rows.map(([k, a]) => `<tr><td><i style="background:${dim === "phase" ? "var(--step)" : swatch(dim === "kind" ? M.kindPool[k] : k)}"></i>${esc(k === "health" ? "health test" : k)}</td><td>${a.s >= 3600 ? `${Math.floor(a.s / 3600)}:${mmss(a.s % 3600)}` : mmss(a.s)}</td><td>${Math.round(a.util / a.s)}%</td><td>${Math.round(a.wh * 3600 / a.s)} W</td><td>${a.wh >= 1000 ? (a.wh / 1000).toFixed(1) + " kWh" : a.wh.toFixed(1) + " Wh"}</td><td>${(a.mem / a.s).toFixed(1)} ${u}</td>` +
+      `<td>${a.peak.toFixed(1)} ${u}<span class="cap"><u style="width:${Math.max(2, a.peak / (cap || 100) * 100).toFixed(1)}%"></u></span></td>${dim === "phase" ? "" : `<td>${last(k) || a.peak < 0.5 ? "–" : Math.floor((cap || 100) / a.peak) + "×"}</td>`}</tr>`).join("") + `</table>` +
+    `<div class="note">Peak memory on any GPU so far: <b>${peak.toFixed(1)} ${u}</b>${cap ? ` of ${cap} GiB (${(peak / cap * 100).toFixed(0)}%)` : ""}. Fit per GPU is capacity ÷ peak memory, so it bounds sharing by memory only.</div>`;
+}
+const DCH = [["mem", "Memory"], ["util", "Utilization"], ["power", "Power"], ["temp", "Temperature"]];
+function dGeom() { const w = $("dsvg").clientWidth, span = Math.max(M.t1 - M.t0, 1); return { w, x: t => 2 + (t - M.t0) / span * (w - 4), inv: px => M.t0 + Math.min(1, Math.max(0, (px - 2) / (w - 4))) * span }; }
+function drawDetail(gs, o, keys, all) {
+  const g = dGeom(), out = [], nk = selNode && !selKey ? nodeKeys(selNode) : null, view = s => selKey ? s.g[selKey] : nk ? meanCells(nk.map(k => s.g[k]).filter(Boolean)) : s.fleet;
+  const [node, gpu] = (selKey || "/").split("/"), pool = M.cellPool.get(selKey), c = o ? view(o) : null, RH = 68;
+  $("dtitle").innerHTML = nk ? `<b>${esc(selNode)}</b><span class="muted">mean of its ${nk.length} GPUs · pick a GPU under the map</span>` : !selKey ? `<b>All GPUs</b><span class="muted">fleet mean · click a GPU to inspect, again to clear</span>` : `<b>${esc(node)} · GPU ${gpu}</b><span class="rolechip" style="margin:0">${pool ? pool + " pool" : "no pool"}</span><span class="muted">${gs.drained ? "drained" : gs.testing ? "health test running" : gs.ok === null ? "not yet tested" : gs.ok ? "in service" : "failed health check"}${c?.lab && c.lab.kind !== "idle" ? " · running " + esc(c.lab.kind === "health" ? "health test" : c.lab.kind) : ""}</span>`;
+  const pts = M.omni.map(s => [s.t, view(s)]).filter(p => p[1]);
+  if (selKey) out.push(`<text x="2" y="11">Task on this GPU${M.labelled ? " · Omnistat label" : ""}</text><text class="v" x="${g.w - 2}" y="11" text-anchor="end">${esc(c?.lab ? (c.lab.kind === "health" ? "health test" : c.lab.kind) : "–")}</text><rect x="2" y="16" width="${g.w - 4}" height="10" rx="2" fill="var(--wash)"/>`);
+  for (let i = 0, j; selKey && i < pts.length; i = j) {
+    for (j = i + 1; j < pts.length && pts[j][1].lab.kind === pts[i][1].lab.kind; j++);
+    if (pts[i][1].lab.kind !== "idle") out.push(`<rect x="${g.x(pts[i][0]).toFixed(1)}" y="16" width="${Math.max(1.5, g.x(pts[Math.min(j, pts.length - 1)][0]) - g.x(pts[i][0]) - 1).toFixed(1)}" height="10" fill="${swatch(pts[i][1].lab.pool)}"/>`);
+  }
+  DCH.forEach(([k, title], n) => {
+    const top = (selKey ? 40 : 4) + n * RH, y0 = top + 18, y1 = top + RH - 10, [lo, hi] = M.dom[k], y = v => y1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo || 1) * (y1 - y0), val = p => k === "mem" ? p.gib : p[k];
+    const line = pts.filter(p => val(p[1]) != null).map(p => `${g.x(p[0]).toFixed(1)},${y(val(p[1])).toFixed(1)}`), v = c ? val(c) : null;
+    out.push(`<text x="2" y="${top + 11}">${title} · ${hmFmt(k, lo)}–${hmFmt(k, hi)} ${hmUnit(k)}</text><text class="v" x="${g.w - 2}" y="${top + 11}" text-anchor="end">${v == null ? "–" : hmFmt(k, v) + " " + hmUnit(k)}</text><line class="base" x1="2" x2="${g.w - 2}" y1="${y1}" y2="${y1}"/>` +
+      (line.length > 1 ? `<path class="ar" d="M${line[0].split(",")[0]},${y1}L${line.join("L")}L${line[line.length - 1].split(",")[0]},${y1}Z"/><path class="ln" d="M${line.join("L")}"/>` : ""));
+  });
+  const H = (selKey ? 40 : 4) + DCH.length * RH;
+  out.push(`<line class="ph" x1="${g.x(T)}" x2="${g.x(T)}" y1="${selKey ? 14 : 20}" y2="${H - 6}"/>`);
+  $("dsvg").setAttribute("height", pts.length ? H : 30);
+  $("dsvg").innerHTML = pts.length ? out.join("") : `<text x="2" y="20">No Omnistat data${selKey ? " for this GPU" : " in this campaign"}.</text>`;
+  const hist = (M.gh.get(selKey) || []).filter(h => !h.testing && h.t <= T).reverse();
+  const att = selKey ? [] : attention(keys, all, o), CAP = 60, sev = ["var(--critical)", "var(--critical)", "var(--serious)", "var(--warning)", "var(--warning)"];
+  $("hist").innerHTML = selKey ? hist.map(h => `<div class="${h.ok ? "" : "fail"}"><time>${mmss(h.t - M.t0)}</time><span><b>${h.ok ? "Passed" : "Failed"}</b> health test${Object.entries(hvals(h.metrics)).map(([l, v]) => ` · ${bname(l)} ${num(v)} ${bunit(l)}`).join("")}</span></div>`).join("") || (M.gh.size ? `<div><time></time><span class="muted">No health test yet.</span></div>` : "")
+    : `<h3>Needs attention · ${att.length}</h3>` + (att.slice(0, CAP).map(x => `<div class="att" ${x.k ? `data-g="${esc(x.k)}"` : `data-n="${esc(x.n)}"`} style="--c:${sev[x.sev]}"><i></i><span><b>${esc(x.k ? x.k.replace("/", " GPU ") : x.n)}</b> ${x.what}${x.why ? `<br><span class="muted">${esc(x.why)}</span>` : ""}</span></div>`).join("") || `<span class="muted">Nothing at this point in the campaign.</span>`) + (att.length > CAP ? `<div><i></i><span class="muted">and ${att.length - CAP} more</span></div>` : "");
+}
+$("hview").addEventListener("click", e => {
+  const b = e.target.closest("[data-hm],[data-dim]"), g = e.target.closest("[data-g]");
+  if (b) { if (b.dataset.hm) { hmetric = b.dataset.hm; hmPicked = true; } else dim = b.dataset.dim; renderAt(); }
+  else if (g) { selKey = g.dataset.g === selKey ? null : g.dataset.g; renderAt(); }
+  else if (e.target.closest("[data-n]") && dense()) { const n = e.target.closest("[data-n]").dataset.n; selNode = n === selNode && !selKey ? null : n; selKey = null; renderAt(); }
+});
+$("hview").addEventListener("pointermove", e => {
+  const el = e.target.closest("[data-g]"), key = el?.dataset.g || null;
+  if (key !== hoverKey) { hoverKey = key; document.querySelectorAll("#hview .hl").forEach(x => x.classList.remove("hl")); if (key) document.querySelectorAll(`#hview [data-g="${CSS.escape(key)}"]`).forEach(x => x.classList.add("hl")); }
+  const bin = e.target.dataset?.bin, nt = e.target.closest("[data-n]")?.dataset.n;
+  if (bin && M) return tip(e, esc(bin));
+  if (nt && !key && M) {
+    const o = omniAt(T), ks = nodeKeys(nt), st = ks.map(k => gpuAt(k, T)), c = o ? meanCells(ks.map(k => o.g[k]).filter(Boolean)) : null, busy = ks.filter(k => o?.g[k]?.lab && o.g[k].lab.kind !== "idle").length, bad = st.filter(x => x.ok === false || x.drained).length;
+    return tip(e, `<b>${esc(nt)}</b> · ${[...new Set(ks.map(k => M.cellPool.get(k)).filter(Boolean))].join(", ") || "no"} pool${healthAt(M.nodes.get(nt), T).ok ? "" : " · <b>unhealthy</b>"}` + (c ? `<br>${busy} of ${ks.length} GPUs busy · mean ${hmFmt("mem", c.gib ?? 0)} ${hmUnit("mem")}, ${Math.round(c.util ?? 0)}%, ${Math.round(c.power ?? 0)} W, ${Math.round(c.temp ?? 0)} °C` : "") + (bad ? `<br>${bad} GPU${bad > 1 ? "s" : ""} failed or drained` : ""));
+  }
+  if (!key || !M) return e.target.closest("#dsvg") ? null : tip();
+  const gs = gpuAt(key, T), c = omniAt(T)?.g[key], [node, gpu] = key.split("/"), m = gs.last?.metrics;
+  tip(e, `<b>${esc(node)}</b> GPU ${gpu} · ${M.cellPool.get(key) ? M.cellPool.get(key) + " pool" : "no pool"}${c?.lab && c.lab.kind !== "idle" ? " · running " + esc(c.lab.kind === "health" ? "health test" : c.lab.kind) : ""}` +
+    (c ? `<br>${c.gib == null ? "–" : hmFmt("mem", c.gib)} ${hmUnit("mem")} memory · ${Math.round(c.util ?? 0)}% utilization<br>${Math.round(c.power ?? 0)} W · ${Math.round(c.temp ?? 0)} °C` : "") +
+    (m ? `<br>${gs.ok ? "Passed" : "<b>Failed</b>"} at ${mmss(gs.last.t - M.t0)}${Object.entries(hvals(m)).map(([l, v]) => `<br>${bname(l)} ${num(v)} ${bunit(l)}`).join("")}` : ""));
+});
+$("hview").addEventListener("pointerleave", () => { hoverKey = null; document.querySelectorAll("#hview .hl").forEach(x => x.classList.remove("hl")); tip(); });
+let dDrag = false;
+$("dsvg").addEventListener("pointerdown", e => { if (!M) return; dDrag = true; playing = false; e.currentTarget.setPointerCapture(e.pointerId); seek(dGeom().inv(e.clientX - e.currentTarget.getBoundingClientRect().left)); });
+$("dsvg").addEventListener("pointerup", () => dDrag = false);
+$("dsvg").addEventListener("pointermove", e => {
+  if (!M) return;
+  const t = dGeom().inv(e.clientX - e.currentTarget.getBoundingClientRect().left); if (dDrag) seek(t);
+  const c = selKey ? omniAt(t)?.g[selKey] : null;
+  tip(e, `<b>${mmss(t - M.t0)}</b>` + (c?.lab ? ` · ${esc(c.lab.kind === "health" ? "health test" : c.lab.kind)}<br>${c.gib == null ? "–" : hmFmt("mem", c.gib)} ${hmUnit("mem")} · ${Math.round(c.util ?? 0)}% · ${Math.round(c.power ?? 0)} W · ${Math.round(c.temp ?? 0)} °C` : ""));
+});
+$("dsvg").addEventListener("pointerleave", () => tip());
+
+let gridEls = new Map(), gridBox = null;
+const DENSE_NODES = 16, dense = () => M.nodeNames.length > DENSE_NODES;
+function drawGrid() {
+  const cell = (n, i) => { const p = M.cellPool.get(n + "/" + i); return `<div class="gpu" data-cell="${esc(n)}/${i}"${p ? ` data-pool="${p}" style="--c:var(--${p})"` : ""}></div>`; };
+  const cells = n => Array.from({ length: M.nodes.get(n).gpus }, (_, i) => cell(n, i)).join(""), grid = $("grid");
+  grid.classList.toggle("dense", dense()); $("grid-legend").classList.toggle("dense-legend", dense());
+  if (!M.nodeNames.length) { grid.innerHTML = `<p class="nogrid">No scheduler reports to this campaign, so GPU placement is not shown.<br>Agent steps and phases are on the timeline below.</p>`; return; }
+  if (!dense()) grid.innerHTML = M.nodeNames.map(n => `<div class="node" data-node="${esc(n)}"><div class="nm"><b>${esc(n)}</b><em>${POOLS.filter(p => M.pools[p]?.nodes.includes(n)).join(" · ")}</em><span></span></div><div class="gpus">${cells(n)}</div></div>`).join("");
+  else {
+    // one block of 8 cells per node, grouped by pool, sized so the whole cluster fits
+    const home = n => POOLS.find(p => M.pools[p]?.nodes.includes(n)) || "none", groups = [...POOLS, "none"].map(p => [p, M.nodeNames.filter(n => home(n) === p)]).filter(g => g[1].length);
+    const W = grid.clientWidth - 8, H = grid.clientHeight; let s = 24, gap; gridBox = grid.clientWidth + "x" + H;
+    for (; s > 4; s--) { gap = s >= 8 ? 6 : 4; const per = Math.floor((W + gap) / (4 * s + 7 + gap)); if (groups.reduce((a, g) => a + 32 + Math.ceil(g[1].length / per) * (2 * s + 5 + gap), 0) <= H) break; }
+    grid.innerHTML = groups.map(([p, ns]) => `<div class="pg"><b>${p === "none" ? "no pool" : p}</b><span id="pg-${p}" style="display:contents"><span class="muted">${ns.length} nodes</span></span></div><div class="nds" style="--s:${s}px;--ng:${gap}px">${ns.map(n => `<div class="nd" data-node="${esc(n)}">${cells(n)}</div>`).join("")}</div>`).join("") +
+      POOLS.filter(p => M.pools[p] && !groups.some(g => g[0] === p)).map(p => `<div class="pg"><b>${p}</b><span id="pg-${p}" style="display:contents"></span><span class="muted">· on ${M.pools[p].nodes.map(home).filter((x, i, v) => v.indexOf(x) === i).join(", ")} node${M.pools[p].nodes.length > 1 ? "s" : ""} above</span></div>`).join("");
+  }
+  gridEls = new Map([...grid.querySelectorAll("[data-node]")].map(el => [el.dataset.node, { el, cells: [...el.querySelectorAll(".gpu")], label: el.querySelector(".nm span") }]));
+  $("grid-title").textContent = M.observed ? "Cluster \u00B7 GPU utilization" : "Cluster \u00B7 resource pools";
+  if (M.observed) { $("grid-legend").innerHTML = `<span>0<i class="ramp"></i>100 % utilization, measured by Omnistat</span><span class="muted">no scheduler reports, so pools and tasks are not shown</span>`; return; }
+  $("grid-legend").innerHTML = POOLS.map(p => `<span><i style="background:var(--${p})"></i>${p}</span>`).join("") + `<span><i class="open"></i>no pool or untested</span>` + (M.gh.size ? `<span><i class="testing"></i>health test</span><span><i class="badgpu"></i>failed</span>` : "") + (M.drains.size ? `<span><i class="drainedgpu"></i>drained</span>` : "") + (M.omni.length ? `<span><i class="under"></i>allocated, under ${UNDER_PCT}% used</span>` : "");
+}
+
+// ---------- data loading
+async function poll() {
+  try {
+    if (!campaign) {
+      const list = await (await fetch("/api/campaigns")).json();
+      $("pick").innerHTML = list.map(c => `<option>${esc(c.name)}</option>`).join("");
+      if (list.length) campaign = list[0].name;
+    }
+    if (campaign) {
+      let got = 0, n;
+      do { const batch = await (await fetch(`/api/events?campaign=${encodeURIComponent(campaign)}&after=${events.length}`)).json(); n = batch.length; events.push(...batch); got += n; } while (n >= 5000);
+      if (got) refresh();
+    }
+  } catch (e) { console.warn(e); }
+  setTimeout(poll, 1000);
+}
+// A campaign can span several Slurm jobs; the pages show one at a time unless "All jobs" is chosen.
+let jobList = [], jobShown = null;
+function jobEvents() {
+  const seen = new Map();
+  for (const e of events) if (e.job && e.job !== "local" && e.kind !== "studio.overview") { const j = seen.get(e.job) || { id: e.job, t0: e.ts, stage: null }; j.t0 = Math.min(j.t0, e.ts); j.stage = e.stage || j.stage; seen.set(e.job, j); }
+  jobList = [...seen.values()].sort((a, b) => a.t0 - b.t0);
+  const pick = $("jobpick"); pick.hidden = jobList.length < 2;
+  jobShown = jobList.length < 2 || jobSel === "all" ? null : jobList.some(j => j.id === jobSel) ? jobSel : jobList[jobList.length - 1].id;
+  if (!pick.hidden) {
+    const html = `<option value="all">All ${jobList.length} jobs</option>` + jobList.map(j => `<option value="${esc(j.id)}">Job ${esc(j.id)}</option>`).join("");
+    if (pick.dataset.html !== html) { pick.innerHTML = html; pick.dataset.html = html; }
+    pick.value = jobShown || "all";
+  }
+  return jobShown ? events.filter(e => e.job === jobShown || !e.job || e.kind === "studio.overview") : events;
+}
+function refresh() {
+  const first = !M, shape = M && M.nodeNames.length + "/" + M.cellPool.size + "/" + (M.gh.size > 0) + "/" + (M.omni.length > 0);
+  M = build(jobEvents()); curPlan = null;
+  document.body.classList.remove("empty");
+  $("name").textContent = campaign;
+  $("sub").textContent = `${M.stage && (jobShown || jobList.length < 2) ? "Stage " + M.stage + " · " : ""}${jobList.length > 1 ? "" : "Slurm job " + [...M.jobs].filter(Boolean).filter((j, _, all) => j !== "local" || all.length === 1).join(", ")}`;
+  $("sub2").textContent = ` · ${M.nodeNames.length} nodes · ${M.totalGpus} GPUs`;
+  if (!$("pick").options.length) $("pick").innerHTML = `<option>${esc(campaign)}</option>`;
+  $("pick").value = campaign;
+  if (first || shape !== M.nodeNames.length + "/" + M.cellPool.size + "/" + (M.gh.size > 0) + "/" + (M.omni.length > 0)) drawGrid();
+  if (live || first) T = M.t1;
+  $("stage-legend").innerHTML = STATE_ORDER.map(s => `<span>${badge(s)}${LABEL[s]}</span>`).join("");
+  drawTimeline(); feedCut = -1;
+  if (!viewChosen) setView(M.overviews.length ? "campaign" : "job"); else if (first) setView(view);
+  renderAt();
+}
+
+// ---------- transport
+function seek(t, keepLive) { T = Math.min(M.t1, Math.max(M.t0, t)); live = !!keepLive && T >= M.t1; renderAt(); }
+function stepKey(dir) {
+  playing = false;
+  const k = dir > 0 ? M.keys.find(t => t > T + 1e-6) : [...M.keys].reverse().find(t => t < T - 1e-6);
+  seek(k ?? (dir > 0 ? M.t1 : M.t0));
+}
+function frame(now) {
+  if (playing && M) {
+    T += (now - lastFrame) / 1000 * speed;
+    if (T >= M.t1) { T = M.t1; playing = false; live = true; }
+    renderAt();
+  }
+  lastFrame = now; requestAnimationFrame(frame);
+}
+$("b-play").onclick = () => { if (!M) return; if (!playing && T >= M.t1 - 1e-6) T = M.t0; playing = !playing; live = false; renderAt(); };
+$("b-start").onclick = () => { if (M) { playing = false; seek(M.t0); } };
+$("b-prev").onclick = () => M && stepKey(-1);
+$("b-next").onclick = () => M && stepKey(1);
+$("b-live").onclick = () => { if (M) { playing = false; seek(M.t1, true); } };
+document.querySelectorAll("[data-sp]").forEach(b => b.onclick = () => { speed = +b.dataset.sp; document.querySelectorAll("[data-sp]").forEach(x => x.classList.toggle("on", x === b)); });
+document.querySelector('[data-sp="4"]').classList.add("on");
+document.addEventListener("click", e => e.target.closest("button")?.blur());
+document.addEventListener("keydown", e => {
+  if (!M || e.target.tagName === "SELECT") return;
+  if (e.key === " ") { e.preventDefault(); $("b-play").click(); }
+  if (e.key === "Home") $("b-start").click();
+  if (e.key === "End") $("b-live").click();
+  if (e.key === "ArrowLeft") stepKey(-1);
+  if (e.key === "ArrowRight") stepKey(1);
+});
+$("pick").onchange = e => { location.search = "?campaign=" + encodeURIComponent(e.target.value); };
+$("jobpick").onchange = e => { const q = new URLSearchParams({ campaign, view: view || "job", job: e.target.value }); location.search = "?" + q; };
+
+const tl = $("tl"); let dragging = false;
+const tAt = e => tlGeom().inv(e.clientX - tl.getBoundingClientRect().left);
+tl.addEventListener("pointerdown", e => { if (!M) return; dragging = true; playing = false; tl.setPointerCapture(e.pointerId); seek(tAt(e)); });
+tl.addEventListener("pointerup", () => dragging = false);
+tl.addEventListener("pointermove", e => {
+  if (!M) return;
+  const t = tAt(e), g = tlGeom(), hl = $("hoverline");
+  if (dragging) seek(t);
+  hl.setAttribute("x1", g.x(t)); hl.setAttribute("x2", g.x(t)); hl.setAttribute("visibility", "visible");
+  const s = e.target.dataset.step != null ? M.steps[e.target.dataset.step] : null, f = e.target.dataset.fault;
+  const u = [...M.usage].reverse().find(u => u.t <= t) || M.usage[0];
+  tip(e, s ? `<b>${esc(s.agent)}</b> · ${esc(s.step)}<br>${mmss(s.t0 - M.t0)} → ${s.t1 ? mmss(s.t1 - M.t0) : "running"} (${Math.round((s.t1 ?? M.t1) - s.t0)}s)`
+        : f ? `<b>${esc(f)}</b> unhealthy`
+        : `<b>${mmss(t - M.t0)}</b><br>${SERIES.filter(k => k !== "health" || u[k]).map(k => `${k === "health" ? "health test" : k} ${u[k]}`).join(" · ")} GPUs`);
+});
+tl.addEventListener("pointerleave", () => { $("hoverline")?.setAttribute("visibility", "hidden"); tip(); });
+$("grid").addEventListener("pointermove", e => {
+  const key = e.target.dataset.cell; if (!key || !M) return tip();
+  const k = (M.cells.get(key) || []).find(k => running(k, T)), [node, gpu] = key.split("/");
+  const gs = gpuAt(key, T), last = gs.last, hl = !M.gh.size ? "" : "<br>" + (gs.drained ? "<b>Drained</b> by the supervisor · " : "") + (gs.testing ? "Health benchmark running" : gs.ok === null ? "Not yet health tested" : (gs.ok ? "Passed" : "<b>Failed</b>") + ` health check at ${mmss(last.t - M.t0)}`) +
+    (last && last.checks.length ? "<br>" + last.checks.map(c => `${c[1] ? "\u2713" : "\u2715"} ${esc(c[0])}: ${esc(c[2])}`).join("<br>") : "");
+  const oc = omniAt(T)?.g[key], ol = oc ? `<br>Omnistat: ${Math.round(oc.util ?? 0)}% utilization · ${Math.round(oc.power ?? 0)} W · ${Math.round(oc.temp ?? 0)} °C · ${Math.round(oc.mem ?? 0)}% memory` : "";
+  if (!k) return tip(e, `<b>${esc(node)}</b> GPU ${gpu} · ${M.cellPool.has(key) ? "idle in " + M.cellPool.get(key) + " pool" : "not in any pool"}${hl}${ol}`);
+  const p = [...k.prog].reverse().find(p => p[0] <= T);
+  tip(e, `<b>${esc(k.name)}</b> · ${esc(k.kind)}<br>${esc(node)} GPU ${gpu} · ${esc(k.pool)} pool · task ${esc(k.id)}<br>requested by ${esc(k.who)} · ${k.n} GPU${k.n > 1 ? "s" : ""}` + (k.kind === "serve" ? "" : `<br>${p ? Math.round(p[1] * 100) : 0}% complete`) + ol);
+});
+$("grid").addEventListener("pointerleave", () => tip());
+function tip(e, html) {
+  const t = $("tip"); if (!e) return void (t.style.display = "none");
+  t.innerHTML = html; t.style.display = "block";
+  const r = t.getBoundingClientRect();
+  t.style.left = Math.min(innerWidth - r.width - 8, e.clientX + 12) + "px";
+  t.style.top = Math.max(8, e.clientY - r.height - 12) + "px";
+}
+addEventListener("resize", () => { if (M) { drawTimeline(); renderAt(); } });
+document.body.classList.add("empty");
+// ?t=<seconds> opens paused at that point in the campaign
+const startAt = new URLSearchParams(location.search).get("t");
+if (startAt != null) { const r = refresh; refresh = () => { r(); if (startAt != null && live) seek(M.t0 + +startAt); }; }
+poll(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
