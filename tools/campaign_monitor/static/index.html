@@ -100,7 +100,8 @@ main > .card.agentcard { overflow-y: auto; }
 .gpu.busy.under::after { content: "idle"; font-size: 9px; font-weight: 700; color: var(--text); line-height: 1; }
 .legend i.under { background: var(--wash); box-shadow: inset 0 0 0 2px var(--text2); }
 .gpu.obs { background: color-mix(in srgb, var(--accent) var(--p), var(--wash)); box-shadow: none; }
-body.observed .stat.sched { display: none; }
+body.observed .stat.sched, body.observed #hview > .card:first-child { display: none; }
+body.observed #hview { grid-template-columns: minmax(0, 1fr) 430px; }
 .gpu.untested { background: none; box-shadow: inset 0 0 0 1px var(--axis); }
 .gpu.testing { background: repeating-linear-gradient(135deg, var(--health) 0 3px, var(--wash) 3px 6px); box-shadow: none; }
 .gpu.bad { background: var(--surface); box-shadow: inset 0 0 0 2px var(--critical); display: grid; place-items: center; }
@@ -812,7 +813,7 @@ const QS = new URLSearchParams(location.search), num = v => Math.round(v).toLoca
 const HM = { mem: "Memory", util: "Utilization", power: "Power", temp: "Temperature" };
 const hmUnit = k => k.startsWith("b:") ? bunit(k.slice(2)) : { mem: M.memCap ? "GiB" : "%", util: "%", power: "W", temp: "°C" }[k];
 const hmFmt = (k, v) => k === "mem" && v < 10 ? v.toFixed(1) : num(v);
-let hmetric = QS.get("metric") || "mem", dim = QS.get("by") || "kind", selKey = QS.get("gpu"), selNode = QS.get("node"), hoverKey = null;
+let hmPicked = false, hmetric = QS.get("metric") || "mem", dim = QS.get("by") || "kind", selKey = QS.get("gpu"), selNode = QS.get("node"), hoverKey = null;
 const nodeKeys = n => Array.from({ length: M.nodes.get(n).gpus }, (_, i) => n + "/" + i);
 const HIST_OVER = 64;
 const swatch = pool => `var(--${POOLS.includes(pool) || pool === "health" ? pool : "idle"})`;
@@ -879,11 +880,12 @@ function drawBench(keys, gs) {
 }
 function drawMap(keys, gs, o) {
   if (hmetric.startsWith("b:") ? !M.benchLabels.includes(hmetric.slice(2)) : !(hmetric in HM)) hmetric = "mem";
+  if (M.observed && !QS.get("metric") && !hmPicked) hmetric = "util";
   const vals = new Map(keys.map(k => [k, gpuVal(hmetric, k, o, gs.get(k))])), have = [...vals.values()].filter(v => v != null);
   const bench = hmetric.startsWith("b:"), med = median(have);
   const [lo, hi] = bench ? [Math.min(med * 0.8, ...have), Math.max(...have)] : M.dom[hmetric], h = M.nodeNames.length <= 4 ? 44 : M.nodeNames.length <= 8 ? 30 : 20;
   $("hm-tabs").innerHTML = [...Object.entries(HM), ...M.benchLabels.map(l => ["b:" + l, bname(l)])].map(([k, v]) => `<button data-hm="${k}" class="${k === hmetric ? "on" : ""}">${v}</button>`).join("");
-  $("hm-legend").innerHTML = !have.length ? `<span class="muted">${bench ? "no benchmark results yet" : "no Omnistat data at this time"}</span>` : `<span>${hmFmt(hmetric, lo)}<i class="ramp"></i>${hmFmt(hmetric, hi)} ${hmUnit(hmetric)}${hmetric === "mem" && M.memCap ? ` · capacity ${M.memCap} GiB` : ""}</span><span><i style="background:var(--text2);width:4px"></i>pool of running task</span>`;
+  $("hm-legend").innerHTML = !have.length ? `<span class="muted">${bench ? "no benchmark results yet" : "no Omnistat data at this time"}</span>` : `<span>${hmFmt(hmetric, lo)}<i class="ramp"></i>${hmFmt(hmetric, hi)} ${hmUnit(hmetric)}${hmetric === "mem" && M.memCap ? ` · capacity ${M.memCap} GiB` : ""}</span>${M.observed ? "" : `<span><i style="background:var(--text2);width:4px"></i>pool of running task</span>`}`;
   if (dense()) {
     const how = hmetric === "temp" ? "max" : bench ? "min" : "mean", cols = Math.min(40, Math.max(8, Math.round(Math.sqrt(M.nodeNames.length * 2.4))));
     const nv = n => { const v = nodeKeys(n).map(k => vals.get(k)).filter(x => x != null); return !v.length ? null : how === "max" ? Math.max(...v) : how === "min" ? Math.min(...v) : v.reduce((a, c) => a + c, 0) / v.length; };
@@ -940,7 +942,7 @@ function drawDetail(gs, o, keys, all) {
 }
 $("hview").addEventListener("click", e => {
   const b = e.target.closest("[data-hm],[data-dim]"), g = e.target.closest("[data-g]");
-  if (b) { if (b.dataset.hm) hmetric = b.dataset.hm; else dim = b.dataset.dim; renderAt(); }
+  if (b) { if (b.dataset.hm) { hmetric = b.dataset.hm; hmPicked = true; } else dim = b.dataset.dim; renderAt(); }
   else if (g) { selKey = g.dataset.g === selKey ? null : g.dataset.g; renderAt(); }
   else if (e.target.closest("[data-n]") && dense()) { const n = e.target.closest("[data-n]").dataset.n; selNode = n === selNode && !selKey ? null : n; selKey = null; renderAt(); }
 });

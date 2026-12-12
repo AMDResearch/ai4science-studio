@@ -14,10 +14,11 @@
 #
 # Env (all optional):
 #   AI4S_TELEMETRY_INTERVAL     Omnistat sampling interval in seconds (default 10; invalid values fall back to 10)
+#   AI4S_TELEMETRY_PUSH_S       seconds between each node's pushes to the job's database (default 60, which is also Omnistat's minimum; its own default is 300)
 #   AI4S_TELEMETRY_ROOT         parent of the per-job dirs (default <AI4S_RUN_DIR|KCONV_DIR|PWD>/telemetry; keep it on Lustre)
 #   AI4S_TELEMETRY_HEARTBEAT_S  heartbeat period in seconds (default 45; 0 = no background heartbeat)
 #   AI4S_STAGE_ID               stage id recorded in every event (the start argument is the fallback, then "unknown")
-#   AI4S_TELEMETRY_LABELS       on (default) | off: publish the stage and the open steps as Omnistat series (ai4s_stage_info, ai4s_step_info)
+#   AI4S_TELEMETRY_LABELS       on (default) | off: publish the stage and the steps as Omnistat series (ai4s_stage_info; ai4s_step_info is 1 while a step is open, 0 after)
 #   OMNISTAT_MODULE / OMNISTAT_MODULEPATH   Lmod names of the site's Omnistat wrapper (defaults below = sites/lux.yaml telemetry.omnistat)
 #   AI4S_TELEMETRY_PORT         port of the usermode VictoriaMetrics for queries (default 9090: what the Lux omnistat config binds)
 # Output, all under <root>/<slurm_jobid>/ (Lustre): events.jsonl (start/mark/verify/end events), heartbeat.jsonl, omnistat.config (rendered
@@ -51,6 +52,7 @@ _ai4s_tel_hosts_json() {
   done
   printf '[%s]' "${out}"
 }
+_ai4s_tel_push() { case "${AI4S_TELEMETRY_PUSH_S:-}" in ''|*[!0-9]*|0) echo 60 ;; *) echo "$(( AI4S_TELEMETRY_PUSH_S < 60 ? 60 : AI4S_TELEMETRY_PUSH_S ))" ;; esac; }
 _ai4s_tel_interval() {
   local v="${AI4S_TELEMETRY_INTERVAL:-10}"
   case "${v}" in ''|*[!0-9.]*|*.*.*|.|0|0.0) v=10 ;; esac
@@ -77,9 +79,9 @@ _ai4s_tel_labels_write() {
   stage="$(_ai4s_tel_lbl "${AI4S_TELEMETRY_STAGE:-unknown}")"; tmp="${dir}/labels.prom.${BASHPID:-$$}"
   {
     printf 'ai4s_stage_info{stage="%s"} 1\n' "${stage}"
-    [ ! -r "${dir}/steps.open" ] || while IFS= read -r step; do
-      [ -z "${step}" ] || printf 'ai4s_step_info{stage="%s",step="%s"} 1\n' "${stage}" "${step}"
-    done < "${dir}/steps.open"
+    [ ! -r "${dir}/steps.seen" ] || while IFS= read -r step; do
+      [ -z "${step}" ] || printf 'ai4s_step_info{stage="%s",step="%s"} %s\n' "${stage}" "${step}" "$(grep -cxF -- "${step}" "${dir}/steps.open" 2>/dev/null || true)"
+    done < "${dir}/steps.seen"
   } > "${tmp}" 2>/dev/null && mv -f "${tmp}" "${dir}/labels.prom" 2>/dev/null || true
   return 0
 }
@@ -118,7 +120,7 @@ _ai4s_tel_usermode() {
     cd "${dir}" || exit 16
     export OMNISTAT_CONFIG="${cfg}"
     if [ "${action}" = start ]; then
-      ${AI4S_TELEMETRY_TIMEOUT_CMD-timeout 120} "${OMNISTAT_WRAPPER}" usermode --configfile "${cfg}" --start --interval "$(_ai4s_tel_interval)" >> "${dir}/start.log" 2>&1 \
+      ${AI4S_TELEMETRY_TIMEOUT_CMD-timeout 120} "${OMNISTAT_WRAPPER}" usermode --configfile "${cfg}" --start --interval "$(_ai4s_tel_interval)" --pushinterval "$(awk -v s="$(_ai4s_tel_push)" 'BEGIN { printf "%.4f", s / 60 }')" >> "${dir}/start.log" 2>&1 \
         || { echo "omnistat-usermode --start failed (see start.log)"; exit 17; }
     else
       ${AI4S_TELEMETRY_TIMEOUT_CMD-timeout 60} "${OMNISTAT_WRAPPER}" usermode --configfile "${cfg}" --stopexporters >> "${dir}/stop.log" 2>&1
@@ -147,7 +149,7 @@ ai4s_telemetry_start() {
   reason="$(_ai4s_tel_usermode start)" && AI4S_TELEMETRY_SOURCE="omnistat"
   t1="$(date +%s 2>/dev/null || echo 0)"
   local extra
-  extra=",\"hosts\":$(_ai4s_tel_hosts_json),\"vm_host\":\"$(_ai4s_tel_esc "$(hostname -s 2>/dev/null || hostname 2>/dev/null)")\",\"interval_s\":$(_ai4s_tel_interval),\"port\":${AI4S_TELEMETRY_PORT:-9090},\"start_took_s\":$(( t1 - t0 ))"
+  extra=",\"hosts\":$(_ai4s_tel_hosts_json),\"vm_host\":\"$(_ai4s_tel_esc "$(hostname -s 2>/dev/null || hostname 2>/dev/null)")\",\"interval_s\":$(_ai4s_tel_interval),\"push_s\":$(_ai4s_tel_push),\"port\":${AI4S_TELEMETRY_PORT:-9090},\"start_took_s\":$(( t1 - t0 ))"
   [ "${AI4S_TELEMETRY_SOURCE}" = omnistat ] || extra="${extra},\"reason\":\"$(_ai4s_tel_esc "${reason:-start failed}")\""
   _ai4s_tel_emit events.jsonl start "${extra}"
   ai4s_telemetry_heartbeat "${AI4S_TELEMETRY_SOURCE}-start"
@@ -182,10 +184,11 @@ ai4s_telemetry_mark() {
 
 _ai4s_tel_labels_step() {
   _ai4s_tel_labels_on || return 0
-  local open="${AI4S_TELEMETRY_JOB_DIR}/steps.open" step
+  local open="${AI4S_TELEMETRY_JOB_DIR}/steps.open" seen="${AI4S_TELEMETRY_JOB_DIR}/steps.seen" step
   step="$(_ai4s_tel_lbl "$1")"
   case "$2" in
-    start) grep -qxF -- "${step}" "${open}" 2>/dev/null || printf '%s\n' "${step}" >> "${open}" 2>/dev/null || true ;;
+    start) grep -qxF -- "${step}" "${seen}" 2>/dev/null || printf '%s\n' "${step}" >> "${seen}" 2>/dev/null || true
+           grep -qxF -- "${step}" "${open}" 2>/dev/null || printf '%s\n' "${step}" >> "${open}" 2>/dev/null || true ;;
     end)   { grep -vxF -- "${step}" "${open}" > "${open}.tmp" 2>/dev/null || true; mv -f "${open}.tmp" "${open}" 2>/dev/null || true; } ;;
     *)     return 0 ;;
   esac

@@ -208,7 +208,7 @@ class OmnistatTests(Tmp):
         d = self.tmp / "run" / "telemetry" / "900002"
         d.mkdir(parents=True)
         start = {"event": "start", "ts": "2026-12-07T10:00:07Z", "slurm_jobid": "900002", "stage_id": "dft_128atom_test", "source": "omnistat",
-                 "hosts": ["lux101", "lux102"], "vm_host": "127.0.0.1", "interval_s": 10, "port": vm_port}
+                 "hosts": ["lux101", "lux102"], "vm_host": "127.0.0.1", "interval_s": 10, "push_s": 60, "port": vm_port}
         end = {"event": "end", "ts": "2026-12-07T10:05:00Z", "slurm_jobid": "900002"}
         (d / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ([start, end] if ended else [start])))
         return self.tmp / "run"
@@ -223,14 +223,14 @@ class OmnistatTests(Tmp):
     def test_samples_of_a_running_job_are_stored_once(self) -> None:
         store = Store(self.tmp / "root")
         sampler = OmnistatSampler(self.job_dir(self.vm()), "c1", store)
-        self.assertEqual(sampler.poll(now=self.T0 + 120), 10)
+        self.assertEqual(sampler.poll(now=self.T0 + 180), 10)
         events = store.after("c1", 0)
         for e in events:
             self.assertEqual([x.message for x in EVENT.iter_errors(e)], [], e["kind"])
         self.assertEqual({(e["kind"], e["source"], e["job"]) for e in events}, {("omnistat.sample", "omnistat", "900002")})
         self.assertEqual(events[0]["data"]["gpus"]["lux101/1"], {"util": 50.0, "power": 50.0, "mem": 50.0, "temp": 50.0})
-        self.assertEqual(sampler.poll(now=self.T0 + 120), 0)
-        self.assertEqual(OmnistatSampler(self.tmp / "run", "c1", store).poll(now=self.T0 + 150), 3)
+        self.assertEqual(sampler.poll(now=self.T0 + 180), 0)
+        self.assertEqual(OmnistatSampler(self.tmp / "run", "c1", store).poll(now=self.T0 + 210), 3)
 
     def test_finished_and_unreachable_jobs_store_nothing(self) -> None:
         store = Store(self.tmp / "root")

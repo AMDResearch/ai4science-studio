@@ -147,7 +147,7 @@ memory:
 # The helper reads these from env (AI4S_TELEMETRY=none|omnistat, AI4S_TELEMETRY_INTERVAL); tools/ai4s_validate/tests/test_telemetry_helper.py checks its
 # defaults equal this block. Omnistat runs through the site wrapper module (omnistat-wrapper), which loads its own python and ROCm SMI inside the
 # wrapper process, so nothing is added to the job's environment (never pipe the `module load`). AI4S_TELEMETRY_LABELS=on (default) also publishes
-# the stage and the open steps as Omnistat series; the first heartbeat that finds GPU data and labels from every node writes a `verify` event. The usermode
+# the stage and the steps (1 while open, 0 after) as Omnistat series; the first heartbeat that finds GPU data and labels from every node writes a `verify` event. The usermode
 # VictoriaMetrics listens on :9090. NIC byte counters are cumulative (use rate() or start/end differences). Start ~6 s, stop ~1.5 s on 1 node,
 # DB ~1.6 MB/min at 1 s sampling (1 node). The exporter loads ROCm 7.14 SMI while jobs use rocm/7.2.4; overhead on the QE stack is measured by a 3-way
 # smoke (telemetry off / 10 s / 1 s); until that is recorded, keep default: none.
@@ -160,7 +160,7 @@ telemetry:
     interval_s: 10
     query_port: 9090
     heartbeat_every_s: 45
-    verified: true            # usermode start/stop, 8 GPUs, host and NIC metrics seen on 1 node (probe 466747); multi-node and QE overhead: see the smoke log
+    verified: true            # 1 node (probe 466747); wrapper, labels and verify on 2 nodes (job 475438, 2026-12-11); QE overhead: see the smoke log
   placements:
     login: {supports: [], verified: true, reason: "login-node stage: Omnistat needs a compute allocation (its rms collector skips login nodes)"}
     lux_compute: {supports: [omnistat], verified: true}

@@ -69,7 +69,7 @@ class OmnistatSampler(threading.Thread):
             jobid, step = str(job.get("slurm_jobid")), max(float(job.get("interval_s") or 10), 5.0)
             host = job.get("vm_host") or (job.get("hosts") or ["localhost"])[0]
             begin = max(self.last.get(jobid, epoch(job["ts"])) + step, now - self.window)
-            end = now - 2 * step  # nodes push at different times: leave the newest samples for the next pass
+            end = now - float(job.get("push_s") or 300) - 2 * step  # each node pushes its cached samples once per push interval
             if end <= begin:
                 continue
             try:

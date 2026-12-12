@@ -73,7 +73,7 @@ class KconvJob(unittest.TestCase):
         self.assertFalse((k0 / "telemetry").exists())
         self.assertFalse((k1 / "telemetry").exists())
         self.assertEqual([c for c in self.log.read_text().splitlines() if c.startswith("wrapper")][0:1],
-                         [f"wrapper usermode --configfile {k2}/telemetry/777/omnistat.config --start --interval 1"])
+                         [f"wrapper usermode --configfile {k2}/telemetry/777/omnistat.config --start --interval 1 --pushinterval 1.0000"])
 
     def test_events_markers_and_order_with_omnistat(self) -> None:
         r, k = self.run_job("omni", AI4S_TELEMETRY="omnistat", AI4S_STAGE_ID="dft_128atom_test")
@@ -84,7 +84,7 @@ class KconvJob(unittest.TestCase):
         self.assertEqual((ev[1]["step"], ev[1]["npool"], ev[2]["rc"]), ("kconv_k4", "8", "134"))
         self.assertTrue((k / "telemetry" / "777" / "heartbeat.jsonl").exists())
         calls = [c for c in self.log.read_text().splitlines() if c.startswith("wrapper usermode")]
-        self.assertTrue(calls[0].endswith("--start --interval 10") and calls[-1].endswith("--stopserver"), calls)
+        self.assertTrue(calls[0].endswith("--start --interval 10 --pushinterval 1.0000") and calls[-1].endswith("--stopserver"), calls)
 
     def test_failed_collector_does_not_change_the_job(self) -> None:
         r, k = self.run_job("broken", AI4S_TELEMETRY="omnistat", OMNISTAT_MODULE="omnistat/does-not-matter", FAKE_CFG="/nonexistent/site.config")

@@ -114,7 +114,7 @@ class OmnistatPath(_Base):
         self.assertIn("module load omnistat-wrapper/1.16.0", calls)
         cfg = self.jobdir / "omnistat.config"
         self.assertEqual([c for c in calls if c.startswith("wrapper")],
-                         [f"wrapper usermode --configfile {cfg} --start --interval 10",
+                         [f"wrapper usermode --configfile {cfg} --start --interval 10 --pushinterval 1.0000",
                           f"wrapper usermode --configfile {cfg} --stopexporters",
                           f"wrapper usermode --configfile {cfg} --stopserver"])
         ev = self.events()
@@ -133,10 +133,10 @@ class OmnistatPath(_Base):
 
     def test_interval_override_and_invalid_fallback(self) -> None:
         self.sh("ai4s_telemetry_start s; ai4s_telemetry_stop", AI4S_TELEMETRY="omnistat", AI4S_TELEMETRY_INTERVAL="1")
-        self.assertIn(f"wrapper usermode --configfile {self.jobdir}/omnistat.config --start --interval 1", self.calls())
+        self.assertIn(f"wrapper usermode --configfile {self.jobdir}/omnistat.config --start --interval 1 --pushinterval 1.0000", self.calls())
         self.log.write_text("")
         self.sh("ai4s_telemetry_start s; ai4s_telemetry_stop", AI4S_TELEMETRY="omnistat", AI4S_TELEMETRY_INTERVAL="fast")
-        self.assertTrue(any(c.endswith("--start --interval 10") for c in self.calls()))
+        self.assertTrue(any(c.endswith("--start --interval 10 --pushinterval 1.0000") for c in self.calls()))
 
     def test_stage_id_env_beats_argument_and_start_is_once_per_job(self) -> None:
         self.sh("ai4s_telemetry_start fallback; ai4s_telemetry_start again; ai4s_telemetry_stop", AI4S_TELEMETRY="omnistat", AI4S_STAGE_ID="from_env")
@@ -177,7 +177,7 @@ class LabelsAndVerify(_Base):
         first, both, last = r.stdout.split("--\n")
         self.assertEqual(first, 'ai4s_stage_info{stage="dft_128"} 1\n')
         self.assertEqual(both.splitlines()[1:], ['ai4s_step_info{stage="dft_128",step="mesh4"} 1', 'ai4s_step_info{stage="dft_128",step="relax_b"} 1'])
-        self.assertEqual(last.splitlines(), ['ai4s_stage_info{stage="dft_128"} 1', 'ai4s_step_info{stage="dft_128",step="relax_b"} 1'])
+        self.assertEqual(last.splitlines(), ['ai4s_stage_info{stage="dft_128"} 1', 'ai4s_step_info{stage="dft_128",step="mesh4"} 0', 'ai4s_step_info{stage="dft_128",step="relax_b"} 1'])
         text = (self.jobdir / "omnistat.config").read_text()
         self.assertIn("[omnistat.collectors]\nenable_external = True\n", text)
         self.assertIn(f'[omnistat.collectors.external]\nscript = /bin/cat "{self.jobdir}/labels.prom"\ntimeout_secs = 5\n', text)
