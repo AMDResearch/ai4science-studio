@@ -17,6 +17,13 @@ if mode == "neb":
     labels = ["V1", "V2_1nn", "V2_2nn"]
     labels += [l for l in by_label if l.endswith("-V_1nn")]            # solute-vacancy exchange, every solute incl. Re/Os
     labels += [l for l in by_label if l in ("V1He1", "V1H1", "V2He1", "V2H1")]
+    # An unconverged catalog relaxation makes the NEB start uphill of its own path: no barrier is measurable from it.
+    results = manifest.get("results") or {}
+    if (manifest.get("relax") or {}) and results:
+        unrelaxed = [l for l in labels if l in by_label and not (results.get(by_label[l]["entry_id"]) or {}).get("converged")]
+        if unrelaxed:
+            sys.exit(f"FAIL: catalog relaxation did not converge for NEB endpoint(s) {unrelaxed} in {cat}/manifest.json; "
+                     "raise relax.max_steps in config/defect-catalog-lux.yaml and rerun defect_catalog")
     ts = [{"label": f"hop-{l}", "hops": {"entry": l, "max_hops": 2}, **({"mechanism": "divacancy_hop"} if l.startswith("V2") else {})}
           for l in labels if l in by_label]
     from ase.io import read
