@@ -21,6 +21,7 @@ EXECUTE_FLAGS = {
     "mlip_qualification": {"RUN": "1", "MATSIM_HYDRAGNN_GATE": "1", "MATSIM_QUALIFYING_CANDIDATE": "1"},
     "defect_neb_mlip": {"DISPATCH": "1"},
     "defect_migration": {"DISPATCH": "1"},
+    "defect_catalog": {"RELAX": "1"},
     "cluster_dynamics": {"SOLVE": "1"},
     "material_classification": {"RUN_MODE": "dispatch"},
     "transmutation_timeline": {"WRITE_DEPLETION": "1"},
@@ -45,7 +46,7 @@ def _load_handoff(path: Path, env: dict[str, str]) -> dict[str, str]:
         if b"=" in item:
             key, value = item.split(b"=", 1)
             name = key.decode(errors="replace")
-            if name.startswith(("MATSIM_HYDRAGNN_", "MATSIM_FT_", "AL_")) or name in {
+            if name.startswith(("MATSIM_HYDRAGNN_", "MATSIM_FT_", "AL_", "FT_")) or name in {
                 "HYDRAGNN_DIR", "PW_BIN", "PW_WRAPPER", "PSEUDO_DIR", "AL_BENCH_DIR",
                 "AL_REFERENCE_MANIFEST", "AL_SEED_FILES",
             }:
@@ -106,6 +107,11 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
             env.update(_load_handoff(own, env))
             env["FT_DATA"] = str(Path(output_dir) / "branch-update/finetune/data")
             env["FT_INIT"] = init or campaign_start_model(campaign_yaml.parent)
+        if sid == "mlip_qualification":
+            best = _load_handoff(Path(output_dir) / "finetune-hpo/best.env", env)
+            env.update(best)
+            if best.get("MATSIM_HYDRAGNN_LOGDIR"):
+                env["FT_INIT"] = best["MATSIM_HYDRAGNN_LOGDIR"]
         if sid == "pooled_qualification":
             env.update(_load_handoff(Path(output_dir) / "pooled-base/finetune/handoff.env", env))
             env["POOL_TEST_FRAMES"] = str(pool.test_frames(root, cycle))

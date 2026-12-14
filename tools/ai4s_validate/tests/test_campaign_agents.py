@@ -412,7 +412,10 @@ class HPOTest(unittest.TestCase):
                                   "metrics": {"best_val_loss": val}})
             rec = agent.best()
             self.assertTrue(rec["confirmed"])
-            self.assertIn("FT_LR=1e-05", (out / "finetune-hpo" / "best.env").read_text())
+            best_env = (out / "finetune-hpo" / "best.env").read_text()
+            self.assertIn("FT_LR=1e-05", best_env)
+            self.assertIn("MATSIM_HYDRAGNN_LOGDIR=", best_env)
+            self.assertIn("model-t", best_env)
 
 
 def _trainer_log(vals, terms_at, best, serialized=False):

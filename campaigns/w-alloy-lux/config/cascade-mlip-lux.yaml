@@ -8,7 +8,7 @@ material:
   element: W
   lattice_parameter_A: @@LATTICE_A@@
   n_cells: 8
-  counts: {W: 640, Ta: 128, Cr: 64, V: 96, Hf: 32, Mo: 64}
+  counts: @@COUNTS@@
 pka:
   spectrum_file: @@SPECTRUM_FILE@@
   temperature_K: 300.0

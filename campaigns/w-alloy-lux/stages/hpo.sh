@@ -17,6 +17,7 @@ case "${HPO_MODE:-submit}" in
   plan) exec "${CMD[@]}" plan ;;
   submit) exec "${CMD[@]}" submit ;;
   collect) exec "${CMD[@]}" collect ;;
+  reruns) exec "${CMD[@]}" reruns ;;
   best) exec "${CMD[@]}" best ;;
-  *) echo "FAIL: HPO_MODE must be plan, submit, collect, or best" >&2; exit 2 ;;
+  *) echo "FAIL: HPO_MODE must be plan, submit, collect, reruns, or best" >&2; exit 2 ;;
 esac

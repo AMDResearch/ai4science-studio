@@ -105,6 +105,21 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 state.record(sid, state="planned", note=f"transient Slurm end, resubmitting: {why}")
                 report.append((sid, "planned", f"resubmit after {why}"))
                 continue
+            if status == "completed" and sid == "hpo":
+                hpo_env = {**(branch_env or {}), "BUDGET_RESERVED": "1"}
+                hpo_jobs, hpo_note = _advance_hpo(campaign_yaml, output_dir, hpo_env)
+                if hpo_jobs:
+                    all_hpo_jobs = list(dict.fromkeys([*job_row.get("job_ids", []), *hpo_jobs]))
+                    _record_job(output_dir, sid, all_hpo_jobs, hpo_note,
+                                reservations[0] if reservations else "", nodes=1,
+                                node_hours=float(job_row["node_hours"]) if job_row.get("node_hours") else None)
+                    state.record(sid, state="submitted", note=hpo_note)
+                    report.append((sid, "submitted", hpo_note))
+                    continue
+                if not (Path(output_dir) / "finetune-hpo/best.env").is_file():
+                    state.record(sid, state="failed", note=hpo_note)
+                    report.append((sid, "failed", hpo_note))
+                    continue
             if status == "failed":
                 # Charge what Slurm used and count the failure toward the envelope's max_failed_fraction.
                 if reservations:
@@ -210,9 +225,10 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
         env_extra = {**(branch_env or {}), **env_extra}
         if execute and "mlip" in st.uses and st.raw.get("mode", "login") == "login":
             job = ops(campaign).get("mlip_stage_job") or {}
+            wall = str(st.raw.get("walltime") or job.get("walltime", "04:00:00"))
             env_extra.update(STAGE_AS_JOB="1", STAGE_JOB_NODES=str(job.get("nodes", 1)),
-                             STAGE_JOB_WALLTIME=str(job.get("walltime", "04:00:00")),
-                             STAGE_JOB_TIME_MIN=str(job.get("time_min", job.get("walltime", "04:00:00"))))
+                             STAGE_JOB_WALLTIME=wall,
+                             STAGE_JOB_TIME_MIN=str(st.raw.get("time_min") or job.get("time_min", wall)))
         elif execute and st.raw.get("as_job") and st.raw.get("mode", "login") == "login":
             # A long CPU stage runs as its own 1-node job, so the driver does not wait for it.
             wall = str(st.raw.get("walltime", "01:00:00"))
@@ -302,6 +318,26 @@ def _submitted_job_ids(log_text: str) -> list[str]:
     for group in re.findall(r"submitted:\s*\[([^\]]*)\]", log_text, re.IGNORECASE):
         matches += re.findall(r"\d{5,}", group)
     return list(dict.fromkeys(matches))
+
+
+def _advance_hpo(campaign_yaml: Path, output_dir: Path, branch_env: dict) -> tuple[list[str], str]:
+    logs = Path(output_dir) / "agents" / "stage-logs"
+    for mode in ("collect", "reruns"):
+        rc, log = launch.run_stage(campaign_yaml, "hpo", output_dir=output_dir, execute=True,
+                                   env_extra={**branch_env, "HPO_MODE": mode}, log_dir=logs)
+        text = log.read_text(errors="replace") if log.is_file() else ""
+        if rc != 0:
+            return [], f"HPO {mode} exited {rc} (see {log})"
+        jobs = _submitted_job_ids(text)
+        if jobs:
+            return jobs, f"submitted HPO confirmation jobs {jobs}"
+    rc, log = launch.run_stage(campaign_yaml, "hpo", output_dir=output_dir, execute=True,
+                               env_extra={**branch_env, "HPO_MODE": "best"}, log_dir=logs)
+    if rc != 0:
+        return [], f"HPO best exited {rc} (see {log})"
+    if not (Path(output_dir) / "finetune-hpo/best.env").is_file():
+        return [], f"HPO did not confirm a winner (see {log})"
+    return [], "HPO winner confirmed; best.env written"
 
 
 def _record_job(output_dir: Path, sid: str, job_ids: list[str], note: str = "",

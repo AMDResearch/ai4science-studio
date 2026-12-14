@@ -31,7 +31,9 @@ def test_chain_references_existing_stages():
     for sid in NEW:
         for nxt in stages[sid]["required_for_next"]:
             assert nxt in stages
-    assert stages["host_properties"]["required_for_next"] == ["alloy_sro_mc", "finite_temperature"]
+    assert stages["host_properties"]["required_for_next"] == [
+        "alloy_sro_mc", "finite_temperature", "cascades", "defect_catalog",
+    ]
 
 
 def test_dft_flag_is_boolean_and_compute_stages_need_approval():

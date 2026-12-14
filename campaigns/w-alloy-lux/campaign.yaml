@@ -150,7 +150,7 @@ agents:
   resubmit_states: [NODE_FAIL, PREEMPTED, BOOT_FAIL]
   max_resubmits: 2
   # MLIP stages without a wrapper run as their own 1-node jobs, not on the driver's GPU.
-  mlip_stage_job: {nodes: 1, walltime: "01:00:00", time_min: "00:30:00"}
+  mlip_stage_job: {nodes: 1, walltime: "04:00:00", time_min: "01:00:00"}
   max_concurrent_per_task:
     hpo: 10
     scf_tuning: 1
@@ -389,6 +389,8 @@ stages:
     mlip_backend: hydragnn
     compute: true
     node_hours: 4     # mlip_stage_job: 1 node x 4 h
+    walltime: "12:00:00"
+    time_min: "04:00:00"
     script: campaigns/w-alloy-lux/stages/mlip_qualification.sh
     mode: login
   - id: cascade_tde
@@ -412,6 +414,7 @@ stages:
     compute: true
     needs_approval: true
     node_hours: 2
+    walltime: "02:00:00"
     script: campaigns/w-alloy-lux/stages/md_thermal_expansion.sh
     mode: login
   - id: ood_committee
@@ -441,12 +444,13 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-host-properties"
     description: "Stage 3: per element (W, Ta, Cr, V, Hf, Mo) E(V), phonons/QHA, surfaces, GSF, GB and dumbbell diffusion with HydraGNN branch-7. W is checked against the literature values (check_w_literature.py). Default = properties plan; RUN=1 needs a GPU allocation. Prerequisite mlip_readiness is handled elsewhere."
-    required_for_next: [alloy_sro_mc, finite_temperature]
+    required_for_next: [alloy_sro_mc, finite_temperature, cascades, defect_catalog]
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
     node_hours: 6
+    walltime: "06:00:00"
     script: campaigns/w-alloy-lux/stages/host_properties.sh
     mode: login
   - id: alloy_sro_mc
@@ -459,6 +463,7 @@ stages:
     compute: true
     needs_approval: true
     node_hours: 2
+    walltime: "02:00:00"
     script: campaigns/w-alloy-lux/stages/alloy_sro_mc.sh
     mode: login
   - id: finite_temperature
@@ -480,6 +485,7 @@ stages:
     compute: true
     needs_approval: true
     node_hours: 2
+    walltime: "02:00:00"
     script: campaigns/w-alloy-lux/stages/alloy_elastic.sh
     mode: login
   - id: cascades
@@ -492,6 +498,7 @@ stages:
     compute: true
     needs_approval: true
     node_hours: 8
+    walltime: "08:00:00"
     script: campaigns/w-alloy-lux/stages/cascades.sh
     mode: login
   - id: competing_phases
@@ -504,6 +511,7 @@ stages:
     compute: true
     needs_approval: true
     node_hours: 4
+    walltime: "04:00:00"
     script: campaigns/w-alloy-lux/stages/competing_phases.sh
     mode: login
   - id: transmutation_timeline
@@ -524,8 +532,12 @@ stages:
     ref: "matsim-agents:w-alloy-lux-defect-catalog"
     description: "Stage 7a: enumerate defect states (vacancy, SIA dumbbells, clusters, solute complexes). Engine `defects catalog plan|generate` (161 entries: vacancy clusters, voids, SIA, loops, solute complexes, Re/Os, He/H)."
     required_for_next: [defect_neb_mlip]
-    uses: []
-    compute: false
+    uses: [mlip]
+    mlip_backend: hydragnn
+    compute: true
+    needs_approval: true
+    node_hours: 2
+    walltime: "02:00:00"
     script: campaigns/w-alloy-lux/stages/defect_catalog.sh
     mode: login
   - id: defect_neb_mlip
@@ -538,6 +550,7 @@ stages:
     compute: true
     needs_approval: true
     node_hours: 4
+    walltime: "04:00:00"
     script: campaigns/w-alloy-lux/stages/defect_neb_mlip.sh
     mode: login
   - id: kmc

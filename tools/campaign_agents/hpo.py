@@ -239,11 +239,18 @@ class HPO:
             alternatives=["adopt the winner", "keep the current settings", "re-run the top configs with more seeds"],
             inputs=[self.trials.path], actions=[f"wrote {self.root / 'best.json'}"]
             + ([f"wrote {self.root / 'best.env'}"] if confirmed else []), pillars=["P1", "P4", "S5"])
+        best_env = self.root / "best.env"
         if confirmed:
-            (self.root / "best.env").write_text(
-                "# Written by the HPO agent: confirmed fine-tune settings. Source before stages/finetune.sh.\n"
+            winning_trial = min((r for r in done if r["config"] == winner["config"]), key=score)
+            winning_model = self.root / "models" / f"model-t{winning_trial['trial']}"
+            best_env.write_text(
+                "# Written by the HPO agent: confirmed fine-tune model and settings.\n"
+                f"export MATSIM_HYDRAGNN_LOGDIR={shlex.quote(str(winning_model))}\n"
+                "export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk\n"
                 + "".join(f"export {ENV_OF[k]}={shlex.quote(str(v))}\n" for k, v in winner["config"].items())
             )
+        else:
+            best_env.unlink(missing_ok=True)
         return record
 
     def reruns(self) -> list[dict]:
