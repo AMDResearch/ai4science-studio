@@ -57,7 +57,11 @@ consumer contract test (`tests/test_engine_contract.py`), prints every golden li
 of the matsim-agents paths AI4Science Studio consumes, and exits 1 if any golden changed unless `--accept` is given. A pin bump
 passes only when the printed differences are exactly the intended ones (the pin lines, and whatever matsim-agents change the bump is
 for); then commit `engine.commit` and the updated goldens (`--update` of `golden_launch.sh`, `walloy_inputs_golden.sh`,
-`pin_check.sh`) together, and run `tools/regress/no_inflight.sh` first if any job might be queued. Today the three campaigns pin two
+`pin_check.sh`) together, and run `tools/regress/no_inflight.sh` first if any job might be queued. The scratch copy changes only `engine.commit`: when a bump also changes `engine.repo` (as the return from the interim fork to
+`ORNL/matsim-agents` did, 2026-12-14), the `repo=` column of `tests/golden/pins/pins.txt` is updated by `pin_check.sh --update`
+after editing `campaign.yaml`, and the check will list the pin lines as changed. `MATSIM_PY` must import cleanly (any stderr
+from the interpreter, such as a broken `distutils-precedence.pth` in a venv whose files a `/tmp` cleaner partly deleted, makes
+the S5 step skip or fail); rebuild the venv from the matsim-agents `pyproject.toml` dependencies when in doubt. Today the three campaigns pin two
 different commits (`tests/golden/pins/pins.txt`).
 
 ## SCF-solver profile (selected by name)
@@ -66,7 +70,7 @@ Solver-stability settings (`mixing_beta`, `mixing_ndim`, `electron_maxstep`) are
 per-run physics override: the engine owns them as a NAMED profile (`matsim_agents.backends.dft.qe_scf_profiles`) and
 writes the values into `pw.in` and the manifest. A campaign selects one with `engine.scf_profile: <name>`
 (for example `hard-metal-conservative`, in engine main since PR #163; `w-alloy-lux` selects it). The launcher exports the name as `AI4S_SCF_PROFILE`; the Lux stages pass it
-to the engine (`scripts/qe_kpoint_convergence.py prepare --scf-profile`, `FullSupercellCampaign.with_scf_profile`).
+to the engine (`matsim-agents dft prepare kconv|campaign --scf-profile`).
 Omitting the key keeps the engine default (byte-identical inputs). An unknown name fails in the engine, so the name must
 exist at `engine.commit`. AI4Science Studio never edits a generated input; the validator still rejects any
 `mixing_beta`/`mixing` key, because a profile is selected by name, not carried as a value.
