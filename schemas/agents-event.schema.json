@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "ai4s-agent-event/1",
   "title": "AI4Science Studio agent event (one line of agents.jsonl)",
-  "description": "One record per agent run state. agents.jsonl is append-only; the LATEST line per agent_id wins. It is read by the agent overview (tools/ai4s_agents) and written by whatever runs an agent (nothing writes it yet: the overview synthesises the same shape from campaign.yaml, Slurm and the telemetry dirs). Join keys with tools/hpc/telemetry.sh output: slurm_jobid, hosts, stage_id, start/end (UTC), source. Research and engineering use only; no secrets, no patient data, no physics values.",
+  "description": "One record per agent run state. agents.jsonl is append-only; the LATEST line per agent_id wins. It is read by the agent overview (tools/ai4s_agents) and written by whatever runs an agent (tools/campaign_monitor writes it from the events it receives when started with --run-dir; the overview also synthesises the same shape from campaign.yaml, Slurm and the telemetry dirs). Join keys with tools/hpc/telemetry.sh output: slurm_jobid, hosts, stage_id, start/end (UTC), source. Research and engineering use only; no secrets, no patient data, no physics values.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "ts", "agent_id", "campaign", "type", "state"],
