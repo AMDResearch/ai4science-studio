@@ -6,7 +6,7 @@
 #     [ACCOUNT=csc709] [SMOKE_DIR=/lustre/orion/csc709/scratch/$USER/walloy-run-<date>/smoke-k4] \
 #     tools/regress/smoke_k4.sh prepare|submit|compare [JOBID]
 #
-#   prepare : generate the k4 input at the pin (prepare-walloy-lux.sh kconv = `matsim-agents dft prepare kconv` with the site overlay since pin 966ea41b,
+#   prepare : generate the k4 input at the pin (prepare-walloy-lux.sh kconv = `matsim-agents dft prepare kconv` with the site overlay since pin 052a62a,
 #             AI4S_SCF_PROFILE from campaign.yaml, node-local pseudo copy), then make a THROW-AWAY copy with `sed` setting electron_maxstep=3 (a documented
 #             hand edit; the copy is "not a result") and a fresh workload.json for it (`dft write-workload`; the input is only read).
 #   submit  : ACCOUNT=csc709 NODES=1 WALLTIME=00:20:00 SUBMIT=1 submit-qe-kconv-lux.sh with MESHES=4. NODES=1 is set EXPLICITLY (the validated k4 shape

@@ -3,12 +3,12 @@
 #   (a) HASH MANIFEST + readable headers of the CURRENT generated inputs: kconv k4/k6/k8 (128 atoms) and the full set
 #       (18 entries: 15 SCF + 3 NEB) via the real AI4Science Studio path campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh
 #       with AI4S_SCF_PROFILE from campaign.yaml, PREP_LOCAL=1 (node-local pseudo copy, then path rewritten) and the AI4Science Studio
-#       config copy (since 2026-12-08 the verb `dft prepare` with the site overlay, matsim-agents pin 966ea41b). Goldens: tests/golden/walloy-inputs/{sha256.txt,sidecars.txt,kconv/*,full/*,manifests/*}.
+#       config copy (since 2026-12-08 the verb `dft prepare` with the site overlay, matsim-agents pin 052a62a). Goldens: tests/golden/walloy-inputs/{sha256.txt,sidecars.txt,kconv/*,full/*,manifests/*}.
 #   (b) numeric, namelist-normalised comparison with the previous validated run's inputs (tools/regress/pwin_compare.py) under
 #       /lustre/orion/csc709/scratch/ashwinaji/walloy-run-2026-12-04/{kconv-lux,campaign-inputs}. Not a golden file: a
 #       pass/fail. Only pseudo_dir (a path) is ignored; conv_thr is NOT ignored (see EXPECTED DELTA).
 #
-#   EXPECTED DELTA (2026-12-07, pin 446a375b, re-keyed to d48ea6a5 the same day and to the interim fork pin 966ea41b on 2026-12-08): the validated 2026-12-04 inputs differ from today's generated ones in exactly four keys:
+#   EXPECTED DELTA (2026-12-07, pin 446a375b, re-keyed to d48ea6a5 the same day, to the interim fork pin 966ea41b on 2026-12-08 and to ORNL main 052a62a on 2026-12-14): the validated 2026-12-04 inputs differ from today's generated ones in exactly four keys:
 #   ecutwfc 100 -> 180 and ecutrho 1200 -> 2160 (owner decision 2026-12-05, applied 2026-12-07; unvalidated on our side), conv_thr 1e-7 -> 1e-9
 #   (Max, 2026-12-06) and electron_maxstep 150 -> 200 (the matsim-agents profile since 446a375b inherits its default 200).
 #   tools/regress/expected_delta_s5b.txt declares them KEYED TO THAT PIN. While the checkout is at that pin, (b) passes only if every compared
