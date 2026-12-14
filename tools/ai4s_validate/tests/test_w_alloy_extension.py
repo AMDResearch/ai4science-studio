@@ -32,7 +32,7 @@ def test_chain_references_existing_stages():
         for nxt in stages[sid]["required_for_next"]:
             assert nxt in stages
     assert stages["host_properties"]["required_for_next"] == [
-        "alloy_sro_mc", "finite_temperature", "cascades", "defect_catalog",
+        "alloy_sro_mc", "finite_temperature", "cascades", "defect_catalog", "cascade_tde", "md_thermal_expansion",
     ]
 
 

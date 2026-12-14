@@ -114,19 +114,20 @@ def prepare_network(config: Path, network: Path, manifest: Path, out: Path) -> i
         entry = entries.get(config_id)
         if entry is None:
             sys.exit(f"{network}: state {state['state_id']} config {config_id!r} is absent from {manifest}")
-        tokens = [*entry.get("components", []), *entry.get("ref_keys", [])]
+        # ref_keys of a single defect are aliases (e.g. I_<110>, I): the last one is the generic defect.
+        tokens = list(entry.get("components") or entry.get("ref_keys", [])[-1:])
         vacancies = sum(token == "V" for token in tokens)
         interstitials = sum(token == "I" or token.startswith("I_") for token in tokens)
-        helium = sum(token.startswith("He_") or token == "He_int" for token in tokens)
-        hydrogen = sum(token.startswith("H_") or token == "H_int" for token in tokens)
+        helium = sum(token == "He_int" for token in tokens)
+        hydrogen = sum(token == "H_int" for token in tokens)
         solutes = {}
         environment = "bulk"
         for token in tokens:
             if not token.endswith("_sub"):
                 continue
             symbol = token.removesuffix("_sub")
-            if symbol == "V":
-                environment = "V-solute"
+            if symbol == "V":  # V is the vacancy label in ClusterState: a V solute is an environment
+                environment = "V_solute"
             else:
                 solutes[symbol] = solutes.get(symbol, 0) + 1
         return normalise({
@@ -147,21 +148,26 @@ def prepare_network(config: Path, network: Path, manifest: Path, out: Path) -> i
             states[name] = value
         state_map[state["state_id"]] = name
 
+    # Hops out of a catalog (relaxed) state; a 0 eV barrier means an endpoint below the start, not a barrier.
+    catalog_states = {s["state_id"] for s in raw["states"] if "->" not in (s.get("config_id") or "")}
     barriers = {"v": [], "i": []}
-    state_by_id = {state["state_id"]: state for state in raw["states"]}
     for event in raw["events"]:
         evidence = event.get("evidence")
-        if evidence is None:
+        if evidence is None or event["source_id"] not in catalog_states:
             continue
-        source_name = state_map[event["source_id"]]
-        target_name = state_map[event["target_id"]]
-        if source_name == target_name and source_name in barriers:
-            barriers[source_name].append(float(evidence["forward_barrier_eV"]))
+        name = state_map[event["source_id"]]
+        barrier = float(evidence["forward_barrier_eV"])
+        if name == state_map[event["target_id"]] and name in barriers and barrier > 1e-3:
+            barriers[name].append(barrier)
     for mobility in cfg.get("mobilities") or []:
-        candidates = barriers.get(mobility["state"], [])
+        candidates = sorted(barriers.get(mobility["state"], []))
         if candidates:
-            mobility["migration_barrier_eV"] = min(candidates)
-            mobility["evidence_ref"] = f"minimum forward MLIP NEB barrier in {network.name}"
+            mobility["migration_barrier_eV"] = candidates[len(candidates) // 2]
+            mobility["evidence_ref"] = (f"median of {len(candidates)} MLIP NEB barriers out of the catalog "
+                                        f"state in {network}")
+        else:
+            print(f"WARNING: no positive MLIP NEB barrier for state {mobility['state']} in {network}; "
+                  f"keeping the configured {mobility['migration_barrier_eV']} eV ({mobility['evidence_ref']})")
 
     cfg["states"] = states
     cfg["transition_network"]["network"] = str(network.resolve())

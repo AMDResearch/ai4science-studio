@@ -444,7 +444,7 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-host-properties"
     description: "Stage 3: per element (W, Ta, Cr, V, Hf, Mo) E(V), phonons/QHA, surfaces, GSF, GB and dumbbell diffusion with HydraGNN branch-7. W is checked against the literature values (check_w_literature.py). Default = properties plan; RUN=1 needs a GPU allocation. Prerequisite mlip_readiness is handled elsewhere."
-    required_for_next: [alloy_sro_mc, finite_temperature, cascades, defect_catalog]
+    required_for_next: [alloy_sro_mc, finite_temperature, cascades, defect_catalog, cascade_tde, md_thermal_expansion]
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true

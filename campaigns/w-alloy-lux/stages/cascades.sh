@@ -74,7 +74,15 @@ run_args=(--runs-dir "${OUTPUT_DIR}/cascades")
 if [[ "${RUN:-0}" == 1 ]]; then
     run_args+=(--dispatch)
 fi
-matsim_agents run "${CFG}" "${run_args[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/cascades.log"
+# Re-running the stage (after a wall-time end) resumes the existing run: finished cascades are not redone.
+mapfile -t records < <(find "${OUTPUT_DIR}/cascades" -mindepth 2 -maxdepth 2 -name run-record.json 2>/dev/null | sort)
+if [[ "${RUN:-0}" == 1 && ${#records[@]} -eq 1 ]]; then
+  matsim_agents resume "$(dirname "${records[0]}")" --dispatch 2>&1 | tee -a "${OUTPUT_DIR}/logs/cascades.log"
+elif [[ ${#records[@]} -gt 1 ]]; then
+  echo "FAIL: several cascade runs under ${OUTPUT_DIR}/cascades: ${records[*]}" >&2; exit 2
+else
+  matsim_agents run "${CFG}" "${run_args[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/cascades.log"
+fi
 if [[ "${RUN:-0}" == 1 ]]; then
     mapfile -t reports < <(find "${OUTPUT_DIR}/cascades" -path '*/cascade/report.json' -type f | sort)
     [[ ${#reports[@]} -eq 1 ]] || {
