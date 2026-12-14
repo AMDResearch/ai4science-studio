@@ -223,6 +223,7 @@ def build(campaign_path: Path, *, jobs: list[dict] | None = None, run_dir: Path 
         if e.get("campaign") not in (None, cname):
             continue
         r = ids.get(aid)
+        known = r is not None
         if r is None:
             r = _blank(cname, now_s)
             r.update(agent_id=aid, stage_id=e.get("stage_id"), origin=e.get("origin") or "declared", type=e.get("type") or "helper",
@@ -232,6 +233,8 @@ def build(campaign_path: Path, *, jobs: list[dict] | None = None, run_dir: Path 
         for k, v in e.items():
             if k in ("placement", "systems", "science", "telemetry") and isinstance(v, dict):
                 r[k] = {**r[k], **v}
+            elif k == "origin" and known:
+                continue  # a campaign.yaml / Slurm row keeps its origin; a monitor line with the same id only adds live state
             elif k in r or k in ("origin", "stages"):
                 r[k] = v
     # validity guards: unknown enum values fall back to unknown/helper rather than breaking a view

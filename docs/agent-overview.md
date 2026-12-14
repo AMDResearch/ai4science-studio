@@ -66,4 +66,4 @@ states can be seen without a live job. Put generated HTML outside the repository
 - Login-mode stages and engine-submitted jobs (defect_migration, active_learning pools) are only seen when they carry a telemetry directory, a
   job name that matches, or an `agents.jsonl` line.
 - `lux_k8s` is a placeholder placement (no Kubernetes facts are confirmed); nothing maps to it unless an agent declares it.
-- A declared agent shows `not-started` until something writes `agents.jsonl`.
+- A declared agent shows `not-started` until something writes `agents.jsonl`. Lines from `tools/campaign_monitor` carry `origin: observed` and show as their own rows; a line that reuses a declared or stage-job `agent_id` updates that row and keeps its origin.

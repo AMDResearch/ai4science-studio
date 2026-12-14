@@ -19,7 +19,8 @@ usage: campaign_launch.sh <campaign.yaml> [--stage ID] [--nodes N] [--time HH:MM
                           [--output-dir DIR] [--submit]
 Env: ACCOUNT (site account param; default csc709, or ven136), MATSIM_AGENTS_REPO (engine checkout),
      AI4S_PYTHON (python with jsonschema+PyYAML; default .venv/bin/python or python3),
-     AI4S_ALLOW_DIRTY_ENGINE=1 (accept tracked local changes in the engine checkout).
+     AI4S_ALLOW_DIRTY_ENGINE=1 (accept tracked local changes in the engine checkout),
+     AI4S_MONITOR_URL (campaign monitor base URL; the engine then reports events to it).
 USAGE
 }
 
@@ -222,6 +223,13 @@ fi
 
 # 7. Print (and, with --submit, run) the stage command.
 export PROJECT_ROOT="${MATSIM_AGENTS_REPO}"
+# Engine event reporting (docs/campaign-monitor.md); nothing is exported when AI4S_MONITOR_URL is unset.
+if [ -n "${AI4S_MONITOR_URL:-}" ]; then
+  export MATSIM_MONITOR_URL="${AI4S_MONITOR_URL}"
+  export MATSIM_MONITOR_CAMPAIGN="${AI4S_MONITOR_CAMPAIGN:-$(basename "$(cd "$(dirname "${campaign}")" && pwd)")}"
+  [ -z "${stage}" ] || export MATSIM_MONITOR_STAGE="${stage}"
+  [ -z "${AI4S_MONITOR_TOKEN:-}" ] || export MATSIM_MONITOR_TOKEN="${AI4S_MONITOR_TOKEN}"
+fi
 [ -z "${outdir}" ] || export OUTPUT_DIR="${outdir}"
 build_sbatch() {  # $1 = account value or literal text
   cmd=(sbatch --parsable -A "$1" -p "${partition}" -N "${nodes}" "--gpus-per-node=${gpus}" --exclusive)
