@@ -101,10 +101,6 @@ entries:
   match: from matsim_agents.backends.dft import qe_checkpoint as qc
   count: 1
 - rule: boundary-engine-import
-  file: campaigns/w-alloy-lux/deployments-lux/launchers/prepare-walloy-lux.sh
-  match: from matsim_agents.workflows.full_supercell_campaign import FullSupercellCampaign, prepare_campaign
-  count: 1
-- rule: boundary-engine-import
   file: campaigns/w-alloy-lux/stages/apply_mlip_model.py
   match: from matsim_agents.backends.mlip.config import HydraGNNConfig
   count: 1

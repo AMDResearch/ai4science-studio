@@ -3,9 +3,9 @@
 # usage: MATSIM_PY=<python with matsim_agents deps> MATSIM_PSEUDO_DIR=<pslibrary dir> \
 #        prepare-walloy-lux.sh {kconv|full} OUT_DIR
 #   kconv : 128-atom meshes k4/k6/k8 (equal k-spacing to 2x2x2/3x3x3/4x4x4 of the full cell; the configured full-cell mesh is 3x3x3 = k6).
-#   full  : the 18 prepared calculations (15 SCF cells of 1,022-1,025 atoms, 3 NEB endpoint records) from prepare_campaign.
-# Generation goes through the matsim-agents verb `matsim-agents dft prepare kconv|campaign` (matsim-agents PR "prepare verb and
-# overlay"; in the pin since 966ea41b) on the engine's OWN campaign file (campaign.yaml engine.workflow_config, in the checkout at
+#   full  : the 18 prepared calculations (15 SCF cells of 1,022-1,025 atoms, 3 NEB endpoint records) from `dft prepare campaign`.
+# Generation goes through the matsim-agents verb `matsim-agents dft prepare kconv|campaign` (matsim-agents PR #168 "prepare verb and
+# overlay"; in the pin 052a62a) on the engine's OWN campaign file (campaign.yaml engine.workflow_config, in the checkout at
 # the pin) plus an allow-listed overlay of site values (`--set KEY=VALUE`), instead of a private copy of that file and a Python
 # heredoc. The overlay is what the deployment copy campaign-lux.yaml carried: campaign_id, slurm.account (ACCOUNT, else the site
 # default), slurm.qos/walltime/job_name (metadata only: this script never submits) and qe.conv_thr_ry. matsim-agents records every
@@ -22,8 +22,6 @@
 # SCF-solver settings: the engine's NAMED SCF profile in AI4S_SCF_PROFILE (campaign.yaml engine.scf_profile, exported by
 # tools/hpc/campaign_launch.sh) is passed to the engine (--scf-profile). The engine writes the values;
 # this script never edits a generated input. Empty/unset = the engine default.
-# FALLBACK: AI4S_PREPARE_LEGACY=1 uses the previous path (scripts/qe_kpoint_convergence.py prepare / prepare_campaign on the file
-# CAMPAIGN (required; the deployment copy campaign-lux.yaml was deleted, git history has it); the overlay is not used.
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns/w-alloy-lux/deployments-lux
@@ -55,7 +53,6 @@ export PYTHONPATH="${PROJECT_ROOT}/src${PYTHONPATH:+:${PYTHONPATH}}"
 SCF_PROFILE="${AI4S_SCF_PROFILE:-}"
 export SCF_PROFILE
 STUDIO_CAMPAIGN="${LUX_DIR}/../campaign.yaml"
-CAMPAIGN="${CAMPAIGN:-}"   # legacy path only (AI4S_PREPARE_LEGACY=1): the campaign file to prepare
 
 engine_field() {  # engine_field KEY: a key of the campaign.yaml `engine:` block (plain text read; the validator owns the schema)
   awk '/^engine:/{f=1; next} /^[^ #]/{f=0} f' "${STUDIO_CAMPAIGN}" | sed -n "s/^  $1: *\([^ #]\+\).*/\1/p" | head -1
@@ -85,71 +82,47 @@ json.dump(man, open(mpath, "w"), indent=2, sort_keys=True); open(mpath, "a").wri
 PYEOF
 }
 
-if [[ "${AI4S_PREPARE_LEGACY:-0}" == "1" ]]; then
-  echo "AI4S_PREPARE_LEGACY=1: previous generation path on ${CAMPAIGN} (no overlay, no manifest)" >&2
-  [[ -f "${CAMPAIGN:-/nonexistent}" ]] || { echo "legacy path needs a campaign file: set CAMPAIGN=<file>. The deployment copy campaign-lux.yaml was deleted from this repo (find it with: git log --diff-filter=D --oneline -- "*campaign-lux.yaml"; restore with git show <that commit>^:<path>)" >&2; exit 2; }
-  case "${MODE}" in
-    kconv)
-      PROFILE_ARGS=()
-      [[ -z "${SCF_PROFILE}" ]] || PROFILE_ARGS=(--scf-profile "${SCF_PROFILE}")
-      "${PY}" "${PROJECT_ROOT}/scripts/qe_kpoint_convergence.py" prepare --campaign "${CAMPAIGN}" --out "${OUT}" ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"}
-      ;;
-    full)
-      REV="$(git -C "${PROJECT_ROOT}" rev-parse HEAD)"
-      CAMPAIGN="${CAMPAIGN}" OUT="${OUT}" REV="${REV}" "${PY}" - <<'PYEOF'
-import os
-from pathlib import Path
-from matsim_agents.workflows.full_supercell_campaign import FullSupercellCampaign, prepare_campaign
-cfg = FullSupercellCampaign.from_yaml(os.environ["CAMPAIGN"]).with_scf_profile(os.environ.get("SCF_PROFILE") or None)
-for e in prepare_campaign(cfg, Path(os.environ["OUT"]), git_revision=os.environ["REV"]):
-    print(e["calc_id"], e["kind"], e["qe_atoms"], e["status"])
-PYEOF
-      ;;
-    *) echo "mode must be kconv or full" >&2; exit 2 ;;
-  esac
-else
-  WF_REL="$(engine_field workflow_config)"
-  WORKFLOW_CONFIG="${AI4S_ENGINE_WORKFLOW_CONFIG:-${PROJECT_ROOT}/${WF_REL}}"
-  [[ -f "${WORKFLOW_CONFIG}" ]] || { echo "engine campaign file not found: ${WORKFLOW_CONFIG} (campaign.yaml engine.workflow_config='${WF_REL}'; set AI4S_ENGINE_WORKFLOW_CONFIG)" >&2; exit 2; }
-  SITE_NAME="$(sed -n 's/^site: *\([A-Za-z0-9_-]\+\).*/\1/p' "${STUDIO_CAMPAIGN}" | head -1)"
-  BASE_ID="$(sed -n 's/^campaign_id: *\([A-Za-z0-9_.-]\+\).*/\1/p' "${WORKFLOW_CONFIG}" | head -1)"
-  CAMPAIGN_ID="${AI4S_PREP_CAMPAIGN_ID:-${BASE_ID:+${BASE_ID}${SITE_NAME:+-${SITE_NAME}}}}"
-  # shellcheck disable=SC1091
-  source "${LUX_DIR}/setup/lux-launch-plan.sh"
-  case "${MODE}" in kconv) lux_plan_load 128 ;; *) lux_plan_load "${CALC_N_ATOMS:-1024}" ;; esac
-  ACCT="${ACCOUNT:-}"
-  if [[ -z "${ACCT}" && -n "${AI4S_PYTHON:-}" ]]; then   # the site default (sites/lux.yaml), never a literal here
-    ACCT="$(PYTHONPATH="${LUX_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${AI4S_PYTHON}" -W ignore -m ai4s_validate.campaign_render \
-              "${STUDIO_CAMPAIGN}" get scheduler.account.default 2>/dev/null)" || ACCT=""
-  fi
-  SET_ARGS=()
-  EXTRA_SET=" ${AI4S_PREPARE_SET:-} "
-  add_set() { [[ -z "${2}" ]] || [[ "${EXTRA_SET}" == *" ${1}="* ]] || SET_ARGS+=(--set "${1}=${2}"); }
-  add_set campaign_id "${CAMPAIGN_ID}"
-  add_set slurm.account "${ACCT}"
-  add_set slurm.qos "${QOS:-normal}"
-  add_set slurm.walltime "${WALLTIME:-${PLAN_WALLTIME:-12:00:00}}"
-  add_set slurm.job_name "${AI4S_PREP_JOB_NAME:-qe-1024-lux}"
-  add_set qe.conv_thr_ry "${AI4S_QE_CONV_THR_RY:-1.0e-9}"
-  for kv in ${AI4S_PREPARE_SET:-}; do SET_ARGS+=(--set "${kv}"); done
-  PROFILE_ARGS=()
-  [[ -z "${SCF_PROFILE}" ]] || PROFILE_ARGS=(--scf-profile "${SCF_PROFILE}")
-  case "${MODE}" in
-    kconv) VERB=kconv ;;
-    full)  VERB=campaign ;;
-    *) echo "mode must be kconv or full" >&2; exit 2 ;;
-  esac
-  # The engine installs a `matsim-agents` entry point (matsim_agents.cli:app) but has no __main__; call the app directly.
-  "${PY}" -c 'from matsim_agents.cli import app; app()' dft prepare "${VERB}" --workflow-config "${WORKFLOW_CONFIG}" --output-dir "${OUT}" \
-    ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} ${SET_ARGS[@]+"${SET_ARGS[@]}"} > /dev/null \
-    || { echo "matsim-agents dft prepare ${VERB} failed (an engine pin without the verb? use AI4S_PREPARE_LEGACY=1)" >&2; exit 1; }
-  [[ -f "${OUT}/prepared_manifest.json" ]] || { echo "matsim-agents wrote no prepared_manifest.json in ${OUT}" >&2; exit 1; }
-  manifest_summary "${OUT}/prepared_manifest.json"
+WF_REL="$(engine_field workflow_config)"
+WORKFLOW_CONFIG="${AI4S_ENGINE_WORKFLOW_CONFIG:-${PROJECT_ROOT}/${WF_REL}}"
+[[ -f "${WORKFLOW_CONFIG}" ]] || { echo "engine campaign file not found: ${WORKFLOW_CONFIG} (campaign.yaml engine.workflow_config='${WF_REL}'; set AI4S_ENGINE_WORKFLOW_CONFIG)" >&2; exit 2; }
+SITE_NAME="$(sed -n 's/^site: *\([A-Za-z0-9_-]\+\).*/\1/p' "${STUDIO_CAMPAIGN}" | head -1)"
+BASE_ID="$(sed -n 's/^campaign_id: *\([A-Za-z0-9_.-]\+\).*/\1/p' "${WORKFLOW_CONFIG}" | head -1)"
+CAMPAIGN_ID="${AI4S_PREP_CAMPAIGN_ID:-${BASE_ID:+${BASE_ID}${SITE_NAME:+-${SITE_NAME}}}}"
+# shellcheck disable=SC1091
+source "${LUX_DIR}/setup/lux-launch-plan.sh"
+case "${MODE}" in kconv) lux_plan_load 128 ;; *) lux_plan_load "${CALC_N_ATOMS:-1024}" ;; esac
+ACCT="${ACCOUNT:-}"
+if [[ -z "${ACCT}" && -n "${AI4S_PYTHON:-}" ]]; then   # the site default (sites/lux.yaml), never a literal here
+  ACCT="$(PYTHONPATH="${LUX_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${AI4S_PYTHON}" -W ignore -m ai4s_validate.campaign_render \
+            "${STUDIO_CAMPAIGN}" get scheduler.account.default 2>/dev/null)" || ACCT=""
 fi
+SET_ARGS=()
+EXTRA_SET=" ${AI4S_PREPARE_SET:-} "
+add_set() { [[ -z "${2}" ]] || [[ "${EXTRA_SET}" == *" ${1}="* ]] || SET_ARGS+=(--set "${1}=${2}"); }
+add_set campaign_id "${CAMPAIGN_ID}"
+add_set slurm.account "${ACCT}"
+add_set slurm.qos "${QOS:-normal}"
+add_set slurm.walltime "${WALLTIME:-${PLAN_WALLTIME:-12:00:00}}"
+add_set slurm.job_name "${AI4S_PREP_JOB_NAME:-qe-1024-lux}"
+add_set qe.conv_thr_ry "${AI4S_QE_CONV_THR_RY:-1.0e-9}"
+for kv in ${AI4S_PREPARE_SET:-}; do SET_ARGS+=(--set "${kv}"); done
+PROFILE_ARGS=()
+[[ -z "${SCF_PROFILE}" ]] || PROFILE_ARGS=(--scf-profile "${SCF_PROFILE}")
+case "${MODE}" in
+  kconv) VERB=kconv ;;
+  full)  VERB=campaign ;;
+  *) echo "mode must be kconv or full" >&2; exit 2 ;;
+esac
+# The engine installs a `matsim-agents` entry point (matsim_agents.cli:app) but has no __main__; call the app directly.
+"${PY}" -c 'from matsim_agents.cli import app; app()' dft prepare "${VERB}" --workflow-config "${WORKFLOW_CONFIG}" --output-dir "${OUT}" \
+  ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} ${SET_ARGS[@]+"${SET_ARGS[@]}"} > /dev/null \
+  || { echo "matsim-agents dft prepare ${VERB} failed (is MATSIM_AGENTS_REPO at the campaign pin? the verb needs 052a62a or later)" >&2; exit 1; }
+[[ -f "${OUT}/prepared_manifest.json" ]] || { echo "matsim-agents wrote no prepared_manifest.json in ${OUT}" >&2; exit 1; }
+manifest_summary "${OUT}/prepared_manifest.json"
 if [[ "${PREP_LOCAL:-1}" == "1" ]]; then
   grep -rlF "${WORK}/pseudo" "${OUT}" | xargs -r sed -i "s|${WORK}/pseudo|${FINAL_PSEUDO}|g"
-  # prepared_manifest.json / workload.json (verb path): their paths are relative to OUT and survive; only the recorded pw.in hash is stale.
-  [[ "${AI4S_PREPARE_LEGACY:-0}" == "1" ]] || refresh_sidecar_hashes "${OUT}"
+  # prepared_manifest.json / workload.json: their paths are relative to OUT and survive; only the recorded pw.in hash is stale.
+  refresh_sidecar_hashes "${OUT}"
   # campaign_manifest.json still records the node-local generation directory (a provenance string, not an input path).
   if grep -rqF "${WORK}/pseudo" "${OUT}"; then echo "warning: node-local pseudo path still present" >&2; fi
   mkdir -p "$(dirname "${FINAL_OUT}")"

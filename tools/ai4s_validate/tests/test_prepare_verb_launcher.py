@@ -22,7 +22,8 @@ argv = sys.argv[1:]
 if argv[:1] == ["-I"]:  # the launcher's own helper snippets (manifest summary, hash refresh): run them with the real python
     os.execv(os.environ["REAL_PY"], [os.environ["REAL_PY"]] + argv)
 open(os.environ["FAKE_LOG"], "a").write(json.dumps(argv) + "\n")
-if argv[:1] == ["-c"]:
+assert argv[:1] == ["-c"], argv
+if True:
     args = argv[2:]
     assert args[:2] == ["dft", "prepare"], args
     out = args[args.index("--output-dir") + 1]
@@ -34,10 +35,6 @@ if argv[:1] == ["-c"]:
     json.dump({"calculations": [{"calc_id": "k4", "kind": "k-convergence", "atoms": 128, "status": "PREPARED", "calc_dir": "k4",
                                  "pw_in": "k4/pw.in", "pw_in_sha256": h, "workload_json": "k4/workload.json"}]},
               open(os.path.join(out, "prepared_manifest.json"), "w"))
-else:  # legacy: scripts/qe_kpoint_convergence.py prepare --out DIR
-    out = argv[argv.index("--out") + 1]
-    os.makedirs(os.path.join(out, "k4"), exist_ok=True)
-    open(os.path.join(out, "k4", "pw.in"), "w").write("legacy\n")
 '''
 
 
@@ -48,8 +45,6 @@ class PrepareVerb(unittest.TestCase):
         self.tmp = Path(self._td.name)
         eng = self.tmp / "engine"
         (eng / "examples" / "fusion_bcc_1024").mkdir(parents=True)
-        (eng / "scripts").mkdir()
-        (eng / "scripts" / "qe_kpoint_convergence.py").write_text("")
         (eng / "examples" / "fusion_bcc_1024" / "campaign.yaml").write_text("campaign_id: wtacrvhfmo-1024\nqe: {}\n")
         (self.tmp / "pseudo").mkdir()
         (self.tmp / "pseudo" / "W.UPF").write_text("x")
@@ -103,16 +98,11 @@ class PrepareVerb(unittest.TestCase):
         for want in ("qe.conv_thr_ry=1.0e-8", "campaign_id=x-1", "slurm.job_name=j"):
             self.assertIn(want, a)
 
-    def test_legacy_switch_restores_the_old_call(self) -> None:
-        cfg = self.tmp / "old.yaml"
-        cfg.write_text("x: 1\n")
-        r = self.run_prep("kconv", AI4S_PREPARE_LEGACY="1", CAMPAIGN=str(cfg))
+    def test_no_legacy_path(self) -> None:
+        self.assertNotIn("AI4S_PREPARE_LEGACY", PREP.read_text())  # retired with the pin 052a62a: the verb is the only path
+        r = self.run_prep("kconv", AI4S_PREPARE_LEGACY="1")
         self.assertEqual(r.returncode, 0, r.stderr)
-        a = self.argv()
-        self.assertIn(str(self.eng / "scripts/qe_kpoint_convergence.py"), a)
-        self.assertEqual(a[a.index("--campaign") + 1], str(cfg))
-        self.assertNotIn("--set", a)
-        self.assertFalse((self.tmp / "out" / "prepared_manifest.json").exists())
+        self.assertIn("--set", self.argv())  # the variable is ignored: the verb and its overlay are still used
 
     def test_node_local_generation_rewrites_the_path_and_refreshes_the_hashes(self) -> None:
         r = self.run_prep("kconv", PREP_LOCAL="1")
