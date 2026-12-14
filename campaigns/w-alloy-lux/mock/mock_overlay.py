@@ -40,7 +40,7 @@ p.write_text(yaml.safe_dump(c, sort_keys=False))
 # NEB template (not valid YAML before rendering: @@ placeholders), so a text edit.
 p = cfg / "defect-neb-mlip-lux.yaml"
 t = p.read_text()
-t = re.sub(r"^neb:.*$", "neb: {n_images: 4, interpolation: idpp, climbing_image: false, fmax_eV_per_A: 0.1, max_steps: 60, endpoint_fmax_eV_per_A: 0.02, endpoint_max_steps: 300}", t, flags=re.M)
+t = re.sub(r"^neb:.*$", "neb: {n_images: 4, interpolation: idpp, climbing_image: false, fmax_eV_per_A: 0.1, max_steps: 60, endpoint_fmax_eV_per_A: 0.02, endpoint_max_steps: 300, endpoint_force_growth_threshold: null}", t, flags=re.M)
 p.write_text(t)
 
 # Alloy cell for alloy_elastic: 2x2x2 bcc = 16 sites with integer counts of the six species.

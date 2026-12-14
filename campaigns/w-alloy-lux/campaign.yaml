@@ -83,13 +83,16 @@ description: >
   Pin bumped 2026-12-14 to eb3f0cba (ORNL main; #194 QE size-aware pools and nodes per pw.x run, 32-bit record and
   host-RAM limits, warm start from a converged neighbour (off by default; on in config/al.yaml); #195 protocol
   defect set 1-D0 and the Re/Os, H and He sets, docs only).
+  Pin bumped 2026-12-14 to 5302744e (ORNL main; #196: the relaxer's force-growth abort is a setting for the catalog
+  relax and NEB endpoints). Both are null here: with the abort, a branch-7 W vacancy stopped at 0.26 eV/A and the
+  NEB barriers were endpoint energy gaps.
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
   repo: ORNL/matsim-agents
-  commit: eb3f0cbaeec126af054d5bc195f509e77e2486ec
+  commit: 5302744e8c5a879a9d399c7df9e7425a76f31e4d
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
   # Engine SCF-solver profile (engine PR #163, in engine.commit): mixing_beta 0.1, mixing_ndim 12. The engine writes it

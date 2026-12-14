@@ -10,6 +10,6 @@ mlip:
   spin: 1.0
   device: cuda
 catalog: @@CATALOG@@
-neb: {n_images: 7, interpolation: idpp, climbing_image: true, fmax_eV_per_A: 0.05}
+neb: {n_images: 7, interpolation: idpp, climbing_image: true, fmax_eV_per_A: 0.05, endpoint_force_growth_threshold: null}
 transitions:
 @@TRANSITIONS@@
