@@ -140,8 +140,8 @@ class Telemetry(unittest.TestCase):
                              env={"PATH": "/usr/bin:/bin"}).stdout
         rec = dict(line.split("\t") for line in out.splitlines())
         om = yaml.safe_load((REAL / "sites" / "lux.yaml").read_text())["telemetry"]["omnistat"]
-        self.assertEqual([m["default"] for m in om["modules"]], [rec["python_module"], rec["omnistat_module"]])
-        self.assertEqual([m["env"] for m in om["modules"]], ["OMNISTAT_PYTHON_MODULE", "OMNISTAT_MODULE"])
+        self.assertEqual([m["default"] for m in om["modules"]], [rec["omnistat_module"]])
+        self.assertEqual([m["env"] for m in om["modules"]], ["OMNISTAT_MODULE"])
         self.assertEqual(om["modulepath"]["default"], rec["modulepath"])
         self.assertEqual((str(om["interval_s"]), str(om["query_port"]), str(om["heartbeat_every_s"])), (rec["interval_s"], rec["port"], rec["heartbeat_every_s"]))
 

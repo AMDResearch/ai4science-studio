@@ -134,6 +134,8 @@ class TelemetryImporter(threading.Thread):
         if kind == "mark" and e.get("phase") in ("start", "end"):
             detail = ", ".join(f"{k}={v}" for k, v in extra.items())
             return f"workflow.phase.{e['phase']}", {"phase": e.get("step"), "detail": detail, "status": "ok"}
+        if kind == "verify":
+            return "omnistat.status", {"server": True, "expected": e.get("expected"), "gpu_nodes": e.get("gpu_nodes") or 0, "label_nodes": e.get("label_nodes") or 0}
         if kind in ("start", "end", "mark", "heartbeat"):
             return f"job.{kind}", dict(extra, telemetry=e.get("source"), step=e.get("step"))
         return None, None

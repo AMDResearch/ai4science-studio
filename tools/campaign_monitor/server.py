@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from campaign_monitor import TOKEN_HEADER
+from campaign_monitor.omnistat import OmnistatSampler
 from campaign_monitor.run_dir import AgentsWriter, OverviewPoller, TelemetryImporter
 from campaign_monitor.store import Store
 
@@ -83,6 +84,7 @@ def serve(root: str, host: str, port: int, token: str | None = None, run_dir: st
             writer.handle(ev, write=False)
         store.listeners.append(lambda ev: writer.handle(ev) if ev["campaign"] == campaign else None)
         TelemetryImporter(run_dir, campaign, store).start()
+        OmnistatSampler(run_dir, campaign, store).start()
         if campaign_yaml:
             OverviewPoller(campaign_yaml, run_dir, campaign, store, use_slurm=use_slurm).start()
     server = ThreadingHTTPServer((host, port), make_handler(store, token))
