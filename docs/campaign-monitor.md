@@ -25,6 +25,14 @@ The default bind address is loopback; compute nodes can post only when `--host` 
 Event shape: [`schemas/campaign-event.schema.json`](../schemas/campaign-event.schema.json). `kind` is open; the dashboard ignores kinds
 it does not know. `agent.reasoning` carries the first 2000 characters of an LLM reply; energies and other physics values are not sent.
 
+## agents.jsonl
+
+With `--run-dir` the monitor writes `<run-dir>/agents.jsonl` (`ai4s-agent-event/1`) for the agents it sees in events. These lines have `origin: observed`;
+the agent overview lists them next to the declared agents (`dft-watch`, `node-hour-watch`) and the Slurm stage-job rows, and they are never counted
+in node-hours. An observed line whose `agent_id` equals a declared or stage-job row only adds live state to it. Placement: `infra/<node>` agents and agents
+that post from a Slurm job are `lux_compute`; `job: local` is `login`; an event's `where` (envelope or `data`) overrides. The monitor agent itself is
+`lux_compute` inside a Slurm allocation and `login` otherwise; set `AI4S_MONITOR_WHERE` (`login|lux_compute|lux_k8s`) and `AI4S_MONITOR_HOST` to override.
+
 ## API
 
 | Call | Result |

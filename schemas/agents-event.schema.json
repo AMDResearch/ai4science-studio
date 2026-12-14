@@ -15,7 +15,7 @@
     "stage_id": {"type": ["string", "null"], "description": "campaign.yaml stage id; null for campaign-wide agents."},
     "stages": {"type": "array", "items": {"type": "string"}, "description": "Stage ids a declared agent is attached to (group/campaign scope cover several)."},
     "run_id": {"type": ["string", "null"]},
-    "origin": {"enum": ["declared", "stage-job"], "description": "declared = campaign.yaml agents: hook; stage-job = implicit agent for a stage's Slurm job."},
+    "origin": {"enum": ["declared", "stage-job", "observed"], "description": "declared = campaign.yaml agents: hook; stage-job = implicit agent for a stage's Slurm job (counted in node-hours); observed = derived by tools/campaign_monitor from the events it received (a line whose agent_id matches a declared or stage-job row only adds live state and never changes that row's origin). Missing = declared."},
     "type": {"enum": ["monitor", "infra", "optimizer", "science", "helper"]},
     "intent": {"type": ["string", "null"], "maxLength": 160},
     "authority": {"enum": ["read-only", "may-submit", "needs-approval", null]},
@@ -24,7 +24,7 @@
       "additionalProperties": false,
       "properties": {
         "site": {"type": ["string", "null"]},
-        "where": {"enum": ["login", "lux_compute", "lux_k8s"], "description": "Ignite (LLM hosting) is a dependency, not a placement."},
+        "where": {"enum": ["login", "lux_compute", "lux_k8s"], "description": "Ignite (LLM hosting) is a dependency, not a placement. tools/campaign_monitor derives it: infra/<node> agents and agents posting from a Slurm job are lux_compute, `job: local` is login, the monitor agent follows AI4S_MONITOR_WHERE (default: lux_compute inside a Slurm allocation, else login); an event's `where` overrides."},
         "host": {"type": ["string", "null"]},
         "hosts": {"type": "array", "items": {"type": "string"}},
         "slurm_jobid": {"type": ["string", "null"]},

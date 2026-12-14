@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 from jsonschema import Draft202012Validator
 
-from ai4s_agents import runs, slurm
+from ai4s_agents import overview, runs, slurm
 from ai4s_validate.discover import repo_root_from
 from campaign_monitor import TOKEN_HEADER
 from campaign_monitor.omnistat import OmnistatSampler
@@ -150,6 +150,57 @@ class RunDirTests(Tmp):
         for e in ENGINE_RUN:
             writer.handle(e, write=False)
         self.assertFalse((run / "agents.jsonl").exists())
+
+    def test_agents_are_observed_and_placed_by_what_the_events_say(self) -> None:
+        run = self.tmp / "run"
+        monitor = {"where": "login", "host": "login1", "slurm_jobid": None}
+        writer = AgentsWriter(run, monitor=monitor)
+        node = ev("node.registered", 20, node="lux042", gpus=8)
+        writer.handle(ev("agent.registered", 19, "scheduler", agent="scheduler", role="service", description="plans"))
+        writer.handle(node)
+        writer.handle(dict(ev("agent.step.start", 21, "helper", agent="by-hand", step="s", superstep=1), job="local"))
+        writer.handle(dict(ev("agent.step.start", 22, "x", agent="pinned", step="s", superstep=1), where="lux_k8s"))
+        lines = [json.loads(line) for line in (run / "agents.jsonl").read_text().splitlines()]
+        for line in lines:
+            self.assertEqual([x.message for x in AGENT_EVENT.iter_errors(line)], [], line["agent_id"])
+            self.assertEqual(line["origin"], "observed", line["agent_id"])
+        got = {a: (e["placement"]["where"], e["placement"].get("host")) for a, e in runs.latest_events(lines).items()}
+        st = "@dft_128atom_test"
+        self.assertEqual(got, {"campaign-monitor" + st: ("login", "login1"), "scheduler" + st: ("lux_compute", None),
+                               "infra/lux042" + st: ("lux_compute", "lux042"), "by-hand" + st: ("login", None), "pinned" + st: ("lux_k8s", None)})
+
+    def test_monitor_placement_defaults_and_override(self) -> None:
+        from campaign_monitor.run_dir import monitor_placement
+        self.assertEqual(monitor_placement({"AI4S_MONITOR_HOST": "h"}), {"where": "login", "host": "h", "slurm_jobid": None})
+        self.assertEqual(monitor_placement({"SLURM_JOB_ID": "9", "AI4S_MONITOR_HOST": "n1"}), {"where": "lux_compute", "host": "n1", "slurm_jobid": "9"})
+        self.assertEqual(monitor_placement({"SLURM_JOB_ID": "9", "AI4S_MONITOR_WHERE": "login", "AI4S_MONITOR_HOST": "n1"})["where"], "login")
+        with self.assertRaises(ValueError):
+            monitor_placement({"AI4S_MONITOR_WHERE": "ignite"})
+
+    def test_observed_agents_show_up_once_beside_declared_ones(self) -> None:
+        run = self.run_dir()
+        writer = AgentsWriter(run, monitor={"where": "login", "host": "login1", "slurm_jobid": None})
+        cname = overview.build(CAMPAIGN, jobs=[], run_dir=run, now=NOW)["campaign"]
+        for e in ENGINE_RUN:
+            writer.handle(dict(e, campaign=cname))
+        path = run / "agents.jsonl"
+        lines = [json.loads(line) for line in path.read_text().splitlines()]
+        # the same agent_id as a declared agent: one row, origin stays declared, live state added
+        lines.append(dict(lines[0], campaign=cname, agent_id="dft-watch", type="monitor", state="running", ts="2026-12-07T11:00:00Z"))
+        path.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+        ov = overview.build(CAMPAIGN, jobs=[], run_dir=run, now=NOW)
+        rows = {r["agent_id"]: r for r in ov["rows"]}
+        self.assertEqual(len(rows), len(ov["rows"]))
+        self.assertEqual(rows["dft-watch"]["origin"], "declared")
+        self.assertEqual(rows["dft-watch"]["state"], "running")
+        self.assertEqual(rows["node-hour-watch"]["origin"], "declared")
+        self.assertEqual({rows[a]["origin"] for a in ("planner@dft_128atom_test", "campaign-monitor@dft_128atom_test")}, {"observed"})
+        self.assertEqual(rows["planner@dft_128atom_test"]["placement"]["where"], "lux_compute")
+        self.assertEqual(rows["campaign-monitor@dft_128atom_test"]["placement"]["where"], "login")
+        self.assertEqual(overview.summarize(ov["rows"])["total"]["agents"], len(ov["rows"]))
+        # observed agents never enter the node-hour burn
+        base = overview.build(CAMPAIGN, jobs=[], run_dir=FIX / "run", now=NOW)
+        self.assertEqual(ov["burn"], base["burn"])
 
     def test_telemetry_files_become_events_once(self) -> None:
         store = Store(self.tmp / "root")

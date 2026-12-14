@@ -5,13 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import socket
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ai4s_agents import EVENT_SCHEMA as SCHEMA
-from ai4s_agents import overview, slurm
+from ai4s_agents import WHERES, overview, slurm
 
 FMT = overview.UTC_FMT
 ROW_KEYS = ("agent_id", "type", "state", "stage_id", "intent", "waiting_on", "parent_id")
@@ -25,10 +26,31 @@ def epoch(text):
     return datetime.strptime(text, FMT).replace(tzinfo=timezone.utc).timestamp()
 
 
-class AgentsWriter:
-    """Turns monitor events into `ai4s-agent-event/1` lines; the latest line per agent_id is that agent's state."""
+def monitor_placement(env=None):
+    """Where the monitor process itself runs: lux_compute inside a Slurm allocation, else login. AI4S_MONITOR_WHERE (login|lux_compute|lux_k8s)
+    overrides the guess, AI4S_MONITOR_HOST names the host (default: this machine's hostname)."""
+    env = os.environ if env is None else env
+    where = env.get("AI4S_MONITOR_WHERE") or ("lux_compute" if env.get("SLURM_JOB_ID") else "login")
+    if where not in WHERES:
+        raise ValueError(f"AI4S_MONITOR_WHERE={where!r}: expected one of {', '.join(WHERES)}")
+    return {"where": where, "host": env.get("AI4S_MONITOR_HOST") or socket.gethostname(), "slurm_jobid": env.get("SLURM_JOB_ID") if where == "lux_compute" else None}
 
-    def __init__(self, run_dir, site=None, heartbeat_s=30):
+
+def event_where(ev):
+    """Placement of whatever sent an event. An explicit `where` (envelope or data) wins; else a Slurm job id means the agent runs in that
+    allocation (lux_compute) and `job` of `local`/missing means it was started by hand outside Slurm (login)."""
+    where = ev.get("where") or (ev.get("data") or {}).get("where")
+    if where in WHERES:
+        return where
+    job = ev.get("job")
+    return "lux_compute" if job and job != "local" else "login"
+
+
+class AgentsWriter:
+    """Turns monitor events into `ai4s-agent-event/1` lines (origin `observed`: derived from events, never declared in campaign.yaml);
+    the latest line per agent_id is that agent's state."""
+
+    def __init__(self, run_dir, site=None, heartbeat_s=30, monitor=None):
         self.path = Path(run_dir) / "agents.jsonl"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.site, self.heartbeat_s = site, heartbeat_s
@@ -37,14 +59,16 @@ class AgentsWriter:
         self.tasks = {}
         self.bad = {}
         self.sched = None
+        self.monitor = monitor or monitor_placement()
 
-    def _agent(self, ev, name, kind, **fields):
+    def _agent(self, ev, name, kind, where=None, **fields):
         stage = ev.get("stage")
         aid = f"{name}@{stage}" if stage else name
         if aid not in self.agents:
             job = ev.get("job")
-            placement = {"site": self.site, "where": "lux_compute", "slurm_jobid": job if job != "local" else None}
-            self.agents[aid] = {"schema": SCHEMA, "agent_id": aid, "campaign": ev["campaign"], "stage_id": stage, "type": kind, "state": "not-started", "placement": placement}
+            placement = {"site": self.site, "where": where or event_where(ev), "slurm_jobid": job if job not in (None, "local") else None}
+            self.agents[aid] = {"schema": SCHEMA, "agent_id": aid, "campaign": ev["campaign"], "stage_id": stage, "origin": "observed", "type": kind,
+                                "state": "not-started", "placement": placement}
         self.agents[aid].update(fields)
         return self.agents[aid]
 
@@ -59,7 +83,9 @@ class AgentsWriter:
         kind, d, ts = ev["kind"], ev["data"], ev["ts"]
         touched = []
         if not self.agents:
-            touched.append(self._agent(ev, "campaign-monitor", "monitor", state="running", start=iso(ts), authority="read-only", intent="Records agent, task and health events and serves the live dashboard"))
+            a = self._agent(ev, "campaign-monitor", "monitor", where=self.monitor["where"], state="running", start=iso(ts), authority="read-only", intent="Records agent, task and health events and serves the live dashboard")
+            a["placement"].update(host=self.monitor.get("host"), slurm_jobid=self.monitor.get("slurm_jobid"))
+            touched.append(a)
         if kind == "agent.registered":
             if d.get("role") == "workflow":
                 touched.append(self._agent(ev, d["agent"], "science", intent=(d.get("description") or "")[:160]))
@@ -69,7 +95,7 @@ class AgentsWriter:
             else:
                 touched.append(self._agent(ev, d["agent"], "infra", state="running", start=iso(ts), intent=(d.get("description") or f"{d['agent']} service")[:160]))
         elif kind == "node.registered":
-            a = self._agent(ev, f"infra/{d['node']}", "infra", state="running", start=iso(ts), parent_id=self.sched and self.sched["agent_id"], intent="Node health checks and GPU-pinned task launch")
+            a = self._agent(ev, f"infra/{d['node']}", "infra", where="lux_compute", state="running", start=iso(ts), parent_id=self.sched and self.sched["agent_id"], intent="Node health checks and GPU-pinned task launch")
             a["placement"].update(host=d["node"], nodes=1, gpus=d["gpus"])
             touched.append(a)
         elif kind == "node.health":
