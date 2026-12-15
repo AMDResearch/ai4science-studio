@@ -171,6 +171,9 @@ memory:
 # VictoriaMetrics listens on :9090. NIC byte counters are cumulative (use rate() or start/end differences). Start ~6 s, stop ~1.5 s on 1 node,
 # DB ~1.6 MB/min at 1 s sampling (1 node). The exporter loads ROCm 7.14 SMI while jobs use rocm/7.2.4; overhead on the QE stack is measured by a 3-way
 # smoke (telemetry off / 10 s / 1 s); until that is recorded, keep default: none.
+# Max's w-alloy-lux 1 s rocm-smi wrapper (campaigns/w-alloy-lux/stages/gpu_telemetry_job.sh, writes agents/performance/gpu/<stage>) is separate and
+# opt-in: AI4S_GPU_WRAPPER=1 on the submitting host wraps the as_job stage jobs, the AL fanout pilots and the HPO jobs. It shares no env, path or srun line
+# with the Omnistat helper, so both can run in one job.
 telemetry:
   default: none
   omnistat:

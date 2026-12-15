@@ -289,7 +289,9 @@ if [ "${submit}" -eq 1 ]; then
             "--export=ALL,OUTPUT_DIR=${OUTPUT_DIR},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/${stage}")
         [ -z "${SLURM_DEPENDENCY:-}" ] || sb+=("--dependency=${SLURM_DEPENDENCY}" --kill-on-invalid-dep=yes)
         mkdir -p "${OUTPUT_DIR}/logs"
-        job="$("${sb[@]}" "${REPO_ROOT}/campaigns/w-alloy-lux/stages/gpu_telemetry_job.sh" "${REPO_ROOT}/${script}")" || exit 1
+        # Max's 1 s rocm-smi wrapper is opt-in (AI4S_GPU_WRAPPER=1); the default is Studio's Omnistat policy (tools/hpc/telemetry.sh), which the job does not need a wrapper for.
+        wrap=(); [ "${AI4S_GPU_WRAPPER:-0}" != 1 ] || wrap=("${REPO_ROOT}/campaigns/w-alloy-lux/stages/gpu_telemetry_job.sh")
+        job="$("${sb[@]}" ${wrap[@]+"${wrap[@]}"} "${REPO_ROOT}/${script}")" || exit 1
         echo "submitted job ${job}"
         exit 0
       fi

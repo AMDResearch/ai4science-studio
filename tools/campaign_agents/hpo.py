@@ -147,6 +147,8 @@ class HPO:
                     + "".join(f"export {ENV_OF[k]}={shlex.quote(str(v))}\n" for k, v in item["config"].items())
                 )
             variants = " ".join(f"t{tid}:{item['config'].get('stress_weight', 1.0)}:2" for tid, item in zip(ids, chunk))
+            # Max's 1 s rocm-smi wrapper is opt-in (AI4S_GPU_WRAPPER=1); Studio's Omnistat policy is the default.
+            wrapper = [str(self.campaign_dir / "stages" / "gpu_telemetry_job.sh")] if os.environ.get("AI4S_GPU_WRAPPER") == "1" else []
             cmd = ["sbatch", "--parsable", "-A", appr.account, "-p", os.environ.get("PARTITION", "batch"), "-N", "1", "-t", "04:00:00",
                    f"--gpus-per-node={os.environ.get('GPUS_PER_NODE', '8')}", "-J", f"{os.environ.get('SLURM_JOB_PREFIX', 'walloy')}-hpo-{first}",
                    "-o", str(self.root / "%x-%j.out"), "-e", str(self.root / "%x-%j.err"),
@@ -156,7 +158,7 @@ class HPO:
                        f"FT_VARIANTS={variants}", "FT_MAGNETIC_ELEMENTS=Cr", "FT_READOUT=node_sum",
                        f"MATSIM_MAX_NODE_HOURS={NODE_HOURS_PER_JOB:g}",
                        f"PERF_DIR={self.output_dir / 'agents' / 'performance' / 'gpu' / 'hpo'}",
-                   ]), str(self.campaign_dir / "stages" / "gpu_telemetry_job.sh"), str(self.job)]
+                   ]), *wrapper, str(self.job)]
             if dry_run:
                 print("would run:", " ".join(shlex.quote(c) for c in cmd))
                 continue

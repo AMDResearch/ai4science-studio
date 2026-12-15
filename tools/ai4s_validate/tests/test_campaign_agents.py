@@ -538,6 +538,43 @@ class HPOAgentsTest(unittest.TestCase):
         self.assertEqual(len({json.dumps(p["config"], sort_keys=True) for p in picks}), 8)
 
 
+class GpuWrapperOptInTest(unittest.TestCase):
+    """Provisional-decision-3 (final, user): Studio's Omnistat policy is the default; Max's gpu_telemetry_job.sh is opt-in (AI4S_GPU_WRAPPER=1)."""
+
+    def _submit_cmd(self, env):
+        from types import SimpleNamespace
+        seen = []
+
+        def fake_run(cmd, **_kw):
+            seen.append(cmd)
+            return SimpleNamespace(stdout="123\n", returncode=0)
+
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, env, clear=False), \
+                patch.object(hpo.approvals, "Authority") as auth, patch.object(hpo.subprocess, "run", side_effect=fake_run):
+            auth.return_value.resolve.return_value = SimpleNamespace(account="acct")
+            agent = hpo.HPO(CAMP, Path(d), Path(d) / "data", Path(d) / "init")
+            agent.submit([{"config": agent.space.default(), "seed": 0, "reason": "t"}], dry_run=False)
+        return seen[0]
+
+    def test_hpo_submit_has_no_wrapper_by_default_and_has_it_when_opted_in(self):
+        os.environ.pop("AI4S_GPU_WRAPPER", None)
+        off = self._submit_cmd({"BUDGET_RESERVED": "1"})
+        self.assertFalse(any(c.endswith("gpu_telemetry_job.sh") for c in off))
+        self.assertEqual(off[-1], str(hpo.HPO(CAMP, Path("/tmp/x"), Path("/tmp/x/d"), Path("/tmp/x/i")).job))
+        on = self._submit_cmd({"BUDGET_RESERVED": "1", "AI4S_GPU_WRAPPER": "1"})
+        self.assertEqual(on[-2].rsplit("/", 1)[-1], "gpu_telemetry_job.sh")
+
+    def test_shell_submitters_only_use_the_wrapper_behind_the_opt_in(self):
+        repo = Path(__file__).resolve().parents[3]
+        for rel, guard in (("tools/hpc/campaign_launch.sh", 'AI4S_GPU_WRAPPER:-0}" != 1'),
+                           ("campaigns/w-alloy-lux/stages/active_learning_fanout.sh", 'AI4S_GPU_WRAPPER:-0}" != 1')):
+            text = (repo / rel).read_text()
+            self.assertIn(guard, text, rel)
+            lines = [ln for ln in text.splitlines() if "gpu_telemetry_job.sh" in ln]
+            self.assertEqual(len(lines), 1, rel)
+            self.assertIn("||", lines[0], f"{rel}: the wrapper path must sit on the opt-in line")
+
+
 class HypothesisLevelTest(unittest.TestCase):
     H = [{"composition": {"W": 0.625, "Ta": 0.125, "Cr": 0.0625, "V": 0.09375, "Hf": 0.03125, "Mo": 0.0625}},
          {"composition": {"W": 0.594, "Ta": 0.125, "Cr": 0.094, "V": 0.094, "Hf": 0.031, "Mo": 0.062}}]
