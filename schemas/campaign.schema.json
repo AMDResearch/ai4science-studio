@@ -57,7 +57,7 @@
       }
     },
     "site": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Name of sites/<name>.yaml."},
-    "agent_monitors": {"type": "array", "items": {"$ref": "#/$defs/agent"}, "description": "Optional campaign-wide (scope campaign) or collective (scope group) agent attachments. Inert. (Not `agents`: that key is the campaign_agents settings object.)"},
+    "agent_declarations": {"type": "array", "items": {"$ref": "#/$defs/agent"}, "description": "Optional campaign-wide (scope campaign) or collective (scope group) agent attachments. Inert. (Not `agents`: that key is the campaign_agents settings object.)"},
     "llm": {
       "description": "Maps roles/stages to named site bindings. The engine at the pinned commit selects one endpoint per process via env (the `default` binding); roles/stages are rendered into the engine's `llm` resource pool as named external servers.",
       "type": "object",

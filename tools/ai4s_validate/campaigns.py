@@ -199,14 +199,14 @@ def _check_dft_plan(dft: dict, site: dict | None, rel: str, result: Result) -> N
 
 
 def _agents_key(where: str) -> str:
-    """The key that holds the hooks declared at `where`: campaign level is `agent_monitors` (provisional decision 1), a stage's is `agents`."""
-    return "agent_monitors" if where == "campaign" else f"{where}.agents"
+    """The key that holds the hooks declared at `where`: campaign level is `agent_declarations` (decided by the user, 2026-12-14), a stage's is `agents`."""
+    return "agent_declarations" if where == "campaign" else f"{where}.agents"
 
 
 def _check_agents(data: dict, ids: list[str], rel: str, result: Result) -> None:
-    """Inert agent hooks (stage-level `agents:`, campaign-level `agent_monitors:`; the campaign-level `agents:` key is Max's campaign_agents
+    """Inert agent hooks (stage-level `agents:`, campaign-level `agent_declarations:`; the campaign-level `agents:` key is Max's campaign_agents
     settings object): ids/targets resolve, scope is consistent with where it is declared, no physics in settings."""
-    places: list[tuple[str, str, list[dict]]] = [("campaign", "campaign", data.get("agent_monitors") or [])]
+    places: list[tuple[str, str, list[dict]]] = [("campaign", "campaign", data.get("agent_declarations") or [])]
     places += [(f"stages.{s['id']}", "stage", s.get("agents") or []) for s in data["stages"]]
     for where, level, agents in places:
         names = [a["name"] for a in agents]
