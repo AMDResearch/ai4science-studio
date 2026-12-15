@@ -4,13 +4,13 @@
 # DRIVER_IDLE_TICKS ticks. Runs on a LOGIN node (Lux compute nodes cannot reach the MAG LLM endpoint); stage work
 # goes to Slurm. Started and kept alive by driver-watchdog.sh (cron), never by hand:
 #   campaigns/w-alloy-lux/deployments-lux/driver-watchdog.sh install
-# Under Slurm (no LLM: --no-llm is forced) it requeues itself up to DRIVER_MAX_REQUEUES times.
+# Under Slurm, hosted LLMs are disabled; lux-local remains enabled.
 set -euo pipefail
 source "${HOME}/.bashrc" >/dev/null 2>&1 || true
 repo="$(cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/../../..}" && pwd -P)"
 run_id="${SLURM_JOB_ID:-login-$(hostname -s)-$$}"
 llm_flag=()
-if [[ -n "${SLURM_JOB_ID:-}" ]]; then
+if [[ -n "${SLURM_JOB_ID:-}" && "${MATSIM_LLM_BINDING:-}" != lux-local ]]; then
   llm_flag=(--no-llm)  # compute nodes cannot reach the LLM endpoint
   echo "driver under Slurm: LLM agents disabled (no outbound network on compute nodes)" >&2
 fi

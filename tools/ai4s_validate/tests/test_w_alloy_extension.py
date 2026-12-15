@@ -38,6 +38,56 @@ def _stages():
     return {s["id"]: s for s in yaml.safe_load((CAMP / "campaign.yaml").read_text())["stages"]}
 
 
+def test_qualification_reserves_full_walltime_and_disallows_production_tolerance_override():
+    for name in ("mlip_qualification", "pooled_qualification"):
+        stage = _stages()[name]
+        assert stage["node_hours"] == 12
+        assert stage["walltime"] == "12:00:00"
+    result = subprocess.run([
+        sys.executable, str(CAMP / "stages/check_vacancy_migration.py"),
+        "--mlip-config", "/unused", "--a", "3.18", "--out", "/unused", "--fmax", "0.05",
+    ], capture_output=True, text=True)
+    assert result.returncode == 2
+    assert "integration-test mode" in result.stderr
+
+
+def test_cascade_yields_have_targeted_coverage_and_explicit_exclusions():
+    template = (CAMP / "config/cascade-mlip-lux.yaml").read_text()
+    coverage = yaml.safe_load(next(line for line in template.splitlines() if line.startswith("spectrum_coverage:")))
+    sources = yaml.safe_load((CAMP / "config/kinetics-sources-lux.yaml").read_text())["cascade_sources"]
+    assert coverage["spectrum_coverage"]["coverage_cascades"] >= sources["minimum_bin_realizations"]
+    assert coverage["spectrum_coverage"]["strategy"] == "rate_first"
+    assert sources["on_uncovered"] == "exclude"
+
+
+def test_mobility_reduction_uses_hop_rates_and_records_fallbacks(tmp_path):
+    import importlib.util
+    import math
+    spec = importlib.util.spec_from_file_location("kinetics_inputs", CAMP / "stages/kinetics_inputs.py")
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    config = {"temperature_K": 1000, "states": {"v": {"n_vacancies": 1, "environment": "bulk"}},
+              "transition_network": {}, "mobilities": [
+                  {"state": "v", "migration_barrier_eV": 1.55, "prefactor_m2_s": 1e-10},
+                  {"state": "i", "migration_barrier_eV": 0.35, "prefactor_m2_s": 1e-10, "evidence_ref": "literature"},
+              ]}
+    event = {"source_id": "s", "target_id": "t", "transition_id": "hop", "multiplicity": 2,
+             "attempt_frequency_hz": 1e13, "provenance": {"hop_distance": "2"},
+             "evidence": {"forward_barrier_eV": 0, "neb_state": "converged_unqualified"}}
+    network = {"states": [{"state_id": "s", "config_id": "vac"},
+                          {"state_id": "t", "config_id": "vac->hop"}], "events": [event]}
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(config))
+    (tmp_path / "network.json").write_text(json.dumps(network))
+    (tmp_path / "manifest.json").write_text(json.dumps({"entries": [{"entry_id": "vac", "ref_keys": ["V"]}]}))
+    helper.prepare_network(tmp_path / "config.yaml", tmp_path / "network.json", tmp_path / "manifest.json", tmp_path / "out.yaml")
+    mobility = yaml.safe_load((tmp_path / "out.yaml").read_text())["mobilities"][0]
+    assert math.isclose(mobility["diffusivity_m2_s"], 1e13 * 2 * (2e-10) ** 2 / 6)
+    assert "migration_barrier_eV" not in mobility
+    provenance = json.loads((tmp_path / "mobility-provenance.json").read_text())
+    assert provenance["contributions"][0]["event"] == "hop"
+    assert provenance["literature_fallbacks"][0]["state"] == "i"
+
+
 def test_new_stages_declared_with_executable_scripts():
     stages = _stages()
     for sid in NEW:
@@ -348,7 +398,8 @@ def _model_gate_run(tmp_path, body, env_extra=None, current=None):
         (tmp_path / "models" / n).mkdir(parents=True, exist_ok=True)
     out = tmp_path / "out"
     (out / "mlip-qualification").mkdir(parents=True, exist_ok=True)
-    (out / "mlip-qualification" / "model-qualification.json").write_text("{}")
+    (out / "mlip-qualification" / "model-qualification.json").write_text(
+        '{"checks": [{"name": "W vacancy migration", "passed": true}]}')
     (out / "mlip-qualification" / "mlip-eval.yaml").write_text(f"mlip:\n  logdir: {tmp_path}/models/good\n")
     if current:
         (out / "current-model.env").write_text(f"export MATSIM_HYDRAGNN_LOGDIR={tmp_path}/models/{current}\nexport MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk\n")

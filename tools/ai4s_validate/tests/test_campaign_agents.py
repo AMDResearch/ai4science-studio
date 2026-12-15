@@ -389,6 +389,25 @@ class SCFTuningTest(unittest.TestCase):
 
 
 class HPOTest(unittest.TestCase):
+    def test_inconclusive_search_retains_existing_checkpoint(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            model = out / "incumbent"
+            model.mkdir()
+            (model / "ft_model.pk").write_text("checkpoint")
+            handoff = out / "branch-update/finetune/handoff.env"
+            handoff.parent.mkdir(parents=True)
+            handoff.write_text(f"export MATSIM_HYDRAGNN_LOGDIR={model}\nexport MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk\n")
+            log = out / "hpo.log"
+            log.write_text("no re-runs needed")
+            with mock.patch.object(launch, "run_stage", return_value=(0, log)):
+                jobs, note = coordinator._advance_hpo(CAMP / "campaign.yaml", out, {})
+            self.assertEqual(jobs, [])
+            self.assertIn("retained", note)
+            self.assertEqual((out / "finetune-hpo/best.env").read_text(), handoff.read_text())
+            self.assertEqual(json.loads((out / "finetune-hpo/selection.json").read_text())["decision"], "retain_incumbent")
+
     def test_first_batch_has_baseline_and_winner_needs_seeds_and_margin(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)

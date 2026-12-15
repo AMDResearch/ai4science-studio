@@ -202,7 +202,7 @@ execution_policy:
   resubmit_states: [NODE_FAIL, PREEMPTED, BOOT_FAIL]
   max_resubmits: 2
   # MLIP stages without a wrapper run as their own 1-node jobs, not on the driver's GPU.
-  mlip_stage_job: {nodes: 1, walltime: "04:00:00", time_min: "01:00:00"}
+  mlip_stage_job: {nodes: 1, walltime: "04:00:00", time_min: "04:00:00"}
   max_concurrent_per_task:
     hpo: 10
     scf_tuning: 1
@@ -433,9 +433,9 @@ stages:
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true
-    node_hours: 4     # mlip_stage_job: 1 node x 4 h
+    node_hours: 12
     walltime: "12:00:00"
-    time_min: "04:00:00"
+    time_min: "12:00:00"
     script: campaigns/w-alloy-lux/stages/mlip_qualification.sh
     mode: login
   - id: cascade_tde
@@ -668,7 +668,8 @@ stages:
     uses: [mlip]
     mlip_backend: hydragnn
     compute: true
-    node_hours: 4     # mlip_stage_job: 1 node x 4 h
+    node_hours: 12
+    walltime: "12:00:00"
     needs_approval: false
     script: campaigns/w-alloy-lux/stages/pooled_qualification.sh
     mode: login

@@ -13,6 +13,7 @@ for W are about 1.6-1.8 eV). The window is a campaign decision, not engine physi
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -29,6 +30,33 @@ def relax(atoms, fmax, steps):
 
 
 def main(argv=None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if "--attach-record" in argv:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--attach-record", type=Path, required=True)
+        parser.add_argument("--evidence", type=Path, required=True)
+        args = parser.parse_args(argv)
+        from matsim_agents.backends.mlip import gate
+        record = json.loads(args.attach_record.read_text())
+        evidence = json.loads(args.evidence.read_text())
+        if not evidence.get("passed"):
+            raise ValueError("vacancy migration evidence did not pass")
+        if evidence.get("endpoint_fmax") != 0.02:
+            raise ValueError("test-tolerance evidence cannot qualify a production model")
+        if evidence.get("model_sha256") != record["model_sha256"]:
+            raise ValueError("vacancy evidence and qualification record refer to different models")
+        checks = [gate.Check(**row) for row in record["checks"]]
+        checks.append(gate.Check("W vacancy migration", "W", evidence["barrier_eV"],
+                                 str(evidence["window_eV"]), True))
+        thresholds = {**record["thresholds"], "vacancy_migration": {
+            "window_eV": evidence["window_eV"], "endpoint_fmax": evidence["endpoint_fmax"],
+            "evidence_sha256": hashlib.sha256(args.evidence.read_bytes()).hexdigest(),
+        }}
+        sources = {**record["inputs"], "vacancy_migration": str(args.evidence.resolve())}
+        identity = {key: record[key] for key in ("model_sha256", "model_identifier", "files")}
+        gate.write_record(gate.build_record(checks, identity, thresholds, sources), args.attach_record)
+        return 0
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--mlip-config", required=True, type=Path)
     ap.add_argument("--a", required=True, type=float, help="the model's relaxed bcc W lattice constant (A)")
@@ -38,8 +66,11 @@ def main(argv=None) -> int:
     ap.add_argument("--fmax", type=float, default=0.02)
     ap.add_argument("--neb-fmax", type=float, default=0.05)
     ap.add_argument("--steps", type=int, default=1000)
+    ap.add_argument("--production-unless-test", choices=("0", "1"), default="0")
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args(argv)
+    if a.fmax != 0.02 and a.production_unless_test != "1":
+        ap.error("nonproduction --fmax requires explicit integration-test mode")
 
     from ase.build import bulk
     from ase.mep import NEB
@@ -47,8 +78,11 @@ def main(argv=None) -> int:
 
     from matsim_agents.backends.mlip.calculator import make_mlip_calculator
     from matsim_agents.backends.mlip.config import load_mlip_config
+    from matsim_agents.backends.mlip.gate import model_hash
 
-    calc = make_mlip_calculator(load_mlip_config(a.mlip_config))
+    config = load_mlip_config(a.mlip_config)
+    identity = model_hash(config)
+    calc = make_mlip_calculator(config)
     perfect = bulk("W", "bcc", a=a.a, cubic=True).repeat((a.repeat,) * 3)
     # Hop: the atom nearest site 0 along <111>/2 moves into the vacancy left at site 0.
     d = perfect.get_distances(0, range(len(perfect)), mic=True)
@@ -61,6 +95,8 @@ def main(argv=None) -> int:
     final.positions[mover] = target
 
     out: dict = {"element": "W", "a_A": a.a, "n_sites": len(perfect), "window_eV": a.window,
+                 "endpoint_fmax": a.fmax,
+                 "model_sha256": identity["model_sha256"],
                  "hop_distance_A": float(d[mover + 1])}
     ends = []
     for name, atoms in (("initial", initial), ("final", final)):

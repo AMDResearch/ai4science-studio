@@ -181,6 +181,23 @@ class LocalVLLMBinding(unittest.TestCase):
                                           "MATSIM_VLLM_KEY_FILE": ""}):
             self.assertEqual(llm.chat_model(self.campaign, "hypothesis").api_key, "hosted-proxy-key")
 
+    def test_resources_serve_exports_are_used_without_translation(self):
+        from campaign_agents import llm
+        with mock.patch.dict(os.environ, self.env):
+            os.environ.pop("MATSIM_LLM_LOCAL_URL", None)
+            os.environ.pop("MATSIM_LLM_LOCAL_MODEL", None)
+            os.environ["MATSIM_VLLM_BASE_URL"] = self.base_url
+            os.environ["MATSIM_LLM_MODEL"] = MODEL
+            reply = llm.propose_json(self.campaign, "hypothesis", "Pick a.", "a or b")
+        self.assertEqual(reply["choice"], "a")
+        self.assertEqual(_Stub.requests[-1]["body"]["model"], MODEL)
+
+    def test_explicit_local_endpoint_overrides_managed_exports(self):
+        from campaign_agents import llm
+        with mock.patch.dict(os.environ, {**self.env, "MATSIM_VLLM_BASE_URL": "http://wrong:1/v1"}):
+            binding = llm.binding_for(self.campaign, "hypothesis")
+            self.assertEqual(llm._value(binding["base_url"]), self.base_url)
+
 
 if __name__ == "__main__":
     unittest.main()

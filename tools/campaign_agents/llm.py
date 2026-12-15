@@ -58,7 +58,15 @@ def binding_for(campaign_data: dict, role: str, key: str | None = None) -> dict:
     bindings = (site.get("llm") or {}).get("bindings") or {}
     if name not in bindings:
         raise RuntimeError(f"LLM binding {name!r} is not declared in sites/{campaign_data['site']}.yaml")
-    return {"name": name, **bindings[name]}
+    binding = {"name": name, **bindings[name]}
+    if name == "lux-local":
+        for field, explicit, managed in (
+            ("base_url", "MATSIM_LLM_LOCAL_URL", "MATSIM_VLLM_BASE_URL"),
+            ("model", "MATSIM_LLM_LOCAL_MODEL", "MATSIM_LLM_MODEL"),
+        ):
+            if not os.environ.get(explicit) and os.environ.get(managed):
+                binding[field] = os.environ[managed]
+    return binding
 
 
 def _value(spec):

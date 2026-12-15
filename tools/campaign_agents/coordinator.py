@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -116,7 +117,9 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                     state.record(sid, state="submitted", note=hpo_note)
                     report.append((sid, "submitted", hpo_note))
                     continue
-                if not (Path(output_dir) / "finetune-hpo/best.env").is_file():
+                if (hpo_note not in ("HPO winner confirmed; best.env written",
+                             "HPO inconclusive; retained branch-update incumbent")
+                    or not (Path(output_dir) / "finetune-hpo/best.env").is_file()):
                     state.record(sid, state="failed", note=hpo_note)
                     report.append((sid, "failed", hpo_note))
                     continue
@@ -228,7 +231,7 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             wall = str(st.raw.get("walltime") or job.get("walltime", "04:00:00"))
             env_extra.update(STAGE_AS_JOB="1", STAGE_JOB_NODES=str(job.get("nodes", 1)),
                              STAGE_JOB_WALLTIME=wall,
-                             STAGE_JOB_TIME_MIN=str(st.raw.get("time_min") or job.get("time_min", wall)))
+                             STAGE_JOB_TIME_MIN=wall)
         elif execute and st.raw.get("as_job") and st.raw.get("mode", "login") == "login":
             # A long CPU stage runs as its own 1-node job, so the driver does not wait for it.
             wall = str(st.raw.get("walltime", "01:00:00"))
@@ -336,7 +339,22 @@ def _advance_hpo(campaign_yaml: Path, output_dir: Path, branch_env: dict) -> tup
     if rc != 0:
         return [], f"HPO best exited {rc} (see {log})"
     if not (Path(output_dir) / "finetune-hpo/best.env").is_file():
-        return [], f"HPO did not confirm a winner (see {log})"
+        incumbent = Path(output_dir) / "branch-update/finetune/handoff.env"
+        if not incumbent.is_file():
+            return [], f"HPO unconfirmed and incumbent handoff missing: {incumbent}"
+        handoff = launch._load_handoff(incumbent, dict(os.environ))
+        model = handoff.get("MATSIM_HYDRAGNN_LOGDIR")
+        checkpoint = handoff.get("MATSIM_HYDRAGNN_CHECKPOINT", "ft_model.pk")
+        if not model or not (Path(model) / checkpoint).is_file():
+            return [], "HPO unconfirmed and incumbent checkpoint missing"
+        root = Path(output_dir) / "finetune-hpo"
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "best.env").write_text(incumbent.read_text())
+        (root / "selection.json").write_text(json.dumps({
+            "decision": "retain_incumbent", "reason": "no confirmed improvement",
+            "handoff": str(incumbent), "model": model,
+        }, indent=2) + "\n")
+        return [], "HPO inconclusive; retained branch-update incumbent"
     return [], "HPO winner confirmed; best.env written"
 
 

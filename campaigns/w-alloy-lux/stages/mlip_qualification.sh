@@ -94,11 +94,12 @@ A_W="$("${MATSIM_PY}" -I -c 'import json,sys
 eq=json.load(open(sys.argv[1]))["crystals"]["W"]["equilibrium"]
 sys.exit("FAIL: W relaxation in physics-eval.json did not converge; no lattice constant for the vacancy check") if not eq.get("relax_converged") else print(eq["a_A"])' "${DEST}/physics-eval.json")"
 "${MATSIM_PY}" "${STAGE_DIR}/check_vacancy_migration.py" --mlip-config "${DEST}/mlip-eval.yaml" --a "${A_W}" \
-  ${VACANCY_MIGRATION_WINDOW:+--window ${VACANCY_MIGRATION_WINDOW}} ${VACANCY_MIGRATION_FMAX:+--fmax ${VACANCY_MIGRATION_FMAX}} --out "${DEST}/vacancy-migration.json" \
+  ${VACANCY_MIGRATION_WINDOW:+--window ${VACANCY_MIGRATION_WINDOW}} ${VACANCY_MIGRATION_FMAX:+--fmax ${VACANCY_MIGRATION_FMAX}} --production-unless-test "${MATSIM_UNQUALIFIED_INTEGRATION_TEST:-0}" --out "${DEST}/vacancy-migration.json" \
   2>&1 | tee "${OUTPUT_DIR}/logs/vacancy-migration.log"
 # The physics gate and the model record both have to pass; only the record is what the stages check.
 if [[ ${#record_cmd[@]} -gt 0 ]]; then
   "${record_cmd[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/model-qualification.log"
+  "${MATSIM_PY}" "${STAGE_DIR}/check_vacancy_migration.py" --attach-record "${DEST}/model-qualification.json" --evidence "${DEST}/vacancy-migration.json"
   # Passed (a failure exits above): this model becomes the one every later stage uses.
   {
     echo "# Written by stages/mlip_qualification.sh for the model that passed; sourced by _common.sh. Do not edit."

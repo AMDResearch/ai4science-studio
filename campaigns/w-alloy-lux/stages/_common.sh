@@ -203,6 +203,17 @@ require_qualified_model() {
     fi
     echo "FAIL: no model record in ${dest}; run mlip_qualification with RUN=1 MATSIM_HYDRAGNN_GATE=1 first" >&2; exit 8
   fi
+  "${MATSIM_PY}" -I -c 'import json,sys
+record=json.load(open(sys.argv[1]))
+checks=[row for row in record.get("checks",[]) if row.get("name")=="W vacancy migration"]
+sys.exit(0 if checks and all(row.get("passed") for row in checks) else "FAIL: qualification record lacks a passing W vacancy migration check")' "${dest}/model-qualification.json" \
+    || {
+      if [[ "${ALLOW_UNQUALIFIED_MLIP:-0}" == 1 ]]; then
+        write_unqualified_model_record "vacancy migration qualification missing or failed"
+        return 0
+      fi
+      exit 8
+    }
   "${MATSIM_PY}" "${q}" verify --mlip-config "${dest}/mlip-eval.yaml" --record "${dest}/model-qualification.json" \
     || {
       if [[ "${ALLOW_UNQUALIFIED_MLIP:-0}" == 1 ]]; then
