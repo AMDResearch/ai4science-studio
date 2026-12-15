@@ -32,7 +32,11 @@ fi
 source "${MATSIM_AGENTS_REPO}/deployments/common/hydragnn-env.sh" && hydragnn_export_pythonpath
 export PYTHONPATH="${MATSIM_AGENTS_REPO}/src:${PYTHONPATH:-}" OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" MKL_NUM_THREADS="${MKL_NUM_THREADS:-4}"
 export MATSIM_AGENTS_REPO MATSIM_PY OUTPUT_DIR="${OUT}" MATSIM_PSEUDO_DIR="${MOCK_PSEUDO_DIR}"
-export MATSIM_HYDRAGNN_LOGDIR="${HYDRAGNN_BEST6_LOGDIR}" MATSIM_HYDRAGNN_CHECKPOINT="${HYDRAGNN_BEST6_LOGDIR}/${HYDRAGNN_BEST6_CHECKPOINT}"
+# The campaign's starting model (inputs FT_INIT, MATSIM_FT_DATA): branch-7 has no bulk W minimum, so its defects are noise.
+campaign_input() { "${MATSIM_PY}" -I -c 'import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))["inputs"][sys.argv[2]]["default"])' "${SRC_CAMPAIGN}/campaign.yaml" "$1"; }
+export MATSIM_HYDRAGNN_LOGDIR="${MOCK_MODEL_LOGDIR:-$(campaign_input FT_INIT)}" MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk
+export MATSIM_FT_DATA="${MATSIM_FT_DATA:-$(campaign_input MATSIM_FT_DATA)}"
+[[ -f "${MATSIM_HYDRAGNN_LOGDIR}/ft_model.pk" ]] || { echo "FAIL: no ft_model.pk in ${MATSIM_HYDRAGNN_LOGDIR}" >&2; exit 2; }
 export MATSIM_UNQUALIFIED_INTEGRATION_TEST=1
 "${MATSIM_PY}" "${HERE}/mock_overlay.py" "${WORK}" "${OUT}" || exit 2
 

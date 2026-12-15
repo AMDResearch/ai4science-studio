@@ -64,21 +64,19 @@ def mlip() -> None:
     """The model configuration a stage copies; not a qualification record (none is written)."""
     import os
 
+    import subprocess
+    import sys
+
     logdir, checkpoint = os.environ["MATSIM_HYDRAGNN_LOGDIR"], os.environ["MATSIM_HYDRAGNN_CHECKPOINT"]
     d = out / "mlip-qualification"
     d.mkdir(parents=True, exist_ok=True)
-    cfg = {
-        "mlip": {
-            "backend": "hydragnn",
-            "logdir": logdir,
-            "checkpoint": checkpoint,
-            "inference_head": "OMat24",
-            "device": "cpu",
-            "precision": "fp64",
-            "max_neighbours": 80,
-        }
-    }
-    (d / "mlip-eval.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
+    cfg = {"mlip": {"backend": "hydragnn", "logdir": logdir, "checkpoint": checkpoint, "device": "cpu",
+                    "precision": "fp64", "max_neighbours": 80, "spin": 1.0}}
+    path = d / "mlip-eval.yaml"
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    # The block every production stage gets (newhead, magnetic moments), not a hand-written copy.
+    apply = Path(__file__).resolve().parents[1] / "stages" / "apply_mlip_model.py"
+    subprocess.run([sys.executable, str(apply), str(path), "mlip"], check=True)
 
 
 def cascades() -> None:
