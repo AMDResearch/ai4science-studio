@@ -95,7 +95,7 @@ class NodeHourCap(unittest.TestCase):
 
 
 class StudioCapIsAHardStopOnTopOfTheLedger(unittest.TestCase):
-    """Provisional decision 2: Max's campaign_agents reservations (signed approvals + ledger) and Studio's node_hour_cap are both active; the stricter wins."""
+    """Decision 2 (user-confirmed): Max's campaign_agents reservations (signed approvals + ledger) and Studio's node_hour_cap are both active; the stricter wins."""
 
     def approvals(self, out: Path, envelope: int, own: int | None = None) -> None:
         import datetime as dt
