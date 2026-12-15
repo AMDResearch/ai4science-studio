@@ -27,7 +27,8 @@ Budget envelope, OUTPUT_DIR/agents/approvals/envelope.yaml, signed once for a wh
 Inside the envelope agents submit without asking. A job that would break any cap is refused, never trimmed. Stages
 marked outside_envelope in campaign.yaml (single runs of hundreds of node-hours) still need their own approval, but
 while an envelope is signed every own-approved reservation also counts against its total (owner, 2026-12-08).
-The coordinator passes the job's node-hours to the engine as MATSIM_MAX_NODE_HOURS.
+The coordinator passes the job's node-hours to the engine as MATSIM_MAX_NODE_HOURS. Studio's optional node_hour_cap (AI4S_NODE_HOUR_CAP) is a second,
+independent hard stop on every reservation: the stricter of the cap and the approvals applies.
 """
 from __future__ import annotations
 
@@ -150,6 +151,17 @@ class Ledger:
             )
         self._append({"scope": approval.scope, "kind": "reserved", "job": job, "node_hours": node_hours})
 
+    def used_total(self) -> float:
+        """Node-hours reserved or consumed across every scope, each job once (a stage reservation is mirrored under the envelope scope with the same job id)."""
+        jobs: dict[str, float] = {}
+        rows = self._rows()
+        released = {r["job"] for r in rows if r["kind"] == "released"}
+        consumed = {r["job"]: r["node_hours"] for r in rows if r["kind"] == "consumed"}
+        for r in rows:
+            if r["kind"] == "reserved" and r["job"] not in released:
+                jobs.setdefault(r["job"], consumed.get(r["job"], r["node_hours"]))
+        return sum(jobs.values())
+
     def release(self, job: str, reason: str) -> None:
         """A reservation whose job never reached Slurm (submission refused) frees its node-hours in every scope."""
         with self.locked():
@@ -208,6 +220,17 @@ class Ledger:
              stage=row.get("for"), job=row.get("job"), node_hours=row.get("node_hours"), reason=row.get("reason"))
 
 
+def studio_node_hour_cap() -> float | None:
+    """Studio's campaign `node_hour_cap` (AI4S_NODE_HOUR_CAP: exported by tools/hpc/campaign_launch.sh, and set by `python -m campaign_agents` from the campaign
+    file). A hard stop next to the signed approvals: the stricter of the two applies. Unset, empty or not a positive number: no Studio cap."""
+    raw = os.environ.get("AI4S_NODE_HOUR_CAP", "").strip()
+    try:
+        cap = float(raw) if raw else None
+    except ValueError:
+        return None
+    return cap if cap is not None and cap > 0 else None
+
+
 class Authority:
     """Who may spend for a scope: its own signed approval, else the envelope (unless outside_envelope)."""
 
@@ -232,6 +255,13 @@ class Authority:
         """Check every cap, then reserve under the authority's scope. Refuses; never trims a job to fit.
         ``jobs``: Slurm jobs the reservation covers (per_job applies to each)."""
         with self.ledger.locked():
+            cap = studio_node_hour_cap()
+            if cap is not None:
+                used = self.ledger.used_total()
+                if used + node_hours > cap + 1e-9:
+                    raise ApprovalError(
+                        f"{scope}: {node_hours} node-hours would exceed the Studio node-hour cap {cap:g} (campaign node_hour_cap / AI4S_NODE_HOUR_CAP; "
+                        f"{used:.1f} used or reserved over all scopes); the stricter of the cap and the signed approval applies")
             return self._reserve(scope, job, node_hours, outside_envelope=outside_envelope, jobs=jobs)
 
     def _reserve(self, scope: str, job: str, node_hours: float, *, outside_envelope: bool, jobs: int = 1) -> Approval:

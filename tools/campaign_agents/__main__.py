@@ -76,6 +76,9 @@ def main(argv=None) -> int:
     campaign_yaml = Path(a.campaign).resolve()
     campaign = graph.load(campaign_yaml)
     cdir = campaign_yaml.parent
+    # Studio's node_hour_cap is a hard stop for every reservation (approvals.studio_node_hour_cap); the campaign file's value replaces an inherited one.
+    if campaign.data.get("node_hour_cap"):
+        os.environ["AI4S_NODE_HOUR_CAP"] = f"{float(campaign.data['node_hour_cap']):g}"
     slot_limits = campaign.data.get("agents", {}).get("max_concurrent_per_task", {})
     if a.command == "performance":
         from .performance import collect

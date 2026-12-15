@@ -151,7 +151,7 @@
       "additionalProperties": false,
       "required": ["max_node_hours"],
       "properties": {
-        "max_node_hours": {"const": 50000}
+        "max_node_hours": {"type": "number", "exclusiveMinimum": 0, "description": "Node-hour envelope of the campaign scale test (read by tests and docs; the signed approvals/envelope.yaml and the ledger are what campaign_agents enforces). Not a constant: 50000 is the w-alloy-lux value (owner, 2026-12-09). Studio's optional `node_hour_cap` is a separate hard stop; the stricter applies."}
       }
     },
     "agents": {

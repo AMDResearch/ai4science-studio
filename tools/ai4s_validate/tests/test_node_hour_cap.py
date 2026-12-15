@@ -3,12 +3,14 @@ AI4S_NODE_HOUR_CAP (agent overview), replacing an inherited value (Studio's cap 
 from __future__ import annotations
 
 import copy
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import yaml
@@ -90,6 +92,73 @@ class NodeHourCap(unittest.TestCase):
         if r.returncode != 0:
             self.skipTest(f"overview not runnable here: {r.stderr[-200:]}")
         self.assertIn('"cap_node_hours": 600', r.stdout)
+
+
+class StudioCapIsAHardStopOnTopOfTheLedger(unittest.TestCase):
+    """Provisional decision 2: Max's campaign_agents reservations (signed approvals + ledger) and Studio's node_hour_cap are both active; the stricter wins."""
+
+    def approvals(self, out: Path, envelope: int, own: int | None = None) -> None:
+        import datetime as dt
+
+        ap = out / "agents" / "approvals"
+        ap.mkdir(parents=True)
+        base = f"approved_by: pi\napproved_on: {dt.date.today()}\nexpires: {dt.date.today() + dt.timedelta(days=2)}\naccount: csc709\n"
+        (ap / "envelope.yaml").write_text(f"scope: envelope\n{base}max_node_hours: {envelope}\n")
+        if own is not None:
+            (ap / "dft_1024_scf.yaml").write_text(f"scope: dft_1024_scf\n{base}max_node_hours: {own}\n")
+
+    def test_cap_refuses_what_the_approval_would_allow_and_is_inert_when_unset(self) -> None:
+        sys.path.insert(0, str(REAL / "tools"))
+        from campaign_agents import approvals
+
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.dict(os.environ, {}, clear=False):
+            out = Path(d)
+            self.approvals(out, envelope=1000, own=500)
+            os.environ.pop("AI4S_NODE_HOUR_CAP", None)
+            auth = approvals.Authority(out)
+            auth.reserve("dft_1024_scf", "a", 48, outside_envelope=True)   # no Studio cap: the approval alone decides
+            os.environ["AI4S_NODE_HOUR_CAP"] = "60"
+            with self.assertRaisesRegex(approvals.ApprovalError, "Studio node-hour cap 60"):
+                auth.reserve("dft_1024_scf", "b", 48, outside_envelope=True)   # 48 + 48 > 60, although the approval allows 500
+            auth.reserve("finetune_hpo", "c", 12)   # 48 + 12 == 60: still inside both
+            with self.assertRaisesRegex(approvals.ApprovalError, "Studio node-hour cap"):
+                auth.reserve("finetune_hpo", "d", 1)
+            self.assertEqual(auth.ledger.used_total(), 60)   # a mirrored envelope row is not counted twice
+            os.environ["AI4S_NODE_HOUR_CAP"] = "not-a-number"
+            auth.reserve("finetune_hpo", "e", 1)   # an unusable cap value is no cap
+            os.environ["AI4S_NODE_HOUR_CAP"] = "5000"
+            with self.assertRaisesRegex(approvals.ApprovalError, "approved 500"):
+                auth.reserve("dft_1024_scf", "f", 480, outside_envelope=True)   # the approval is stricter than the cap: it still refuses
+
+    def test_cli_takes_the_cap_from_the_campaign_file(self) -> None:
+        import json
+
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "run"
+            self.approvals(out, envelope=1000, own=500)
+            camp = Path(d) / "campaign.yaml"
+            data = yaml.safe_load((REAL / "campaigns/w-alloy-lux/campaign.yaml").read_text())
+            data["node_hour_cap"] = 30
+            camp.write_text(yaml.safe_dump(data, sort_keys=False))
+            env = {**os.environ, "PYTHONPATH": str(REAL / "tools"), "AI4S_NODE_HOUR_CAP": ""}
+            run = lambda hours: subprocess.run([sys.executable, "-m", "campaign_agents", "reserve", str(camp), "--output-dir", str(out), "--scope", "dft_1024_scf",
+                                                "--outside-envelope", "--job", f"j{hours}", "--node-hours", str(hours)], capture_output=True, text=True, env=env, cwd=d)
+            r = run(48)
+            self.assertEqual(r.returncode, 6, r.stderr)
+            self.assertIn("Studio node-hour cap 30", r.stderr)
+            r = run(24)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads(r.stdout)["scope"], "dft_1024_scf")
+
+    def test_the_schema_constant_is_relaxed_and_the_launcher_reserves(self) -> None:
+        schema = json.loads((REAL / "schemas/campaign.schema.json").read_text())
+        mx = schema["properties"]["budget"]["properties"]["max_node_hours"]
+        self.assertNotIn("const", mx)
+        self.assertEqual((mx["type"], mx["exclusiveMinimum"]), ("number", 0))
+        text = (REAL / "campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh").read_text()
+        self.assertIn("campaign_agents reserve", text)
+        self.assertIn("--scope dft_1024_scf --outside-envelope", text)
+        self.assertNotIn("walloy-run-$(date +%Y%m%d)}}", text)   # Max's default carried a stray closing brace
 
 
 class NpoolDoesNotTouchTheLaunchLine(unittest.TestCase):

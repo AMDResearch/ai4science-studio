@@ -80,7 +80,9 @@ exist at `engine.commit`. AI4Science Studio never edits a generated input; the v
 `node_hour_cap: <number>` at campaign level (schema, next to `telemetry`; unset by default) is Studio's node-hour ceiling. `campaign_launch.sh` exports it as
 `MATSIM_MAX_NODE_HOURS` (matsim-agents' `BudgetLedger` refuses to reserve or retry beyond it; the stricter of its own limit and this one applies) and as
 `AI4S_NODE_HOUR_CAP` (the agent overview). Studio's value replaces an inherited one and a different inherited value is reported. Nothing outside matsim-agents'
-ledger stops a running Slurm job at the cap. The jobs also export `MATSIM_DFT_NPOOL` (the pool count they launch with) for `dft write-outcome` only: the srun line keeps its explicit `-npool`.
+ledger stops a running Slurm job at the cap.
+
+**Two budget authorities (provisional, merge of Max's branch 2026-12-14).** The campaign's `budget.max_node_hours` (a positive number; 50000 is the w-alloy-lux value, no longer a schema constant) and the signed `approvals/` plus the ledger of `campaign_agents reserve` (Max's) are one authority; `node_hour_cap` is the other. Both are active: `campaign_agents reserve` (used by `campaign_launch.sh` for sbatch stages and by `submit-qe-1024-lux.sh`) refuses a reservation that would take the node-hours reserved or consumed over all scopes past `AI4S_NODE_HOUR_CAP` (exit 6), whatever the approval would allow, and the approval refuses what the cap would allow; the stricter applies. `python -m campaign_agents` sets `AI4S_NODE_HOUR_CAP` from the campaign file, replacing an inherited value. Alternative: one authority only (drop either the cap check in `tools/campaign_agents/approvals.py` or `node_hour_cap` from the campaign). The jobs also export `MATSIM_DFT_NPOOL` (the pool count they launch with) for `dft write-outcome` only: the srun line keeps its explicit `-npool`.
 
 ## Accounts and keys
 

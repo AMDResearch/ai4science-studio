@@ -6,7 +6,8 @@
 # when a workloads row matches (n_atoms = CALC_N_ATOMS, default 1024); an explicit variable always wins; with no plan row the literals
 # below apply (16 nodes, 03:00:00: the owner's 1,024-atom rule; the job script defaults NPOOL to 4 at 8 or 16 nodes). The plan row for 1,024 atoms is in campaign.yaml resources.dft.workloads. The plan's site partition becomes `-p`
 # (PARTITION overrides). Slurm logs go to LOG_DIR (default OUTPUT_DIR/logs, else CALC_DIR/slurm-logs), never into the repo worktree.
-# Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md.
+# Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md. With SUBMIT=1 also set
+#   OUTPUT_DIR=<run dir> BUDGET_NODE_HOURS=<amount in the signed dft_1024_scf approval> (or BUDGET_RESERVED=1 when already reserved).
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns/w-alloy-lux/deployments-lux
@@ -52,6 +53,17 @@ CMD=(sbatch --parsable -A "${ACCOUNT}" "${QOS_ARGS[@]}" "${PART_ARGS[@]}" -N "${
      --export="ALL,PROJECT_ROOT=${PROJECT_ROOT},LUX_DIR=${LUX_DIR},CALC_DIR=${CALC_DIR}${NPOOL_EXPORT}${SITE_EXPORT}"
      "${LUX_DIR}/campaigns/qe-1024/qe_1024_job.sbatch")
 if [[ "${SUBMIT:-0}" == "1" ]]; then
+  # Budget (two authorities, both active): Max's campaign_agents ledger reserves the node-hours of the signed approvals/dft_1024_scf.yaml
+  # (BUDGET_NODE_HOURS, OUTPUT_DIR = the run directory that holds agents/); Studio's node_hour_cap (AI4S_NODE_HOUR_CAP) is a hard stop inside that same
+  # reservation, so the stricter of the two refuses. BUDGET_RESERVED=1 skips it (the caller has already reserved).
+  if [[ "${BUDGET_RESERVED:-0}" != 1 ]]; then
+    BUDGET_NODE_HOURS="${BUDGET_NODE_HOURS:?set BUDGET_NODE_HOURS to the amount in the signed dft_1024_scf approval}"
+    : "${OUTPUT_DIR:?set OUTPUT_DIR to the campaign run directory (the budget ledger lives in OUTPUT_DIR/agents)}"
+    PYTHONPATH="${LUX_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY:-${AI4S_PYTHON:-python3}}" -m campaign_agents reserve \
+      "${CAMPAIGN_YAML:-${LUX_DIR}/../campaign.yaml}" --output-dir "${OUTPUT_DIR}" --scope dft_1024_scf --outside-envelope \
+      --job "dft_1024_scf-${CALC_DIR##*/}" --node-hours "${BUDGET_NODE_HOURS}" \
+      || { echo "refusing --submit: budget reservation failed (approval, ledger or Studio node_hour_cap)" >&2; exit 6; }
+  fi
   mkdir -p "${LOG_DIR}"   # sbatch does not create the -o/-e directory
   "${CMD[@]}"
 else
