@@ -834,7 +834,7 @@ def test_watchdog_restarts_only_when_no_driver_holds_the_lock(tmp_path):
 
 def test_campaign_checks_are_cycle_shared_and_jobs_carry_the_campaign_prefix():
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    shared = set(campaign["agents"]["cycle_shared_stages"])
+    shared = set(campaign["execution_policy"]["cycle_shared_stages"])
     assert {"offline_checks", "generate_inputs", "stage_pseudopotentials"} <= shared
     assert shared.isdisjoint({"finetune", "finetune_ensemble", "hpo", "mlip_qualification", "host_properties",
                               "active_learning"})

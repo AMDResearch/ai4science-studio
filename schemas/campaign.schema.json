@@ -154,26 +154,6 @@
         "max_node_hours": {"type": "number", "exclusiveMinimum": 0, "description": "Node-hour envelope of the campaign scale test (read by tests and docs; the signed approvals/envelope.yaml and the ledger are what campaign_agents enforces). Not a constant: 50000 is the w-alloy-lux value (owner, 2026-12-09). Studio's optional `node_hour_cap` is a separate hard stop; the stricter applies."}
       }
     },
-    "agents": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "admission": {"type": "object", "additionalProperties": false,
-          "properties": {"max_jobs": {"type": "integer", "minimum": 1}, "max_nodes": {"type": "integer", "minimum": 1},
-                         "max_llm_calls": {"type": "integer", "minimum": 1},
-                         "max_llm_calls_per_model": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}}},
-        "cycle_shared_stages": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stageId"}},
-        "resubmit_states": {"type": "array", "items": {"type": "string"}},
-        "max_resubmits": {"type": "integer", "minimum": 0},
-        "mlip_stage_job": {"type": "object", "additionalProperties": false,
-          "properties": {"nodes": {"type": "integer", "minimum": 1}, "walltime": {"type": "string"}, "time_min": {"type": "string"}}},
-        "max_concurrent_per_task": {
-          "type": "object",
-          "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
-          "additionalProperties": {"type": "integer", "minimum": 1}
-        }
-      }
-    },
     "active_learning": {
       "type": "object",
       "additionalProperties": false,
@@ -223,7 +203,21 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "allow_unqualified_mlip": {"type": "boolean", "default": false}
+        "allow_unqualified_mlip": {"type": "boolean", "default": false},
+        "admission": {"type": "object", "additionalProperties": false,
+          "properties": {"max_jobs": {"type": "integer", "minimum": 1}, "max_nodes": {"type": "integer", "minimum": 1},
+                         "max_llm_calls": {"type": "integer", "minimum": 1},
+                         "max_llm_calls_per_model": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}}},
+        "cycle_shared_stages": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stageId"}},
+        "resubmit_states": {"type": "array", "items": {"type": "string"}},
+        "max_resubmits": {"type": "integer", "minimum": 0},
+        "mlip_stage_job": {"type": "object", "additionalProperties": false,
+          "properties": {"nodes": {"type": "integer", "minimum": 1}, "walltime": {"type": "string"}, "time_min": {"type": "string"}}},
+        "max_concurrent_per_task": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+          "additionalProperties": {"type": "integer", "minimum": 1}
+        }
       }
     },
     "inputs": {

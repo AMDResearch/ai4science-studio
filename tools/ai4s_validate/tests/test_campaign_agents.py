@@ -1493,7 +1493,7 @@ class OpsTest(unittest.TestCase):
 
     def test_admission_counts_jobs_over_every_branch(self):
         camp = graph.load(CAMP / "campaign.yaml")
-        limit = camp.data["agents"]["admission"]["max_jobs"]
+        limit = camp.data["execution_policy"]["admission"]["max_jobs"]
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             (root / "hypotheses").mkdir()
@@ -1516,7 +1516,7 @@ class OpsTest(unittest.TestCase):
             other = self._branch(root, "H06")
             self.assertEqual(coordinator._link_shared_stage(CAMP / "campaign.yaml", src, other, "offline_checks")[0],
                              "waiting_shared")
-        shared = set(graph.load(CAMP / "campaign.yaml").data["agents"]["cycle_shared_stages"])
+        shared = set(graph.load(CAMP / "campaign.yaml").data["execution_policy"]["cycle_shared_stages"])
         self.assertTrue({"finetune", "finetune_ensemble", "hpo", "mlip_qualification"}.isdisjoint(shared))
 
     def test_history_gives_earlier_cycles_of_all_branches_and_only_own_rows_this_cycle(self):
@@ -1883,7 +1883,7 @@ class JobStateFixTest(unittest.TestCase):
             (root / "hypotheses").mkdir()
             run = root / "hypotheses" / "cycle-001" / "H00" / "run"
             run.mkdir(parents=True)
-            coordinator._record_job(run, "active_learning", [str(700000 + i) for i in range(camp.data["agents"]["admission"]["max_jobs"])])
+            coordinator._record_job(run, "active_learning", [str(700000 + i) for i in range(camp.data["execution_policy"]["admission"]["max_jobs"])])
             self.assertTrue(coordinator.admission_full(camp, run)[0])
             coordinator._mark_jobs_ended(run, "active_learning", "completed")
             self.assertFalse(coordinator.admission_full(camp, run)[0])
@@ -2042,7 +2042,7 @@ class PerModelSlotTest(unittest.TestCase):
     def test_each_model_has_its_own_concurrency_cap(self):
         import threading
         from campaign_agents import llm
-        data = {"agents": {"admission": {"max_llm_calls": 1, "max_llm_calls_per_model": {"a": 2, "b": 3}}}}
+        data = {"execution_policy": {"admission": {"max_llm_calls": 1, "max_llm_calls_per_model": {"a": 2, "b": 3}}}}
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"CAMPAIGN_ROOT": d}):
             held, peak, lock, go = {"a": 0, "b": 0}, {"a": 0, "b": 0}, threading.Lock(), threading.Event()
 

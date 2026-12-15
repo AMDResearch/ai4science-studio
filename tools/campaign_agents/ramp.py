@@ -1,7 +1,7 @@
 """Ramp probe: measure the hosted-LLM limits before the full fanout, with no compute.
 
 step 1 (sweep): about 500 real shard-agent decisions at increasing concurrency per model; records latency, errors
-                and throughput, and recommends agents.admission.max_llm_calls (highest level that stayed clean).
+                and throughput, and recommends execution_policy.admission.max_llm_calls (highest level that stayed clean).
 step 2 (branch): every shard agent of one branch (the full fanout size) at the recommended concurrency.
 Decisions are real shard-agent calls on synthetic observations; they go to a probe store, never a branch.
 """
@@ -84,7 +84,7 @@ def run(campaign_data: dict, out: Path, *, step: str, levels=(24, 48, 96), per_l
         result.update(levels=rows, recommended_max_llm_calls=sum(per_model.values()), per_model_clean=per_model,
                       agents=sum(r["agents"] for r in rows))
     elif step == "branch":
-        conc = int((campaign_data.get("agents") or {}).get("admission", {}).get("max_llm_calls") or 24)
+        conc = int((campaign_data.get("execution_policy") or {}).get("admission", {}).get("max_llm_calls") or 24)
         result["levels"] = [_level(shards, campaign_data, budget, floor, None, conc)]
         result["agents"] = len(shards)
     else:

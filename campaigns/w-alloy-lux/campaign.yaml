@@ -150,27 +150,6 @@ resources:
 budget:
   max_node_hours: 50000   # owner, 2026-12-09: 50,000 node-hours for the 100,000-agent scale test
 
-agents:
-  # Campaign-wide admission over every branch: stages wait (waiting_capacity) rather than flood the queue.
-  admission:
-    max_jobs: 150            # lrn130 allows 200 submitted jobs; leaves room for manual work
-    max_nodes: 160
-    max_llm_calls: 24        # concurrent calls to any model without its own cap (opus roles)
-    # Ramp probe 2026-12-09 (runs/walloy-20261210/ramp): each model is clean at 24; haiku and ml4 hit 429 at 48.
-    max_llm_calls_per_model: {claude-haiku-amazon: 24, muse-spark: 24, ml4: 24}
-  # Composition-independent setup runs once per cycle, in the first branch; the others link its outputs. Every
-  # model and label stage (finetune, ensemble, AL, HPO, qualification, ...) runs in every branch.
-  cycle_shared_stages: [stage_pseudopotentials, offline_checks, generate_inputs, pooled_base_model, pooled_qualification]
-  # Transient Slurm ends are resubmitted (per stage, per cycle) before the stage is marked failed.
-  resubmit_states: [NODE_FAIL, PREEMPTED, BOOT_FAIL]
-  max_resubmits: 2
-  # MLIP stages without a wrapper run as their own 1-node jobs, not on the driver's GPU.
-  mlip_stage_job: {nodes: 1, walltime: "04:00:00", time_min: "01:00:00"}
-  max_concurrent_per_task:
-    hpo: 10
-    scf_tuning: 1
-    active_learning: 64
-
 active_learning:
   temperature_sweep:
     minimum_C: 1000
@@ -204,8 +183,28 @@ active_learning:
       "432": {pilots: 3, nodes: 1, minutes: 45}
       "1024": {pilots: 2, nodes: 8, minutes: 30}    # 16-node pilots could not be placed
 
+# Run-time policy of the campaign driver (tools/campaign_agents: coordinator, supervisor) next to the MLIP qualification policy.
 execution_policy:
   allow_unqualified_mlip: true
+  # Campaign-wide admission over every branch: stages wait (waiting_capacity) rather than flood the queue.
+  admission:
+    max_jobs: 150            # lrn130 allows 200 submitted jobs; leaves room for manual work
+    max_nodes: 160
+    max_llm_calls: 24        # concurrent calls to any model without its own cap (opus roles)
+    # Ramp probe 2026-12-09 (runs/walloy-20261210/ramp): each model is clean at 24; haiku and ml4 hit 429 at 48.
+    max_llm_calls_per_model: {claude-haiku-amazon: 24, muse-spark: 24, ml4: 24}
+  # Composition-independent setup runs once per cycle, in the first branch; the others link its outputs. Every
+  # model and label stage (finetune, ensemble, AL, HPO, qualification, ...) runs in every branch.
+  cycle_shared_stages: [stage_pseudopotentials, offline_checks, generate_inputs, pooled_base_model, pooled_qualification]
+  # Transient Slurm ends are resubmitted (per stage, per cycle) before the stage is marked failed.
+  resubmit_states: [NODE_FAIL, PREEMPTED, BOOT_FAIL]
+  max_resubmits: 2
+  # MLIP stages without a wrapper run as their own 1-node jobs, not on the driver's GPU.
+  mlip_stage_job: {nodes: 1, walltime: "04:00:00", time_min: "01:00:00"}
+  max_concurrent_per_task:
+    hpo: 10
+    scf_tuning: 1
+    active_learning: 64
 
 inputs:
   MATSIM_AGENTS_REPO:

@@ -93,7 +93,7 @@ def chat_model(campaign_data: dict, role: str, key: str | None = None):
 def _llm_slot(campaign_data: dict, model: str | None = None):
     """A flock slot shared by every process of the campaign: per model (admission.max_llm_calls_per_model) when the
     model has its own cap, else one of the shared admission.max_llm_calls slots."""
-    admission = (campaign_data.get("agents") or {}).get("admission") or {}
+    admission = (campaign_data.get("execution_policy") or {}).get("admission") or {}
     per_model = admission.get("max_llm_calls_per_model") or {}
     if model and model in per_model:
         limit, pool = int(per_model[model]), f"llm-slots-{model}"

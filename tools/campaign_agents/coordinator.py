@@ -484,7 +484,7 @@ _SACCT_CACHE: dict = {}
 
 
 def ops(campaign: graph.Campaign) -> dict:
-    return campaign.data.get("agents") or {}
+    return campaign.data.get("execution_policy") or {}
 
 
 def release_stranded_reservations(job_ids: list[str]) -> list[str]:
