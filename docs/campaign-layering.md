@@ -240,12 +240,24 @@ are byte-identical; the plan also carries the site `partition`.
 
 `submit-qe-kconv-lux.sh` and `submit-qe-1024-lux.sh` read the plan (`LAUNCH_PLAN=<json>`, which `campaign_launch.sh --submit` exports for
 wrapper stages, or `AI4S_PYTHON` set so the wrapper renders it; both launchers are hand-run: the 128-atom k-point test and the 1,024-atom SCF are no longer campaign stages (2026-12-15, as in Max's tree), so the plan row is keyed by workload size, not by a stage; see `setup/lux-launch-plan.sh`). Precedence: explicit `NODES`/`WALLTIME`/`NPOOL`/
-`PARTITION` > a matching WORKLOAD row (exact `n_atoms`+`n_kpoints`, else `n_atoms`; the default row never applies) > the wrapper literal (kconv
+`PARTITION` > a matching WORKLOAD row (exact `n_atoms`+`n_kpoints`, else `n_atoms`; the default row never applies in the wrappers) > the wrapper literal (kconv
 1 node 04:00:00; 1,024 atoms 8 nodes 12:00:00). The site partition becomes `-p` on the command line when a plan is read; the job scripts carry no
 `#SBATCH -p/-N/-t` lines, so nodes, partition and walltime come only from the command line. `campaign_launch.sh` forwards `NODES`/`WALLTIME` to a wrapper
 stage as follows: `NODES` only when the user set it (`--nodes` or an exported `NODES`; the campaign `allocation_nodes` is never forwarded, so the workloads row
 (128 atoms x 4 k-points = 1 node) takes effect for a hand-run kconv); `WALLTIME` is `--time`, else an exported `WALLTIME`, else the campaign-derived stage
 walltime, else the wrapper literal (04:00:00 for the hand-run kconv). Slurm logs go to `LOG_DIR` (default `OUTPUT_DIR/logs`, else `<run dir>/slurm-logs`), not the repo worktree.
+
+**Size guard (user decision 2026-12-15, campaign owner's measurements, Max).** The fixed 1-node `-npool 8` shape (8 ranks per node) is validated
+only up to 128 atoms. At 250 atoms the host runs out of memory (8 ranks per node, about 494 GB peak per rank); at 432 atoms a 32-bit record
+overflows with 3 ranks per pool and pw.x stops in `open_buffer`. So both wrappers REFUSE (exit 7, message naming both limits) any cell above
+128 atoms for which no validated `resources.dft.workloads` row (more than 1 node) exists, and any launch of such a cell on 1 node, even with an
+explicit `NODES=1`; sizes between rows never inherit the 1-node shape. The cell size is `KCONV_N_ATOMS` / `CALC_N_ATOMS`, raised to the `nat` of
+the prepared `pw.in` files. 54 and 128 atoms run unchanged; 1,024 atoms runs through its row (16 nodes, 4 pools) or the wrapper's own 16-node literal.
+`lux_srun_pw` repeats the 1-node check from the job's `pw.in` for jobs submitted by hand, `campaign_render.lookup_workload` raises
+`UnvalidatedShapeError`, and `make check` rejects a workloads row above 128 atoms with 1 node. The limit is `FIXED_SHAPE_MAX_ATOMS` (plan key
+`fixed_shape_max_atoms`). To run another size: add a validated row, or use matsim-agents' size-aware layout (engine #194). NOT covered: the
+active-learning pilots (`active_learning.pilots.per_tier` and `NODES` in `stages/active_learning_fanout.py` size the 250- and 432-atom tiers at
+1 node; the engine launches pw.x there, and its size-aware layout `qe_layout` is not switched on in this branch).
 
 ## Site launch facts (declared copy)
 

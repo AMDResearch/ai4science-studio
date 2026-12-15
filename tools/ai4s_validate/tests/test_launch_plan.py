@@ -76,10 +76,54 @@ class LaunchPlan(unittest.TestCase):
         self.assertEqual((k6["nodes"], k6["ranks"], k6["npool"], k6["walltime"]), (3, 24, 6, "03:00:00"))
         big = cr.lookup_workload(plan, 1024, 4)
         self.assertEqual((big["nodes"], big["ranks"], big["npool"], big["walltime"], big["mem"]), (8, 64, 4, "12:00:00", "0"))
-        # unknown size falls back to the default row
-        self.assertIsNone(cr.lookup_workload(plan, 500)["n_atoms"])
-        # n_atoms-only lookup of a row that has a k-point key does not match it
-        self.assertIsNone(cr.lookup_workload(plan, 1024)["n_atoms"])
+        # a size up to the fixed-shape limit without a row falls back to the default (1-node) row; above it nothing is inherited (Decision C, 2026-12-15)
+        self.assertIsNone(cr.lookup_workload(plan, 54)["n_atoms"])
+        with self.assertRaises(cr.UnvalidatedShapeError):
+            cr.lookup_workload(plan, 500)
+        # n_atoms-only lookup of a row that has a k-point key does not match it: 1,024 atoms without that k-point key is refused, not defaulted
+        with self.assertRaises(cr.UnvalidatedShapeError):
+            cr.lookup_workload(plan, 1024)
+
+    def test_size_guard_refuses_the_fixed_one_node_shape_above_128_atoms(self) -> None:
+        """54 and 128 atoms keep the 1-node shape; 250 and 432 are refused with both limits named; 1,024 atoms works through its row."""
+        site, camp = cr.load_layers(REAL / "campaigns/w-alloy-lux/campaign.yaml", REAL)
+        plan = cr.launch_plan(site, camp)
+        self.assertEqual(plan["fixed_shape_max_atoms"], cr.FIXED_SHAPE_MAX_ATOMS)
+        self.assertEqual(cr.FIXED_SHAPE_MAX_ATOMS, 128)
+        self.assertEqual((cr.lookup_workload(plan, 54)["nodes"], cr.lookup_workload(plan, 54)["ranks"]), (1, 8))
+        k4 = cr.lookup_workload(plan, 128, 4)
+        self.assertEqual((k4["nodes"], k4["npool"]), (1, 8))
+        self.assertEqual((cr.lookup_workload(plan, 128, 6)["nodes"], cr.lookup_workload(plan, 128)["n_atoms"]), (1, None))   # default row, size <= 128
+        big = cr.lookup_workload(plan, 1024)
+        self.assertEqual((big["nodes"], big["npool"], big["walltime"]), (16, 4, "03:00:00"))
+        for n in (129, 200, 250, 432, 500):
+            with self.assertRaises(cr.UnvalidatedShapeError) as cm:
+                cr.lookup_workload(plan, n)
+            msg = str(cm.exception)
+            for want in (f"{n}-atom", "250 atoms", "494 GB", "432 atoms", "32-bit record", "open_buffer", "validated launch-plan row", "size-aware layout"):
+                self.assertIn(want, msg, (n, want))
+
+    def test_a_validated_row_above_128_atoms_is_used_and_a_one_node_row_is_not(self) -> None:
+        def m(d):
+            d["resources"]["dft"]["workloads"] += [{"n_atoms": 250, "nodes": 4, "npool": 4, "walltime": "02:00:00"}]
+
+        plan = self.plan(m)
+        self.assertEqual(self.codes(m), set())
+        self.assertEqual((cr.lookup_workload(plan, 250)["nodes"], cr.lookup_workload(plan, 250)["npool"]), (4, 4))
+        with self.assertRaises(cr.UnvalidatedShapeError):
+            cr.lookup_workload(plan, 432)   # between/above rows: still refused
+
+        def one_node(d):
+            d["resources"]["dft"]["workloads"] += [{"n_atoms": 250, "nodes": 1, "npool": 8}]
+
+        self.assertIn("campaign-resources", self.codes(one_node))   # make check rejects a 1-node row above 128 atoms
+        plan = self.plan(one_node)
+        with self.assertRaises(cr.UnvalidatedShapeError):
+            cr.lookup_workload(plan, 250)
+
+    def test_shell_limit_equals_the_python_limit(self) -> None:
+        text = (REAL / "campaigns/w-alloy-lux/deployments-lux/setup/lux-launch-plan.sh").read_text()
+        self.assertIn(f"LUX_FIXED_SHAPE_MAX_ATOMS={cr.FIXED_SHAPE_MAX_ATOMS}\n", text)
 
     def test_bad_values_rejected(self) -> None:
         self.assertIn("campaign-schema", self.codes(lambda d: d["resources"]["dft"].update(npool=0)))

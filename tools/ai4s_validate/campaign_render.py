@@ -300,6 +300,26 @@ def render_resources(site: dict, campaign: dict, bindings: dict[str, Any]) -> di
 
 
 LAUNCH_PLAN_SCHEMA = "ai4s-launch-plan/1"
+# The fixed 1-node `-npool 8` shape (8 ranks per node) is validated only up to this many atoms. Campaign owner's measurements (Max, reported 2026-12):
+# at 250 atoms the host runs out of memory (8 ranks per node, about 494 GB peak per rank); at 432 atoms a 32-bit record overflows with 3 ranks per pool
+# and pw.x stops in open_buffer. Above it a validated workloads row (more than 1 node) is required. Kept equal to LUX_FIXED_SHAPE_MAX_ATOMS in
+# campaigns/w-alloy-lux/deployments-lux/setup/lux-launch-plan.sh (test_launch_plan.py).
+FIXED_SHAPE_MAX_ATOMS = 128
+
+
+class UnvalidatedShapeError(KeyError):
+    """No validated launch-plan row for a cell above FIXED_SHAPE_MAX_ATOMS: the fixed 1-node shape is refused, never inherited."""
+
+    def __str__(self) -> str:  # KeyError would repr() the message
+        return str(self.args[0])
+
+
+def refusal_message(n_atoms: int, why: str) -> str:
+    return (f"REFUSED: {n_atoms}-atom cell: {why}. The fixed 1-node npool-8 shape (8 ranks per node) is validated only up to {FIXED_SHAPE_MAX_ATOMS} atoms; "
+            "above that it fails two ways (campaign owner's measurements, Max): at 250 atoms the host runs out of memory (8 ranks per node, about 494 GB peak "
+            "per rank); at 432 atoms a 32-bit record overflows with 3 ranks per pool and pw.x stops in open_buffer. A validated launch-plan row "
+            "(resources.dft.workloads: n_atoms, nodes > 1, npool, walltime) is required for this size, or use matsim-agents' size-aware layout. "
+            "Sizes between rows do not inherit the 1-node shape.")
 
 
 def launch_plan(site: dict, campaign: dict) -> dict[str, Any]:
@@ -344,6 +364,7 @@ def launch_plan(site: dict, campaign: dict) -> dict[str, Any]:
         "dft_enabled": bool(dft.get("enabled")),
         "devices_per_node": devices,
         "partition": (site.get("scheduler") or {}).get("partition"),
+        "fixed_shape_max_atoms": FIXED_SHAPE_MAX_ATOMS,
         "workloads": rows,
     }
 
@@ -449,12 +470,20 @@ def telemetry_listing(site: dict, campaign: dict) -> list[dict[str, Any]]:
 
 
 def lookup_workload(plan: dict, n_atoms: int, n_kpoints: int | None = None) -> dict[str, Any]:
-    """Best row for a workload: exact (n_atoms, n_kpoints), else n_atoms with no k-point key, else the default row."""
+    """Best row for a workload: exact (n_atoms, n_kpoints), else n_atoms with no k-point key, else the default row.
+
+    The default row is the fixed 1-node shape: it is returned only for cells up to FIXED_SHAPE_MAX_ATOMS. Above that a missing row raises
+    UnvalidatedShapeError (a size between two rows never inherits the 1-node shape), and so does a row that is itself the 1-node shape."""
     rows = plan["workloads"]
+    limit = int(plan.get("fixed_shape_max_atoms", FIXED_SHAPE_MAX_ATOMS))
     for want in ((n_atoms, n_kpoints), (n_atoms, None)):
         for r in rows:
             if r["n_atoms"] is not None and (r["n_atoms"], r["n_kpoints"]) == want:
+                if n_atoms > limit and int(r["nodes"]) == 1:
+                    raise UnvalidatedShapeError(refusal_message(n_atoms, f"the plan row is the fixed 1-node shape ({r.get('source')})"))
                 return r
+    if n_atoms > limit:
+        raise UnvalidatedShapeError(refusal_message(n_atoms, "no validated launch-plan row for this size"))
     for r in rows:
         if r["n_atoms"] is None:
             return r

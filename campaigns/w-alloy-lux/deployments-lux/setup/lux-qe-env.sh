@@ -179,6 +179,16 @@ lux_pw_ok() {
 lux_srun_pw() {
   local nodes="$1" npool="$2" input="$3" output="$4"
   shift 4
+  # Size guard (job side, for jobs submitted by hand past the wrappers): a cell above 128 atoms on 1 node is the fixed shape that runs out of host
+  # memory (250 atoms) or overflows a 32-bit record (432 atoms); refuse it (rc 7) before srun. See setup/lux-launch-plan.sh.
+  local _nat _here
+  _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if [[ -r "${input}" && -r "${_here}/lux-launch-plan.sh" ]]; then
+    # shellcheck disable=SC1091
+    source "${_here}/lux-launch-plan.sh"
+    _nat="$(lux_input_atoms "${input}")"
+    PLAN_ROW_FOUND="" PLAN_FIXED_MAX="" lux_shape_guard "${_nat:-0}" "${nodes}" "${_nat:-0}" || return 7
+  fi
   local rpn="${RANKS_PER_NODE:-${_LUX_SITE_RPN:-8}}" cores="${SLURM_CPUS_ON_NODE:-128}" dflt
   dflt=$(( cores / (rpn > 0 ? rpn : 1) ))
   local cap="${_LUX_SITE_MAX_OMP:-16}"

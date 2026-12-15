@@ -18,7 +18,7 @@ REAL = repo_root_from()
 LAUNCHERS = REAL / "campaigns" / "w-alloy-lux" / "deployments-lux" / "launchers"
 
 
-class SubmitPlan(unittest.TestCase):
+class _PlanBase(unittest.TestCase):
     def setUp(self) -> None:
         self._td = tempfile.TemporaryDirectory()
         self.tmp = Path(self._td.name)
@@ -47,6 +47,8 @@ class SubmitPlan(unittest.TestCase):
         base.update(kw)
         return base
 
+
+class SubmitPlan(_PlanBase):
     def test_no_plan_keeps_literals_and_logs_leave_the_repo(self) -> None:
         k = self.dry("submit-qe-kconv-lux.sh")
         self.assertIn("-N 1 -t 04:00:00", k)
@@ -97,6 +99,67 @@ class SubmitPlan(unittest.TestCase):
     def test_bad_plan_is_ignored(self) -> None:
         (self.tmp / "bad.json").write_text("{not json")
         self.assertIn("-N 1 -t 04:00:00", self.dry("submit-qe-kconv-lux.sh", LAUNCH_PLAN=str(self.tmp / "bad.json")))
+
+
+class SizeGuard(_PlanBase):
+    """Decision C (2026-12-15): the fixed 1-node npool-8 shape is refused above 128 atoms unless a validated plan row exists
+    (campaign owner's measurements: 250 atoms host out of memory, ~494 GB per rank; 432 atoms 32-bit record overflow, pw.x stops in open_buffer)."""
+
+    def cell(self, name: str, nat: int, meshes: tuple[int, ...] = ()) -> Path:
+        d = self.tmp / name
+        for m in meshes or (None,):
+            sub = d / (f"k{m}" if m else "")
+            sub.mkdir(parents=True, exist_ok=True)
+            (sub / "pw.in").write_text(f"&system\n nat = {nat}\n/\nK_POINTS automatic\n3 3 3 0 0 0\n")
+        return d
+
+    def attempt(self, wrapper: str, **env: str) -> subprocess.CompletedProcess:
+        e = {"PATH": "/usr/bin:/bin", "HOME": str(self.tmp), "MATSIM_AGENTS_REPO": str(self.tmp), "AI4S_PYTHON": sys.executable, "PYTHONPATH": str(REAL / "tools")}
+        e.update(env)
+        return subprocess.run([str(LAUNCHERS / wrapper)], env=e, capture_output=True, text=True)
+
+    def refused(self, r: subprocess.CompletedProcess, n: int) -> None:
+        self.assertEqual(r.returncode, 7, r.stderr)
+        self.assertNotIn("sbatch", r.stdout)
+        for want in (f"REFUSED: {n}-atom cell", "250 atoms", "494 GB", "432 atoms", "32-bit", "open_buffer", "validated launch-plan row", "size-aware layout"):
+            self.assertIn(want, r.stderr, want)
+
+    def test_kconv_54_and_128_atoms_work_unchanged(self) -> None:
+        for nat in (54, 128):
+            r = self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell(f"c{nat}", nat, (4,))), MESHES="4")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("-p batch -N 1 -t 04:00:00", " ".join(r.stdout.split()))
+
+    def test_kconv_250_and_432_atoms_are_refused_even_with_the_plan_rendered(self) -> None:
+        for nat in (250, 432):
+            self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell(f"c{nat}", nat, (4,))), MESHES="4"), nat)
+        # the size can also be declared: KCONV_N_ATOMS, with no prepared inputs yet; and a size between rows
+        self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.tmp / "none"), MESHES="4", KCONV_N_ATOMS="250"), 250)
+        self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell("c200", 200, (4,))), MESHES="4"), 200)
+        # no plan at all (no AI4S_PYTHON, no LAUNCH_PLAN) is not a way around it
+        r = subprocess.run([str(LAUNCHERS / "submit-qe-kconv-lux.sh")], capture_output=True, text=True,
+                           env={"PATH": "/usr/bin:/bin", "HOME": str(self.tmp), "MATSIM_AGENTS_REPO": str(self.tmp), "KCONV_DIR": str(self.cell("c432b", 432, (4,))), "MESHES": "4"})
+        self.refused(r, 432)
+
+    def test_kconv_explicit_one_node_does_not_bypass_a_row_above_128(self) -> None:
+        plan = self.plan_file(self.row(n_atoms=250, nodes=4, ranks=32, npool=4, walltime="02:00:00"))
+        k = self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell("c250", 250, (4,))), MESHES="4", LAUNCH_PLAN=plan)
+        self.assertEqual(k.returncode, 0, k.stderr)   # a validated multi-node row works
+        self.assertIn("-N 4 -t 02:00:00", " ".join(k.stdout.split()))
+        self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell("c250", 250, (4,))), MESHES="4", LAUNCH_PLAN=plan, NODES="1"), 250)
+        self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell("c432", 432, (4,))), MESHES="4", LAUNCH_PLAN=plan), 432)   # 432 has no row
+
+    def test_1024_atoms_work_through_its_row_and_other_big_cells_are_refused(self) -> None:
+        for env in ({"AI4S_PYTHON": sys.executable}, {"AI4S_PYTHON": ""}):   # with the plan rendered, and with the wrapper literals alone
+            r = self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.cell("p1024", 1024)), **env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("-N 16 -t 03:00:00", " ".join(r.stdout.split()))
+        r = self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.tmp / "nodir"))   # no input yet: default size 1024
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for nat in (250, 432):
+            self.refused(self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.cell(f"p{nat}", nat))), nat)
+        self.refused(self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.tmp / "nodir"), CALC_N_ATOMS="432"), 432)
+        self.refused(self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.cell("p1024", 1024)), NODES="1"), 1024)   # the 1-node shape at any size above 128
 
 
 if __name__ == "__main__":

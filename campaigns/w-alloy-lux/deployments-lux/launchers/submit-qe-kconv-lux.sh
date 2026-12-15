@@ -7,6 +7,8 @@
 # (n_atoms = KCONV_N_ATOMS, default 128; n_kpoints = the mesh when MESHES is a single value); an explicit variable always wins,
 # and with no plan row the literals below apply. The plan's site partition becomes `-p` on the command line (PARTITION overrides).
 # Slurm logs go to LOG_DIR (default OUTPUT_DIR/logs, else KCONV_DIR/slurm-logs), never into the repo worktree.
+# Cells above 128 atoms are REFUSED (exit 7) without a validated workloads row of more than 1 node: the fixed 1-node npool-8 shape runs out of host
+# memory at 250 atoms and overflows a 32-bit record at 432 atoms (campaign owner's measurements; setup/lux-launch-plan.sh).
 # Without SUBMIT=1 nothing is submitted. QOS is passed only if you set it: check `sacctmgr show qos`
 # first (the repo never assumes a QoS name on Lux). The account is on the command line, never #SBATCH -A.
 set -euo pipefail
@@ -20,8 +22,13 @@ MESHES="${MESHES:-4 6 8}"
 # shellcheck disable=SC1091
 source "${LUX_DIR}/setup/lux-launch-plan.sh"
 read -r -a MESH_LIST <<<"${MESHES}"
-lux_plan_load "${KCONV_N_ATOMS:-128}" "$([[ ${#MESH_LIST[@]} -eq 1 ]] && echo "${MESH_LIST[0]}")"
+# The cell size: KCONV_N_ATOMS (default 128), raised to the largest `nat` of the prepared inputs in KCONV_DIR so the size guard sees the real cell.
+KCONV_ATOMS="${KCONV_N_ATOMS:-128}"; _nat="$(lux_cell_atoms "${KCONV_DIR}")"
+[[ -z "${_nat}" || "${_nat}" -le "${KCONV_ATOMS}" ]] || KCONV_ATOMS="${_nat}"
+lux_plan_load "${KCONV_ATOMS}" "$([[ ${#MESH_LIST[@]} -eq 1 ]] && echo "${MESH_LIST[0]}")"
 NODES="${NODES:-${PLAN_NODES:-1}}"
+# Above 128 atoms the fixed 1-node npool-8 default is refused: a validated plan row (more than 1 node) is required (see setup/lux-launch-plan.sh).
+lux_shape_guard "${KCONV_ATOMS}" "${NODES}" || exit 7
 WALLTIME="${WALLTIME:-${PLAN_WALLTIME:-04:00:00}}"
 PARTITION="${PARTITION:-${PLAN_PARTITION:-}}"
 NPOOL_EXPORT=""   # the job defaults NPOOL to the rank count; forward a plan npool only when it differs and the node count is the plan's

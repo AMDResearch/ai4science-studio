@@ -156,5 +156,29 @@ class SegmentLaunch(_Fake):
             self.assertIn(want, r.stdout)
 
 
+class JobSizeGuard(_Fake):
+    """lux_srun_pw refuses the fixed 1-node shape for a cell above 128 atoms before srun (a job submitted by hand past the wrappers)."""
+
+    def run_pw(self, nodes: int, nat: int) -> subprocess.CompletedProcess:
+        (self.tmp / "pw.in").write_text(f"&system\n nat = {nat}\n/\n")
+        return subprocess.run(["bash", "-c", f'source "{ENV_SH}"; lux_srun_pw {nodes} 8 pw.in "{self.tmp}/pw.out"; echo "rc=$?"'],
+                              env=self.env(), capture_output=True, text=True, cwd=self.tmp)
+
+    def test_one_node_above_128_atoms_is_refused_without_calling_srun(self) -> None:
+        for nat in (250, 432):
+            r = self.run_pw(1, nat)
+            self.assertIn("rc=7", r.stdout)
+            self.assertIn("REFUSED", r.stderr)
+            self.assertIn("494 GB", r.stderr)
+            self.assertIn("open_buffer", r.stderr)
+            self.assertFalse((self.tmp / "pw.out").exists(), "srun must not have been called")
+
+    def test_54_128_and_multi_node_cells_launch(self) -> None:
+        for nodes, nat in ((1, 54), (1, 128), (4, 250), (16, 1024)):
+            r = self.run_pw(nodes, nat)
+            self.assertIn("rc=0", r.stdout, (nodes, nat, r.stderr))
+            self.assertIn(f"-N {nodes}", (self.tmp / "pw.out").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

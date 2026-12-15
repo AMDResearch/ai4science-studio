@@ -103,6 +103,9 @@ The pin was moved on 2026-12-08 to the interim fork commit `966ea41b` (`ashwinma
 - 2026-12-08 (owner): 1,024-atom `pw.x` runs, pristine or defected, use 16 nodes (128 GPU ranks, 4 pools of 4 nodes);
   replaces the 8-node default. Basis: 4/8/16-node runs of a 1,024-atom W-alloy SCF (engine docs/quantum-espresso-lux.md).
 - 2026-12-08 (Studio, this branch): the 1,024-atom QE inputs come only from `matsim-agents dft prepare campaign` on the engine's own file plus the site overlay; the deployment copies `config/campaign-lux.yaml` and `config/application-lux.yaml` are deleted. The k-point test launcher (`submit-qe-kconv-lux.sh`, `prepare-walloy-lux.sh kconv`) is kept for hand-run tests although `dft_128atom_test` is no longer a campaign stage (stages `dft_128atom_test` and `dft_1024_scf` removed 2026-12-15 on the user's decision, following Max; the launchers read the launch-plan row by workload size).
+- 2026-12-15 (owner decision, Max's measurements): the fixed 1-node `-npool 8` shape is validated up to 128 atoms only; at 250 atoms the host runs out of
+  memory (8 ranks per node, ~494 GB peak per rank) and at 432 atoms a 32-bit record overflows with 3 ranks per pool (pw.x stops in `open_buffer`). The launch
+  wrappers refuse any cell above 128 atoms without a validated `resources.dft.workloads` row of more than 1 node (see docs/campaign-layering.md, "Size guard").
 - 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
   non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
 

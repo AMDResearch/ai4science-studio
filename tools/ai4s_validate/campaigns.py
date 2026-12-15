@@ -10,7 +10,7 @@ from typing import Any, Iterator
 
 from jsonschema import Draft202012Validator
 
-from ai4s_validate.campaign_render import allocation_nodes, load_yaml_file
+from ai4s_validate.campaign_render import FIXED_SHAPE_MAX_ATOMS, allocation_nodes, load_yaml_file
 from ai4s_validate.findings import Finding, Result
 
 # Physics belongs to the engine (matsim-agents). Studio campaigns and sites must
@@ -188,6 +188,12 @@ def _check_dft_plan(dft: dict, site: dict | None, rel: str, result: Result) -> N
         if key in seen:
             result.add(Finding("error", "campaign-resources", f"resources.dft.workloads: duplicate (n_atoms, n_kpoints) {key}", file=rel))
         seen.add(key)
+    for w in dft.get("workloads") or []:
+        nodes = int(w.get("nodes", dft.get("nodes_per_job", 1)))
+        if w["n_atoms"] > FIXED_SHAPE_MAX_ATOMS and nodes == 1:
+            result.add(Finding("error", "campaign-resources", f"resources.dft.workloads[n_atoms={w['n_atoms']}]: the fixed 1-node npool-8 shape is validated only up to "
+                               f"{FIXED_SHAPE_MAX_ATOMS} atoms (250 atoms: host out of memory, ~494 GB per rank; 432 atoms: 32-bit record overflow, pw.x stops in open_buffer; "
+                               "campaign owner's measurements); a row above that needs more than 1 node", file=rel))
     if site is None:
         return
     devices = int(site["node_geometry"]["devices_per_node"])

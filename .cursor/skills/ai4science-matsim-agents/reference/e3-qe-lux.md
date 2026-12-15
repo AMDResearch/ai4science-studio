@@ -17,6 +17,14 @@ Detail and citations: `material_science/models/matsim-agents/recipes/e3-qe-lux/K
 - LLM from compute nodes: the site binding `muse-spark` (Ignite direct URL, key `IGNITE_TOKEN`; owner-confirmed reachable from compute nodes 2026-12-15; the older `http://login1:18181/v1` proxy needs `MATSIM_LLM_BINDING=custom` + `MATSIM_VLLM_API_KEY`); `scientific-objectives-lux.yaml`.
 - `ScientificCapacityError` (group capacity exceeded): inspect the action catalog; the pilot re-draw is spent.
 
+## QE cell-size limits of the fixed 1-node shape (W-alloy, Lux)
+- The fixed 1-node `-npool 8` shape (8 ranks/node) is validated only up to 128 atoms (campaign owner's measurements, Max, 2026-12). At 250 atoms the host
+  runs out of memory (~494 GB peak per rank); at 432 atoms a 32-bit record overflows with 3 ranks per pool and pw.x stops in `open_buffer`.
+- The launch plan refuses any cell above 128 atoms without a validated `resources.dft.workloads` row (> 1 node): `lux_shape_guard` in
+  `setup/lux-launch-plan.sh` (wrappers, exit 7), `lux_srun_pw` (job side, 1 node), `campaign_render.lookup_workload`, `make check`. Never add a 1-node row or
+  a default-row fallback for a bigger cell; add a validated multi-node row, or use matsim-agents' size-aware layout (#194). Sibling paths that size cells
+  themselves (the AL pilots' per-tier `nodes`) are not covered by the guard: check them when you touch a tier above 128 atoms.
+
 ## Science
 - Gates: energy 0.1 eV/atom, force MAE 0.02 eV/A. Light materials qualify; LiFePO4 and FCC Cantor do not.
 - Phosphorene k-mesh: production spacing 0.07 1/A in-plane (Max's 7x5x1 is not converged; the pilot keeps 7x5x1 for workflow verification only).

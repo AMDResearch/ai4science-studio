@@ -6,6 +6,8 @@
 # when a workloads row matches (n_atoms = CALC_N_ATOMS, default 1024); an explicit variable always wins; with no plan row the literals
 # below apply (16 nodes, 03:00:00: the owner's 1,024-atom rule; the job script defaults NPOOL to 4 at 8 or 16 nodes). The plan row for 1,024 atoms is in campaign.yaml resources.dft.workloads. The plan's site partition becomes `-p`
 # (PARTITION overrides). Slurm logs go to LOG_DIR (default OUTPUT_DIR/logs, else CALC_DIR/slurm-logs), never into the repo worktree.
+# Cells above 128 atoms other than 1,024 are REFUSED (exit 7) without a validated workloads row: the fixed 1-node npool-8 shape runs out of host memory at
+# 250 atoms and overflows a 32-bit record at 432 atoms (campaign owner's measurements; setup/lux-launch-plan.sh).
 # Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md. With SUBMIT=1 also set
 #   OUTPUT_DIR=<run dir> BUDGET_NODE_HOURS=<amount in the signed dft_1024_scf approval> [BUDGET_SCOPE=dft_1024_scf] (or BUDGET_RESERVED=1 when already reserved).
 # dft_1024_scf is an approval scope name only; it is not a campaign stage (removed as in Max's tree, 881528e).
@@ -24,8 +26,13 @@ fi
 CALC_DIR="${CALC_DIR:?set CALC_DIR}"
 # shellcheck disable=SC1091
 source "${LUX_DIR}/setup/lux-launch-plan.sh"
-lux_plan_load "${CALC_N_ATOMS:-1024}"
-NODES="${NODES:-${PLAN_NODES:-16}}"   # no plan: the owner's rule for 1,024-atom cells (campaign.yaml resources.dft.workloads has the row)
+# The cell size: CALC_N_ATOMS if given, else the `nat` of CALC_DIR/pw.in, else 1024; the larger of CALC_N_ATOMS and the real `nat` when both exist.
+CALC_ATOMS="${CALC_N_ATOMS:-}"; _nat="$(lux_cell_atoms "${CALC_DIR}")"
+if [[ -z "${CALC_ATOMS}" ]]; then CALC_ATOMS="${_nat:-1024}"; elif [[ -n "${_nat}" && "${_nat}" -gt "${CALC_ATOMS}" ]]; then CALC_ATOMS="${_nat}"; fi
+lux_plan_load "${CALC_ATOMS}"
+NODES="${NODES:-${PLAN_NODES:-16}}"
+# Only 1,024 atoms has a validated shape here (the row, or the literal 16 nodes); any other cell above 128 atoms is refused (see setup/lux-launch-plan.sh).
+lux_shape_guard "${CALC_ATOMS}" "${NODES}" 1024 || exit 7   # no plan: the owner's rule for 1,024-atom cells (campaign.yaml resources.dft.workloads has the row)
 WALLTIME="${WALLTIME:-${PLAN_WALLTIME:-03:00:00}}"
 PARTITION="${PARTITION:-${PLAN_PARTITION:-}}"
 NPOOL_EXPORT=""   # a plan npool is forwarded only when the node count is the plan's (the job script requires NPOOL off the 8-node shape)
