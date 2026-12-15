@@ -44,6 +44,8 @@ class Campaign:
 def load(path: str | Path) -> Campaign:
     path = Path(path)
     data = yaml.safe_load(path.read_text())
+    if isinstance(data.get("agents"), dict):
+        raise ValueError(f"{path}: "+'top-level `agents` is now the list of declared agents; the campaign_agents driver settings (admission, cycle_shared_stages, resubmit_states, max_resubmits, mlip_stage_job, max_concurrent_per_task) moved into `execution_policy`'+"; move the keys there")
     data["_campaign_dir"] = str(path.resolve().parent)  # llm.propose_json reads the campaign pillars from here
     stages: dict[str, Stage] = {}
     order = []

@@ -104,7 +104,10 @@ def check_campaign(root: Path, path: Path, sites: dict[str, dict | None], result
         schema_ok = False
         loc = "/".join(str(p) for p in err.absolute_path) or "(root)"
         code = "campaign-pin" if loc == "engine/commit" else "campaign-schema"
-        result.add(Finding("error", code, f"{loc}: {err.message}", file=rel))
+        msg = err.message
+        if loc == "agents" and isinstance(data.get("agents"), dict):
+            msg = "top-level `agents` is now the list of declared agents; the campaign_agents driver settings (admission, cycle_shared_stages, resubmit_states, max_resubmits, mlip_stage_job, max_concurrent_per_task) moved into `execution_policy` (the old object layout is no longer accepted)"
+        result.add(Finding("error", code, f"{loc}: {msg}", file=rel))
     _check_forbidden(data, rel, result, allow_account_block=False)
     if not schema_ok:
         return
@@ -199,14 +202,13 @@ def _check_dft_plan(dft: dict, site: dict | None, rel: str, result: Result) -> N
 
 
 def _agents_key(where: str) -> str:
-    """The key that holds the hooks declared at `where`: campaign level is `agent_declarations` (decided by the user, 2026-12-14), a stage's is `agents`."""
-    return "agent_declarations" if where == "campaign" else f"{where}.agents"
+    """The key that holds the hooks declared at `where`: campaign level is the top-level `agents` list, a stage's is `stages.<id>.agents`."""
+    return "agents" if where == "campaign" else f"{where}.agents"
 
 
 def _check_agents(data: dict, ids: list[str], rel: str, result: Result) -> None:
-    """Inert agent hooks (stage-level `agents:`, campaign-level `agent_declarations:`; the campaign-level `agents:` key is Max's campaign_agents
-    settings object): ids/targets resolve, scope is consistent with where it is declared, no physics in settings."""
-    places: list[tuple[str, str, list[dict]]] = [("campaign", "campaign", data.get("agent_declarations") or [])]
+    """Inert agent hooks (stage-level and campaign-level `agents:` lists; the campaign_agents driver settings live in `execution_policy`): ids/targets resolve, scope is consistent with where it is declared, no physics in settings."""
+    places: list[tuple[str, str, list[dict]]] = [("campaign", "campaign", data.get("agents") or [])]
     places += [(f"stages.{s['id']}", "stage", s.get("agents") or []) for s in data["stages"]]
     for where, level, agents in places:
         names = [a["name"] for a in agents]

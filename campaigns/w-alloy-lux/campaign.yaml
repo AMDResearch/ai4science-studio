@@ -263,9 +263,11 @@ inputs:
     required: false
     description: Bearer key for the hosted LLM proxy (or set MATSIM_VLLM_KEY_FILE). Only its length is ever printed. Stage calculations are scripts; optional role agents use an LLM only when explicitly enabled.
 
-# Declared agent monitors (key `agent_declarations`, not `agents`: `agents:` above is Max's campaign_agents settings object; inert; see docs/agent-overview.md). Nothing launches or consumes them: the agent overview lists them next to the
-# Slurm jobs of the stages they watch. Read-only monitors only: no agent here may submit, cancel or edit anything.
-agent_declarations:
+# `agents:` is the list of declared agents (name, kind, targets, intent, authority, placement). Inert today: nothing launches or
+# consumes them; the agent overview (docs/agent-overview.md) lists them next to the Slurm jobs of the stages they watch.
+# Read-only monitors only: no agent here may submit, cancel or edit anything. The run-time settings of the campaign driver
+# (admission, resubmits, concurrency; tools/campaign_agents) are NOT here: they live in `execution_policy` above.
+agents:
   - name: dft-watch
     kind: monitor
     scope: group

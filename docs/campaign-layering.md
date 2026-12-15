@@ -281,11 +281,13 @@ promoted to errors step by step. After removing hits, shrink the baseline with `
 `campaign-account-hardcoded`, `campaign-site`, `campaign-binding`,
 `campaign-stage-id`, `campaign-script`, `campaign-resources`, `campaign-uses`.
 
-## Agent hooks (stage `agents:`, campaign `agent_declarations:`, inert)
+## Agent hooks (stage and campaign `agents:`, inert)
 
 Campaigns are declared in AI4Science Studio; monitoring, infrastructure and optimization agents attach to stages first, and matsim-agents
-roles may attach later, individually or collectively. A stage may carry `agents:` and the campaign may carry a campaign-level
-`agent_declarations:` (NOT `agents:`: the campaign-level `agents:` key is the campaign_agents settings object, a mapping with admission, resubmit_states, max_resubmits, mlip_stage_job, max_concurrent_per_task and cycle_shared_stages; decided by the user in the 2026-12-14 merge of Max's branch); each entry is `{name, kind: monitor|infra|optimizer|science|helper, scope: stage|group|campaign, targets?, settings?, intent?, authority?, placement?}`. `scope: group` needs
+roles may attach later, individually or collectively. A stage may carry `agents:` and the campaign may carry a top-level `agents:` list
+(declared agents; NOT the campaign_agents driver settings: admission, cycle_shared_stages, resubmit_states, max_resubmits, mlip_stage_job and
+max_concurrent_per_task live in the top-level `execution_policy` object next to `allow_unqualified_mlip`; a campaign that still has `agents:` as a
+mapping fails the check and `campaign_agents`, naming `execution_policy`; decided by the user, 2026-12-15); each entry is `{name, kind: monitor|infra|optimizer|science|helper, scope: stage|group|campaign, targets?, settings?, intent?, authority?, placement?}`. `scope: group` needs
 `targets` (stage ids, a collective agent); a stage-level hook defaults to `stage`, a campaign-level one to `campaign`. The check
 `campaign-agent` verifies that targets resolve and that scope matches where the hook is declared; `campaign-agent-settings` rejects physics
 keys (the same list as everywhere else) inside `settings`. The hooks are inert: the launcher and the renders ignore them, and

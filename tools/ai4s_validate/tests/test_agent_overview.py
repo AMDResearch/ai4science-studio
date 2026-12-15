@@ -143,7 +143,7 @@ class Overview(unittest.TestCase):
         rows = {r["agent_id"]: r for r in ov["rows"]}
         self.assertEqual({k for k, r in rows.items() if r["origin"] == "stage-job"},
                          {"stage:dft_128atom_test", "stage:dft_1024_scf", "stage:defect_migration", "stage:active_learning", "stage:hpo"})  # dft_validation is a login stage since Max prepares inputs only
-        self.assertEqual({k for k, r in rows.items() if r["origin"] == "declared"}, {"dft-watch", "node-hour-watch"})  # campaigns/w-alloy-lux agents:
+        self.assertEqual({k for k, r in rows.items() if r["origin"] == "declared"}, {"dft-watch", "node-hour-watch"})  # campaigns/w-alloy-lux top-level agents:
         self.assertEqual({r["state"] for r in rows.values() if r["origin"] == "declared"}, {"not-started"})
         self.assertEqual(rows["stage:dft_128atom_test"]["state"], "not-started")
         self.assertEqual(rows["stage:dft_1024_scf"]["state"], "blocked")
@@ -246,7 +246,7 @@ class Declared(unittest.TestCase):
         data = yaml.safe_load(self.path.read_text())
         st = next(s for s in data["stages"] if s["id"] == "dft_128atom_test")
         st["agents"] = [{"name": "kconv-watch", "kind": "monitor", "intent": "watch pw.out convergence and GPU utilization", "authority": "read-only"}]
-        data["agent_declarations"] = [{"name": "env-guard", "kind": "infra", "intent": "check modules and Lustre before submit", "authority": "read-only"},
+        data["agents"] = [{"name": "env-guard", "kind": "infra", "intent": "check modules and Lustre before submit", "authority": "read-only"},
                           {"name": "tuner", "kind": "optimize", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"], "placement": "lux_k8s"}]
         self.path.write_text(yaml.safe_dump(data, sort_keys=False))
         return overview.build(self.path, root=self.tmp, now=NOW)

@@ -43,7 +43,7 @@ class Agents(unittest.TestCase):
         for p in (REAL / "campaigns").glob("*/campaign.yaml"):
             d = yaml.safe_load(p.read_text())
             self.assertFalse([s for s in d["stages"] if "agents" in s], p)  # stage-level hooks stay out of the stage objects (Max edits those)
-            declared[d["name"]] = d.get("agent_declarations") or []
+            declared[d["name"]] = d.get("agents") or []
         self.assertEqual({n for n, a in declared.items() if a}, {"w-alloy-lux"})
         for a in declared["w-alloy-lux"]:
             self.assertEqual((a["kind"], a["authority"], a.get("placement")), ("monitor", "read-only", "login"), a["name"])
@@ -55,7 +55,7 @@ class Agents(unittest.TestCase):
                 {"name": "kconv-watch", "kind": "monitor", "settings": {"poll_seconds": 300, "expect": ["JOB DONE"]}},
                 {"name": "pair-opt", "kind": "optimizer", "scope": "group", "targets": ["dft_1024_scf"]},
             ]
-            d["agent_declarations"] = [
+            d["agents"] = [
                 {"name": "env-guard", "kind": "infra"},
                 {"name": "chain-watch", "kind": "monitor", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]},
             ]
@@ -93,7 +93,7 @@ class Agents(unittest.TestCase):
                 if level == "stage":
                     self.stage(d, "offline_checks")["agents"] = [agent]
                 else:
-                    d["agent_declarations"] = [agent]
+                    d["agents"] = [agent]
 
             return m
 
@@ -103,6 +103,20 @@ class Agents(unittest.TestCase):
         self.assertIn("campaign-agent", self.codes(at({"name": "a", "kind": "monitor", "scope": "campaign"})))
         self.assertIn("campaign-agent", self.codes(at({"name": "a", "kind": "monitor", "scope": "stage"}, "campaign")))
         self.assertIn("campaign-agent", self.codes(at({"name": "a", "kind": "monitor", "scope": "group", "targets": ["x_y"]}, "campaign")))
+
+    def test_old_object_form_of_agents_names_execution_policy(self) -> None:
+        """Max's old layout (top-level `agents:` mapping of driver settings) fails loudly and points at `execution_policy`."""
+        def m(d):
+            d["agents"] = {"admission": {"max_jobs": 150}, "max_resubmits": 2}
+
+        data = copy.deepcopy(self.data)
+        m(data)
+        self.path.write_text(yaml.safe_dump(data, sort_keys=False))
+        msgs = [f.message for f in check_campaigns(self.tmp).errors if f.code == "campaign-schema"]
+        self.assertTrue(any("execution_policy" in x and x.startswith("agents:") for x in msgs), msgs)
+        from campaign_agents import graph
+        with self.assertRaisesRegex(ValueError, "execution_policy"):
+            graph.load(self.path)
 
     def test_duplicate_names_rejected(self) -> None:
         def m(d):
@@ -121,7 +135,7 @@ class Agents(unittest.TestCase):
     def test_listing_resolves_scopes_and_nothing_else_consumes_it(self) -> None:
         def m(d):
             self.stage(d, "dft_128atom_test")["agents"] = [{"name": "w", "kind": "monitor", "settings": {"b": 1, "a": 2}}]
-            d["agent_declarations"] = [{"name": "all", "kind": "infra"}, {"name": "pair", "kind": "optimizer", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]}]
+            d["agents"] = [{"name": "all", "kind": "infra"}, {"name": "pair", "kind": "optimizer", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]}]
 
         self.codes(m)
         _site, camp = cr.load_layers(self.path, self.tmp)
