@@ -31,13 +31,13 @@ A="${A:-3.17}" SPEC="${SPEC}" "${MATSIM_PY}" -c '
 import json, os, pathlib
 lg, ck = os.environ["MATSIM_HYDRAGNN_LOGDIR"], os.environ["MATSIM_HYDRAGNN_CHECKPOINT"]
 t = pathlib.Path(os.environ["STAGE_DIR"], "..", "config", "cascade-mlip-lux.yaml").read_text()
-alloy = __import__("yaml").safe_load(pathlib.Path(os.environ["ALLOY_CONFIG"]).read_text())
+# The engine requires the cell to have exactly the spectrum composition, which is the branch composition.
+frac = json.loads(pathlib.Path(os.environ["SPEC"]).read_text())["spectrum"]["scenario"]["composition"]
 sites = 2 * 8 ** 3
-raw = [float(x) * sites for x in alloy["mc_composition"]]
-counts = [int(x) for x in raw]
-for i in sorted(range(len(raw)), key=lambda i: -(raw[i] - counts[i]))[:sites - sum(counts)]:
-        counts[i] += 1
-composition = dict(zip(alloy["species"], counts))
+composition = {el: round(f * sites) for el, f in frac.items()}
+off = {el: f for el, f in frac.items() if abs(f * sites - composition[el]) > 1e-6}
+if off or sum(composition.values()) != sites:
+    raise SystemExit(f"FAIL: spectrum composition {frac} is not whole sites on the {sites}-site cascade cell: {off}")
 for k, v in {"LATTICE_A": os.environ["A"], "SPECTRUM_FILE": json.dumps(os.environ["SPEC"]), "MODEL_IDENTITY": json.dumps("pending"),
                          "COUNTS": json.dumps(composition), "LOGDIR": json.dumps(lg), "CHECKPOINT": json.dumps(ck)}.items():
     t = t.replace(f"@@{k}@@", v)
