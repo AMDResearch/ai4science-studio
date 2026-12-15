@@ -3,9 +3,14 @@
 #   session_claim.sh claim  OWNER PATH... [--hours N]   (refused while another owner's claim is live)
 #   session_claim.sh check  PATH...                     (exit 1 and print the owner if claimed by someone else)
 #   session_claim.sh release OWNER PATH...
-# Claims live in DarioDemo/.session-claims/<sha1 of the absolute path>.json and expire.
+# Claims live in $SESSION_CLAIMS_DIR/<sha1 of the absolute path>.json and expire. Default directory: <git-common-dir>/session-claims, i.e. one
+# directory shared by every worktree of this clone and never part of a commit; outside a git checkout: <repo root>/.session-claims.
+# Set SESSION_CLAIMS_DIR to one directory to share claims between clones (no site or user path is built in).
 set -euo pipefail
-dir="${SESSION_CLAIMS_DIR:-$(cd "$(dirname "$0")/../../.." && pwd)/.session-claims}"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+git_common="$(git -C "${root}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+dir="${SESSION_CLAIMS_DIR:-${git_common:+${git_common}/session-claims}}"
+dir="${dir:-${root}/.session-claims}"
 mkdir -p "${dir}"
 cmd="${1:?claim|check|release}"; shift
 owner=""; [[ "${cmd}" == check ]] || { owner="${1:?owner}"; shift; }

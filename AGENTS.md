@@ -52,7 +52,7 @@ Validators live in `tools/ai4s_validate/` and return structured findings (import
 - Claude Code: `.claude/commands/` plus [`CLAUDE.md`](CLAUDE.md) (pointer to this file)
 - Campaigns (pinned engine + site overlay): `/run-campaign <name>`, design in `docs/campaign-layering.md`, `campaigns/*/campaign.yaml`, `sites/*.yaml`; AI4Science Studio vs engine ownership: `docs/architecture/studio-engine-boundary.md`
 - matsim-agents E3-QE on Lux: `/run-matsim-e3-qe-lux`, skill `ai4science-matsim-agents`, docs in `material_science/models/matsim-agents/recipes/e3-qe-lux/` (start with `TAKEOVER.md`)
-\n
+
 ## Shared checkouts and running campaigns (agent sessions)
 
 Several agent sessions (Copilot, Claude Code) work in this tree and its worktrees at once.
@@ -62,5 +62,7 @@ Several agent sessions (Copilot, Claude Code) work in this tree and its worktree
 - Never edit, check out or reset a worktree claimed by `driver-*`: a campaign driver runs from it.
 - Work on a new branch in its own worktree (`git worktree add`), push to the PR branch, then fast-forward shared
   checkouts. Never leave uncommitted edits in a shared checkout.
+- Claims are files under `$SESSION_CLAIMS_DIR`, default `<git-common-dir>/session-claims` (shared by every worktree of one clone, never
+  committed); set `SESSION_CLAIMS_DIR` to one directory to share claims across clones.
 - Stop a running campaign with `touch <run-root>/STOP` (no new submissions; pilots finish their shard), never by
   killing jobs one by one. All its Slurm jobs are named `walloy-<campaign-id>-*`.

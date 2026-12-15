@@ -786,6 +786,15 @@ def test_session_claim_expires_and_never_reports_a_missing_claim(tmp_path):
     assert r.returncode == 1 and "driver-2" in r.stderr
 
 
+def test_session_claim_default_dir_is_git_common_dir_not_a_site_path(tmp_path):
+    sh = Path(__file__).resolve().parents[3] / "tools" / "hpc" / "session_claim.sh"
+    text = sh.read_text()
+    assert "DarioDemo" not in text and "--git-common-dir" in text and "SESSION_CLAIMS_DIR" in text
+    for md in ("AGENTS.md", "CLAUDE.md"):
+        body = (sh.parents[2] / md).read_text()
+        assert "\\n\n## Shared checkouts" not in body and "\n\\n\n" not in body, md  # no literal backslash-n line
+
+
 def test_driver_is_single_instance_stoppable_and_records_a_manifest():
     drv = (CAMP / "deployments-lux" / "run-hypotheses-driver.sh").read_text()
     assert 'flock -n 9' in drv and "driver.lock" in drv

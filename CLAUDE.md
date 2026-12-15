@@ -74,7 +74,7 @@ When you fix anything in a model's scripts, do **all** of the following in the s
 - **Cursor**: `.cursor/skills/` — domain conventions (earth science, healthcare, material science, protein folding, physics simulation, run-models, discover, matsim-agents)
 - **Claude Code**: `.claude/commands/` — slash commands for add-model, add-recipe, check-model, list-models, audit-models, init-cluster, run-* for each model, and **`/run-perf-orbit2`** / **`/run-perf-hydragnn`** for perf-analysis + perf-optimizer-loop recipes, **`/run-campaign <name>`** (generic pinned-campaign runner, see `docs/campaign-layering.md`), and **`/run-matsim-e3-qe-lux`** for the matsim-agents E3-QE campaign on Lux
 - **Evals (future):** [`evals/`](evals/) case YAML; graders should import `ai4s_validate`, not LLM-judge the contract.
-\n
+
 ## Shared checkouts and running campaigns (agent sessions)
 
 Several agent sessions (Copilot, Claude Code) work in this tree and its worktrees at once.
@@ -84,5 +84,7 @@ Several agent sessions (Copilot, Claude Code) work in this tree and its worktree
 - Never edit, check out or reset a worktree claimed by `driver-*`: a campaign driver runs from it.
 - Work on a new branch in its own worktree (`git worktree add`), push to the PR branch, then fast-forward shared
   checkouts. Never leave uncommitted edits in a shared checkout.
+- Claims are files under `$SESSION_CLAIMS_DIR`, default `<git-common-dir>/session-claims` (shared by every worktree of one clone, never
+  committed); set `SESSION_CLAIMS_DIR` to one directory to share claims across clones.
 - Stop a running campaign with `touch <run-root>/STOP` (no new submissions; pilots finish their shard), never by
   killing jobs one by one. All its Slurm jobs are named `walloy-<campaign-id>-*`.
