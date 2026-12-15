@@ -392,7 +392,7 @@ def agents_listing(campaign: dict) -> list[dict[str, Any]]:
     """Flat, read-only list of declared (inert) agent hooks: where, name, kind, scope, resolved stage ids, settings keys."""
     stage_ids = [s["id"] for s in campaign.get("stages", [])]
     rows: list[dict[str, Any]] = []
-    places = [("campaign", "campaign", campaign.get("agents") or [])]
+    places = [("campaign", "campaign", campaign.get("agent_monitors") or [])]  # campaign-level `agents:` is the campaign_agents settings object
     places += [(f"stage:{s['id']}", "stage", s.get("agents") or []) for s in campaign.get("stages", [])]
     for where, level, agents in places:
         for a in agents:

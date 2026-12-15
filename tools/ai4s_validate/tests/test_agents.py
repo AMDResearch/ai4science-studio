@@ -43,7 +43,7 @@ class Agents(unittest.TestCase):
         for p in (REAL / "campaigns").glob("*/campaign.yaml"):
             d = yaml.safe_load(p.read_text())
             self.assertFalse([s for s in d["stages"] if "agents" in s], p)  # stage-level hooks stay out of the stage objects (Max edits those)
-            declared[d["name"]] = d.get("agents") or []
+            declared[d["name"]] = d.get("agent_monitors") or []
         self.assertEqual({n for n, a in declared.items() if a}, {"w-alloy-lux"})
         for a in declared["w-alloy-lux"]:
             self.assertEqual((a["kind"], a["authority"], a.get("placement")), ("monitor", "read-only", "login"), a["name"])
@@ -55,7 +55,7 @@ class Agents(unittest.TestCase):
                 {"name": "kconv-watch", "kind": "monitor", "settings": {"poll_seconds": 300, "expect": ["JOB DONE"]}},
                 {"name": "pair-opt", "kind": "optimizer", "scope": "group", "targets": ["dft_1024_scf"]},
             ]
-            d["agents"] = [
+            d["agent_monitors"] = [
                 {"name": "env-guard", "kind": "infra"},
                 {"name": "chain-watch", "kind": "monitor", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]},
             ]
@@ -93,7 +93,7 @@ class Agents(unittest.TestCase):
                 if level == "stage":
                     self.stage(d, "offline_checks")["agents"] = [agent]
                 else:
-                    d["agents"] = [agent]
+                    d["agent_monitors"] = [agent]
 
             return m
 
@@ -121,7 +121,7 @@ class Agents(unittest.TestCase):
     def test_listing_resolves_scopes_and_nothing_else_consumes_it(self) -> None:
         def m(d):
             self.stage(d, "dft_128atom_test")["agents"] = [{"name": "w", "kind": "monitor", "settings": {"b": 1, "a": 2}}]
-            d["agents"] = [{"name": "all", "kind": "infra"}, {"name": "pair", "kind": "optimizer", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]}]
+            d["agent_monitors"] = [{"name": "all", "kind": "infra"}, {"name": "pair", "kind": "optimizer", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]}]
 
         self.codes(m)
         _site, camp = cr.load_layers(self.path, self.tmp)

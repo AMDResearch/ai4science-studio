@@ -246,7 +246,7 @@ class Declared(unittest.TestCase):
         data = yaml.safe_load(self.path.read_text())
         st = next(s for s in data["stages"] if s["id"] == "dft_128atom_test")
         st["agents"] = [{"name": "kconv-watch", "kind": "monitor", "intent": "watch pw.out convergence and GPU utilization", "authority": "read-only"}]
-        data["agents"] = [{"name": "env-guard", "kind": "infra", "intent": "check modules and Lustre before submit", "authority": "read-only"},
+        data["agent_monitors"] = [{"name": "env-guard", "kind": "infra", "intent": "check modules and Lustre before submit", "authority": "read-only"},
                           {"name": "tuner", "kind": "optimize", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"], "placement": "lux_k8s"}]
         self.path.write_text(yaml.safe_dump(data, sort_keys=False))
         return overview.build(self.path, root=self.tmp, now=NOW)

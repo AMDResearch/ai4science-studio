@@ -198,16 +198,22 @@ def _check_dft_plan(dft: dict, site: dict | None, rel: str, result: Result) -> N
             result.add(Finding("error", "campaign-resources", f"{where}: npool {npool} must divide the rank count {ranks} ({nodes} node(s) x {devices} devices x {rpd} ranks/device)", file=rel))
 
 
+def _agents_key(where: str) -> str:
+    """The key that holds the hooks declared at `where`: campaign level is `agent_monitors` (provisional decision 1), a stage's is `agents`."""
+    return "agent_monitors" if where == "campaign" else f"{where}.agents"
+
+
 def _check_agents(data: dict, ids: list[str], rel: str, result: Result) -> None:
-    """Inert `agents:` hooks: ids/targets resolve, scope is consistent with where it is declared, no physics in settings."""
-    places: list[tuple[str, str, list[dict]]] = [("campaign", "campaign", data.get("agents") or [])]
+    """Inert agent hooks (stage-level `agents:`, campaign-level `agent_monitors:`; the campaign-level `agents:` key is Max's campaign_agents
+    settings object): ids/targets resolve, scope is consistent with where it is declared, no physics in settings."""
+    places: list[tuple[str, str, list[dict]]] = [("campaign", "campaign", data.get("agent_monitors") or [])]
     places += [(f"stages.{s['id']}", "stage", s.get("agents") or []) for s in data["stages"]]
     for where, level, agents in places:
         names = [a["name"] for a in agents]
         for dup in sorted({n for n in names if names.count(n) > 1}):
-            result.add(Finding("error", "campaign-agent", f"{where}.agents: duplicate agent name {dup!r}", file=rel))
+            result.add(Finding("error", "campaign-agent", f"{_agents_key(where)}: duplicate agent name {dup!r}", file=rel))
         for a in agents:
-            at = f"{where}.agents[{a['name']}]"
+            at = f"{_agents_key(where)}[{a['name']}]"
             scope = a.get("scope", "stage" if level == "stage" else "campaign")
             targets = a.get("targets")
             if level == "stage" and scope == "campaign":

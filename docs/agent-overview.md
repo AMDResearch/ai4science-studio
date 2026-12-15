@@ -5,7 +5,7 @@ Research and engineering use only. It never submits, cancels or writes to a run 
 
 ## What counts as an agent (v1)
 
-1. **Declared agents**: entries of the `agents:` hook in `campaign.yaml` (see `docs/campaign-layering.md`). Inert: nothing launches them.
+1. **Declared agents**: entries of the stage-level `agents:` hook and the campaign-level `agent_monitors:` hook in `campaign.yaml` (see `docs/campaign-layering.md`). Inert: nothing launches them.
 2. **Stage agents**: one implicit agent per Slurm job of a campaign stage (type `science`). A stage with no job yet shows one
    `not-started` row (or `blocked`, from the stage's `blocked:` field or a false `requires_flag`). Login-mode stages have no Slurm job and no
    row; they appear in the stage graph as `unknown / not tracked`. Claude sessions are not agents here.
