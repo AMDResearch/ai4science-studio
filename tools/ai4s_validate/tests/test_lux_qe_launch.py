@@ -111,8 +111,14 @@ class Npool1024(_Fake):
         self.assertIn("npool=4 ", r.stdout)
         self.assertIn("-npool 4", (self.tmp / "calc" / "pw.out").read_text())
 
+    def test_default_on_16_nodes_is_npool_4(self) -> None:
+        # the owner's 1,024-atom rule (2026-12-08, Max): 16 nodes, 128 ranks, 4 pools of 4 nodes
+        r = self.run_job(SLURM_JOB_NUM_NODES="16")
+        self.assertIn("npool=4 ", r.stdout)
+        self.assertIn("-npool 4", (self.tmp / "calc" / "pw.out").read_text())
+
     def test_other_node_counts_require_explicit_npool(self) -> None:
-        for n in ("1", "4", "16"):
+        for n in ("1", "4", "12"):
             r = self.run_job(SLURM_JOB_NUM_NODES=n)
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertIn("NPOOL must be set explicitly", r.stderr)

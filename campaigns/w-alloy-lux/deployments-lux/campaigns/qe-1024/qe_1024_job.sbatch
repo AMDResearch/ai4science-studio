@@ -8,9 +8,12 @@
 #     --export=ALL,PROJECT_ROOT=<engine>,LUX_DIR=<studio deployments-lux>,CALC_DIR=<calc dir> qe_1024_job.sbatch
 #
 # Env:  PROJECT_ROOT, LUX_DIR, CALC_DIR (dir with the gate-validated pw.in; required)
-#       NPOOL  default = 4 when NODES=8 (the only memory-feasible shape measured: npool 4 x 16 ranks, QE estimate 209.5 GB/rank);
-#              any other node count REQUIRES an explicit NPOOL (error otherwise). npool = ranks needs ~2.6 TB/rank at 1,024 atoms
-#              and npool 8 x 8 ranks 338 GB/rank (no margin); the 3x3x3 mesh has only 14 irreducible k-points, so npool <= 14.
+#       NPOOL  default = 4 when NODES is 16 (the owner's rule for every 1,024-atom pw.x run since 2026-12-08, Max: 128 ranks, one per GPU, 4 pools of
+#              4 nodes; the wrapper takes 16 nodes and npool 4 from the launch-plan row for 1,024 atoms in campaign.yaml resources.dft.workloads) or 8
+#              (npool 4 x 16 ranks, the shape measured at 100/1200 Ry: QE estimate 209.5 GB/rank); any other node count REQUIRES an explicit NPOOL.
+#              NOT one pool per GPU: npool = ranks needs ~2.6 TB/rank at 1,024 atoms and npool 8 x 8 ranks 338 GB/rank (both at 100/1200 Ry, 8 nodes; no
+#              margin); at 180/2160 Ry (about 2.4x the plane waves) one 4-node pool needs about 4.1 TB by estimate, 44% of its HBM. The 3x3x3 mesh has
+#              only 14 irreducible k-points, so npool <= 14. Wall time at 180/2160 on 16 nodes: about 7.7 min per SCF iteration (job 470252, 3 iterations).
 #              Allow ~3.5 TB of wavefunction .save on Lustre at the end of the run.
 #       QE_CHECKPOINT  0 (default, since 2026-12-07): one plain lux_srun_pw launch. Segment restarts have not been tested with this repo's
 #                launch stack on Lux, so they are opt-in.
@@ -48,10 +51,10 @@ grep -Eq '^K_POINTS' "${CALC_DIR}/pw.in" || { echo "pw.in has no K_POINTS card" 
 NODES="${SLURM_JOB_NUM_NODES:-1}"
 # A wrong default here wastes node-hours: npool = min(nodes,8) would need 338 GB/rank at 8 nodes (probe 2026-12-04).
 if [[ -z "${NPOOL:-}" ]]; then
-  if (( NODES == 8 )); then
-    NPOOL=4
+  if (( NODES == 8 || NODES == 16 )); then
+    NPOOL=4   # 16 nodes: the owner's rule (4 pools of 4 nodes); 8 nodes: the shape measured at 100/1200 Ry (16 ranks/pool, est. 209 GB/rank)
   else
-    echo "NPOOL must be set explicitly for NODES=${NODES}: only 8 nodes with NPOOL=4 (16 ranks/pool, est. 209 GB/rank) is a measured memory-feasible shape; see runbook 5b" >&2
+    echo "NPOOL must be set explicitly for NODES=${NODES}: 16 nodes (the owner's rule) or 8 nodes, each with NPOOL=4, are the supported defaults; see runbook 5b" >&2
     exit 2
   fi
 fi

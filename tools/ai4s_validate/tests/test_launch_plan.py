@@ -49,10 +49,11 @@ class LaunchPlan(unittest.TestCase):
         plan = cr.launch_plan(site, camp)
         self.assertEqual(plan["schema"], cr.LAUNCH_PLAN_SCHEMA)
         self.assertEqual(plan["partition"], "batch")
-        row, k4 = plan["workloads"]   # default row + the declared 128-atom k4 row (1 node, npool 8; A7)
+        row, k4, big = plan["workloads"]   # default row + the declared 128-atom k4 row (1 node, npool 8; A7) + the 1,024-atom row (16 nodes, npool 4, 03:00:00; Max's owner rule)
         self.assertIsNone(row["n_atoms"])
         self.assertEqual((row["nodes"], row["ranks"], row["npool"], row["walltime"], row["mem"]), (1, 8, None, None, None))
         self.assertEqual((k4["n_atoms"], k4["n_kpoints"], k4["nodes"], k4["npool"], k4["walltime"]), (128, 4, 1, 8, None))
+        self.assertEqual((big["n_atoms"], big["n_kpoints"], big["nodes"], big["ranks"], big["npool"], big["walltime"]), (1024, None, 16, 128, 4, "03:00:00"))
 
     def test_new_fields_validate_and_ladder_is_keyed_by_workload(self) -> None:
         def m(d):

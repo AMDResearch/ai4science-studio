@@ -28,7 +28,8 @@ class SubmitPlan(unittest.TestCase):
 
     def plan_file(self, *rows: dict) -> str:
         plan = json.loads(json.dumps(self.plan))
-        plan["workloads"] += list(rows)
+        keys = {(r["n_atoms"], r["n_kpoints"]) for r in rows}   # a test row replaces the shipped row of the same size (the 1,024-atom row is shipped)
+        plan["workloads"] = [w for w in plan["workloads"] if (w["n_atoms"], w["n_kpoints"]) not in keys] + list(rows)
         f = self.tmp / "plan.json"
         f.write_text(json.dumps(plan))
         return str(f)
@@ -52,7 +53,7 @@ class SubmitPlan(unittest.TestCase):
         self.assertNotIn(" -p ", k)
         self.assertIn(f"-o {self.tmp}/kc/slurm-logs/%x-%j.out", k)
         q = self.dry("submit-qe-1024-lux.sh")
-        self.assertIn("-N 8 -t 12:00:00", q)
+        self.assertIn("-N 16 -t 03:00:00", q)   # the owner's 1,024-atom rule is the literal fallback too (campaign.yaml resources.dft.workloads has the row)
         self.assertIn(f"-e {self.tmp}/calc/slurm-logs/%x-%j.err", q)
         self.assertNotIn(str(REAL), re.sub(r"LUX_DIR=\S+|\S+\.sbatch", "", k + q))
 
@@ -84,8 +85,8 @@ class SubmitPlan(unittest.TestCase):
         plan = self.plan_file(self.row(n_kpoints=6, nodes=3))
         self.assertIn("-N 1 -t 04:00:00", self.dry("submit-qe-kconv-lux.sh", LAUNCH_PLAN=plan, MESHES="4"))
         self.assertIn("-N 1 -t 04:00:00", self.dry("submit-qe-kconv-lux.sh", LAUNCH_PLAN=plan))   # three meshes: no k-point key
-        # the default row (n_atoms null, nodes 1) must never replace the 8 nodes of the 1,024-atom job
-        self.assertIn("-p batch -N 8 -t 12:00:00", self.dry("submit-qe-1024-lux.sh", LAUNCH_PLAN=plan))
+        # the default row (n_atoms null, nodes 1) must never replace the 16 nodes of the 1,024-atom job
+        self.assertIn("-p batch -N 16 -t 03:00:00", self.dry("submit-qe-1024-lux.sh", LAUNCH_PLAN=plan))
 
     def test_1024_row(self) -> None:
         plan = self.plan_file(self.row(n_atoms=1024, nodes=4, ranks=32, npool=4, walltime="06:00:00"))

@@ -123,6 +123,7 @@
         "outside_envelope": true,
         "script": "campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh",
         "mode": "wrapper",
+        "walltime": "03:00:00",
         "node_hours": 48,
         "blocked": "hand-run only: Max removed the standalone 1,024-atom SCF from the automated plan (881528e); it needs a signed dft_1024_scf approval and an explicit launch of submit-qe-1024-lux.sh"
     },

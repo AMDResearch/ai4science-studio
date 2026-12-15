@@ -1,10 +1,10 @@
 #!/bin/bash
 # Submit (or, by default, only PRINT) one full 1,024-atom SCF job on Lux.
-# usage: [ACCOUNT=<csc709|ven136|lrn130>, default csc709] CALC_DIR=<dir with pw.in> [NODES=8] [WALLTIME=12:00:00] \
+# usage: [ACCOUNT=<csc709|ven136|lrn130>, default csc709] CALC_DIR=<dir with pw.in> [NODES=16] [WALLTIME=03:00:00] \
 #        [QOS=<name>] [PARTITION=<name>] [LOG_DIR=<dir>] [SUBMIT=1] submit-qe-1024-lux.sh
 # NODES, WALLTIME and NPOOL come from the launch plan (LAUNCH_PLAN=<launch-plan.json> or AI4S_PYTHON set; setup/lux-launch-plan.sh)
 # when a workloads row matches (n_atoms = CALC_N_ATOMS, default 1024); an explicit variable always wins; with no plan row the literals
-# below apply (8 nodes, 12:00:00; the job script defaults NPOOL to 4 at 8 nodes). The plan's site partition becomes `-p`
+# below apply (16 nodes, 03:00:00: the owner's 1,024-atom rule; the job script defaults NPOOL to 4 at 8 or 16 nodes). The plan row for 1,024 atoms is in campaign.yaml resources.dft.workloads. The plan's site partition becomes `-p`
 # (PARTITION overrides). Slurm logs go to LOG_DIR (default OUTPUT_DIR/logs, else CALC_DIR/slurm-logs), never into the repo worktree.
 # Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md.
 set -euo pipefail
@@ -23,8 +23,8 @@ CALC_DIR="${CALC_DIR:?set CALC_DIR}"
 # shellcheck disable=SC1091
 source "${LUX_DIR}/setup/lux-launch-plan.sh"
 lux_plan_load "${CALC_N_ATOMS:-1024}"
-NODES="${NODES:-${PLAN_NODES:-8}}"
-WALLTIME="${WALLTIME:-${PLAN_WALLTIME:-12:00:00}}"
+NODES="${NODES:-${PLAN_NODES:-16}}"   # no plan: the owner's rule for 1,024-atom cells (campaign.yaml resources.dft.workloads has the row)
+WALLTIME="${WALLTIME:-${PLAN_WALLTIME:-03:00:00}}"
 PARTITION="${PARTITION:-${PLAN_PARTITION:-}}"
 NPOOL_EXPORT=""   # a plan npool is forwarded only when the node count is the plan's (the job script requires NPOOL off the 8-node shape)
 [[ -n "${NPOOL:-}" || -z "${PLAN_NPOOL}" || "${NODES}" != "${PLAN_NODES}" ]] || NPOOL_EXPORT=",NPOOL=${PLAN_NPOOL}"

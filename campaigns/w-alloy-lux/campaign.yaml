@@ -138,6 +138,7 @@ resources:
     max_concurrent: 8
     workloads:              # launch-plan rows (lookup keys, not physics): the shape submit-qe-kconv-lux.sh uses for a single k4 mesh at 128 atoms
       - {n_atoms: 128, n_kpoints: 4, nodes: 1, npool: 8}   # validated 2026-12-04: 1 node, 8 ranks, npool 8
+      - {n_atoms: 1024, nodes: 16, npool: 4, walltime: "03:00:00"}   # owner rule 2026-12-08 (Max): every 1,024-atom pw.x run is 16 nodes, 128 ranks, 4 pools of 4 nodes; read by submit-qe-1024-lux.sh
   mlip:
     gpus: 7                 # MLIP workers on the driver node (8 GPUs minus 1 for training)
     shares_nodes_with: [dft, train]
@@ -377,7 +378,8 @@ stages:
     outside_envelope: true
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
     mode: wrapper
-    node_hours: 48    # one 16-node, 3 h job (the launch-plan row for 1,024 atoms), from a signed dft_1024_scf approval
+    walltime: "03:00:00"   # forwarded as WALLTIME; the node count (16) and npool (4) come from the launch-plan row for 1,024 atoms (resources.dft.workloads), not from the script
+    node_hours: 48    # one 16-node, 3 h job, from a signed dft_1024_scf approval
     blocked: "hand-run only: Max removed the standalone 1,024-atom SCF from the automated plan (881528e); it needs a signed dft_1024_scf approval and an explicit launch of submit-qe-1024-lux.sh"
   - id: defect_migration
     kind: task
