@@ -6,6 +6,13 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 mkdir -p "${OUTPUT_DIR}/logs" "${OUTPUT_DIR}/finite-temperature"
+if [[ -n "${PHASE_FREE_ENERGY_EVIDENCE:-}" ]]; then
+	"${MATSIM_PY}" "${STAGE_DIR}/phase_free_energy.py" --evidence "${PHASE_FREE_ENERGY_EVIDENCE}" \
+		--out "${OUTPUT_DIR}/finite-temperature/bundle.json" \
+		--report "${OUTPUT_DIR}/finite-temperature/report.json" \
+		2>&1 | tee "${OUTPUT_DIR}/logs/phase-free-energy.log"
+	exit 0
+fi
 # The host_properties PLAN creates host/<el>.yaml and host/ itself, so a directory test passes with no results. The real inputs are
 # the RUN results host/<el>/equilibrium.json (+ phonons.json) or the alloy stage's alloy/out/alloy.json (assemble_ft_bundle.py).
 if ! compgen -G "${OUTPUT_DIR}/host/*/equilibrium.json" >/dev/null && [[ ! -f "${OUTPUT_DIR}/alloy/out/alloy.json" ]]; then

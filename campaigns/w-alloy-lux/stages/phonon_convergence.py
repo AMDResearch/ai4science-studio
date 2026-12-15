@@ -97,6 +97,9 @@ def study(specification, model_path, out):
     selected_phonons = Phonons(atoms, atoms.calc, supercell=selected_size,
         delta=selected["displacement_A"], name=str(out / f"{'x'.join(map(str, selected_size))}-d{selected['displacement_A']}"))
     selected_phonons.read(acoustic=True)
+    hessian_path = out / "harmonic-hessian.npz"
+    hessian = np.asarray(selected_phonons.C_N).sum(axis=0)
+    np.savez(hessian_path, hessian_eV_A2=hessian)
     mesh = selected["mesh"]
     coordinates = (np.arange(mesh) + 0.5) / mesh
     coordinates -= np.round(coordinates)
@@ -108,6 +111,10 @@ def study(specification, model_path, out):
               "model": model_hash(config), "structure_sha256": hashlib.sha256(Path(specification["structure"]).read_bytes()).hexdigest(),
               "specification": specification, "max_residual_force_eV_A": max_force,
               "static_energy_eV_atom": static_energy,
+              "volume_A3_per_atom": float(atoms.get_volume()) / len(atoms),
+              "harmonic_reference": {"hessian": str(hessian_path.resolve()),
+                                     "hessian_sha256": hashlib.sha256(hessian_path.read_bytes()).hexdigest(),
+                                     "units": "eV/A2", "scope": "Gamma Hessian of the supplied reference cell"},
               "thermodynamic_spectrum": {"frequencies_hz": spectrum.tolist(),
                                          "normalization_atoms": len(atoms) * len(grid)},
               "rows": rows, "failures": failures,

@@ -1,0 +1,26 @@
+{
+  "elements": ["W", "Ta", "Cr", "V", "Hf", "Mo"],
+  "unary": ["bcc", "fcc", "hcp"],
+  "binary": ["laves_c14", "laves_c15", "a15", "sigma"],
+  "pairs": [["W", "Ta"], ["W", "Cr"], ["W", "V"], ["W", "Hf"], ["W", "Mo"]],
+  "cells": 4,
+  "lattice_parameter_A": 3.18,
+  "seeds": [7, 17, 27],
+  "relax_steps": 1000,
+  "alloys": [
+    {"name": "baseline", "composition": {"W": 0.625, "Ta": 0.125, "Cr": 0.0625, "V": 0.09375, "Hf": 0.03125, "Mo": 0.0625}},
+    {"name": "W-rich", "composition": {"W": 0.6875, "Ta": 0.09375, "Cr": 0.0625, "V": 0.0625, "Hf": 0.03125, "Mo": 0.0625}}
+  ],
+  "magnetic_states": [
+    {"name": "nm", "pattern": "nonmagnetic", "moments_muB": {"W": 0, "Ta": 0, "Cr": 0, "V": 0, "Hf": 0, "Mo": 0}}
+  ],
+  "phonons": {
+    "supercells": [[1, 1, 1], [2, 2, 2]],
+    "meshes": [4, 6],
+    "displacements_A": [0.005, 0.01, 0.02],
+    "temperatures_K": [300, 600, 1000, 1500, 2000],
+    "free_energy_tolerance_eV_atom": 0.001,
+    "frequency_tolerance_THz": 0.1
+  },
+  "scope": "Candidate sampling plan, not an SQS, magnetic ensemble or complete phase set. Lattice parameter is an initial guess. Add branch compositions, relaxed SRO/MC structures, other binary pairs and magnetic states using sourced moments. Nonmagnetic Cr alone is not a thermodynamic reference. Run preparation without --relax for planning; --relax performs model evaluations."
+}

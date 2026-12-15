@@ -38,6 +38,90 @@ def _stages():
     return {s["id"]: s for s in yaml.safe_load((CAMP / "campaign.yaml").read_text())["stages"]}
 
 
+def _phase_study_module(name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, CAMP / "stages" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _complete_phase_evidence():
+    source = {"converged": True, "source": "synthetic-regression", "model_sha256": "test-model",
+              "structure_sha256": "structure", "temperature_K": 300}
+    electronic = {**source, "energy_reference": "test-reference", "definition": "F_el(T)-F_el(0)",
+                  "delta_free_energy_eV_atom": -0.01, "uncertainty_eV_atom": 0.001}
+    integration = {**source, "volume_A3_per_atom": 16, "ensemble": "NVT", "reference": "classical_harmonic", "units": "eV/atom",
+                   "quadrature_converged": True, "uncertainty_eV_atom": 0.001,
+                   "points": [{**source, "lambda": coordinate, "mean_delta_U_eV_atom": 2 * coordinate,
+                               "effective_samples": 100, "standard_error_eV_atom": 0.001}
+                              for coordinate in (0, 0.5, 1)]}
+    sample = {**source, "magnetic_state": "nonmagnetic", "volume_A3_per_atom": 16,
+              "reference_kind": "stable_harmonic", "electronic": electronic, "anharmonic": integration,
+              "phonons": {**source, "dynamically_stable": True, "numerically_converged": True,
+                          "quantum_free_energy_eV_atom": -0.1}}
+    phase = {"phase_id": "W-bcc", "formula": "W2", "n_atoms": 2, "model_sha256": "test-model",
+             "energy_reference": "test-reference", "volume_A3_per_atom": 16,
+             "ensemble_complete": True, "ensemble_basis": "synthetic one-state ensemble",
+             "configurations": [{"relaxed": True, "structure_sha256": "structure", "degeneracy": 1,
+                                 "magnetic_ensemble_complete": True, "magnetic_states": [{
+                                     "magnetic_state": "nonmagnetic", "degeneracy": 1,
+                                     "static_energy_eV_atom": -8, "temperatures": [sample]}]}]}
+    return {"temperatures_K": [300], "target_formula": "W", "model_sha256": "test-model",
+            "energy_reference": "test-reference", "phases": [phase]}
+
+
+def test_complete_phase_free_energy_includes_all_contributions():
+    import math
+    module = _phase_study_module("phase_free_energy")
+    plan = _complete_phase_evidence()
+    bundle = module.assemble(plan)
+    assert math.isclose(bundle["entries"][0]["configurational_free_energy_eV_per_atom"], -7.11)
+    entropy = module.partition([{"free_energy_eV_atom": 1, "degeneracy": 2}], 300, 2)
+    assert math.isclose(entropy, 1 - module.KB * 300 * math.log(2) / 2)
+
+
+def test_phase_free_energy_refuses_missing_and_mismatched_terms():
+    module = _phase_study_module("phase_free_energy")
+    for mutation in ("model", "electronic", "magnetic", "quadrature", "temperature"):
+        plan = _complete_phase_evidence()
+        phase = plan["phases"][0]
+        configuration = phase["configurations"][0]
+        sample = configuration["magnetic_states"][0]["temperatures"][0]
+        if mutation == "model":
+            phase["model_sha256"] = "other"
+        elif mutation == "electronic":
+            sample["electronic"]["converged"] = False
+        elif mutation == "magnetic":
+            configuration["magnetic_ensemble_complete"] = False
+        elif mutation == "quadrature":
+            sample["anharmonic"]["quadrature_converged"] = False
+        else:
+            sample["temperature_K"] = 600
+        try:
+            module.assemble(plan)
+        except ValueError:
+            continue
+        raise AssertionError(f"incomplete {mutation} evidence was accepted")
+
+
+def test_electronic_free_energy_constant_dos_sommerfeld_limit():
+    import math
+    import numpy as np
+    module = _phase_study_module("electronic_free_energy")
+    energies = np.linspace(-10, 10, 20001)
+    result = module.correction(energies, np.full(len(energies), 2), 20, 1000, 1)
+    expected = -math.pi ** 2 / 6 * 2 * (module.KB * 1000) ** 2
+    assert abs(result["delta_free_energy_eV_atom"] - expected) < 1e-5
+    assert abs(result["chemical_potential_eV"]) < 1e-8
+
+
+def test_anharmonic_block_statistics_and_effective_samples():
+    module = _phase_study_module("anharmonic_integration")
+    assert module.block_statistics([2.0] * 64, 8) == (2.0, 0.0)
+    assert module.effective_samples([2.0] * 64) == 64
+
+
 def test_qualification_reserves_full_walltime_and_disallows_production_tolerance_override():
     for name in ("mlip_qualification", "pooled_qualification"):
         stage = _stages()[name]
