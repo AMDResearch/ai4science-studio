@@ -1,4 +1,4 @@
-NOTE (merge of Max's tip 9e165ff, 2026-12-07): Max's superseded pointer; the former long guide described a RUN_MODE switch and `resume stage`, neither of which exists. In this branch dft_1024_scf is deferred/blocked (not a prerequisite).
+NOTE (merge of Max's tip 9e165ff, 2026-12-07): Max's superseded pointer; the former long guide described a RUN_MODE switch and `resume stage`, neither of which exists. In this branch the 1,024-atom SCF is hand-run (submit-qe-1024-lux.sh), not a campaign stage, and not a prerequisite.
 
 W-ALLOY-LUX CAMPAIGN: ACTIVATION
 

@@ -105,26 +105,27 @@ class LauncherAccount(unittest.TestCase):
         self.assertIn("account: lrn130 [env $ACCOUNT]", r.stdout)
 
     def test_wrapper_stage_forwards_nodes_and_walltime(self) -> None:
-        r = self.run_launcher(("--stage", "dft_128atom_test", "--nodes", "6", "--time", "01:00:00"))
+        r = self.run_launcher(("--stage", "active_learning", "--nodes", "6", "--time", "01:00:00"))
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=6 WALLTIME=01:00:00 \S*submit-qe-kconv-lux\.sh")
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=6 WALLTIME=01:00:00 \S*active_learning_fanout\.sh")
 
-    def test_wrapper_stage_forwards_campaign_walltime_but_not_nodes(self) -> None:
-        # The campaign allocation_nodes (8) is NOT the shape of a wrapper stage: the launch-plan workloads row (128 atoms x 4 k-points
-        # = 1 node) must apply, so NODES is not forwarded. The campaign-derived stage WALLTIME (02:00:00) is forwarded as before.
-        r = self.run_launcher(("--stage", "dft_128atom_test"))
+    def test_wrapper_stage_forwards_no_nodes_from_the_campaign(self) -> None:
+        # The campaign allocation_nodes (8) is NOT the shape of a wrapper stage: a launch-plan workloads row (e.g. 128 atoms x 4 k-points
+        # = 1 node) must apply, so NODES is not forwarded. (The stage's own walltime used to be forwarded here for dft_128atom_test, removed
+        # 2026-12-15; active_learning declares none, so no WALLTIME is forwarded either.)
+        r = self.run_launcher(("--stage", "active_learning"))
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" WALLTIME=02:00:00 \S*submit-qe-kconv-lux\.sh")
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" \S*active_learning_fanout\.sh")
         self.assertNotIn("NODES=", r.stdout.split("wrapper command", 1)[1])
 
     def test_wrapper_stage_forwards_an_exported_nodes_value(self) -> None:
-        r = self.run_launcher(("--stage", "dft_128atom_test"), NODES="3")
+        r = self.run_launcher(("--stage", "active_learning"), NODES="3")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=3 WALLTIME=02:00:00 \S*submit-qe-kconv-lux\.sh")
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=3 \S*active_learning_fanout\.sh")
 
     def test_wrapper_stage_cli_nodes_wins_over_exported(self) -> None:
-        r = self.run_launcher(("--stage", "dft_128atom_test", "--nodes", "2"), NODES="3")
-        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=2 WALLTIME=02:00:00 \S*submit-qe-kconv-lux\.sh")
+        r = self.run_launcher(("--stage", "active_learning", "--nodes", "2"), NODES="3")
+        self.assertRegex(r.stdout, r"ACCOUNT=\"csc709\" NODES=2 \S*active_learning_fanout\.sh")
 
     def test_unlisted_account_rejected(self) -> None:
         r = self.run_launcher(ACCOUNT="lrn999")

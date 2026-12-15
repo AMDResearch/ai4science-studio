@@ -7,7 +7,8 @@
 # below apply (16 nodes, 03:00:00: the owner's 1,024-atom rule; the job script defaults NPOOL to 4 at 8 or 16 nodes). The plan row for 1,024 atoms is in campaign.yaml resources.dft.workloads. The plan's site partition becomes `-p`
 # (PARTITION overrides). Slurm logs go to LOG_DIR (default OUTPUT_DIR/logs, else CALC_DIR/slurm-logs), never into the repo worktree.
 # Requires an approved node-hour budget; see material_science/models/matsim-agents/recipes/w-alloy-lux/runbook.md. With SUBMIT=1 also set
-#   OUTPUT_DIR=<run dir> BUDGET_NODE_HOURS=<amount in the signed dft_1024_scf approval> (or BUDGET_RESERVED=1 when already reserved).
+#   OUTPUT_DIR=<run dir> BUDGET_NODE_HOURS=<amount in the signed dft_1024_scf approval> [BUDGET_SCOPE=dft_1024_scf] (or BUDGET_RESERVED=1 when already reserved).
+# dft_1024_scf is an approval scope name only; it is not a campaign stage (removed as in Max's tree, 881528e).
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LUX_DIR="$(CDPATH= cd -P -- "${SCRIPT_DIR}/.." && pwd -P)"   # Studio: campaigns/w-alloy-lux/deployments-lux
@@ -54,14 +55,16 @@ CMD=(sbatch --parsable -A "${ACCOUNT}" "${QOS_ARGS[@]}" "${PART_ARGS[@]}" -N "${
      "${LUX_DIR}/campaigns/qe-1024/qe_1024_job.sbatch")
 if [[ "${SUBMIT:-0}" == "1" ]]; then
   # Budget (two authorities, both active): Max's campaign_agents ledger reserves the node-hours of the signed approvals/dft_1024_scf.yaml
-  # (BUDGET_NODE_HOURS, OUTPUT_DIR = the run directory that holds agents/); Studio's node_hour_cap (AI4S_NODE_HOUR_CAP) is a hard stop inside that same
+  # (BUDGET_NODE_HOURS; scope name BUDGET_SCOPE, default dft_1024_scf; OUTPUT_DIR = the run directory that holds agents/); Studio's node_hour_cap (AI4S_NODE_HOUR_CAP) is a hard stop inside that same
   # reservation, so the stricter of the two refuses. BUDGET_RESERVED=1 skips it (the caller has already reserved).
   if [[ "${BUDGET_RESERVED:-0}" != 1 ]]; then
     BUDGET_NODE_HOURS="${BUDGET_NODE_HOURS:?set BUDGET_NODE_HOURS to the amount in the signed dft_1024_scf approval}"
     : "${OUTPUT_DIR:?set OUTPUT_DIR to the campaign run directory (the budget ledger lives in OUTPUT_DIR/agents)}"
+    # The approval scope is an explicit name (approvals/<scope>.yaml), not a campaign stage: dft_1024_scf is no longer a stage (user decision 2026-12-15).
+    BUDGET_SCOPE="${BUDGET_SCOPE:-dft_1024_scf}"
     PYTHONPATH="${LUX_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY:-${AI4S_PYTHON:-python3}}" -m campaign_agents reserve \
-      "${CAMPAIGN_YAML:-${LUX_DIR}/../campaign.yaml}" --output-dir "${OUTPUT_DIR}" --scope dft_1024_scf --outside-envelope \
-      --job "dft_1024_scf-${CALC_DIR##*/}" --node-hours "${BUDGET_NODE_HOURS}" \
+      "${CAMPAIGN_YAML:-${LUX_DIR}/../campaign.yaml}" --output-dir "${OUTPUT_DIR}" --scope "${BUDGET_SCOPE}" --outside-envelope \
+      --job "${BUDGET_SCOPE}-${CALC_DIR##*/}" --node-hours "${BUDGET_NODE_HOURS}" \
       || { echo "refusing --submit: budget reservation failed (approval, ledger or Studio node_hour_cap)" >&2; exit 6; }
   fi
   mkdir -p "${LOG_DIR}"   # sbatch does not create the -o/-e directory

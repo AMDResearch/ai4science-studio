@@ -39,7 +39,7 @@ nothing rewrites a generated `pw.in`.
 | `generate_inputs` | ran, pass (2026-12-04, at 100/1200 Ry; regenerate at the pin for 180/2160 Ry, conv_thr 1e-9 and the engine-owned SCF profile) | 18 entries PREPARED, pw.in sanity (nat, cutoffs, K_POINTS 3 3 3, UPFs present) |
 | `radiation_inputs` | SPECTRA-PKA and OpenMC built by the engine's Lux builders (#116/#117; gfortran 14.4.0 is at `/sw/lux/gcc/14.4.0/bin`, not on PATH); no LAMMPS/EAM demo files on Lux; unit tests pass (SPECTRA-PKA 115, OpenMC 24 + 4 skipped) |
 | `higher_level_dry_runs` | ran, pass | hierarchy coverage dry (cantor example), `resources plan/validate`, `properties plan`, AL `init-campaign`; AL `validate-config` needs a pw.x launcher, `active-learning run` not run (live) |
-| `dft_1024_scf`, `defect_migration`, `active_learning` | enabled (DFT), not run | `dft.enabled: true` by user decision 2026-12-04 (was off; multi-rank pw.x slowness of 2026-12-03 not re-tested on the new QE build); 1,024-atom SCF and later stages need approval |
+| `defect_migration`, `active_learning` (the 1,024-atom SCF is hand-run, not a stage) | enabled (DFT), not run | `dft.enabled: true` by user decision 2026-12-04 (was off; multi-rank pw.x slowness of 2026-12-03 not re-tested on the new QE build); 1,024-atom SCF and later stages need approval |
 | LLM proxy one-token test | ran, pass | muse-spark answered 1 token (key length only); the proxy at :18181 listed muse-spark only, `ml4` was not listed; no W-alloy stage uses an LLM |
 
 The full engine suite had 36 environment failures (torch/wheel missing, one realpath mismatch) unrelated to these stages.
@@ -102,7 +102,7 @@ The pin was moved on 2026-12-08 to the interim fork commit `966ea41b` (`ashwinma
   dropped, with the kconv launcher, job script and prepare mode. The 1,024 job default is now 8 nodes, 2 pools of 4 nodes.
 - 2026-12-08 (owner): 1,024-atom `pw.x` runs, pristine or defected, use 16 nodes (128 GPU ranks, 4 pools of 4 nodes);
   replaces the 8-node default. Basis: 4/8/16-node runs of a 1,024-atom W-alloy SCF (engine docs/quantum-espresso-lux.md).
-- 2026-12-08 (Studio, this branch): the 1,024-atom QE inputs come only from `matsim-agents dft prepare campaign` on the engine's own file plus the site overlay; the deployment copies `config/campaign-lux.yaml` and `config/application-lux.yaml` are deleted. The k-point test launcher (`submit-qe-kconv-lux.sh`, `prepare-walloy-lux.sh kconv`) is kept for hand-run tests although `dft_128atom_test` is no longer a campaign stage.
+- 2026-12-08 (Studio, this branch): the 1,024-atom QE inputs come only from `matsim-agents dft prepare campaign` on the engine's own file plus the site overlay; the deployment copies `config/campaign-lux.yaml` and `config/application-lux.yaml` are deleted. The k-point test launcher (`submit-qe-kconv-lux.sh`, `prepare-walloy-lux.sh kconv`) is kept for hand-run tests although `dft_128atom_test` is no longer a campaign stage (stages `dft_128atom_test` and `dft_1024_scf` removed 2026-12-15 on the user's decision, following Max; the launchers read the launch-plan row by workload size).
 - 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
   non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
 

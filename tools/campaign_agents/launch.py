@@ -12,7 +12,6 @@ REPO = Path(__file__).resolve().parents[2]
 LAUNCHER = REPO / "tools" / "hpc" / "campaign_launch.sh"
 # Environment flag that turns each stage script from plan into execute (stage scripts default to plan).
 EXECUTE_FLAGS = {
-    "dft_1024_scf": {},  # wrapper stage: the launcher adds SUBMIT=1 with --submit
     "finetune": {"BUILD": "1", "SUBMIT_TRAINING": "1"},
     "finetune_ensemble": {"BUILD": "1", "SUBMIT_TRAINING": "1"},
     "branch_update": {"BUILD": "1", "SUBMIT_TRAINING": "1"},

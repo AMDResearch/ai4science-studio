@@ -10,7 +10,7 @@
 # fine-tune stages, and there is no `resume stage` command in this repo.
 #
 # How each costly stage is launched (all default to plan or print-only; see the stage header):
-#   dft_1024_scf (8)      deployments-lux/launchers/submit-qe-1024-lux.sh   (prints; SUBMIT=1 submits)
+#   1,024-atom SCF (hand-run; no longer a stage)  deployments-lux/launchers/submit-qe-1024-lux.sh   (prints; SUBMIT=1 submits)
 #   defect_migration (9)  stages/defect_migration.sh
 #   active_learning (10)  stages/active_learning.sh                         (AL_* variables per run)
 #   finetune (11)         stages/finetune.sh                                (BUILD=1 builds the set;
@@ -36,12 +36,12 @@ transmutation_timeline:
 # Reference only: nothing reads the blocks below. Costs come from the campaign runbook; see the approval docs.
 stage_notes:
 
-  dft_1024_scf:                          # stage 8, needs approval
+  dft_1024_scf:                          # hand-run (not a campaign stage since 2026-12-15); approval scope name; needs approval
     settings: "180/2160 Ry, k 3x3x3, mv degauss 0.010 Ry, conv_thr 1e-9, hard-metal-conservative (beta 0.1, ndim 12)"
     cost: "16 nodes / 128 GPU ranks (owner 2026-12-08). 5a probe up to 32 node-hours (2 h); one 1,024-atom SCF 240-1,800 node-hours (15-113 h wall; 1-day partition limit, so chained jobs by checkpoint exit 75). Table: docs/APPROVAL_DECISIONS_REQUIRED.md Decision 1"
     status: "5a probe submitted 2026-12-07: job 467354 FAILED at start (no pw.x), job 467391 TIMEOUT at 2 h on 8 nodes before SCF iteration 1 (~16 node-hours, 5a allowance spent). New 5a probe approved 2026-12-08 (up to 32 node-hours): job 470277, 16 nodes, 2 h, lrn130, engine build 2a3c7844, submitted 2026-12-08 17:06; 5b not submitted"
 
-  defect_migration:                      # stage 9, needs approval; depends on dft_1024_scf
+  defect_migration:                      # stage 9, needs approval
     cost: "stage script prepares inputs only (CPU); NEB energies are dispatched separately after approval, 10^3-10^5 node-hours, very low confidence (runbook)"
     status: "not started"
 

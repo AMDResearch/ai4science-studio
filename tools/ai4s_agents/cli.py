@@ -44,7 +44,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--wide", action="store_true", help="do not truncate the intent column")
     p.add_argument("--html", type=Path, metavar="OUT", help="also write a self-contained HTML report (inline CSS/SVG/JS, no network) here")
     p.add_argument("--sample-from", type=Path, metavar="DIR", help="with --html: add a clearly labelled SAMPLE section built from a fixture dir "
-                   "(squeue.txt, sacct.txt, now.txt, run/; UTC times), e.g. tools/ai4s_validate/tests/fixtures/agents")
+                   "(squeue.txt, sacct.txt, now.txt, run/, optional job-map.txt of NAME=STAGE lines; UTC times), e.g. tools/ai4s_validate/tests/fixtures/agents")
     out = p.add_mutually_exclusive_group()
     out.add_argument("--json", action="store_true", help="print the whole overview as JSON")
     out.add_argument("--jsonl", action="store_true", help="print the (filtered) rows as agents.jsonl lines")
@@ -85,7 +85,10 @@ def main(argv: list[str] | None = None) -> int:
             fx = a.sample_from
             snow = datetime.strptime((fx / "now.txt").read_text().strip(), overview.UTC_FMT).replace(tzinfo=_tz.utc)
             sjobs = slurm.merge_jobs(slurm.parse_squeue((fx / "squeue.txt").read_text(), _tz.utc), slurm.parse_sacct((fx / "sacct.txt").read_text(), _tz.utc))
-            sample = overview.build(a.campaign, jobs=sjobs, run_dir=fx / "run", now=snow, node_cap=100.0, sample_label=f"SAMPLE fixtures: {fx.name}")
+            sjm = dict(job_map)
+            if (fx / "job-map.txt").is_file():  # fixture job names -> stages of the campaign, one NAME=STAGE per line
+                sjm.update(kv.strip().split("=", 1) for kv in (fx / "job-map.txt").read_text().splitlines() if "=" in kv)
+            sample = overview.build(a.campaign, jobs=sjobs, run_dir=fx / "run", now=snow, node_cap=100.0, job_map=sjm, sample_label=f"SAMPLE fixtures: {fx.name}")
         a.html.write_text(htmlview.render(ov, now, sample, "Sample section node-hour cap is invented (100)." if sample else None, snow), encoding="utf-8")
     rows = overview.apply_filters(ov["rows"], a.types, a.wheres, a.states, a.stages)
     if a.json:

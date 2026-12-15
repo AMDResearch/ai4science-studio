@@ -228,7 +228,7 @@ Mapping:
 - AI4S Studio answers with the existing `resources:` block (nodes, devices, `nodes_per_job`, `ranks_per_device`, `threads_per_rank`, `max_concurrent`) plus a sidecar `launch-plan.json` (AI4S Studio owned) that carries what the engine does not model:
 
 ```json
-{ "schema": "ai4s-launch/1", "stage": "dft_128atom_test", "site": "lux", "partition": "batch",
+{ "schema": "ai4s-launch/1", "stage": "active_learning", "site": "lux", "partition": "batch",
   "nodes": 3, "ranks_per_node": 8, "threads_per_rank": 1, "npool": 24,
   "walltime": "02:00:00", "mem": "0", "env_profile": "lux-qe-gpu",
   "budget": {"node_hours_cap": 4.0}, "decided_by": "infra-agent|human", "evidence": ["<run-record paths>"] }

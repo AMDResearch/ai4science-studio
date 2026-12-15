@@ -76,11 +76,11 @@ class KconvJob(unittest.TestCase):
                          [f"wrapper usermode --configfile {k2}/telemetry/777/omnistat.config --start --interval 1 --pushinterval 1.0000"])
 
     def test_events_markers_and_order_with_omnistat(self) -> None:
-        r, k = self.run_job("omni", AI4S_TELEMETRY="omnistat", AI4S_STAGE_ID="dft_128atom_test")
+        r, k = self.run_job("omni", AI4S_TELEMETRY="omnistat", AI4S_STAGE_ID="kconv")
         self.assertEqual(r.returncode, 0, r.stderr)
         ev = [json.loads(line) for line in (k / "telemetry" / "777" / "events.jsonl").read_text().splitlines()]
         self.assertEqual([(e["event"], e.get("phase")) for e in ev], [("start", None), ("mark", "start"), ("mark", "end"), ("verify", None), ("end", None)])
-        self.assertEqual((ev[0]["stage_id"], ev[0]["source"], ev[0]["slurm_jobid"], ev[0]["interval_s"]), ("dft_128atom_test", "omnistat", "777", 10))
+        self.assertEqual((ev[0]["stage_id"], ev[0]["source"], ev[0]["slurm_jobid"], ev[0]["interval_s"]), ("kconv", "omnistat", "777", 10))
         self.assertEqual((ev[1]["step"], ev[1]["npool"], ev[2]["rc"]), ("kconv_k4", "8", "134"))
         self.assertTrue((k / "telemetry" / "777" / "heartbeat.jsonl").exists())
         calls = [c for c in self.log.read_text().splitlines() if c.startswith("wrapper usermode")]

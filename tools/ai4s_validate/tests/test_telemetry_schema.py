@@ -67,14 +67,14 @@ class Telemetry(unittest.TestCase):
 
     # --- schema
     def test_opt_out_requires_a_reason(self) -> None:
-        sid = "dft_128atom_test"
+        sid = "defect_migration"
         self.assertIn("campaign-schema", self.codes(lambda d: self.stage(d, sid).update(telemetry={"omnistat": False})))
         self.assertIn("campaign-schema", self.codes(lambda d: self.stage(d, sid).update(telemetry={"omnistat": False, "reason": ""})))
         self.assertEqual(self.codes(lambda d: self.stage(d, sid).update(telemetry={"omnistat": False, "reason": "login-node python, 2 s"})), set())
         self.assertEqual(self.codes(lambda d: self.stage(d, sid).update(telemetry={"omnistat": True, "interval_s": 1})), set())
 
     def test_unknown_keys_and_values_are_rejected(self) -> None:
-        sid = "dft_128atom_test"
+        sid = "defect_migration"
         self.assertIn("campaign-schema", self.codes(lambda d: self.stage(d, sid).update(telemetry={"omnistat": True, "port": 1})))
         self.assertIn("campaign-schema", self.codes(lambda d: d.update(telemetry={"default": "prometheus"})))
         self.assertIn("campaign-schema", self.codes(lambda d: d.update(telemetry={"default": "none", "account": "ven136"})))
@@ -91,12 +91,12 @@ class Telemetry(unittest.TestCase):
     def test_resolution_order(self) -> None:
         def m(d):
             d["telemetry"] = {"default": "omnistat", "interval_s": 5}
-            self.stage(d, "dft_128atom_test")["telemetry"] = {"omnistat": False, "reason": "smoke without Omnistat"}
-            self.stage(d, "dft_1024_scf")["telemetry"] = {"omnistat": True, "interval_s": 1}
+            self.stage(d, "defect_migration")["telemetry"] = {"omnistat": False, "reason": "smoke without Omnistat"}
+            self.stage(d, "active_learning")["telemetry"] = {"omnistat": True, "interval_s": 1}
         rows = self.rows(m)
-        self.assertEqual((rows["dft_128atom_test"]["requested"], rows["dft_128atom_test"]["effective"], rows["dft_128atom_test"]["source"], rows["dft_128atom_test"]["reason"]),
+        self.assertEqual((rows["defect_migration"]["requested"], rows["defect_migration"]["effective"], rows["defect_migration"]["source"], rows["defect_migration"]["reason"]),
                          ("none", "none", "stage", "smoke without Omnistat"))
-        self.assertEqual((rows["dft_1024_scf"]["effective"], rows["dft_1024_scf"]["source"], rows["dft_1024_scf"]["interval_s"]), ("omnistat", "stage", 1))
+        self.assertEqual((rows["active_learning"]["effective"], rows["active_learning"]["source"], rows["active_learning"]["interval_s"]), ("omnistat", "stage", 1))
         other = next(r for r in rows.values() if r["source"] == "campaign" and r["placement"] == "lux_compute")
         self.assertEqual((other["effective"], other["interval_s"]), ("omnistat", 5))
 

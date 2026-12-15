@@ -35,7 +35,7 @@ AGENT_EVENT = Draft202012Validator(json.loads((REAL / "schemas/agents-event.sche
 
 
 def ev(kind: str, ts: float = 1.0, source: str = "workflow", **data: object) -> dict:
-    return {"campaign": "c1", "ts": ts, "source": source, "kind": kind, "job": "900002", "stage": "dft_128atom_test", "data": data}
+    return {"campaign": "c1", "ts": ts, "source": source, "kind": kind, "job": "900002", "stage": "defect_migration", "data": data}
 
 
 # What an engine run with MATSIM_MONITOR_URL set posts (matsim-agents docs/campaign-monitor.md).
@@ -139,8 +139,8 @@ class RunDirTests(Tmp):
         for line in lines:
             self.assertEqual([x.message for x in AGENT_EVENT.iter_errors(line)], [], line["agent_id"])
         latest = runs.latest_events(lines)
-        self.assertEqual(sorted(latest), ["campaign-monitor@dft_128atom_test", "planner@dft_128atom_test"])
-        planner = latest["planner@dft_128atom_test"]
+        self.assertEqual(sorted(latest), ["campaign-monitor@defect_migration", "planner@defect_migration"])
+        planner = latest["planner@defect_migration"]
         self.assertEqual((planner["type"], planner["state"], planner["placement"]["slurm_jobid"]), ("science", "done", "900002"))
         self.assertEqual(planner["end"], "1970-01-01T00:00:16Z")
 
@@ -165,7 +165,7 @@ class RunDirTests(Tmp):
             self.assertEqual([x.message for x in AGENT_EVENT.iter_errors(line)], [], line["agent_id"])
             self.assertEqual(line["origin"], "observed", line["agent_id"])
         got = {a: (e["placement"]["where"], e["placement"].get("host")) for a, e in runs.latest_events(lines).items()}
-        st = "@dft_128atom_test"
+        st = "@defect_migration"
         self.assertEqual(got, {"campaign-monitor" + st: ("login", "login1"), "scheduler" + st: ("lux_compute", None),
                                "infra/lux042" + st: ("lux_compute", "lux042"), "by-hand" + st: ("login", None), "pinned" + st: ("lux_k8s", None)})
 
@@ -194,9 +194,9 @@ class RunDirTests(Tmp):
         self.assertEqual(rows["dft-watch"]["origin"], "declared")
         self.assertEqual(rows["dft-watch"]["state"], "running")
         self.assertEqual(rows["node-hour-watch"]["origin"], "declared")
-        self.assertEqual({rows[a]["origin"] for a in ("planner@dft_128atom_test", "campaign-monitor@dft_128atom_test")}, {"observed"})
-        self.assertEqual(rows["planner@dft_128atom_test"]["placement"]["where"], "lux_compute")
-        self.assertEqual(rows["campaign-monitor@dft_128atom_test"]["placement"]["where"], "login")
+        self.assertEqual({rows[a]["origin"] for a in ("planner@defect_migration", "campaign-monitor@defect_migration")}, {"observed"})
+        self.assertEqual(rows["planner@defect_migration"]["placement"]["where"], "lux_compute")
+        self.assertEqual(rows["campaign-monitor@defect_migration"]["placement"]["where"], "login")
         self.assertEqual(overview.summarize(ov["rows"])["total"]["agents"], len(ov["rows"]))
         # observed agents never enter the node-hour burn
         base = overview.build(CAMPAIGN, jobs=[], run_dir=FIX / "run", now=NOW)
@@ -226,14 +226,14 @@ class RunDirTests(Tmp):
         (event,) = store.after("c1", 0)
         self.assertEqual([x.message for x in EVENT.iter_errors(event)], [])
         stages = {s["id"]: s for s in event["data"]["stages"]}
-        self.assertEqual(stages["dft_128atom_test"]["outcomes"], {"n": 1, "converged": 1})
+        self.assertEqual(stages["defect_migration"]["outcomes"], {"n": 1, "converged": 1})
         self.assertIsNone(stages["offline_checks"]["outcomes"])
         self.assertNotIn('"energy"', json.dumps(event["data"]))
-        (self.tmp / "run/dft_128atom_test/k6").mkdir()
-        (self.tmp / "run/dft_128atom_test/k6/outcome.json").write_text(json.dumps({"converged": False}))
+        (self.tmp / "run/defect_migration/k6").mkdir()
+        (self.tmp / "run/defect_migration/k6/outcome.json").write_text(json.dumps({"converged": False}))
         self.assertTrue(poller.poll(jobs, NOW))
         stages = {s["id"]: s for s in store.after("c1", 1)[0]["data"]["stages"]}
-        self.assertEqual(stages["dft_128atom_test"]["outcomes"], {"n": 2, "converged": 1})
+        self.assertEqual(stages["defect_migration"]["outcomes"], {"n": 2, "converged": 1})
 
 
 class FakeVM(BaseHTTPRequestHandler):
@@ -258,7 +258,7 @@ class OmnistatTests(Tmp):
     def job_dir(self, vm_port: int, ended: bool = False) -> Path:
         d = self.tmp / "run" / "telemetry" / "900002"
         d.mkdir(parents=True)
-        start = {"event": "start", "ts": "2026-12-07T10:00:07Z", "slurm_jobid": "900002", "stage_id": "dft_128atom_test", "source": "omnistat",
+        start = {"event": "start", "ts": "2026-12-07T10:00:07Z", "slurm_jobid": "900002", "stage_id": "defect_migration", "source": "omnistat",
                  "hosts": ["lux101", "lux102"], "vm_host": "127.0.0.1", "interval_s": 10, "push_s": 60, "port": vm_port}
         end = {"event": "end", "ts": "2026-12-07T10:05:00Z", "slurm_jobid": "900002"}
         (d / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ([start, end] if ended else [start])))
@@ -310,12 +310,12 @@ class LauncherPassThrough(unittest.TestCase):
         return dict(line.split("=", 1) for line in out.splitlines())
 
     def test_unset_exports_nothing(self) -> None:
-        self.assertEqual(self.env_after(STAGE="dft_128atom_test"), {})
+        self.assertEqual(self.env_after(STAGE="defect_migration"), {})
 
     def test_url_campaign_stage_and_token_reach_the_engine(self) -> None:
-        got = self.env_after(STAGE="dft_128atom_test", AI4S_MONITOR_URL="http://login1:8900", AI4S_MONITOR_TOKEN="t")
+        got = self.env_after(STAGE="defect_migration", AI4S_MONITOR_URL="http://login1:8900", AI4S_MONITOR_TOKEN="t")
         self.assertEqual(got, {"MATSIM_MONITOR_URL": "http://login1:8900", "MATSIM_MONITOR_CAMPAIGN": "w-alloy-lux",
-                               "MATSIM_MONITOR_STAGE": "dft_128atom_test", "MATSIM_MONITOR_TOKEN": "t"})
+                               "MATSIM_MONITOR_STAGE": "defect_migration", "MATSIM_MONITOR_TOKEN": "t"})
         self.assertEqual(self.env_after(AI4S_MONITOR_URL="http://login1:8900", AI4S_MONITOR_CAMPAIGN="trial"),
                          {"MATSIM_MONITOR_URL": "http://login1:8900", "MATSIM_MONITOR_CAMPAIGN": "trial"})
 

@@ -19,7 +19,8 @@ _ALLOWED = {"squeue", "sacct"}
 
 # job name (as set by the campaign's job scripts: `#SBATCH -J`) -> stage id, per campaign. Extend with --job-map name=stage.
 DEFAULT_JOB_NAMES = {
-    "w-alloy-lux": {"walloy-kconv": "dft_128atom_test", "walloy-qe1024": "dft_1024_scf"},
+    # the hand-run kconv and 1,024-atom jobs belong to no stage (dropped from the campaign 2026-12-15); they are counted as unmatched jobs
+    "w-alloy-lux": {},
 }
 
 

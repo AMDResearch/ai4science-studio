@@ -157,7 +157,8 @@ class StudioCapIsAHardStopOnTopOfTheLedger(unittest.TestCase):
         self.assertEqual((mx["type"], mx["exclusiveMinimum"]), ("number", 0))
         text = (REAL / "campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh").read_text()
         self.assertIn("campaign_agents reserve", text)
-        self.assertIn("--scope dft_1024_scf --outside-envelope", text)
+        self.assertIn('--scope "${BUDGET_SCOPE}" --outside-envelope', text)
+        self.assertIn('BUDGET_SCOPE="${BUDGET_SCOPE:-dft_1024_scf}"', text)   # an explicit scope name, not a campaign stage
         self.assertNotIn("walloy-run-$(date +%Y%m%d)}}", text)   # Max's default carried a stray closing brace
 
 

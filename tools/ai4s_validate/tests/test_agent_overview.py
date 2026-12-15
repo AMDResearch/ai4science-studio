@@ -25,6 +25,9 @@ from ai4s_validate.discover import repo_root_from
 REAL = repo_root_from()
 FIX = Path(__file__).parent / "fixtures" / "agents"
 CAMPAIGN = REAL / "campaigns/w-alloy-lux/campaign.yaml"
+# The fixture Slurm jobs (squeue.txt/sacct.txt) are named walloy-kconv / walloy-qe1024; the w-alloy-lux campaign has no stage for those hand-run
+# jobs any more (2026-12-15), so the tests map them onto stages that do exist, the way `--job-map NAME=STAGE` does.
+JOB_MAP = {"walloy-kconv": "defect_migration", "walloy-qe1024": "active_learning"}
 NOW = datetime(2026, 12, 7, 11, 30, 0, tzinfo=timezone.utc)
 EVENT_SCHEMA = json.loads((REAL / "schemas/agents-event.schema.json").read_text())
 
@@ -98,15 +101,15 @@ class SlurmParsing(unittest.TestCase):
         self.assertEqual(len(problems), 2)
 
     def test_match_stage(self) -> None:
-        ids = ["dft_128atom_test", "dft_1024_scf", "kmc"]
-        names = {"walloy-kconv": "dft_128atom_test"}
+        ids = ["defect_migration", "active_learning", "kmc"]
+        names = {"walloy-kconv": "defect_migration"}
         m = lambda name, tel=None: slurm.match_stage({"name": name}, ids, names, tel)  # noqa: E731
-        self.assertEqual(m("walloy-kconv"), "dft_128atom_test")
-        self.assertEqual(m("anything", "dft_1024_scf"), "dft_1024_scf")  # telemetry stage_id wins
-        self.assertEqual(m("dft-1024-scf"), "dft_1024_scf")
-        self.assertEqual(m("run-dft_1024_scf-v2"), "dft_1024_scf")
-        self.assertEqual(slurm.match_stage({"name": "walloy-qe1024-retry"}, ids, {"walloy-qe1024": "dft_1024_scf"}), "dft_1024_scf")  # prefix + dash
-        self.assertIsNone(slurm.match_stage({"name": "walloy-qe1024x"}, ids, {"walloy-qe1024": "dft_1024_scf"}))
+        self.assertEqual(m("walloy-kconv"), "defect_migration")
+        self.assertEqual(m("anything", "active_learning"), "active_learning")  # telemetry stage_id wins
+        self.assertEqual(m("active-learning"), "active_learning")
+        self.assertEqual(m("run-active_learning-v2"), "active_learning")
+        self.assertEqual(slurm.match_stage({"name": "walloy-qe1024-retry"}, ids, {"walloy-qe1024": "active_learning"}), "active_learning")  # prefix + dash
+        self.assertIsNone(slurm.match_stage({"name": "walloy-qe1024x"}, ids, {"walloy-qe1024": "active_learning"}))
         self.assertIsNone(m("unrelated-job"))
         self.assertIsNone(m("kmc"[:2]))
 
@@ -117,16 +120,16 @@ class RunDir(unittest.TestCase):
         self.assertEqual(set(tel), {"900002", "900004"})
         t = tel["900002"]
         self.assertEqual((t["stage_id"], t["source"], t["hosts"], t["last_heartbeat"], t["gpu_util_mean"], t["bad_lines"]),
-                         ("dft_128atom_test", "omnistat", ["lux101", "lux102", "lux103"], "2026-12-07T11:29:55Z", 43.25, 1))
+                         ("defect_migration", "omnistat", ["lux101", "lux102", "lux103"], "2026-12-07T11:29:55Z", 43.25, 1))
         self.assertEqual((tel["900004"]["source"], tel["900004"]["reason"], tel["900004"]["end"]), ("none", "module missing", "2026-12-06T14:00:02Z"))
         ev, _ = runs.read_jsonl(FIX / "run/agents.jsonl")
-        self.assertEqual(runs.latest_events(ev)["kconv-watch@dft_128atom_test"]["state"], "waiting-approval")
+        self.assertEqual(runs.latest_events(ev)["kconv-watch@defect_migration"]["state"], "waiting-approval")
 
     def test_artifacts_keyed_by_stage(self) -> None:
-        a = runs.find_artifacts(FIX / "run", ["dft_128atom_test", "dft_1024_scf"])
-        self.assertEqual(a["dft_128atom_test"]["n_converged"], 1)
-        self.assertEqual(a["dft_128atom_test"]["energy"], -1234.5)
-        self.assertEqual(sorted(a["dft_128atom_test"]["artifacts"]), ["dft_128atom_test/k4/outcome.json", "dft_128atom_test/k4/workload.json"])
+        a = runs.find_artifacts(FIX / "run", ["defect_migration", "active_learning"])
+        self.assertEqual(a["defect_migration"]["n_converged"], 1)
+        self.assertEqual(a["defect_migration"]["energy"], -1234.5)
+        self.assertEqual(sorted(a["defect_migration"]["artifacts"]), ["defect_migration/k4/outcome.json", "defect_migration/k4/workload.json"])
 
     def test_missing_run_dir_is_empty_not_an_error(self) -> None:
         self.assertEqual(runs.read_telemetry(FIX / "nope"), {})
@@ -136,17 +139,18 @@ class RunDir(unittest.TestCase):
 class Overview(unittest.TestCase):
     def build(self, **kw):
         kw.setdefault("now", NOW)
+        kw.setdefault("job_map", JOB_MAP)
         return overview.build(CAMPAIGN, **kw)
 
     def test_dry_run_has_not_started_stage_agents_and_no_running(self) -> None:
         ov = self.build()
         rows = {r["agent_id"]: r for r in ov["rows"]}
         self.assertEqual({k for k, r in rows.items() if r["origin"] == "stage-job"},
-                         {"stage:dft_128atom_test", "stage:dft_1024_scf", "stage:defect_migration", "stage:active_learning", "stage:hpo"})  # dft_validation is a login stage since Max prepares inputs only
+                         {"stage:defect_migration", "stage:active_learning", "stage:defect_migration", "stage:active_learning", "stage:hpo"})  # dft_validation is a login stage since Max prepares inputs only
         self.assertEqual({k for k, r in rows.items() if r["origin"] == "declared"}, {"dft-watch", "node-hour-watch"})  # campaigns/w-alloy-lux top-level agents:
         self.assertEqual({r["state"] for r in rows.values() if r["origin"] == "declared"}, {"not-started"})
-        self.assertEqual(rows["stage:dft_128atom_test"]["state"], "not-started")
-        self.assertEqual(rows["stage:dft_1024_scf"]["state"], "blocked")
+        self.assertEqual(rows["stage:defect_migration"]["state"], "not-started")
+        self.assertEqual(rows["stage:active_learning"]["state"], "not-started")
         self.assertIn("approval", (rows["stage:defect_migration"]["waiting_on"] or ""))
         self.assertEqual(rows["stage:defect_migration"]["authority"], "needs-approval")
         self.assertNotIn("running", {r["state"] for r in ov["rows"]})
@@ -155,8 +159,8 @@ class Overview(unittest.TestCase):
         st = {s["id"]: s for s in ov["stages"]}
         self.assertEqual(st["offline_checks"]["state"], "unknown")  # login stage: not visible to Slurm
         self.assertEqual(st["offline_checks"]["where"], "login")
-        self.assertEqual(st["dft_128atom_test"]["where"], "lux_compute")
-        self.assertIn(("generate_inputs", "dft_128atom_test"), [tuple(e) for e in ov["edges"]])
+        self.assertEqual(st["defect_migration"]["where"], "lux_compute")
+        self.assertIn(("finetune_ensemble", "active_learning"), [tuple(e) for e in ov["edges"]])
 
     def test_ignite_is_a_dependency_never_a_placement(self) -> None:
         ov = self.build(jobs=fixture_jobs(), run_dir=FIX / "run")
@@ -172,8 +176,8 @@ class Overview(unittest.TestCase):
     def test_live_fixture_rows(self) -> None:
         ov = self.build(jobs=fixture_jobs(), run_dir=FIX / "run", node_cap=100.0)
         rows = {r["agent_id"]: r for r in ov["rows"]}
-        run = rows["stage:dft_128atom_test/900002"]
-        self.assertEqual((run["state"], run["slurm_state"], run["run_id"], run["parent_id"]), ("running", "RUNNING", "900002", "stage:dft_128atom_test"))
+        run = rows["stage:defect_migration/900002"]
+        self.assertEqual((run["state"], run["slurm_state"], run["run_id"], run["parent_id"]), ("running", "RUNNING", "900002", "stage:defect_migration"))
         self.assertEqual((run["placement"]["nodes"], run["placement"]["gpus"], run["placement"]["hosts"]), (3, 24, ["lux101", "lux102", "lux103"]))
         self.assertEqual(run["systems"]["node_hours_consumed"], 4.5)
         self.assertEqual(run["systems"]["node_hours_reserved"], 6.0)
@@ -182,17 +186,17 @@ class Overview(unittest.TestCase):
         self.assertEqual(overview.row_age_s(run, NOW), 5400)
         self.assertEqual(overview.heartbeat_age_s(run, NOW), 5)
         self.assertEqual(run["science"]["n_converged"], 1)
-        self.assertEqual(rows["stage:dft_128atom_test/900001"]["state"], "done")
-        self.assertEqual(rows["stage:dft_128atom_test/900004"]["state"], "failed")
-        self.assertEqual(rows["stage:dft_128atom_test/900004"]["telemetry"]["source"], "none")
-        q = rows["stage:dft_1024_scf/900003"]
+        self.assertEqual(rows["stage:defect_migration/900001"]["state"], "done")
+        self.assertEqual(rows["stage:defect_migration/900004"]["state"], "failed")
+        self.assertEqual(rows["stage:defect_migration/900004"]["telemetry"]["source"], "none")
+        q = rows["stage:active_learning/900003"]
         self.assertEqual((q["state"], q["waiting_on"], q["systems"]["node_hours_consumed"], q["systems"]["node_hours_reserved"]), ("queued", "Priority", 0.0, 96.0))
-        c = rows["stage:dft_1024_scf/900005"]  # cancelled while pending: never ran, booked nothing
+        c = rows["stage:active_learning/900005"]  # cancelled while pending: never ran, booked nothing
         self.assertEqual((c["state"], c["systems"]["node_hours_reserved"], c["systems"]["node_hours_consumed"]), ("failed", 0.0, 0.0))
-        self.assertNotIn("stage:dft_1024_scf", rows)  # replaced by its jobs
+        self.assertNotIn("stage:active_learning", rows)  # replaced by its jobs
         self.assertEqual(ov["unmatched_jobs"], 1)  # unrelated-job
         st = {s["id"]: s["state"] for s in ov["stages"]}
-        self.assertEqual((st["dft_128atom_test"], st["dft_1024_scf"]), ("running", "queued"))
+        self.assertEqual((st["defect_migration"], st["active_learning"]), ("running", "queued"))
         b = ov["burn"]
         self.assertEqual((b["cap_node_hours"], b["consumed_done"], b["consumed_running"]), (100.0, 5.083, 4.5))
         self.assertEqual(b["committed_remaining"], 97.5)  # 1.5 left on the running job + 96 for the queued one
@@ -201,13 +205,13 @@ class Overview(unittest.TestCase):
         job = {"jobid": "900100", "name": "walloy-qe1024-retry", "slurm_state": "COMPLETED", "state": "done", "partition": "batch", "nodes": 8, "gpus": None,
                "elapsed_s": 3600.0, "limit_s": 7200.0, "start": "2026-12-06T10:00:00Z", "end": "2026-12-06T11:00:00Z", "submit": None, "nodelist": "lux[041-048]",
                "reason": None, "exitcode": "0:0", "source": "sacct"}
-        row = next(r for r in self.build(jobs=[job])["rows"] if r["agent_id"] == "stage:dft_1024_scf/900100")
+        row = next(r for r in self.build(jobs=[job])["rows"] if r["agent_id"] == "stage:active_learning/900100")
         self.assertEqual((row["placement"]["gpus"], row["systems"]["node_hours_consumed"]), (64, 8.0))
 
     def test_events_override_and_add_rows(self) -> None:
         ov = self.build(jobs=fixture_jobs(), run_dir=FIX / "run")
         rows = {r["agent_id"]: r for r in ov["rows"]}
-        w = rows["kconv-watch@dft_128atom_test"]
+        w = rows["kconv-watch@defect_migration"]
         self.assertEqual((w["state"], w["waiting_on"], w["type"]), ("waiting-approval", "approve resubmit", "monitor"))
         self.assertEqual(rows["notes-bot"]["state"], "done")
         self.assertTrue(any("unreadable" in p for p in ov["problems"]))
@@ -228,9 +232,9 @@ class Overview(unittest.TestCase):
     def test_telemetry_only_job_without_slurm_access(self) -> None:
         ov = self.build(run_dir=FIX / "run")  # no squeue/sacct data at all
         rows = {r["agent_id"]: r for r in ov["rows"]}
-        self.assertEqual(rows["stage:dft_128atom_test/900004"]["state"], "done")  # events.jsonl has an end event
-        self.assertEqual(rows["stage:dft_128atom_test/900002"]["state"], "unknown")  # started, no end, no Slurm answer: not claimed running
-        self.assertEqual(rows["stage:dft_128atom_test/900002"]["placement"]["nodes"], 3)
+        self.assertEqual(rows["stage:defect_migration/900004"]["state"], "done")  # events.jsonl has an end event
+        self.assertEqual(rows["stage:defect_migration/900002"]["state"], "unknown")  # started, no end, no Slurm answer: not claimed running
+        self.assertEqual(rows["stage:defect_migration/900002"]["placement"]["nodes"], 3)
 
 
 class Declared(unittest.TestCase):
@@ -244,30 +248,38 @@ class Declared(unittest.TestCase):
 
     def with_agents(self) -> overview:
         data = yaml.safe_load(self.path.read_text())
-        st = next(s for s in data["stages"] if s["id"] == "dft_128atom_test")
+        st = next(s for s in data["stages"] if s["id"] == "defect_migration")
         st["agents"] = [{"name": "kconv-watch", "kind": "monitor", "intent": "watch pw.out convergence and GPU utilization", "authority": "read-only"}]
         data["agents"] = [{"name": "env-guard", "kind": "infra", "intent": "check modules and Lustre before submit", "authority": "read-only"},
-                          {"name": "tuner", "kind": "optimize", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"], "placement": "lux_k8s"}]
+                          {"name": "tuner", "kind": "optimize", "scope": "group", "targets": ["defect_migration", "active_learning"], "placement": "lux_k8s"}]
         self.path.write_text(yaml.safe_dump(data, sort_keys=False))
         return overview.build(self.path, root=self.tmp, now=NOW)
 
     def test_declared_rows(self) -> None:
         ov = self.with_agents()
         rows = {r["agent_id"]: r for r in ov["rows"]}
-        w = rows["kconv-watch@dft_128atom_test"]
+        w = rows["kconv-watch@defect_migration"]
         self.assertEqual((w["type"], w["origin"], w["state"], w["authority"], w["placement"]["where"]), ("monitor", "declared", "not-started", "read-only", "login"))
         self.assertEqual(w["intent"], "watch pw.out convergence and GPU utilization")
         self.assertEqual(rows["env-guard"]["stages"][:2], ["stage_pseudopotentials", "offline_checks"])
         self.assertIsNone(rows["env-guard"]["stage_id"])
         t = rows["tuner"]
-        self.assertEqual((t["type"], t["placement"]["where"], t["stages"]), ("optimizer", "lux_k8s", ["dft_128atom_test", "dft_1024_scf"]))  # optimize -> optimizer
+        self.assertEqual((t["type"], t["placement"]["where"], t["stages"]), ("optimizer", "lux_k8s", ["defect_migration", "active_learning"]))  # optimize -> optimizer
         v = Draft202012Validator(EVENT_SCHEMA)
         self.assertEqual([e.message for r in ov["rows"] for e in v.iter_errors(r)], [])
+
+    def test_blocked_stage_row(self) -> None:
+        # w-alloy-lux has no stage-job with `blocked:` since dft_1024_scf was removed (2026-12-15): set the field on a copy
+        data = yaml.safe_load(self.path.read_text())
+        next(s for s in data["stages"] if s["id"] == "defect_migration")["blocked"] = "hand-run only: needs a signed approval. Second sentence."
+        self.path.write_text(yaml.safe_dump(data, sort_keys=False))
+        row = next(r for r in overview.build(self.path, root=self.tmp, now=NOW)["rows"] if r["agent_id"] == "stage:defect_migration")
+        self.assertEqual((row["state"], row["waiting_on"]), ("blocked", "hand-run only: needs a signed approval."))
 
 
 class Views(unittest.TestCase):
     def setUp(self) -> None:
-        self.ov = overview.build(CAMPAIGN, jobs=fixture_jobs(), run_dir=FIX / "run", now=NOW, node_cap=100.0)
+        self.ov = overview.build(CAMPAIGN, jobs=fixture_jobs(), run_dir=FIX / "run", now=NOW, node_cap=100.0, job_map=JOB_MAP)
 
     def test_filters(self) -> None:
         rows = self.ov["rows"]
@@ -275,21 +287,21 @@ class Views(unittest.TestCase):
         self.assertEqual({r["state"] for r in overview.apply_filters(rows, states={"running", "queued"})}, {"running", "queued"})
         self.assertEqual({r["placement"]["where"] for r in overview.apply_filters(rows, wheres={"login"})}, {"login"})
         both = overview.apply_filters(rows, types={"science"}, states={"failed"})
-        self.assertEqual({r["agent_id"] for r in both}, {"stage:dft_128atom_test/900004", "stage:dft_1024_scf/900005"})
+        self.assertEqual({r["agent_id"] for r in both}, {"stage:defect_migration/900004", "stage:active_learning/900005"})
         self.assertEqual(overview.apply_filters(rows, types={"infra"}), [])
-        on_1024 = overview.apply_filters(rows, stages={"dft_1024_scf"})
-        self.assertEqual({r["stage_id"] for r in on_1024 if r["origin"] == "stage-job"}, {"dft_1024_scf"})
+        on_1024 = overview.apply_filters(rows, stages={"active_learning"})
+        self.assertEqual({r["stage_id"] for r in on_1024 if r["origin"] == "stage-job"}, {"active_learning"})
         self.assertIn("dft-watch", {r["agent_id"] for r in on_1024})  # group-scoped declared agents match on every stage they cover
         self.assertNotIn("stage:dft_validation", {r["agent_id"] for r in on_1024})
         s = overview.summarize(rows)
         self.assertEqual(s["state"]["running"], 1)
-        self.assertEqual(s["type"]["science"], 8)
+        self.assertEqual(s["type"]["science"], 6)
 
     def test_text_table_and_summary(self) -> None:
         text = textview.render(self.ov, NOW)
         head = text.splitlines()[2].split()
         self.assertEqual(head, ["ID", "TYPE", "INTENT", "WHERE", "STATE", "AGE", "NODES/GPUS", "NODE-H", "HEARTBEAT"])
-        self.assertIn("by type : monitor 3, science 8, helper 1", text)
+        self.assertIn("by type : monitor 3, science 6, helper 1", text)
         self.assertIn("running 1", text)
         self.assertIn("5s ago", text)
         self.assertIn("1h30m", text)
@@ -297,8 +309,8 @@ class Views(unittest.TestCase):
         self.assertIn("dependency, not a placement", text)
         self.assertNotIn("account", text.lower())
         only = textview.render(self.ov, NOW, states={"running"})
-        self.assertIn("1 of 12 agents shown", only)
-        self.assertNotIn("stage:dft_1024_scf", only)
+        self.assertIn("1 of 10 agents shown", only)
+        self.assertNotIn("stage:active_learning", only)
 
     def test_fmt_dur(self) -> None:
         self.assertEqual([textview.fmt_dur(x) for x in (None, 5, 120, 5400, 90000, 400000)], ["-", "5s", "2m", "1h30m", "25h00m", "4d15h"])
@@ -313,7 +325,7 @@ class Cli(unittest.TestCase):
 
     def base(self) -> list[str]:
         return ["--squeue-file", str(FIX / "squeue.txt"), "--sacct-file", str(FIX / "sacct.txt"), "--run-dir", str(FIX / "run"),
-                "--now", "2026-12-07T11:30:00Z"]
+                "--now", "2026-12-07T11:30:00Z", "--job-map", "walloy-kconv=defect_migration", "--job-map", "walloy-qe1024=active_learning"]
 
     def test_json_filtered(self) -> None:
         old = os.environ.get("TZ")
@@ -330,7 +342,7 @@ class Cli(unittest.TestCase):
             time.tzset()
         self.assertEqual(rc, 0)
         d = json.loads(out)
-        self.assertEqual([r["agent_id"] for r in d["rows"]], ["stage:dft_128atom_test/900002"])
+        self.assertEqual([r["agent_id"] for r in d["rows"]], ["stage:defect_migration/900002"])
         self.assertEqual(d["summary"]["state"], {"running": 1})
         self.assertEqual(d["schema"], "ai4s-agent-overview/1")
 
@@ -339,7 +351,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(rc, 0)
         v = Draft202012Validator(EVENT_SCHEMA)
         lines = [json.loads(x) for x in out.splitlines()]
-        self.assertEqual({x["agent_id"] for x in lines}, {"kconv-watch@dft_128atom_test", "notes-bot", "dft-watch", "node-hour-watch"})
+        self.assertEqual({x["agent_id"] for x in lines}, {"kconv-watch@defect_migration", "notes-bot", "dft-watch", "node-hour-watch"})
         for x in lines:
             self.assertEqual(list(v.iter_errors(x)), [])
 
@@ -347,7 +359,7 @@ class Cli(unittest.TestCase):
         rc, out = self.run_cli("--no-slurm", "--now", "2026-12-07T11:30:00Z")
         self.assertEqual(rc, 0)
         self.assertIn("not-started", out)
-        self.assertIn("stage:dft_128atom_test", out)
+        self.assertIn("stage:defect_migration", out)
 
     def test_invalid_filter_value_exits_2(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
@@ -390,7 +402,7 @@ class VoidAwareParser(HTMLParser):
 class Html(unittest.TestCase):
     def setUp(self) -> None:
         self.live = overview.build(CAMPAIGN, now=NOW)
-        self.sample = overview.build(CAMPAIGN, jobs=fixture_jobs(), run_dir=FIX / "run", now=NOW, node_cap=100.0)
+        self.sample = overview.build(CAMPAIGN, jobs=fixture_jobs(), run_dir=FIX / "run", now=NOW, node_cap=100.0, job_map=JOB_MAP)
         self.page = htmlview.render(self.live, NOW, self.sample)
 
     def test_well_formed_and_self_contained(self) -> None:

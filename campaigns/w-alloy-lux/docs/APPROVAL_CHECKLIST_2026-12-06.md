@@ -16,7 +16,7 @@ flowchart LR
     S --> N[defect_migration]
 ```
 
-## Stage 8 `dft_1024_scf`
+## Step 8: 1,024-atom SCF (hand-run `dft_1024_scf` approval scope; no longer a campaign stage)
 
 - Prerequisites: `generate_inputs` done (15 SCF inputs plus 3 NEB, nothing blocked); pseudopotentials verified (pslibrary 1.0.0 PBE PAW); `PW_BIN` set to the Lux GPU `pw.x`; `resources.dft.enabled: true`.
 - Settings (frozen: the engine file `examples/fusion_bcc_1024/campaign.yaml` at the pin plus the overlay in `prepare-walloy-lux.sh`): 180/2160 Ry, k 3x3x3, `mv` 0.010 Ry, `conv_thr` 1e-9; solver profile `hard-metal-conservative`.

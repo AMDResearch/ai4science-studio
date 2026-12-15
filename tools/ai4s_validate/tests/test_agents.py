@@ -51,13 +51,13 @@ class Agents(unittest.TestCase):
 
     def test_valid_declarations(self) -> None:
         def m(d):
-            self.stage(d, "dft_128atom_test")["agents"] = [
+            self.stage(d, "defect_migration")["agents"] = [
                 {"name": "kconv-watch", "kind": "monitor", "settings": {"poll_seconds": 300, "expect": ["JOB DONE"]}},
-                {"name": "pair-opt", "kind": "optimizer", "scope": "group", "targets": ["dft_1024_scf"]},
+                {"name": "pair-opt", "kind": "optimizer", "scope": "group", "targets": ["active_learning"]},
             ]
             d["agents"] = [
                 {"name": "env-guard", "kind": "infra"},
-                {"name": "chain-watch", "kind": "monitor", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]},
+                {"name": "chain-watch", "kind": "monitor", "scope": "group", "targets": ["defect_migration", "active_learning"]},
             ]
 
         self.assertEqual(self.codes(m), set())
@@ -134,16 +134,16 @@ class Agents(unittest.TestCase):
 
     def test_listing_resolves_scopes_and_nothing_else_consumes_it(self) -> None:
         def m(d):
-            self.stage(d, "dft_128atom_test")["agents"] = [{"name": "w", "kind": "monitor", "settings": {"b": 1, "a": 2}}]
-            d["agents"] = [{"name": "all", "kind": "infra"}, {"name": "pair", "kind": "optimizer", "scope": "group", "targets": ["dft_128atom_test", "dft_1024_scf"]}]
+            self.stage(d, "defect_migration")["agents"] = [{"name": "w", "kind": "monitor", "settings": {"b": 1, "a": 2}}]
+            d["agents"] = [{"name": "all", "kind": "infra"}, {"name": "pair", "kind": "optimizer", "scope": "group", "targets": ["defect_migration", "active_learning"]}]
 
         self.codes(m)
         _site, camp = cr.load_layers(self.path, self.tmp)
         rows = {r["name"]: r for r in cr.agents_listing(camp)}
-        self.assertEqual(rows["w"]["stages"], ["dft_128atom_test"])
+        self.assertEqual(rows["w"]["stages"], ["defect_migration"])
         self.assertEqual(rows["w"]["settings_keys"], ["a", "b"])
         self.assertEqual(rows["all"]["stages"], [s["id"] for s in camp["stages"]])
-        self.assertEqual(rows["pair"]["stages"], ["dft_128atom_test", "dft_1024_scf"])
+        self.assertEqual(rows["pair"]["stages"], ["defect_migration", "active_learning"])
         # renders and env are unaffected by the hooks
         base = cr.summarize(REAL / "campaigns/w-alloy-lux/campaign.yaml", {}, REAL)
         new = cr.summarize(self.path, {}, self.tmp)

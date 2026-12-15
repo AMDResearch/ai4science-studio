@@ -31,8 +31,7 @@
         "description": "Guide step 3: prepare_campaign writes the 1,024-atom QE inputs; nothing is submitted.",
         "required_for_next": [
             "radiation_inputs",
-            "higher_level_dry_runs",
-            "dft_128atom_test"
+            "higher_level_dry_runs"
         ],
         "uses": [],
         "compute": false,
@@ -88,44 +87,6 @@
         "compute": false,
         "script": "campaigns/w-alloy-lux/stages/higher_level_dry_runs.sh",
         "mode": "login"
-    },
-    {
-        "id": "dft_128atom_test",
-        "kind": "task",
-        "ref": "matsim-agents:w-alloy-lux-dft-128",
-        "description": "Guide step 4: 128-atom k-point test (k4/k6/k8), hand-run through submit-qe-kconv-lux.sh. Not part of Max's automated plan (dropped with the 180/2160 owner decision); kept for the k4 smoke test (tools/regress/smoke_k4.sh) and the telemetry/overview contracts. Validated on the 128-atom W-alloy cell at k4 and k6 (see description).",
-        "required_for_next": [],
-        "optional": true,
-        "requires_flag": "resources.dft.enabled",
-        "uses": [
-            "dft"
-        ],
-        "compute": true,
-        "needs_approval": true,
-        "outside_envelope": true,
-        "walltime": "02:00:00",
-        "script": "campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh",
-        "mode": "wrapper"
-    },
-    {
-        "id": "dft_1024_scf",
-        "kind": "task",
-        "ref": "matsim-agents:w-alloy-lux-dft-1024",
-        "description": "Guide step 5: full 1,024-atom SCF of the pristine cell (composition-independent reference, not a training label), hand-run through submit-qe-1024-lux.sh. Optional; needs explicit node-hour approval. Measured on Lux at 180/2160 Ry, k 3x3x3: 16 nodes ~7.7 min per SCF iteration (3 iterations in 23 min, job 470252); 8 nodes timed out at 2 h (job 467391). A metallic SCF typically needs 30-60 iterations, so a full run is several checkpointed 3 h jobs.",
-        "required_for_next": [],
-        "optional": true,
-        "requires_flag": "resources.dft.enabled",
-        "uses": [
-            "dft"
-        ],
-        "compute": false,
-        "needs_approval": true,
-        "outside_envelope": true,
-        "script": "campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh",
-        "mode": "wrapper",
-        "walltime": "03:00:00",
-        "node_hours": 48,
-        "blocked": "hand-run only: Max removed the standalone 1,024-atom SCF from the automated plan (881528e); it needs a signed dft_1024_scf approval and an explicit launch of submit-qe-1024-lux.sh"
     },
     {
         "id": "defect_migration",

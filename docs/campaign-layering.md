@@ -217,7 +217,7 @@ W-alloy audit at the pinned commit (guide `docs/workflows/w-alloy-first-test.md`
 | `demo_sector_transport` | none | DAGMC OpenMC transport, CPU |
 | `radiation_inputs` | none | SPECTRA-PKA is a 1-node no-GPU job; OpenMC has no GPU path |
 | `higher_level_dry_runs` | none | dry runs submit nothing; an MLIP appears only if a cascade `PotentialSpec` selects backend `mlip` (not configured by the guide) |
-| `dft_1024_scf`, `defect_migration` | dft | QE pw.x/neb.x on GPUs; no MLIP in the guide path |
+| `defect_migration` | dft | QE pw.x/neb.x on GPUs; no MLIP in the guide path |
 | `active_learning` | mlip, dft, llm, train | MLIP MD, DFT labels, fine-tune only if the engine `trainer.enabled` |
 
 So no W-alloy stage at this pin is MLIP-only: the non-DFT runnable stages are
@@ -235,13 +235,13 @@ check `campaign-resources` rejects an `npool` that does not divide the rank coun
 are byte-identical; the plan also carries the site `partition`.
 
 `submit-qe-kconv-lux.sh` and `submit-qe-1024-lux.sh` read the plan (`LAUNCH_PLAN=<json>`, which `campaign_launch.sh --submit` exports for
-wrapper stages, or `AI4S_PYTHON` set so the wrapper renders it; see `setup/lux-launch-plan.sh`). Precedence: explicit `NODES`/`WALLTIME`/`NPOOL`/
+wrapper stages, or `AI4S_PYTHON` set so the wrapper renders it; both launchers are hand-run: the 128-atom k-point test and the 1,024-atom SCF are no longer campaign stages (2026-12-15, as in Max's tree), so the plan row is keyed by workload size, not by a stage; see `setup/lux-launch-plan.sh`). Precedence: explicit `NODES`/`WALLTIME`/`NPOOL`/
 `PARTITION` > a matching WORKLOAD row (exact `n_atoms`+`n_kpoints`, else `n_atoms`; the default row never applies) > the wrapper literal (kconv
 1 node 04:00:00; 1,024 atoms 8 nodes 12:00:00). The site partition becomes `-p` on the command line when a plan is read; the job scripts carry no
 `#SBATCH -p/-N/-t` lines, so nodes, partition and walltime come only from the command line. `campaign_launch.sh` forwards `NODES`/`WALLTIME` to a wrapper
 stage as follows: `NODES` only when the user set it (`--nodes` or an exported `NODES`; the campaign `allocation_nodes` is never forwarded, so the workloads row
-(128 atoms x 4 k-points = 1 node) takes effect for `dft_128atom_test`); `WALLTIME` is `--time`, else an exported `WALLTIME`, else the campaign-derived stage
-walltime (02:00:00 for `dft_128atom_test`). Slurm logs go to `LOG_DIR` (default `OUTPUT_DIR/logs`, else `<run dir>/slurm-logs`), not the repo worktree.
+(128 atoms x 4 k-points = 1 node) takes effect for a hand-run kconv); `WALLTIME` is `--time`, else an exported `WALLTIME`, else the campaign-derived stage
+walltime, else the wrapper literal (04:00:00 for the hand-run kconv). Slurm logs go to `LOG_DIR` (default `OUTPUT_DIR/logs`, else `<run dir>/slurm-logs`), not the repo worktree.
 
 ## Site launch facts (declared copy)
 

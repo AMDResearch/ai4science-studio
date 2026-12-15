@@ -37,7 +37,7 @@ start/end (UTC) and `source` (`omnistat|none`, with `reason`).
 | `<run-dir>/agents.jsonl` | agent state reported by the agent | `agent_id` |
 | `<run-dir>/**/outcome.json`, `workload.json` | converged, energy, artifact paths (shown when under a directory named like the stage) | stage id |
 
-Job names are mapped to stages in `ai4s_agents/slurm.py` (`DEFAULT_JOB_NAMES`; w-alloy-lux: `walloy-kconv`, `walloy-qe1024`) or with
+Job names are mapped to stages in `ai4s_agents/slurm.py` (`DEFAULT_JOB_NAMES`; empty for w-alloy-lux: the hand-run `walloy-kconv` and `walloy-qe1024` jobs belong to no stage since 2026-12-15 and are only counted, or map them with `--job-map walloy-kconv=<stage>`) or with
 `--job-map NAME=STAGE`. Slurm times are the cluster's local time and are converted to UTC. A job name that starts with `<mapped name>-` (for example `walloy-qe1024-retry`) belongs to the same stage. Jobs that match no stage are only counted.
 sacct on Lux records no GPU TRES; for finished jobs the GPU count is inferred as nodes x devices per node (the jobs are exclusive).
 

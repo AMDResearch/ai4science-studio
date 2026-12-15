@@ -105,7 +105,7 @@ class Gate(_Base):
 
 class OmnistatPath(_Base):
     def test_start_stop_order_events_and_environment_isolation(self) -> None:
-        r = self.sh('ai4s_telemetry_start dft_128atom_test; echo "rc=$?"; echo "PATHSAME=$([ "$PATH" = "$PATH0" ] && echo y || echo n) LEAKED=${LEAKED:-unset}";'
+        r = self.sh('ai4s_telemetry_start kconv; echo "rc=$?"; echo "PATHSAME=$([ "$PATH" = "$PATH0" ] && echo y || echo n) LEAKED=${LEAKED:-unset}";'
                     'ai4s_telemetry_mark mesh4 start n=1; ai4s_telemetry_mark mesh4 end rc=134; ai4s_telemetry_stop; ai4s_telemetry_stop',
                     AI4S_TELEMETRY="omnistat")
         self.assertIn("rc=0", r.stdout)
@@ -121,7 +121,7 @@ class OmnistatPath(_Base):
         ev = self.events()
         self.assertEqual([e["event"] for e in ev], ["start", "verify", "mark", "mark", "end"])
         start = ev[0]
-        self.assertEqual((start["slurm_jobid"], start["stage_id"], start["source"], start["interval_s"], start["port"]), ("4242", "dft_128atom_test", "omnistat", 10, 9090))
+        self.assertEqual((start["slurm_jobid"], start["stage_id"], start["source"], start["interval_s"], start["port"]), ("4242", "kconv", "omnistat", 10, 9090))
         self.assertTrue(start["hosts"] and start["ts"].endswith("Z"))
         self.assertEqual((ev[2]["step"], ev[2]["phase"], ev[2]["n"]), ("mesh4", "start", "1"))
         self.assertEqual(ev[3]["rc"], "134")

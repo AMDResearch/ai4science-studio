@@ -46,7 +46,7 @@ The mandatory starting model is already fine-tuned on round-0 labels (see [START
 
 | Stage | Name | Launcher | Cost (runbook) |
 | --- | --- | --- | --- |
-| 8 | `dft_1024_scf` | `deployments-lux/launchers/submit-qe-1024-lux.sh` (prints; `SUBMIT=1` submits; accounts csc709, ven136, lrn130) | 5a probe up to 32 node-hours (16 nodes, 2 h); one 1,024-atom SCF 240-1,800 node-hours (16 nodes, 15-113 h wall, chained jobs by checkpoint exit 75); cost table in APPROVAL_DECISIONS_REQUIRED.md Decision 1 |
+| 8 | 1,024-atom SCF (hand-run; approval scope `dft_1024_scf`, not a stage) | `deployments-lux/launchers/submit-qe-1024-lux.sh` (prints; `SUBMIT=1` submits; accounts csc709, ven136, lrn130) | 5a probe up to 32 node-hours (16 nodes, 2 h); one 1,024-atom SCF 240-1,800 node-hours (16 nodes, 15-113 h wall, chained jobs by checkpoint exit 75); cost table in APPROVAL_DECISIONS_REQUIRED.md Decision 1 |
 | 9 | `defect_migration` | `stages/defect_migration.sh` (prepare only: 16-atom proxy NEB inputs on the login node; the NEB energies are dispatched separately after approval) | preparation is CPU; NEB cost 10^3-10^5 node-hours, very low confidence (runbook) |
 | 10 | `active_learning` | `stages/active_learning.sh` (`AL_*` variables per run) | not estimated; one run per (tier, temperature) |
 | 11 | `finetune` | `stages/finetune.sh` (`FT_ROUNDS` required; `BUILD=1` builds the set; the training sbatch is printed, never submitted) | 1 node, about 4 h per job |
