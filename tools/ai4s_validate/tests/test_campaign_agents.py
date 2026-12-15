@@ -39,7 +39,9 @@ class GraphTest(unittest.TestCase):
             self.assertIn("mlip_qualification", c.stages[sid].prereqs, sid)
         self.assertIn("pka_spectra", c.stages["cascades"].prereqs)
         self.assertNotIn("mlip_qualification", c.stages["finetune"].prereqs)
-        self.assertNotIn("dft_1024_scf", c.stages)
+        # Max removed the standalone SCF from the automated plan; this branch keeps it as a blocked hand-run stage the coordinator never runs.
+        self.assertTrue(c.stages["dft_1024_scf"].blocked and c.stages["dft_1024_scf"].optional)
+        self.assertTrue(all("dft_1024_scf" not in st.prereqs for st in c.stages.values()))
 
 
 class AgentSlotsTest(unittest.TestCase):
