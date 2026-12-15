@@ -13,7 +13,7 @@ from ai4s_validate.discover import repo_root_from
 sys.path.insert(0, str(repo_root_from() / "tools/regress"))
 import pwin_compare as pc  # noqa: E402
 
-PIN = "052a62a0b2bb66fefaee72d75835a13008ebf192"
+PIN = "5302744e8c5a879a9d399c7df9e7425a76f31e4d"
 OTHER = "b" * 40
 BASE = "&ELECTRONS\n  electron_maxstep = {ms}\n  mixing_beta = 1.0d-01\n/\nK_POINTS automatic\n4 4 4 0 0 0\n"
 
