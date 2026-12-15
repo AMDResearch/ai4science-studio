@@ -40,6 +40,7 @@ def _stages():
 
 def _phase_study_module(name):
     import importlib.util
+    sys.path.insert(0, str(CAMP / "stages"))
     spec = importlib.util.spec_from_file_location(name, CAMP / "stages" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -79,6 +80,108 @@ def test_complete_phase_free_energy_includes_all_contributions():
     assert math.isclose(bundle["entries"][0]["configurational_free_energy_eV_per_atom"], -7.11)
     entropy = module.partition([{"free_energy_eV_atom": 1, "degeneracy": 2}], 300, 2)
     assert math.isclose(entropy, 1 - module.KB * 300 * math.log(2) / 2)
+
+
+def test_gibbs_volume_minimum_is_bracketed_and_pressure_dependent():
+    import math
+    module = _phase_study_module("phase_free_energy")
+    volumes = [14, 15, 16, 17, 18]
+    energies = [0.1 * (value - 16) ** 2 for value in volumes]
+    result = module.gibbs_minimum(volumes, energies, 0, 1e-8)
+    assert math.isclose(result["volume_A3_per_atom"], 16)
+    assert module.gibbs_minimum(volumes, energies, 1, 1e-8)["volume_A3_per_atom"] < 16
+    try:
+        module.gibbs_minimum(volumes, [1, 2, 3, 4, 5], 0, 1e-8)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unbracketed Gibbs minimum was accepted")
+
+
+def test_pressure_phase_assembly_uses_complete_volume_evidence():
+    import copy
+    import math
+    module = _phase_study_module("phase_free_energy")
+    plan = _complete_phase_evidence()
+    phase = plan["phases"][0]
+    samples = []
+    for volume in [14, 15, 16, 17, 18]:
+        sample = copy.deepcopy(phase)
+        sample["volume_A3_per_atom"] = volume
+        state = sample["configurations"][0]["magnetic_states"][0]
+        state["static_energy_eV_atom"] += 0.1 * (volume - 16) ** 2
+        evidence = state["temperatures"][0]
+        evidence["volume_A3_per_atom"] = volume
+        evidence["anharmonic"]["volume_A3_per_atom"] = volume
+        samples.append(sample)
+    phase["volume_samples"] = samples
+    phase["volume_grid_converged"] = True
+    plan.update(pressure_GPa=0, volume_fit_tolerance_eV_atom=1e-8)
+    bundle = module.assemble(plan)
+    assert math.isclose(bundle["entries"][0]["configurational_free_energy_eV_per_atom"], -7.11)
+    assert "constant-pressure" in bundle["notes"]["scope"]
+
+
+def test_absolute_einstein_reference_matches_classical_oscillator():
+    import math
+    from scipy.constants import h, atomic_mass, Boltzmann
+    module = _phase_study_module("absolute_reference")
+    actual = module.einstein_free_energy([184], 1000, 2, 100)
+    frequency = math.sqrt(2 * 1.602176634e-19 / 1e-20 / (184 * atomic_mass)) / (2 * math.pi)
+    expected = 3 * module.KB * 1000 * math.log(h * frequency / (Boltzmann * 1000))
+    assert math.isclose(actual, expected, rel_tol=1e-12)
+    assert module.einstein_free_energy([184], 1000, 2, 0.01) > actual
+
+
+def test_continuous_spin_energy_convention_and_unit_directions():
+    import numpy as np
+    module = _phase_study_module("continuous_spin")
+    spins = np.array([[0, 0, 1.0], [0, 0, 1.0]])
+    assert module.energy(spins, [(0, 1, 0.1)], 0) == -0.1
+    spins[1] *= -1
+    assert module.energy(spins, [(0, 1, 0.1)], 0) == 0.1
+    vectors = np.array([module.direction(np.random.default_rng(seed)) for seed in range(1000)])
+    assert np.allclose(np.linalg.norm(vectors, axis=1), 1)
+    assert abs(vectors[:, 2].mean()) < 0.1
+
+
+def test_representative_configurations_are_not_a_partition_function():
+    module = _phase_study_module("phase_free_energy")
+    plan = _complete_phase_evidence()
+    plan["phases"][0]["ensemble_complete"] = False
+    try:
+        module.assemble(plan)
+    except ValueError as error:
+        assert "representative subset" in str(error)
+    else:
+        raise AssertionError("incomplete configurational ensemble was accepted")
+
+
+def test_absolute_reference_requires_classical_statistics_and_complete_basin_weights():
+    module = _phase_study_module("phase_free_energy")
+    plan = _complete_phase_evidence()
+    configuration = plan["phases"][0]["configurations"][0]
+    sample = configuration["magnetic_states"][0]["temperatures"][0]
+    sample["reference_kind"] = "finite_temperature_absolute"
+    sample["absolute_free_energy"] = {
+        "converged": True, "source": "analytic-reference", "model_sha256": "test-model",
+        "structure_sha256": "structure", "temperature_K": 300, "volume_A3_per_atom": 16,
+        "normalization_established": True, "quantum_statistics": "classical",
+        "reference": "bounded_labelled_Einstein", "contains": ["static", "vibrational", "anharmonic"],
+        "free_energy_eV_atom": -8, "uncertainty_eV_atom": 0.001,
+    }
+    for stage in ("statistics", "assignment"):
+        try:
+            module.assemble(plan)
+        except ValueError:
+            if stage == "statistics":
+                plan["nuclear_statistics"] = "classical"
+            else:
+                configuration["basin_assignment_complete"] = True
+        else:
+            raise AssertionError(f"missing {stage} normalization was accepted")
+    result = module.assemble(plan)
+    assert result["notes"]["nuclear_statistics"] == "classical"
 
 
 def test_phase_free_energy_refuses_missing_and_mismatched_terms():

@@ -11,6 +11,40 @@ from pathlib import Path
 import numpy as np
 
 KB = 8.617333262145e-5
+GPA_PER_EV_A3 = 160.2176634
+
+
+def gibbs_minimum(volumes, free_energies, pressure_GPa, fit_tolerance):
+    volumes = np.asarray(volumes, dtype=float)
+    energies = np.asarray(free_energies, dtype=float)
+    if (len(volumes) < 5 or energies.shape != volumes.shape
+            or not np.isfinite(volumes).all() or not np.isfinite(energies).all()
+            or np.any(volumes <= 0) or np.any(np.diff(volumes) <= 0)):
+        raise ValueError("Gibbs minimization requires at least five increasing positive volumes")
+    pressure = finite(pressure_GPa, "pressure") / GPA_PER_EV_A3
+    tolerance = finite(fit_tolerance, "volume fit tolerance")
+    if tolerance <= 0:
+        raise ValueError("volume fit tolerance must be positive")
+    gibbs = energies + pressure * volumes
+    index = int(np.argmin(gibbs))
+    if index in (0, len(volumes) - 1):
+        raise ValueError("Gibbs minimum is not bracketed by the volume grid; expand the grid")
+    center = volumes[index]
+    local = slice(index - 1, index + 2)
+    coefficients = np.polyfit(volumes[local] - center, gibbs[local], 2)
+    if coefficients[0] <= 0:
+        raise ValueError("nonpositive bulk curvature at the volume minimum")
+    minimum = center - coefficients[1] / (2 * coefficients[0])
+    if not volumes[index - 1] < minimum < volumes[index + 1]:
+        raise ValueError("interpolated volume minimum escaped its bracket")
+    broad = np.polyfit(volumes - center, gibbs, 2)
+    residual = float(np.max(np.abs(np.polyval(broad, volumes - center) - gibbs)))
+    if residual > tolerance:
+        raise ValueError("volume interpolation is not converged; refine the grid or use an EOS fit")
+    return {"volume_A3_per_atom": float(minimum),
+            "gibbs_free_energy_eV_atom": float(np.polyval(coefficients, minimum - center)),
+            "bulk_modulus_GPa": float(2 * coefficients[0] * minimum * GPA_PER_EV_A3),
+            "fit_residual_eV_atom": residual}
 
 
 def finite(value, label):
@@ -73,7 +107,7 @@ def partition(states, temperature, n_atoms):
     return minimum - KB * temperature / n_atoms * (maximum + math.log(float(np.exp(exponents - maximum).sum())))
 
 
-def reduce_phase(phase, temperatures, model, reference):
+def reduce_phase(phase, temperatures, model, reference, nuclear_statistics="quantum_harmonic_classical_correction"):
     if phase.get("model_sha256") != model or phase.get("energy_reference") != reference:
         raise ValueError("all phases must use the same model and energy reference")
     n_atoms = phase["n_atoms"]
@@ -131,7 +165,9 @@ def reduce_phase(phase, temperatures, model, reference):
                             or phonons.get("temperature_K") != temperature):
                         raise ValueError("phonon reference identity mismatch")
                     static = finite(state["static_energy_eV_atom"], "static energy")
-                    harmonic = finite(phonons["quantum_free_energy_eV_atom"], "quantum harmonic free energy")
+                    harmonic_field = ("classical_free_energy_eV_atom" if nuclear_statistics == "classical"
+                                      else "quantum_free_energy_eV_atom")
+                    harmonic = finite(phonons[harmonic_field], "harmonic free energy")
                     integration = sample["anharmonic"]
                     if (integration.get("model_sha256") != model
                             or integration.get("structure_sha256") != configuration["structure_sha256"]
@@ -147,14 +183,40 @@ def reduce_phase(phase, temperatures, model, reference):
                         raise ValueError("absolute reference must include static, vibrational and anharmonic terms only")
                     if absolute.get("normalization_established") is not True:
                         raise ValueError("a temperature-dependent effective phonon spectrum alone is not an absolute free energy")
+                    if absolute.get("quantum_statistics") != nuclear_statistics:
+                        raise ValueError("absolute and harmonic phase references must use the same nuclear statistics")
+                    if (absolute.get("reference") == "bounded_labelled_Einstein"
+                            and configuration.get("basin_assignment_complete") is not True):
+                        raise ValueError("labelled-basin references require complete, nonoverlapping basin assignments and degeneracies")
                     if (absolute.get("model_sha256") != model
                             or absolute.get("structure_sha256") != configuration["structure_sha256"]
-                            or absolute.get("temperature_K") != temperature):
+                            or absolute.get("temperature_K") != temperature
+                            or absolute.get("volume_A3_per_atom") != volume):
                         raise ValueError("absolute free-energy reference identity mismatch")
                     total = finite(absolute["free_energy_eV_atom"], "absolute free energy") + correction
-                    uncertainty += finite(absolute["uncertainty_eV_atom"], "absolute uncertainty")
+                    absolute_error = finite(absolute["uncertainty_eV_atom"], "absolute uncertainty")
+                    if absolute_error < 0:
+                        raise ValueError("absolute uncertainty cannot be negative")
+                    uncertainty += absolute_error
                 else:
                     raise ValueError(f"unknown free-energy reference {reference_kind}")
+                if "continuous_spin" in sample:
+                    spin = require_evidence(sample["continuous_spin"], "continuous spin correction")
+                    if (len(magnetic_states) != 1 or state["degeneracy"] != 1
+                            or configuration.get("magnetic_approximation") != "separable_classical_spin"):
+                        raise ValueError("continuous spin correction must replace a discrete magnetic ensemble under an explicit separability approximation")
+                    if (spin.get("structure_sha256") != configuration["structure_sha256"]
+                            or spin.get("energy_reference") != reference or spin.get("temperature_K") != temperature
+                            or spin.get("definition") != "F_spin(T)-E_spin(reference)"
+                            or not spin.get("exchange_model_id")):
+                        raise ValueError("continuous spin correction reference identity mismatch")
+                    if state.get("spin_reference_energy_eV_atom") != spin.get("reference_spin_energy_eV_atom"):
+                        raise ValueError("base-state spin energy must match the subtracted spin reference")
+                    spin_error = finite(spin["uncertainty_eV_atom"], "spin uncertainty")
+                    if spin_error < 0:
+                        raise ValueError("spin uncertainty cannot be negative")
+                    total += finite(spin["delta_free_energy_eV_atom"], "spin free energy")
+                    uncertainty += spin_error
                 if uncertainty < 0:
                     raise ValueError("uncertainty cannot be negative")
                 magnetic_rows.append({"free_energy_eV_atom": total, "degeneracy": state["degeneracy"]})
@@ -163,7 +225,7 @@ def reduce_phase(phase, temperatures, model, reference):
                                     "degeneracy": configuration["degeneracy"]})
             uncertainty_bounds.append(max(magnetic_uncertainties))
         rows.append({"phase_id": phase["phase_id"], "formula": phase["formula"],
-                     "method_signature": f"{model}:{reference}:finite-cell-ensemble",
+                     "method_signature": f"{model}:{reference}:{nuclear_statistics}:finite-cell-ensemble",
                      "temperature_K": temperature, "temperature_sampled": True, "n_atoms": n_atoms,
                      "static_energy_eV_per_atom": 0.0,
                      "configurational_free_energy_eV_per_atom": partition(ordering_states, temperature, n_atoms),
@@ -177,20 +239,46 @@ def assemble(plan):
     if not temperatures or len(set(temperatures)) != len(temperatures) or any(value <= 0 for value in temperatures):
         raise ValueError("temperatures must be distinct and positive")
     model, reference = plan["model_sha256"], plan["energy_reference"]
+    statistics = plan.get("nuclear_statistics", "quantum_harmonic_classical_correction")
+    if statistics not in ("classical", "quantum_harmonic_classical_correction"):
+        raise ValueError("unsupported nuclear statistics")
     if not model or not reference:
         raise ValueError("model and energy reference must be explicit")
-    entries, names = [], set()
+    entries, names, equilibria = [], set(), []
     for phase in plan["phases"]:
         if phase["phase_id"] in names:
             raise ValueError("duplicate phase id")
         names.add(phase["phase_id"])
-        entries.extend(reduce_phase(phase, temperatures, model, reference))
+        if "pressure_GPa" in plan:
+            if phase.get("volume_grid_converged") is not True:
+                raise ValueError("pressure-dependent phases require independent volume-grid convergence")
+            samples = phase.get("volume_samples", [])
+            if len(samples) < 5:
+                raise ValueError("every constant-pressure phase requires at least five complete volume samples")
+            reduced = [reduce_phase({**phase, **sample}, temperatures, model, reference, statistics) for sample in samples]
+            volumes = [sample["volume_A3_per_atom"] for sample in samples]
+            for index, temperature in enumerate(temperatures):
+                values = [rows[index]["configurational_free_energy_eV_per_atom"] for rows in reduced]
+                minimum = gibbs_minimum(volumes, values, plan["pressure_GPa"], plan["volume_fit_tolerance_eV_atom"])
+                equilibria.append({"phase_id": phase["phase_id"], "temperature_K": temperature,
+                                   "pressure_GPa": plan["pressure_GPa"], **minimum})
+                entry = dict(reduced[0][index])
+                entry["configurational_free_energy_eV_per_atom"] = minimum["gibbs_free_energy_eV_atom"]
+                entry["free_energy_uncertainty_eV_per_atom"] = max(rows[index]["free_energy_uncertainty_eV_per_atom"] for rows in reduced) + minimum["fit_residual_eV_atom"]
+                entry["method_signature"] += f":P={plan['pressure_GPa']}GPa"
+                entries.append(entry)
+        else:
+            entries.extend(reduce_phase(phase, temperatures, model, reference, statistics))
     if not entries:
         raise ValueError("no complete phase evidence")
     return {"schema": "matsim_agents.finite_temperature_bundle.v1", "temperatures_K": temperatures,
             "target_formula": plan["target_formula"], "entries": entries,
-            "notes": {"scope": "fixed-volume finite-cell ensemble; not a thermodynamic-limit or constant-pressure result",
-                      "anharmonic_approximation": "classical thermodynamic integration plus quantum harmonic baseline",
+            "notes": {"scope": ("constant-pressure finite-cell Gibbs hull, subject to supplied phase set and volume convergence"
+                                 if "pressure_GPa" in plan else "fixed-volume finite-cell Helmholtz hull"),
+                      "nuclear_statistics": statistics,
+                      "pressure_GPa": plan.get("pressure_GPa"),
+                      "equilibrium_volumes": equilibria,
+                      "anharmonic_approximation": "classical coupling integration; quantum harmonic baseline only when explicitly selected",
                       "missing_phases_are_not_inferred": True}}
 
 
@@ -211,7 +299,7 @@ def main():
         hull = finite_temperature_hull(entries, bundle["temperatures_K"], bundle["target_formula"])
         report = {"schema": "studio.phase_free_energy_report.v1", "hull": hull.model_dump(mode="json"),
                   "entries": bundle["entries"], "assumptions": bundle["notes"],
-                  "scope": "finite-cell fixed-volume Helmholtz hull, not a constant-pressure phase diagram"}
+                  "scope": bundle["notes"]["scope"]}
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     return 0

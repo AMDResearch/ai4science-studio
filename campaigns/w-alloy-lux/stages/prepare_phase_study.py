@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import itertools
+import math
 from pathlib import Path
 
 import numpy as np
@@ -29,6 +31,34 @@ def alloy_atoms(composition, cells, lattice_parameter, seed):
     return atoms
 
 
+def enumerate_occupations(atoms, maximum):
+    symbols = atoms.get_chemical_symbols()
+    elements = sorted(set(symbols))
+    counts = {element: symbols.count(element) for element in elements}
+    total = math.factorial(len(atoms))
+    for count in counts.values():
+        total //= math.factorial(count)
+    if total > maximum:
+        raise ValueError(f"exact enumeration needs {total} occupations, above cap {maximum}; use a validated configurational integration method")
+
+    def assign(index, remaining, occupation):
+        if index == len(elements) - 1:
+            completed = occupation.copy()
+            for site in remaining:
+                completed[site] = elements[index]
+            result = atoms.copy()
+            result.set_chemical_symbols(completed)
+            yield result
+            return
+        for selected in itertools.combinations(remaining, counts[elements[index]]):
+            updated = occupation.copy()
+            for site in selected:
+                updated[site] = elements[index]
+            yield from assign(index + 1, tuple(site for site in remaining if site not in selected), updated)
+
+    yield from assign(0, tuple(range(len(atoms))), symbols)
+
+
 def main():
     from ase.filters import FrechetCellFilter
     from ase.io import write
@@ -49,13 +79,21 @@ def main():
     identity = model_hash(model)
     candidates = []
     names = set()
+    complete = plan.get("configurational_sampling", "representative") == "exact_finite_cell"
+    if plan.get("configurational_sampling", "representative") not in ("representative", "exact_finite_cell"):
+        raise ValueError("unknown configurational sampling method")
     for composition in plan["alloys"]:
         if composition["name"] in names:
             raise ValueError("duplicate alloy name")
         names.add(composition["name"])
-        for seed in plan["seeds"]:
+        seeds = plan["seeds"] if not complete else [plan["seeds"][0]]
+        for seed in seeds:
             atoms = alloy_atoms(composition["composition"], plan["cells"], plan["lattice_parameter_A"], seed)
-            candidates.append((f"alloy-{composition['name']}-seed{seed}", "bcc", "random-occupation", atoms))
+            if complete:
+                for index, occupied in enumerate(enumerate_occupations(atoms, plan["maximum_configurations"])):
+                    candidates.append((f"alloy-{composition['name']}-occupation{index}", "bcc", "exact-finite-cell-occupation", occupied))
+            else:
+                candidates.append((f"alloy-{composition['name']}-seed{seed}", "bcc", "random-occupation", atoms))
     for candidate in generate_candidates(plan["elements"], unary=plan["unary"], binary=plan["binary"],
                                          pairs=[tuple(pair) for pair in plan["pairs"]]):
         candidates.append((candidate.phase_id.replace(":", "-"), candidate.prototype, "prototype", candidate.atoms))
@@ -95,7 +133,11 @@ def main():
                          "relaxed": converged, "model_sha256": identity["model_sha256"],
                          "structure_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                          "composition": {symbol: symbols.count(symbol) / len(symbols) for symbol in sorted(set(symbols))},
-                         "sampling": "representative candidates, not a complete configurational or magnetic partition"})
+                         "configurational_degeneracy": 1,
+                         "configurational_ensemble_complete": ordering == "exact-finite-cell-occupation",
+                         "sampling": ("all labelled site occupations explicitly enumerated; unit weights"
+                                      if ordering == "exact-finite-cell-occupation"
+                                      else "representative candidates, not a complete configurational or magnetic partition")})
             if converged:
                 phonon_plan.append({**plan["phonons"], "name": label, "structure": str(path.resolve()),
                                     "phase": phase, "ordering": ordering, "magnetic_state": magnetic["name"]})
