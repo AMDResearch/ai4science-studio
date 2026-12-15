@@ -11,3 +11,8 @@ elements:
   Mo: {lattice_parameter_A: 3.15, alloy_partner: W}
 # W is the only element validated against literature (check_w_literature.py); the others are reported, not checked.
 literature_validated: [W]
+thermodynamic_reference_status:
+  scope: elemental_bcc_diagnostics_only
+  Hf: metastable_bcc_not_equilibrium_hcp
+  Cr: fixed_magnetic_configuration_not_paramagnetic_free_energy
+  alloy_vibrations: not_computed_by_host_properties

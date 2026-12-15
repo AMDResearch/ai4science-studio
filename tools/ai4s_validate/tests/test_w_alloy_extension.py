@@ -363,13 +363,69 @@ def test_performance_keeps_process_metrics_distinct(tmp_path):
 
 def test_assembler_builds_bundle_from_synthetic_outputs(tmp_path):
     d = _host_dir(tmp_path)
-    (d / "phonons.json").write_text(json.dumps({"n_atoms": 54, "n_imaginary": 0, "frequencies_THz": [0.0, 3.0, 5.0]}))
+    (d / "phonons.json").write_text(json.dumps({"n_atoms": 2, "n_imaginary": 0,
+        "converged": True, "dynamically_stable": True, "force_constants_converged": True,
+        "frequencies_THz": [0.0, 0.0, 0.0, 3.0, 4.0, 5.0]}))
+    (d / "phonon-convergence.json").write_text(json.dumps({
+        "passed": True, "composition": {"W": 1.0}, "specification": {"phase": "bcc"},
+        "model": {"model_sha256": "test-model"}, "static_energy_eV_atom": -8,
+        "thermodynamic_spectrum": {"frequencies_hz": [3e12, 4e12, 5e12], "normalization_atoms": 1},
+    }))
+    qualification = tmp_path / "mlip-qualification/model-qualification.json"
+    qualification.parent.mkdir(parents=True)
+    qualification.write_text(json.dumps({"model_sha256": "test-model"}))
     out = tmp_path / "bundle.json"
     subprocess.run([sys.executable, str(CAMP / "stages" / "assemble_ft_bundle.py"), str(tmp_path), str(out), "300,600"], check=True)
     b = json.loads(out.read_text())
     assert b["schema"] == "matsim_agents.finite_temperature_bundle.v1"
-    assert len(b["entries"]) == 1 and b["entries"][0]["vibrational_frequencies_hz"] == [3e12, 5e12]
+    assert len(b["entries"]) == 1 and b["entries"][0]["vibrational_frequencies_hz"] == [3e12, 4e12, 5e12]
     assert b["entries"][0]["temperature_K"] == 300.0   # one entry per element; the engine re-evaluates it at 300 and 600
+    readiness = json.loads((tmp_path / "scientific-readiness.json").read_text())
+    assert readiness["phase_stability_assessable"] is False
+
+
+def test_assembler_refuses_imaginary_modes_instead_of_deleting_them(tmp_path):
+    host = _host_dir(tmp_path)
+    (host / "phonons.json").write_text(json.dumps({"n_atoms": 2, "n_imaginary": 1,
+        "converged": True, "dynamically_stable": True, "force_constants_converged": True,
+        "frequencies_THz": [0, 0, 0, -1, 4, 5]}))
+    result = subprocess.run([sys.executable, str(CAMP / "stages/assemble_ft_bundle.py"),
+                             str(tmp_path), str(tmp_path / "bundle.json")], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert not (tmp_path / "bundle.json").exists()
+
+
+def test_assembler_requires_numerical_convergence_evidence(tmp_path):
+    test_assembler_builds_bundle_from_synthetic_outputs(tmp_path)
+    (tmp_path / "host/W/phonon-convergence.json").unlink()
+    result = subprocess.run([sys.executable, str(CAMP / "stages/assemble_ft_bundle.py"),
+                             str(tmp_path), str(tmp_path / "missing.json")], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "no supercell/displacement/mesh convergence record" in result.stderr
+
+
+def test_assembler_keeps_alloy_configurational_terms_out_of_elemental_comparisons(tmp_path):
+    test_assembler_builds_bundle_from_synthetic_outputs(tmp_path)
+    alloy = tmp_path / "alloy/out/alloy.json"
+    alloy.parent.mkdir(parents=True)
+    alloy.write_text(json.dumps({"finite_temperature_entries": [{"phase_id": "alloy-configurational-only"}]}))
+    subprocess.run([sys.executable, str(CAMP / "stages/assemble_ft_bundle.py"),
+                    str(tmp_path), str(tmp_path / "bundle.json")], check=True)
+    bundle = json.loads((tmp_path / "bundle.json").read_text())
+    assert all(entry["phase_id"] != "alloy-configurational-only" for entry in bundle["entries"])
+    assert bundle["notes"]["alloy_configurational_diagnostics"]
+
+
+def test_phonon_convergence_rejects_unstable_and_inconsistent_results():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("phonon_convergence", CAMP / "stages/phonon_convergence.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    row = {"label": "reference", "min_frequency_THz": 0.1,
+           "free_energy_eV_atom": [0.01, 0.02], "probe_frequencies_THz": [1, 2]}
+    assert not module.compare([row, dict(row, label="matched")], 0.001, 0.1)
+    assert module.compare([dict(row, min_frequency_THz=-1, free_energy_eV_atom=[])], 0.001, 0.1)
+    assert module.compare([row, dict(row, free_energy_eV_atom=[0.1, 0.2])], 0.001, 0.1)
 
 
 def test_every_mlip_stage_requires_the_qualified_model():

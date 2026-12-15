@@ -12,5 +12,10 @@ if ! compgen -G "${OUTPUT_DIR}/host/*/equilibrium.json" >/dev/null && [[ ! -f "$
   echo "FAIL: no host_properties result (${OUTPUT_DIR}/host/<el>/equilibrium.json) and no alloy_sro_mc result (${OUTPUT_DIR}/alloy/out/alloy.json); run host_properties and alloy_sro_mc (RUN=1) first"; exit 3
 fi
 B="${OUTPUT_DIR}/finite-temperature/bundle.json"
+if [[ -n "${PHONON_STUDY_PLAN:-}" ]]; then
+	"${MATSIM_PY}" "${STAGE_DIR}/phonon_convergence.py" --plan "${PHONON_STUDY_PLAN}" \
+		--mlip-config "${OUTPUT_DIR}/mlip-qualification/mlip-eval.yaml" \
+		--out "${OUTPUT_DIR}/finite-temperature/phonon-studies"
+fi
 "${MATSIM_PY}" -I "${STAGE_DIR}/assemble_ft_bundle.py" "${OUTPUT_DIR}" "${B}" "${FT_TEMPERATURES:-300,600,1000,1500}" | tee "${OUTPUT_DIR}/logs/ft-bundle.log"
 matsim_agents thermodynamics finite-temperature "${B}" -o "${OUTPUT_DIR}/finite-temperature/report.json" 2>&1 | tee "${OUTPUT_DIR}/logs/ft-report.log"
