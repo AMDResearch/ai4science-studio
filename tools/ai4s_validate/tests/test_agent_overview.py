@@ -142,7 +142,7 @@ class Overview(unittest.TestCase):
         ov = self.build()
         rows = {r["agent_id"]: r for r in ov["rows"]}
         self.assertEqual({k for k, r in rows.items() if r["origin"] == "stage-job"},
-                         {"stage:dft_128atom_test", "stage:dft_1024_scf", "stage:defect_migration", "stage:active_learning", "stage:dft_validation"})
+                         {"stage:dft_128atom_test", "stage:dft_1024_scf", "stage:defect_migration", "stage:active_learning", "stage:hpo"})  # dft_validation is a login stage since Max prepares inputs only
         self.assertEqual({k for k, r in rows.items() if r["origin"] == "declared"}, {"dft-watch", "node-hour-watch"})  # campaigns/w-alloy-lux agents:
         self.assertEqual({r["state"] for r in rows.values() if r["origin"] == "declared"}, {"not-started"})
         self.assertEqual(rows["stage:dft_128atom_test"]["state"], "not-started")
@@ -160,7 +160,11 @@ class Overview(unittest.TestCase):
 
     def test_ignite_is_a_dependency_never_a_placement(self) -> None:
         ov = self.build(jobs=fixture_jobs(), run_dir=FIX / "run")
-        self.assertEqual(ov["dependencies"][0]["hosted_by"], "Ignite")
+        # Max's campaign default binding is claude-opus-amazon (Bedrock through MAG), not an Ignite-hosted one: the dependency follows
+        # llm.default; the Ignite-hosted reading is checked on a synthetic site binding.
+        self.assertEqual((ov["dependencies"][0]["kind"], ov["dependencies"][0]["binding"]), ("llm", "claude-opus-amazon"))
+        dep = overview._llm_dependency({"llm": {"bindings": {"b": {"description": "Ignite-hosted vLLM.", "model": "m"}}}}, {"llm": {"default": "b"}})
+        self.assertEqual(dep["hosted_by"], "Ignite")
         for r in ov["rows"]:
             self.assertIn(r["placement"]["where"], ("login", "lux_compute", "lux_k8s"))
             self.assertNotIn("ignite", json.dumps(r["placement"]).lower())

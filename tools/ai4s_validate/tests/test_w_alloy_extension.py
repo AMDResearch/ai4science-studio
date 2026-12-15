@@ -383,8 +383,9 @@ def test_defect_migration_dispatch_requires_relaxed_endpoints_and_signed_resourc
 def test_al_seed_generator_makes_selected_tier_and_composition(tmp_path):
     import subprocess
 
-    repo = ROOT.parent / "matsim-agents"
-    python = repo / ".venv" / "bin" / "python"
+    # The engine venv of a sibling checkout when there is one, else the interpreter running the tests (it needs matsim_agents deps).
+    sibling = ROOT.parent / "matsim-agents" / ".venv" / "bin" / "python"
+    python = sibling if sibling.is_file() else Path(sys.executable)
     selection = tmp_path / "selection.json"
     selection.write_text('{"tier_sites":54,"temperature_K":1000}')
     output = tmp_path / "seeds"
@@ -579,7 +580,7 @@ def test_finite_temperature_guard_passes_with_a_result_artifact(tmp_path):
 
 def test_cascades_preview_writes_its_run_record_under_the_output_dir_not_the_engine_checkout():
     text = (CAMP / "stages" / "cascades.sh").read_text()
-    runs = [ln for ln in text.splitlines() if ln.startswith("matsim_agents run ")]
+    runs = [ln.strip() for ln in text.splitlines() if ln.strip().startswith("matsim_agents run ")]
     assert runs and all('"${run_args[@]}"' in ln for ln in runs)
     assert 'run_args=(--runs-dir "${OUTPUT_DIR}/cascades")' in text
 
@@ -863,7 +864,12 @@ def load_tests(loader, tests, pattern):
         if "tmp_path" in inspect.signature(fn).parameters:
             def run(fn=fn):
                 with tempfile.TemporaryDirectory() as d:
-                    fn(Path(d))
+                    try:
+                        fn(Path(d))
+                    except BaseException as exc:  # pytest.skip() inside a plain-unittest run is a skip, not an error
+                        if type(exc).__name__ == "Skipped":
+                            raise unittest.SkipTest(str(exc)) from None
+                        raise
         else:
             run = fn
         suite.addTest(unittest.FunctionTestCase(run, description=name))
