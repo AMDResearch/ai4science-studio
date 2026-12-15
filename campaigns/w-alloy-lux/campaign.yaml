@@ -258,10 +258,14 @@ inputs:
     type: path
     required: false
     description: GPU pw.x built for Lux; only needed when dft.enabled is true.
-  MATSIM_VLLM_API_KEY:
+  AMSC_TOKEN:
     type: string
     required: false
-    description: Bearer key for the hosted LLM proxy (or set MATSIM_VLLM_KEY_FILE). Only its length is ever printed. Stage calculations are scripts; optional role agents use an LLM only when explicitly enabled.
+    description: Bearer key of the AmSC Model Access Gateway, read by the claude-opus-amazon (llm.default) and claude-haiku-amazon bindings (or a key file named by AMSC_TOKEN_FILE). Only its length is ever printed. Stage calculations are scripts; role agents use an LLM only when explicitly enabled.
+  IGNITE_TOKEN:
+    type: string
+    required: false
+    description: Bearer key of the Ignite-hosted models, read by the muse-spark and ml4 bindings (llm.roles reporter, clerk, al_shard; or a key file named by IGNITE_TOKEN_FILE). Only its length is ever printed.
 
 # `agents:` is the list of declared agents (name, kind, targets, intent, authority, placement). Inert today: nothing launches or
 # consumes them; the agent overview (docs/agent-overview.md) lists them next to the Slurm jobs of the stages they watch.

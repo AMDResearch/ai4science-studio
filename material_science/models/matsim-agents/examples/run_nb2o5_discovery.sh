@@ -2,7 +2,7 @@
 # run_nb2o5_discovery.sh — run the 3-round Nb2O5 discovery smoke test.
 #
 # Required env vars: MATSIM_AGENTS_REPO, MATSIM_VENV, MATSIM_VLLM_BASE_URL,
-# MATSIM_LLM_MODEL, MATSIM_VLLM_API_KEY. Optional: OUTPUT_DIR (defaults
+# MATSIM_LLM_MODEL, and the key of the active LLM binding (IGNITE_TOKEN for muse-spark and ml4; MATSIM_VLLM_API_KEY for custom). Optional: OUTPUT_DIR (defaults
 # under AI4S_OUTPUT_DIR when run inside an ai4s campaign stage).
 #
 # See recipes/nb2o5-discovery/README.md for the full contract.
@@ -13,9 +13,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 : "${MATSIM_AGENTS_REPO:?set MATSIM_AGENTS_REPO to a matsim-agents checkout}"
 : "${MATSIM_VENV:?set MATSIM_VENV to a venv with matsim-agents deps installed}"
-: "${MATSIM_VLLM_BASE_URL:?set MATSIM_VLLM_BASE_URL, e.g. http://127.0.0.1:18180/v1}"
+: "${MATSIM_VLLM_BASE_URL:?set MATSIM_VLLM_BASE_URL (rendered from the campaign binding by tools/hpc/campaign_launch.sh, e.g. https://ml4.apps.ignite.olcf.ornl.gov/v1)}"
 : "${MATSIM_LLM_MODEL:?set MATSIM_LLM_MODEL to the model id of the active LLM binding}"
-: "${MATSIM_VLLM_API_KEY:?set MATSIM_VLLM_API_KEY to the Ignite proxy bearer key}"
+# The key variable is the active binding's: tools/hpc/campaign_launch.sh sets AI4S_LLM_KEY_ENV (IGNITE_TOKEN for muse-spark and ml4, MATSIM_VLLM_API_KEY for
+# the `custom` binding). Run by hand, the first of IGNITE_TOKEN or MATSIM_VLLM_API_KEY that is set is used. This driver talks to an OpenAI-compatible vLLM
+# endpoint, so it supports the vllm-provider bindings only (not the claude-*-amazon MAG bindings). Only the NAME and length are ever printed.
+LLM_KEY_ENV="${AI4S_LLM_KEY_ENV:-}"
+if [ -z "${LLM_KEY_ENV}" ]; then
+  for _n in IGNITE_TOKEN MATSIM_VLLM_API_KEY; do if [ -n "${!_n:-}" ]; then LLM_KEY_ENV="${_n}"; break; fi; done
+fi
+: "${LLM_KEY_ENV:?set the LLM key of the active binding: IGNITE_TOKEN (muse-spark, ml4; or IGNITE_TOKEN_FILE through tools/hpc/campaign_launch.sh) or MATSIM_VLLM_API_KEY (custom)}"
+: "${!LLM_KEY_ENV:?set ${LLM_KEY_ENV} (the key of the active LLM binding; never echo it, print only its length)}"
+export MATSIM_VLLM_API_KEY="${!LLM_KEY_ENV}"   # the drivers below read this one name; same process tree only
 
 OUTPUT_DIR="${OUTPUT_DIR:-${AI4S_OUTPUT_DIR:-$SCRIPT_DIR/results}/nb2o5-run}"
 

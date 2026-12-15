@@ -18,7 +18,7 @@ Then read, in order: `material_science/models/matsim-agents/recipes/e3-qe-lux/TA
    Lustre was degraded (30-60 s/op; ven136 Lustre degraded again in 2026-12, so run directories default to `/lustre/orion/csc709/scratch/$USER/`). Never run recursive `find` on `/lustre/orion`.
 2. **qe-gpu-bind** is a 22-byte no-op since 2026-11-20: bind GPUs yourself (`ROCR_VISIBLE_DEVICES` = local rank). The multi-rank
    slowdown was `OMP_PLACES`/`OMP_PROC_BIND` plus a UCC hang; see "Multi-rank launch" below. Do not "fix" the shared tree.
-3. **Secrets**: confirm the LLM key env file exists and `MATSIM_VLLM_API_KEY` is non-empty by printing only its length.
+3. **Secrets**: confirm the LLM key of the active binding (`IGNITE_TOKEN` for the default muse-spark; see the launcher's `llm key:` line) is non-empty by printing only its length.
    Never echo, log or commit it.
 4. **Pins**: `git ls-remote ashwinma-fork feature/e3-qe-lux-handoff` (use `timeout`); matsim-agents checkout is on that
    branch (base `feature/lux-qe-preset`).
@@ -61,7 +61,7 @@ Do NOT proceed past a gate without an explicit "yes" from the user in this conve
 - Run on a Lux allocation: `sbatch -A <account> -p batch -N 8 --gpus-per-node=8 --exclusive -t 04:00:00`, driver inside
   the Apptainer ROCm image (`--rocm`, never `--nv`), host `srun`/`scontrol`/munge bound in. Or the `salloc` login-node
   pattern of `examples/run_e3_mlip_lux.sh` (do not sbatch that one).
-- LLM: `MATSIM_VLLM_BASE_URL=http://login1:18181/v1`, `MATSIM_LLM_MODEL=muse-spark`, key from an env file.
+- LLM: the site binding `muse-spark` (Ignite direct URL from `sites/lux.yaml`, `IGNITE_TOKEN`; the owner confirmed on 2026-12-15 that compute nodes reach it). The older login1 proxy (`http://login1:18181/v1` with `MATSIM_VLLM_API_KEY`) is only the `custom` binding now.
 - QE: `export QE_SINGLE_RANK=1`; run the health gate first (one 4-atom phosphorene frame: `JOB DONE`, energy about
   -55.9747 Ry, zero `UCX ERROR`, ~17-23 s). If it fails, abort; do not spend the allocation.
 - **Multi-rank launch** (validated 2026-12-04, `recipes/e3-qe-lux/QE-LAUNCH-FIX.md`): `OMP_NUM_THREADS=1`, leave `OMP_PLACES` and

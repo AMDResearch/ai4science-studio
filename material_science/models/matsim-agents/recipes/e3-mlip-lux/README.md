@@ -125,9 +125,9 @@ rather than a known-broken generation, relaxation, or filtering path.
 | `MATSIM_SIF` | Yes | ROCm 7.14.1 PyTorch base SIF image. |
 | `MATSIM_MACE_OVERLAY` | Yes | Apptainer overlay (`.img`) with `mace-torch`/`e3nn`/`dscribe`/`spglib`/`pymatgen`/`langchain-core` layered on the base SIF's own ROCm torch — see `.cursor/skills/ai4science-studio/reference/rocm.md` for the overlay-build pattern and gotchas (AMD's `_rocm_sdk_libraries` packaging trap, the LangGraph namespace-package `--target` merge trap). |
 | `MATSIM_MACE_CHECKPOINT` | Yes | Verified MACE-OMAT-0-medium checkpoint path, sha256 `d4b14be9afa294eebdbe31a0280b26a0fa29715771e978cbfd3ca24e0d90307a`. |
-| `MATSIM_VLLM_BASE_URL` | Yes | Ignite vLLM proxy base URL, e.g. `http://127.0.0.1:18180/v1`. |
+| `MATSIM_VLLM_BASE_URL` | Yes | Endpoint base URL of the active binding (Ignite direct URL, e.g. `https://muse-spark.apps.ignite.olcf.ornl.gov/v1`; rendered by `tools/hpc/campaign_launch.sh` from `sites/lux.yaml`). |
 | `MATSIM_LLM_MODEL` | Yes | `muse-spark` (or `le-chonk`). |
-| `MATSIM_VLLM_API_KEY` | Yes | Bearer key for the Ignite vLLM proxy. Never commit; export from a gitignored key file. |
+| `IGNITE_TOKEN` | Yes | Bearer key of the Ignite-hosted model (default muse-spark and ml4 bindings); or `IGNITE_TOKEN_FILE` pointing at a key file when run through the campaign launcher. Never commit; only its length is printed. (`MATSIM_VLLM_API_KEY` is read only for the `custom` binding, e.g. the old login1 proxy.) |
 | `MATSIM_E3_LUX_STRUCTURES_PER_ROUND` | No | Candidates generated per round (default 8). |
 | `MATSIM_E3_LUX_GPUS` | No | GPU workers for parallel relaxation on one node (default 8). |
 | `OUTPUT_DIR` | No | Run output directory; must not already exist. Defaults under `AI4S_OUTPUT_DIR` inside a campaign. |
@@ -139,9 +139,9 @@ export MATSIM_AGENTS_REPO=/path/to/matsim-agents-e3-checkout
 export MATSIM_SIF=/path/to/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif
 export MATSIM_MACE_OVERLAY=/path/to/mace-overlay.img
 export MATSIM_MACE_CHECKPOINT=/path/to/maceomat0mediummodel
-export MATSIM_VLLM_API_KEY="$(cat /path/to/ignite_key)"
+export IGNITE_TOKEN="$(cat /path/to/ignite_key)"   # the key of the active binding; never echo it
 export MATSIM_LLM_MODEL=muse-spark
-export MATSIM_VLLM_BASE_URL=http://127.0.0.1:18180/v1
+export MATSIM_VLLM_BASE_URL=https://muse-spark.apps.ignite.olcf.ornl.gov/v1   # the site binding's URL; the owner confirmed on 2026-12-15 that it is reachable from Lux compute nodes
 export OUTPUT_DIR=/path/to/results/e3-mlip-lux-phosphorene-run1
 
 ./examples/run_e3_mlip_lux.sh
@@ -158,6 +158,6 @@ python3 -m ai4s run campaigns/e3-mlip-lux/campaign.yaml \
 ```
 
 `MATSIM_AGENTS_REPO`, `MATSIM_SIF`, `MATSIM_MACE_OVERLAY`,
-`MATSIM_MACE_CHECKPOINT`, and `MATSIM_VLLM_API_KEY` are read from the
+`MATSIM_MACE_CHECKPOINT`, and `IGNITE_TOKEN` are read from the
 environment (not passed via `--set`) so the checkpoint/overlay paths and
 the secret don't land in a committed campaign invocation.

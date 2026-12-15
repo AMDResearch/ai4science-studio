@@ -90,7 +90,7 @@ The pin was moved on 2026-12-08 to the interim fork commit `966ea41b` (`ashwinma
 | `deployments/frontier/...` | `campaigns/w-alloy-lux/deployments-lux/` (matsim-agents Lux QE launcher: one rank per GPU, k-point pools) |
 | `debug` QoS | partition `batch`; QoS from `sacctmgr`, never assumed |
 | `.venv` from `install.sh` | engine Python env (`MATSIM_PY`) for login stages; Apptainer ROCm image only for GPU/MLIP stages |
-| LLM stages | none today; proxy `http://login1:18181/v1` is reachable from compute nodes by hostname |
+| LLM stages | none today; the LLM bindings read `AMSC_TOKEN` (claude-*-amazon through the AmSC gateway) and `IGNITE_TOKEN` (muse-spark, ml4 on the Ignite direct URL, reachable from compute nodes per the owner, 2026-12-15); the older login1 proxy is no longer the default |
 
 ## Decisions (user)
 

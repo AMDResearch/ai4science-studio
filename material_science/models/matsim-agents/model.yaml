@@ -77,13 +77,13 @@ env_vars:
     description: Python venv with matsim-agents' deps installed (mace-torch, dscribe, pyxtal, langchain-core).
     required: true
   MATSIM_VLLM_BASE_URL:
-    description: "Base URL of the Ignite-hosted vLLM proxy for the target model, e.g. http://127.0.0.1:18180/v1."
+    description: "Base URL of the OpenAI-compatible endpoint of the target model; rendered from the campaign's LLM binding (Ignite direct URL, e.g. https://ml4.apps.ignite.olcf.ornl.gov/v1)."
     required: true
   MATSIM_LLM_MODEL:
     description: Ignite-hosted model id driving the hypothesis loop (e.g. le-chonk, muse-spark).
     required: true
-  MATSIM_VLLM_API_KEY:
-    description: Bearer key for the Ignite vLLM proxy. Never commit; export from a gitignored key file.
+  IGNITE_TOKEN:
+    description: Bearer key of the Ignite-hosted models (muse-spark, ml4 bindings); or a key file named by IGNITE_TOKEN_FILE. Never commit; only its length is printed. For a claude-*-amazon binding the key is AMSC_TOKEN; for the custom binding MATSIM_VLLM_API_KEY / MATSIM_VLLM_KEY_FILE.
     required: true
   OUTPUT_DIR:
     description: Directory for this run's seeds/relaxations/run.json; must not already exist. Defaults under AI4S_OUTPUT_DIR inside a campaign.

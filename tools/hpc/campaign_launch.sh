@@ -117,15 +117,32 @@ else
     *) echo "account '${account}' is not in the site allowlist (${allowed})" >&2; exit 2 ;;
   esac
 fi
+# The key variable is the active LLM binding's (AI4S_LLM_KEY_ENV from the rendered env: IGNITE_TOKEN for muse-spark and ml4, AMSC_TOKEN for the
+# claude-*-amazon bindings, MATSIM_VLLM_API_KEY for `custom`); a file-backed key is the binding's file variable (default <KEY ENV>_FILE).
+# Only names and the length are printed, never a value.
+# Always derived here (never inherited from the caller): a stale AI4S_LLM_KEY_ENV from an earlier shell must not point at another binding's key.
+key_bind="$(render get default_binding 2>/dev/null || true)"
+key_env=""; key_file_env=""
+if [ -n "${key_bind}" ] && [ "${key_bind}" != "None" ]; then
+  key_env="$(render get "bindings.${key_bind}.key_env" 2>/dev/null || true)"
+  key_file_env="$(render get "bindings.${key_bind}.key_file_env" 2>/dev/null || true)"
+fi
+[ -n "${key_env}" ] && [ "${key_env}" != "None" ] || key_env="MATSIM_VLLM_API_KEY"
+[ -n "${key_file_env}" ] && [ "${key_file_env}" != "None" ] || key_file_env="${key_env}_FILE"
+[ "${key_env}" != "MATSIM_VLLM_API_KEY" ] || key_file_env="MATSIM_VLLM_KEY_FILE"
+export AI4S_LLM_KEY_ENV="${key_env}" AI4S_LLM_KEY_FILE_ENV="${key_file_env}"
 key_len=0
-if [ -n "${MATSIM_VLLM_API_KEY:-}" ]; then
-  key_len="${#MATSIM_VLLM_API_KEY}"
-  key_src="env MATSIM_VLLM_API_KEY"
-elif [ -n "${MATSIM_VLLM_KEY_FILE:-}" ] && [ -r "${MATSIM_VLLM_KEY_FILE}" ]; then
-  key_len="$(tr -d '\n' < "${MATSIM_VLLM_KEY_FILE}" | wc -c)"
-  key_src="file named by MATSIM_VLLM_KEY_FILE"
+if [ -n "${!key_env:-}" ]; then
+  key_len="$(printf '%s' "${!key_env}" | wc -c)"
+  key_src="env ${key_env}"
+elif [ -n "${!key_file_env:-}" ] && [ -r "${!key_file_env}" ]; then
+  key_len="$(tr -d '\n' < "${!key_file_env}" | wc -c)"
+  key_src="file named by ${key_file_env} (becomes ${key_env} for the stage)"
 else
-  key_src="unset (set MATSIM_VLLM_API_KEY or MATSIM_VLLM_KEY_FILE before a real run)"
+  key_src="unset (set ${key_env} or ${key_file_env} before a real run)"
+fi
+if [ "${key_env}" != "MATSIM_VLLM_API_KEY" ] && [ "${key_len}" -eq 0 ] && { [ -n "${MATSIM_VLLM_API_KEY:-}" ] || [ -n "${MATSIM_VLLM_KEY_FILE:-}" ]; }; then
+  key_src="${key_src}; note: MATSIM_VLLM_API_KEY / MATSIM_VLLM_KEY_FILE are set but the active binding reads ${key_env} (they are used only by the custom binding)"
 fi
 
 # 5. Resolve the stage.
@@ -261,7 +278,7 @@ if [ "${submit}" -eq 1 ]; then
   [ "${script}" != "<stage-script>" ] || { echo "refusing --submit: no stage script" >&2; exit 4; }
   [ -f "${REPO_ROOT}/${script}" ] || { echo "refusing --submit: ${script} not found" >&2; exit 4; }
   [ "${plan_rejected}" -eq 0 ] || { echo "refusing --submit: the engine rejected the rendered resource plan" >&2; exit 4; }
-  # A file-backed key (MATSIM_VLLM_KEY_FILE) becomes MATSIM_VLLM_API_KEY for the stage; never printed.
+  # A file-backed key (the binding's <KEY ENV>_FILE) becomes the binding's key variable for the stage; never printed.
   # shellcheck disable=SC1091
   source "${REPO_ROOT}/tools/hpc/load_llm_key.sh"
   if [ -n "${OUTPUT_DIR:-}" ] && [ -n "${stage}" ]; then

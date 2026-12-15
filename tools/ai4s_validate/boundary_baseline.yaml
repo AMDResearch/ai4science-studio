@@ -191,10 +191,6 @@ entries:
 - rule: boundary-llm-literal
   file: material_science/models/matsim-agents/examples/run_e3_mlip_lux.sh
   match: 127.0.0.1:18181
-  count: 2
-- rule: boundary-llm-literal
-  file: material_science/models/matsim-agents/examples/run_nb2o5_discovery.sh
-  match: 127.0.0.1:18180
   count: 1
 - rule: boundary-module-literal
   file: campaigns/w-alloy-lux/deployments-lux/setup/lux-qe-env.sh

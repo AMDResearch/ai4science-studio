@@ -5,8 +5,8 @@ Verifies:
   1. matsim-agents is importable from MATSIM_AGENTS_REPO/src
   2. The Nb2O5 discovery driver's third-party deps (mace, dscribe, pyxtal,
      langchain_core) are importable
-  3. MATSIM_VLLM_API_KEY is set
-  4. The configured Ignite vLLM endpoint (MATSIM_VLLM_BASE_URL) is reachable
+  3. The LLM key of the active binding is set (AI4S_LLM_KEY_ENV, else IGNITE_TOKEN, else MATSIM_VLLM_API_KEY; only its name and length are printed)
+  4. The configured Ignite endpoint (MATSIM_VLLM_BASE_URL) is reachable
 
 Run before a full 3-round run:
   python preflight_nb2o5.py
@@ -54,14 +54,20 @@ check("import pyxtal", lambda: __import__("pyxtal").__file__)
 check("import langchain_core", lambda: __import__("langchain_core").__file__)
 
 
+def _key_name() -> str:
+    names = [n for n in (os.environ.get("AI4S_LLM_KEY_ENV"), "IGNITE_TOKEN", "MATSIM_VLLM_API_KEY") if n]
+    for name in names:
+        if os.environ.get(name):
+            return name
+    raise RuntimeError("no LLM key: set " + " or ".join(dict.fromkeys(names)))
+
+
 def _api_key():
-    key = os.environ.get("MATSIM_VLLM_API_KEY")
-    if not key:
-        raise RuntimeError("MATSIM_VLLM_API_KEY is not set")
-    return f"{len(key)} chars"
+    name = _key_name()
+    return f"{name}: {len(os.environ[name])} chars"
 
 
-check("MATSIM_VLLM_API_KEY set", _api_key)
+check("LLM key set (name and length only)", _api_key)
 
 
 def _endpoint():
@@ -70,13 +76,13 @@ def _endpoint():
         raise RuntimeError("MATSIM_VLLM_BASE_URL is not set")
     models_url = base_url.rstrip("/") + "/models"
     req = urllib.request.Request(models_url, headers={
-        "Authorization": f"Bearer {os.environ.get('MATSIM_VLLM_API_KEY', '')}",
+        "Authorization": f"Bearer {os.environ[_key_name()]}",
     })
     with urllib.request.urlopen(req, timeout=10) as resp:
         return f"{models_url} -> HTTP {resp.status}"
 
 
-check("Ignite vLLM endpoint reachable", _endpoint)
+check("Ignite endpoint reachable", _endpoint)
 
 print()
 if errors:

@@ -49,9 +49,9 @@ Per round (3 rounds total), for the fixed composition `Nb2O5`:
 |---|---|---|
 | `MATSIM_AGENTS_REPO` | Yes | Path to the cloned `ORNL/matsim-agents` checkout. |
 | `MATSIM_VENV` | Yes | Python venv with matsim-agents' deps installed. |
-| `MATSIM_VLLM_BASE_URL` | Yes | Ignite vLLM proxy base URL for the target model, e.g. `http://127.0.0.1:18180/v1`. |
+| `MATSIM_VLLM_BASE_URL` | Yes | Endpoint base URL of the target model's binding (Ignite direct URL, e.g. `https://ml4.apps.ignite.olcf.ornl.gov/v1`; rendered by `tools/hpc/campaign_launch.sh` from `sites/lux.yaml`). |
 | `MATSIM_LLM_MODEL` | Yes | Ignite-hosted model id (`le-chonk` or `muse-spark`). |
-| `MATSIM_VLLM_API_KEY` | Yes | Bearer key for the proxy. Never commit; export from a gitignored key file. |
+| `IGNITE_TOKEN` | Yes | Bearer key of the Ignite-hosted models (muse-spark, ml4 bindings); or `IGNITE_TOKEN_FILE` pointing at a key file when run through the campaign launcher. Never commit; only its length is printed. (`MATSIM_VLLM_API_KEY` is read only for the `custom` binding.) |
 | `OUTPUT_DIR` | No | Run output directory; must not already exist. Defaults under `AI4S_OUTPUT_DIR` inside a campaign. |
 
 ## Quick start (standalone)
@@ -59,9 +59,9 @@ Per round (3 rounds total), for the fixed composition `Nb2O5`:
 ```bash
 export MATSIM_AGENTS_REPO=/path/to/matsim-agents
 export MATSIM_VENV=/path/to/venv-with-matsim-agents-deps
-export MATSIM_VLLM_API_KEY="$(cat /path/to/ignite_key)"
+export IGNITE_TOKEN="$(cat /path/to/ignite_key)"   # the key of the active binding; never echo it
 export MATSIM_LLM_MODEL=le-chonk
-export MATSIM_VLLM_BASE_URL=http://127.0.0.1:18180/v1
+export MATSIM_VLLM_BASE_URL=https://ml4.apps.ignite.olcf.ornl.gov/v1   # the site binding's URL (ml4 serves le-chonk)
 export OUTPUT_DIR=/path/to/results/nb2o5-le-chonk-run1
 
 ./examples/run_nb2o5_discovery.sh
@@ -78,17 +78,17 @@ run; sweep over `(model, run index)` externally, e.g.:
 
 ```bash
 export PYTHONPATH=tools  # from the ai4science-studio repo root
-for model_port in le-chonk:18180 muse-spark:18181; do
-  model="${model_port%%:*}"; port="${model_port##*:}"
+for model_url in le-chonk=https://ml4.apps.ignite.olcf.ornl.gov/v1 muse-spark=https://muse-spark.apps.ignite.olcf.ornl.gov/v1; do
+  model="${model_url%%=*}"; url="${model_url#*=}"
   for i in 1 2 3 4 5; do
     python3 -m ai4s run campaigns/nb2o5-discovery/campaign.yaml \
       --set MATSIM_LLM_MODEL="$model" \
-      --set MATSIM_VLLM_BASE_URL="http://127.0.0.1:${port}/v1" \
+      --set MATSIM_VLLM_BASE_URL="${url}" \
       --set run_id="nb2o5-${model}-run${i}"
   done
 done
 ```
 
-`MATSIM_AGENTS_REPO`, `MATSIM_VENV`, and `MATSIM_VLLM_API_KEY` are read from
+`MATSIM_AGENTS_REPO`, `MATSIM_VENV`, and `IGNITE_TOKEN` are read from
 the environment (not passed via `--set`) so the secret never lands in a
 shell history or a committed script.

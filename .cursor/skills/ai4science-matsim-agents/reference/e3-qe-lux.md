@@ -14,7 +14,7 @@ Detail and citations: `material_science/models/matsim-agents/recipes/e3-qe-lux/K
 - Container needs host `srun`, `scontrol`, `/usr/lib64/slurm`, `/run/munge`; otherwise placement sees `slurm-node-0`.
 - `dft` pool `max_concurrent` <= one-node job groups (8 nodes -> 8).
 - `MACE_ARTIFACT_DIR` must contain `mace/maceomat0mediummodel` (sha256 d4b14be9...). `MATSIM_E3_GPUS_PER_NODE=8` (default 4).
-- LLM from compute nodes: `http://login1:18181/v1`; key from an env file; `scientific-objectives-lux.yaml`.
+- LLM from compute nodes: the site binding `muse-spark` (Ignite direct URL, key `IGNITE_TOKEN`; owner-confirmed reachable from compute nodes 2026-12-15; the older `http://login1:18181/v1` proxy needs `MATSIM_LLM_BINDING=custom` + `MATSIM_VLLM_API_KEY`); `scientific-objectives-lux.yaml`.
 - `ScientificCapacityError` (group capacity exceeded): inspect the action catalog; the pilot re-draw is spent.
 
 ## Science

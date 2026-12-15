@@ -14,7 +14,7 @@ For E3-QE also read `material_science/models/matsim-agents/recipes/e3-qe-lux/TAK
 
 Check the environment first; ask only about unset items: `ACCOUNT` (default `csc709`; `ven136` also allowed; per-job, from the site allowlist),
 `MATSIM_AGENTS_REPO` (checkout), the LLM binding (`MATSIM_LLM_BINDING`, with its endpoint env for `custom`), the campaign `inputs` (e.g. `MATSIM_PSEUDO_DIR`, default the csc709 proj-shared pslibrary copy), `MATSIM_SIF` (or `MATSIM_SITE_ROOT`), and
-the LLM key (`MATSIM_VLLM_API_KEY` or `MATSIM_VLLM_KEY_FILE`). Never ask for or print a key value.
+the LLM key of the ACTIVE binding (`IGNITE_TOKEN` for muse-spark / ml4, `AMSC_TOKEN` for claude-*-amazon, `MATSIM_VLLM_API_KEY` for `custom`; or the `<KEY ENV>_FILE` file variable; the launcher prints which one it expects). Never ask for or print a key value.
 
 ## Step 2 - Pin and preflight (no compute)
 
@@ -22,11 +22,12 @@ the LLM key (`MATSIM_VLLM_API_KEY` or `MATSIM_VLLM_KEY_FILE`). Never ask for or 
    Exit 3 = pin mismatch or dirty engine checkout: report both shas and stop; do not edit the pin without the user.
 2. Lustre latency: `timeout 60 ls <shared data root>` once; >30 s means degraded (no recursive `find` on Lustre).
 3. LLM endpoint, only if a stage uses `llm`: the ACTIVE binding is `llm.default` unless `MATSIM_LLM_BINDING` selects another
-   (`muse-spark`, `ml4`, or `custom` for your own endpoint; `custom` needs `MATSIM_LLM_BASE_URL`, `MATSIM_LLM_MODEL`). The launcher
+   (`muse-spark`, `ml4`, `claude-haiku-amazon`, `claude-opus-amazon`, or `custom` for your own endpoint; `custom` needs `MATSIM_LLM_BASE_URL`, `MATSIM_LLM_MODEL`). The launcher
    summary prints `ACTIVE LLM binding: <name> host=... model=...`. Never hardcode a URL: render the env and use it, e.g.
    ```bash
    eval "$(PYTHONPATH=tools python -m ai4s_validate.campaign_render campaigns/<name>/campaign.yaml env)"
-   # key: $MATSIM_VLLM_API_KEY, or read the file named by $MATSIM_VLLM_KEY_FILE; print only its length
+   # key: the variable named by the launcher's `llm key:` line (e.g. $IGNITE_TOKEN), or read the file named by its <KEY ENV>_FILE variable; print only its length
+   # (muse-spark and ml4 are on the Ignite direct URL, reachable from compute nodes per the owner, 2026-12-15; the login1 proxy is no longer the default)
    # The header goes in on stdin (-H @-), so the key never appears in curl's argv / process listings.
    printf 'Authorization: Bearer %s\n' "$KEY" | \
    curl -sS -m 60 "$MATSIM_VLLM_BASE_URL/chat/completions" -H @- -H 'Content-Type: application/json' \

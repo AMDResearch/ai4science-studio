@@ -4,7 +4,7 @@ name: e3-mlip-lux
 description: >
   Single-stage campaign running matsim-agents' Lux-native port of the
   LLM-guided E3-MLIP phosphorene exploration (3 rounds, GPU-parallel MACE
-  relaxation via Apptainer, muse-spark over the site's hosted vLLM proxy).
+  relaxation via Apptainer, muse-spark on the Ignite direct URL, key in IGNITE_TOKEN).
   See material_science/models/matsim-agents/recipes/e3-mlip-lux/README.md
   for the relationship to the upstream Perlmutter/5000-structure protocol
   and this recipe's deliberately narrower scope. NOTE: the recipe was
@@ -41,6 +41,10 @@ inputs:
     type: string
     required: false
     description: Candidates generated per round (default 8). NOT the upstream 64/5000 ceiling; see the recipe README before raising this.
+  IGNITE_TOKEN:
+    type: string
+    required: true
+    description: Bearer key of the Ignite-hosted model, read by the default muse-spark binding (and ml4) on the direct Ignite URL; or a key file named by IGNITE_TOKEN_FILE. Only its length is ever printed. For a claude-*-amazon binding set AMSC_TOKEN instead (MATSIM_LLM_BINDING).
   OUTPUT_DIR:
     type: path
     required: false

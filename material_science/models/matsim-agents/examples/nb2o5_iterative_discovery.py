@@ -18,7 +18,7 @@ LLM inference must go through that existing deployment, never a new
 self-hosted model. DFT and active-learning handoff are not invoked.
 
 Usage:
-  MATSIM_VLLM_API_KEY=... python nb2o5_iterative_discovery.py \
+  IGNITE_TOKEN=... python nb2o5_iterative_discovery.py \
       --model le-chonk --base-url http://127.0.0.1:18180/v1 --output results/nb2o5-...
 """
 
@@ -80,12 +80,21 @@ SYSTEM_PROMPT = (
 )
 
 
+def _llm_api_key() -> str:
+    """The active binding's key: AI4S_LLM_KEY_ENV (set by tools/hpc/campaign_launch.sh), else IGNITE_TOKEN, else MATSIM_VLLM_API_KEY (the shell wrapper exports the latter)."""
+    names = [n for n in (os.environ.get("AI4S_LLM_KEY_ENV"), "IGNITE_TOKEN", "MATSIM_VLLM_API_KEY") if n]
+    for name in names:
+        if os.environ.get(name):
+            return os.environ[name]
+    raise RuntimeError("no LLM key: set " + " or ".join(dict.fromkeys(names)))
+
+
 def build_llm(model: str, base_url: str):
     return get_chat_model(
         provider="vllm",
         model=model,
         base_url=base_url,
-        api_key=os.environ["MATSIM_VLLM_API_KEY"],
+        api_key=_llm_api_key(),
         max_tokens=LLM_MAX_TOKENS,
         request_timeout=LLM_TIMEOUT_S,
         temperature=0.0,

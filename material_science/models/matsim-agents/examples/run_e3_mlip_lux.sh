@@ -4,7 +4,7 @@
 #
 # Required env vars: MATSIM_AGENTS_REPO, MATSIM_SIF, MATSIM_MACE_OVERLAY,
 # MATSIM_MACE_CHECKPOINT, MATSIM_VLLM_BASE_URL, MATSIM_LLM_MODEL,
-# MATSIM_VLLM_API_KEY. Optional: OUTPUT_DIR, MATSIM_E3_LUX_STRUCTURES_PER_ROUND
+# the key of the active LLM binding (IGNITE_TOKEN for the default muse-spark; see the key block below). Optional: OUTPUT_DIR, MATSIM_E3_LUX_STRUCTURES_PER_ROUND
 # (default 8 -- NOT the upstream 64 or 5000, see recipes/e3-mlip-lux/README.md),
 # MATSIM_E3_LUX_GPUS (default 8).
 #
@@ -16,12 +16,14 @@
 # with SLURM_JOB_ID exported, and only dispatches to the allocated compute
 # node when the command itself calls `srun` -- which is exactly the split
 # this script implements. Do NOT submit this via sbatch: that would place
-# the whole script (including the LLM calls) on a compute node, which
-# cannot reach the Ignite vLLM proxy's POST endpoint (confirmed: compute
-# nodes 503 on POST /v1/chat/completions even though GET works -- a
-# kubectl port-forward tunnel limitation on the proxy side, not fixable
-# from here). MATSIM_VLLM_BASE_URL should therefore be the login-node-local
-# proxy address, e.g. http://127.0.0.1:18181/v1 for muse-spark.
+# the whole script (including the LLM calls) on a compute node. That split was
+# made because compute nodes 503'd on POST to the login-node Ignite vLLM proxy
+# (a kubectl port-forward limitation); the site default is now the Ignite
+# direct URL (sites/lux.yaml muse-spark, key IGNITE_TOKEN), which the owner
+# confirmed on 2026-12-15 is reachable from Lux compute nodes. The login-node
+# split is kept here unchanged (this script was not re-run on compute nodes).
+# MATSIM_VLLM_BASE_URL comes from the campaign binding; for the old login proxy
+# use MATSIM_LLM_BINDING=custom with e.g. http://127.0.0.1:18181/v1.
 #
 # Stage split (see e3_mlip_lux_phosphorene.py's module docstring for why):
 #   init/generate/finish stages run here on the login node (CPU-only,
@@ -44,9 +46,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${MATSIM_SIF:?set MATSIM_SIF to the ROCm 7.14.1 PyTorch base SIF}"
 : "${MATSIM_MACE_OVERLAY:?set MATSIM_MACE_OVERLAY to the MACE/e3nn Apptainer overlay (.img)}"
 : "${MATSIM_MACE_CHECKPOINT:?set MATSIM_MACE_CHECKPOINT to the verified MACE-OMAT-0-medium checkpoint path}"
-: "${MATSIM_VLLM_BASE_URL:?set MATSIM_VLLM_BASE_URL, e.g. http://127.0.0.1:18181/v1 (login-node-local -- see header comment)}"
+: "${MATSIM_VLLM_BASE_URL:?set MATSIM_VLLM_BASE_URL (rendered from the campaign binding by tools/hpc/campaign_launch.sh, e.g. https://muse-spark.apps.ignite.olcf.ornl.gov/v1)}"
 : "${MATSIM_LLM_MODEL:?set MATSIM_LLM_MODEL to the model id of the active LLM binding}"
-: "${MATSIM_VLLM_API_KEY:?set MATSIM_VLLM_API_KEY to the Ignite proxy bearer key (e.g. \$(cat \$HOME/.ignite_key), not keys/<user>.sha which is only a hash)}"
+# The key variable is the active binding's: tools/hpc/campaign_launch.sh sets AI4S_LLM_KEY_ENV (IGNITE_TOKEN for muse-spark and ml4, MATSIM_VLLM_API_KEY for
+# the `custom` binding). Run by hand, the first of IGNITE_TOKEN or MATSIM_VLLM_API_KEY that is set is used. This driver talks to an OpenAI-compatible vLLM
+# endpoint, so it supports the vllm-provider bindings only (not the claude-*-amazon MAG bindings). Only the NAME and length are ever printed.
+LLM_KEY_ENV="${AI4S_LLM_KEY_ENV:-}"
+if [ -z "${LLM_KEY_ENV}" ]; then
+  for _n in IGNITE_TOKEN MATSIM_VLLM_API_KEY; do if [ -n "${!_n:-}" ]; then LLM_KEY_ENV="${_n}"; break; fi; done
+fi
+: "${LLM_KEY_ENV:?set the LLM key of the active binding: IGNITE_TOKEN (muse-spark, ml4; or IGNITE_TOKEN_FILE through tools/hpc/campaign_launch.sh) or MATSIM_VLLM_API_KEY (custom)}"
+: "${!LLM_KEY_ENV:?set ${LLM_KEY_ENV} (the key of the active LLM binding; never echo it, print only its length)}"
+export MATSIM_VLLM_API_KEY="${!LLM_KEY_ENV}"   # the drivers below read this one name; same process tree only
 : "${SLURM_JOB_ID:?this script must run inside an active salloc allocation on the login node -- see header comment. Do not submit via sbatch.}"
 
 STRUCTURES_PER_ROUND="${MATSIM_E3_LUX_STRUCTURES_PER_ROUND:-8}"

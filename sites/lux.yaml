@@ -68,13 +68,16 @@ containers:
     MIOPEN_USER_DB_PATH: "/tmp/miopen-${USER}"        # node-local, not NFS
     MIOPEN_CUSTOM_CACHE_DIR: "/tmp/miopen-${USER}"
 
-# Facts (2026-12-03): the proxy at login1:18181 lists ONLY muse-spark (ml4 is not listed there);
+# Hosted LLMs. Studio does NOT launch them; it only declares client bindings.
+# Default path (user decision 2026-12-15): the Ignite direct URLs (muse-spark, ml4) with the key in env IGNITE_TOKEN, and the AmSC Model Access
+# Gateway (claude-*-amazon) with the key in env AMSC_TOKEN. The owner confirmed on 2026-12-15 that the Ignite direct URL is reachable from Lux
+# compute nodes. A file-backed key is `<KEY ENV>_FILE` (IGNITE_TOKEN_FILE, AMSC_TOKEN_FILE), read by tools/hpc/load_llm_key.sh; only the key
+# length is ever printed. The `custom` binding keeps MATSIM_VLLM_API_KEY / MATSIM_VLLM_KEY_FILE.
+# The older login1 vLLM proxy (http://login1:18181/v1 for muse-spark, :18180 for ml4; the 2026-11-19 POST test from compute nodes passed) is
+# no longer a default: reach it with MATSIM_LLM_BINDING=custom MATSIM_LLM_BASE_URL=http://login1:18181/v1 MATSIM_LLM_MODEL=muse-spark
+# and MATSIM_VLLM_API_KEY (or MATSIM_VLLM_KEY_FILE). Facts (2026-12-03): that proxy listed ONLY muse-spark (ml4 not listed there);
 # `module load qe/develop_omp5_76omp-lux-tuned` took >25 s (killed, cause unknown) while rocm/amd-llvm/openmpi
 # load in <5 s; compute stages should expect slow module loads.
-# Hosted LLMs. Studio does NOT launch them; it only declares client bindings.
-# The proxy on login1 is reachable from compute nodes by the login1 hostname
-# (not 127.0.0.1). Keys: env var MATSIM_VLLM_API_KEY, or a file named by
-# MATSIM_VLLM_KEY_FILE. Only the key length is ever printed.
 llm:
   bindings:
     claude-haiku-amazon:
@@ -106,7 +109,7 @@ llm:
         default: "https://muse-spark.apps.ignite.olcf.ornl.gov/v1"
       max_tokens: 32768
       key: {env: IGNITE_TOKEN}
-      verified: false
+      verified: true      # 2026-12-15: the owner confirmed the Ignite direct URL is reachable from Lux compute nodes (no probe date or job id recorded)
     ml4:
       description: Ignite-hosted ml4, served as model id le-chonk.
       provider: vllm

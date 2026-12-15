@@ -97,16 +97,20 @@ paths follow (`/lustre/orion/csc709/scratch/$USER/...` for run directories,
 `/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/...` for stable
 data, including the pslibrary pseudopotentials that `MATSIM_PSEUDO_DIR` defaults to).
 To switch back for one job: `ACCOUNT=ven136 tools/hpc/campaign_launch.sh ...`; the
-shell value always wins over the default. The LLM key comes from
-`MATSIM_VLLM_API_KEY` or a file named by `MATSIM_VLLM_KEY_FILE`; only its length
-is printed. Stage scripts `source tools/hpc/load_llm_key.sh`.
+shell value always wins over the default. The LLM key is the active binding's:
+`IGNITE_TOKEN` for `muse-spark` and `ml4`, `AMSC_TOKEN` for the `claude-*-amazon` bindings, `MATSIM_VLLM_API_KEY` for `custom`; a file-backed key is
+`<KEY ENV>_FILE` (`IGNITE_TOKEN_FILE`, `AMSC_TOKEN_FILE`; `MATSIM_VLLM_KEY_FILE` for `custom`). The launcher derives the names
+(`AI4S_LLM_KEY_ENV`, `AI4S_LLM_KEY_FILE_ENV`) and prints only the variable name and the key length;
+`tools/hpc/load_llm_key.sh` (sourced by the launcher on `--submit`) fills the key variable from the file variable.
 
 ## LLM bindings and what the engine supports
 
 LLMs are hosted, not launched by Studio. `sites/lux.yaml` declares named
 bindings (provider, model id, endpoint, token cap, key source): `muse-spark`
-(`http://login1:18181/v1`, cap 32768) and `ml4` (model id `le-chonk`,
-`http://login1:18180/v1`, cap 4096, unverified, see open items). The campaign
+(Ignite direct URL, cap 32768, key `IGNITE_TOKEN`) and `ml4` (model id `le-chonk`,
+Ignite direct URL, cap 4096, key `IGNITE_TOKEN`), and `claude-haiku-amazon` / `claude-opus-amazon` (AmSC Model Access Gateway, key `AMSC_TOKEN`).
+The owner confirmed on 2026-12-15 that the Ignite direct URL is reachable from Lux compute nodes, so the login1 vLLM proxy
+(`login1:18181` / `:18180`) is no longer the default path; it stays reachable through the `custom` binding. The campaign
 maps `llm.default`, `llm.roles.<role>` and `llm.stages.<stage>` to binding
 names.
 
@@ -165,7 +169,7 @@ export MATSIM_VLLM_KEY_FILE=<file holding the key>   # or MATSIM_VLLM_API_KEY; o
 ```
 
 Rendered engine env follows the active binding: `MATSIM_LLM_PROVIDER=vllm`, `MATSIM_LLM_MODEL`, `MATSIM_VLLM_BASE_URL`,
-`MATSIM_VLLM_MAX_TOKENS`; the key stays in `MATSIM_VLLM_API_KEY` (or a file read by `tools/hpc/load_llm_key.sh`). Precedence for
+`MATSIM_VLLM_MAX_TOKENS`; the key stays in the binding's own variable (the loader also aliases it into `MATSIM_VLLM_API_KEY` for provider `vllm`, which the engine's single-endpoint env path reads) (`IGNITE_TOKEN`, `AMSC_TOKEN`, or `MATSIM_VLLM_API_KEY` for `custom`; a file named by `<KEY ENV>_FILE` is read by `tools/hpc/load_llm_key.sh`). Precedence for
 engine-native variables: if you set `MATSIM_LLM_MODEL`, `MATSIM_VLLM_BASE_URL` or `MATSIM_VLLM_MAX_TOKENS` yourself, your value wins
 over any binding (the launcher only exports a variable that is unset), and the rendered resources plan uses the same effective values.
 The `/run-campaign` preflight one-token test uses this rendered env, not a fixed URL. `custom` is `verified: false`.

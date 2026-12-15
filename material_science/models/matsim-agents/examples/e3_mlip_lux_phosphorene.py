@@ -174,12 +174,21 @@ def _history_from_json(blob: list[dict]) -> list[BaseMessage]:
     return [_ROLE_TO_CLS[entry["role"]](content=entry["content"]) for entry in blob]
 
 
+def _llm_api_key() -> str:
+    """The active binding's key: AI4S_LLM_KEY_ENV (set by tools/hpc/campaign_launch.sh), else IGNITE_TOKEN, else MATSIM_VLLM_API_KEY (the shell wrapper exports the latter)."""
+    names = [n for n in (os.environ.get("AI4S_LLM_KEY_ENV"), "IGNITE_TOKEN", "MATSIM_VLLM_API_KEY") if n]
+    for name in names:
+        if os.environ.get(name):
+            return os.environ[name]
+    raise RuntimeError("no LLM key: set " + " or ".join(dict.fromkeys(names)))
+
+
 def build_llm(model: str, base_url: str):
     return get_chat_model(
         provider="vllm",
         model=model,
         base_url=base_url,
-        api_key=os.environ["MATSIM_VLLM_API_KEY"],
+        api_key=_llm_api_key(),
         max_tokens=LLM_MAX_TOKENS,
         request_timeout=LLM_TIMEOUT_S,
         temperature=0.0,

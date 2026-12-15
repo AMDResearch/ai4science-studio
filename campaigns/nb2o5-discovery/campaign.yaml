@@ -7,7 +7,7 @@ description: >
   ml4); sweep over binding and run index externally (see
   material_science/models/matsim-agents/recipes/nb2o5-discovery/README.md)
   to reproduce the 5-runs-per-model comparison. No LLM is provisioned: the
-  task talks to the site's hosted proxy. To switch model, set llm.default to
+  task talks to the site's hosted Ignite endpoint (key in IGNITE_TOKEN). To switch model, set llm.default to
   another site binding or export MATSIM_LLM_MODEL / MATSIM_VLLM_BASE_URL
   (CLI environment wins over the binding). NOTE: not re-run at the pinned
   upstream main commit.
@@ -34,6 +34,10 @@ inputs:
     type: path
     required: true
     description: Python venv with matsim-agents' deps installed.
+  IGNITE_TOKEN:
+    type: string
+    required: true
+    description: Bearer key of the Ignite-hosted model, read by the default muse-spark binding (and ml4) on the direct Ignite URL; or a key file named by IGNITE_TOKEN_FILE. Only its length is ever printed. For a claude-*-amazon binding set AMSC_TOKEN instead (MATSIM_LLM_BINDING).
   OUTPUT_DIR:
     type: path
     required: false

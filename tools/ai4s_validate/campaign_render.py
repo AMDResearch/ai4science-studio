@@ -31,7 +31,7 @@ import yaml
 from ai4s_validate.discover import repo_root_from
 
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^${}]*))?\}")
-SECRET_ENVS = ("MATSIM_VLLM_API_KEY", "AMSC_TOKEN")
+SECRET_ENVS = ("MATSIM_VLLM_API_KEY", "IGNITE_TOKEN", "AMSC_TOKEN")
 
 
 def load_yaml_file(path: Path) -> dict[str, Any]:

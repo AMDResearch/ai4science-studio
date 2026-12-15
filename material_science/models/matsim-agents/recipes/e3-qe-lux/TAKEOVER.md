@@ -101,7 +101,7 @@ per-job parameter (user decision, 2026-12-02): `ven136` or `csc709`, whichever a
 QE module-name suffix (`...-afar-23.2.1-csc709`, payload under the csc709 proj-shared area) for users who only have
 csc709 access.
 
-**LLM.** Lux-hosted `muse-spark` via Ignite vLLM proxy (accepted by Max, 2026-11-16), 32768-token cap, Lux-only
+**LLM.** (Update 2026-12-15: the site default is now the Ignite direct URL with the key in `IGNITE_TOKEN` (`sites/lux.yaml`, binding `muse-spark`), which the owner confirmed is reachable from Lux compute nodes; the login1 proxy below is the older path, usable through the `custom` binding with `MATSIM_VLLM_API_KEY`.) Lux-hosted `muse-spark` via Ignite vLLM proxy (accepted by Max, 2026-11-16), 32768-token cap, Lux-only
 objectives file:
 ```
 MATSIM_VLLM_BASE_URL=http://login1:18181/v1
