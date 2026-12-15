@@ -286,7 +286,7 @@ stages:
     kind: task
     ref: "matsim-agents:w-alloy-lux-generate-inputs"
     description: "Guide step 3: prepare_campaign writes the 1,024-atom QE inputs; nothing is submitted."
-    required_for_next: [radiation_inputs, higher_level_dry_runs]
+    required_for_next: [radiation_inputs, higher_level_dry_runs, dft_128atom_test]
     uses: []   # CPU only: builds the 1,024-site parent and writes QE inputs; no MLIP
     compute: false
     script: campaigns/w-alloy-lux/stages/generate_inputs.sh
@@ -329,7 +329,7 @@ stages:
     mode: login
   # Hand-run launcher stages. Max removed the standalone 128-atom k-point test and 1,024-atom SCF from the automated plan (881528e and the 180/2160
   # owner decision); this branch keeps them as stages because the Omnistat telemetry, the agent overview, the node-hour watch and the launch plan
-  # (resources.dft.workloads) key on them. `blocked:` keeps campaign_agents (the coordinator) from ever running them; hand-run launchers only.
+  # (resources.dft.workloads) key on them. campaign_agents (the coordinator) never runs them on its own: dft_128atom_test needs a signed approval, dft_1024_scf is `blocked:`.
   # Swap: delete these two stages and repoint the tests named in MAXMERGE3-LOG (provisional decision 5).
   - id: dft_128atom_test
     kind: task
@@ -340,10 +340,11 @@ stages:
     requires_flag: resources.dft.enabled
     uses: [dft]   # QE pw.x on GPUs through the dft pool
     compute: true
+    needs_approval: true       # campaign_agents runs a needs_approval stage only with a signed approvals/dft_128atom_test.yaml: never on its own
+    outside_envelope: true
     walltime: "02:00:00"
     script: campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-kconv-lux.sh
     mode: wrapper
-    blocked: "hand-run only: not in Max's automated plan (the k-point rule is the owner's decision of 2026-12-05); launch submit-qe-kconv-lux.sh or smoke_k4.sh by hand"
   - id: dft_1024_scf
     kind: task
     ref: "matsim-agents:w-alloy-lux-dft-1024"

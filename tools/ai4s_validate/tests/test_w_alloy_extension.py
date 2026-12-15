@@ -525,12 +525,12 @@ def test_declared_blocked_stages_are_exactly_those_that_cannot_run_without_new_i
 
     stages = yaml.safe_load((CAMP / "campaign.yaml").read_text())["stages"]
     blocked = {s["id"]: s["blocked"] for s in stages if s.get("blocked")}
-    # Max's campaign declares no `blocked:` stage; ours: ood_committee (inputs undecided) and the two hand-run launcher stages
-    # (campaign_agents never runs a blocked stage).
-    assert set(blocked) == {"dft_128atom_test", "dft_1024_scf", "ood_committee"}
+    # Max's campaign declares no `blocked:` stage; ours: ood_committee (inputs undecided) and the hand-run 1,024-atom SCF launcher stage
+    # (campaign_agents never runs a blocked stage; dft_128atom_test is approval-gated instead).
+    assert set(blocked) == {"dft_1024_scf", "ood_committee"}
     assert blocked["ood_committee"].startswith("2026-12-07")  # dated evidence, removed when the inputs exist
-    for stage in ("dft_128atom_test", "dft_1024_scf"):
-        assert blocked[stage].startswith("hand-run only"), stage
+    assert blocked["dft_1024_scf"].startswith("hand-run only")
+    assert _stages()["dft_128atom_test"]["needs_approval"] and _stages()["dft_128atom_test"]["outside_envelope"]
 
 
 def test_generate_inputs_defaults_the_scf_profile_from_campaign_yaml():

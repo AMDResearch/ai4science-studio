@@ -17,6 +17,8 @@ groups:
       transmutation_timeline: {outputs: [radiation/transmutation-timeline.json]}
   dft:
     stages:
+      dft_128atom_test: {}   # hand-run stages kept by this branch (campaign.yaml, provisional decision 5)
+      dft_1024_scf: {}
       defect_migration: {outputs: [neb/nonmagnetic/neb-result.json, neb/ferromagnetic/neb-result.json, neb/antiferromagnetic/neb-result.json]}
       dft_validation: {outputs: [dft-validation]}
   model:
