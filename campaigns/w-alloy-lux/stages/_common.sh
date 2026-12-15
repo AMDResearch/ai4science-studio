@@ -37,11 +37,68 @@ OUTPUT_DIR="${OUTPUT_DIR:-$PWD/walloy-run-$(date +%Y%m%d)}"
 # otherwise put a relative --output-dir (e.g. runs/demo) inside the engine repository.
 [[ "${OUTPUT_DIR}" = /* ]] || OUTPUT_DIR="${PWD}/${OUTPUT_DIR}"
 STAGE_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# The branch alloy config: the campaign alloy config with the hypothesis composition of this branch, if any.
+ALLOY_CONFIG="${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml"
+if [[ -n "${ALLOY_COMPOSITION_JSON:-}" ]]; then
+  mkdir -p "${OUTPUT_DIR:-.}/alloy-config"
+  _branch_alloy="${OUTPUT_DIR:-.}/alloy-config/alloy-sro-six-element.yaml"
+  # The branch's QE parent cell is the ENGINE's campaign file (campaign.yaml engine.workflow_config, in the checkout at the pin) with the
+  # branch composition: the deployment copy config/campaign-lux.yaml is deleted. prepare-walloy-lux.sh reads the result through
+  # AI4S_ENGINE_WORKFLOW_CONFIG (exported below), so `matsim-agents dft prepare campaign` generates the branch parent.
+  _engine_wf="$(sed -n 's/^  workflow_config: *\([^ #]\+\).*/\1/p' "${STAGE_DIR}/../campaign.yaml" | head -1)"
+  _engine_wf="${AI4S_ENGINE_WORKFLOW_CONFIG:-${MATSIM_AGENTS_REPO}/${_engine_wf:-examples/fusion_bcc_1024/campaign.yaml}}"
+  "${MATSIM_PY:-python3}" -I - "${ALLOY_CONFIG}" "${_branch_alloy}" "${_engine_wf}" <<'PY' || exit 2
+import json, os, sys, yaml
+base, out, engine_wf = sys.argv[1:]
+c = yaml.safe_load(open(base))
+comp = json.loads(os.environ["ALLOY_COMPOSITION_JSON"])
+sites = 2 * c["mc_supercell"][0] ** 3
+# Snap to integer site counts on the MC supercell so every stage builds the same cell.
+raw = [float(comp[s]) * sites for s in c["species"]]
+n = [int(x) for x in raw]
+for i in sorted(range(len(raw)), key=lambda i: -(raw[i] - n[i]))[: sites - sum(n)]:
+    n[i] += 1
+c["mc_composition"] = [k / sites for k in n]
+c["training_compositions"][0] = list(c["mc_composition"])
+yaml.safe_dump(c, open(out, "w"), sort_keys=False)
+frac = dict(zip(c["species"], c["mc_composition"]))
+config = os.path.dirname(base)
+t = yaml.safe_load(open(os.path.join(config, "radiation-transport-lux.yaml")))
+for layer in t["model"]["layers"]:
+    if layer["name"] == t["model"]["tally_layer"]:
+        layer["components"][0]["composition"] = frac
+        density = layer["components"][0]["density_g_cm3"]
+yaml.safe_dump(t, open(os.path.join(os.path.dirname(out), "radiation-transport.yaml"), "w"), sort_keys=False)
+json.dump({"composition": frac, "density_g_cm3": density}, open(os.path.join(os.path.dirname(out), "armour.json"), "w"))
+q = yaml.safe_load(open(engine_wf))
+parent = 2 * q["parent_supercell"]["conventional_repeats"][0] ** 3
+raw = [frac[s] * parent for s in c["species"]]
+m = [int(x) for x in raw]
+for i in sorted(range(len(raw)), key=lambda i: -(raw[i] - m[i]))[: parent - sum(m)]:
+    m[i] += 1
+q["parent_supercell"]["composition"] = dict(zip(c["species"], m))
+yaml.safe_dump(q, open(os.path.join(os.path.dirname(out), "campaign-lux.yaml"), "w"), sort_keys=False)
+PY
+  ALLOY_CONFIG="${_branch_alloy}"
+  # Both the slab and the 3D DEMO sector (demo_sector_transport) use the branch alloy as armour.
+  export RADIATION_TRANSPORT_CONFIG="${RADIATION_TRANSPORT_CONFIG:-${OUTPUT_DIR:-.}/alloy-config/radiation-transport.yaml}"
+  export ARMOUR_JSON="${OUTPUT_DIR:-.}/alloy-config/armour.json"
+  export AI4S_ENGINE_WORKFLOW_CONFIG="${OUTPUT_DIR:-.}/alloy-config/campaign-lux.yaml"
+fi
+export ALLOY_CONFIG
 LUX_DIR="$(CDPATH= cd -P -- "${STAGE_DIR}/../deployments-lux" && pwd -P)"
 export LUX_DIR OUTPUT_DIR
+if [[ -z "${ALLOW_UNQUALIFIED_MLIP:-}" && "$("${MATSIM_PY}" -I -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])) or {}; print(int(bool((d.get("execution_policy") or {}).get("allow_unqualified_mlip",False))))' "${STAGE_DIR}/../campaign.yaml")" == 1 ]]; then
+  export ALLOW_UNQUALIFIED_MLIP=1
+fi
 # The campaign's one MLIP model: mlip_qualification writes ${OUTPUT_DIR}/current-model.env when a model passes, and it wins over
 # any exported MATSIM_HYDRAGNN_* so every stage runs the qualified model. Only mlip_qualification (a candidate) opts out.
 CURRENT_MODEL_ENV="${OUTPUT_DIR}/current-model.env"
+CAMPAIGN_MODEL_ENV="${CAMPAIGN_ROOT:-}/models/current-model.env"
+# A branch runs its own qualified model; before it has one, the campaign's promoted model.
+if [[ ! -f "${CURRENT_MODEL_ENV}" && -n "${CAMPAIGN_ROOT:-}" && -f "${CAMPAIGN_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; then
+  CURRENT_MODEL_ENV="${CAMPAIGN_MODEL_ENV}"
+fi
 if [[ -f "${CURRENT_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; then
   _prev_logdir="${MATSIM_HYDRAGNN_LOGDIR:-}"
   unset MATSIM_HYDRAGNN_NEWHEAD MATSIM_HYDRAGNN_MAX_NEIGHBOURS MATSIM_FT_DATA MATSIM_MLIP_MAGNETIC_MOMENTS
@@ -52,7 +109,29 @@ if [[ -f "${CURRENT_MODEL_ENV}" && "${MATSIM_QUALIFYING_CANDIDATE:-0}" != 1 ]]; 
 fi
 cd "${PROJECT_ROOT}" || exit 2
 # The engine installs a `matsim-agents` entry point (matsim_agents.cli:app) but has no __main__; call the app directly.
+# HPC builds (OpenMC, CAD/DAGMC, SPECTRA-PKA) are not in git: a pinned engine worktree has none of them,
+# so they come from the shared engine checkout unless HPC_BUILD_ROOT says otherwise.
+export HPC_BUILD_ROOT="${HPC_BUILD_ROOT:-$(cd "${STAGE_DIR}/../../../.." && pwd)/matsim-agents/.hpc-build}"
+
 matsim_agents() { "${MATSIM_PY}" -c 'from matsim_agents.cli import app; app()' "$@"; }
+
+# require_start_model DIR: a fine-tune initializer named in STARTING_MODEL_SHA256 must match its recorded checksum,
+# so an archived starting model cannot be swapped or edited unnoticed. Other initializers (branch-7) pass with a note.
+STARTING_MODEL_SHA256=(
+  "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms__mh/model:e9a197e5f6f76f01b44d3d382e4f5089d4fd1cb3060543b0d2cc4eaaa1c45cc9"
+  "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms-ctrl__ctrl/model:6cfdf55dc982ffe4a8382c3cdeca6e090f8285d0d37aff8217b36fe581fedac0"
+)
+require_start_model() {
+  local dir="$1" entry want have
+  for entry in "${STARTING_MODEL_SHA256[@]}"; do
+    [[ "${entry%:*}" == "${dir%/}" ]] || continue
+    want="${entry##*:}"
+    have="$(sha256sum "${dir}/ft_model.pk" 2>/dev/null | cut -d' ' -f1)"
+    [[ "${have}" == "${want}" ]] && { echo "starting model ${dir} (sha256 ${want:0:16}) verified"; return 0; }
+    echo "FAIL: starting model ${dir}/ft_model.pk has sha256 '${have:-missing}', recorded ${want}" >&2; return 8
+  done
+  echo "NOTE: initializer ${dir} is not a recorded campaign starting model (branch-7 or a later round)" >&2
+}
 
 # require_engine_pin: refuse to work unless the engine checkout is at engine.commit (campaign.yaml), or a descendant (warns).
 # Exit 7: not at the pin / unrelated history. Override (loudly): ENGINE_PIN_CHECK=skip. Expected sha: ENGINE_COMMIT or campaign.yaml.
@@ -116,14 +195,69 @@ require_qualified_model() {
   [[ "${RUN:-0}" == 1 || "${DISPATCH:-0}" == 1 ]] || return 0
   local dest="${OUTPUT_DIR}/mlip-qualification" q=scripts/diagnostics/mlip_qualify.py
   [[ -f "${q}" ]] || { echo "FAIL: engine checkout has no ${q}; the pin must include the model gate" >&2; exit 8; }
-  [[ -f "${dest}/mlip-eval.yaml" && -f "${dest}/model-qualification.json" ]] \
-    || { echo "FAIL: no model record in ${dest}; run mlip_qualification with RUN=1 MATSIM_HYDRAGNN_GATE=1 first" >&2; exit 8; }
+  if [[ ! -f "${dest}/mlip-eval.yaml" || ! -f "${dest}/model-qualification.json" ]]; then
+    if [[ "${ALLOW_UNQUALIFIED_MLIP:-0}" == 1 ]]; then
+      echo "WARNING: EXPLORATORY UNQUALIFIED MLIP run: no passing qualification record; result is not design-basis" >&2
+      write_unqualified_model_record "qualification record missing"
+      return 0
+    fi
+    echo "FAIL: no model record in ${dest}; run mlip_qualification with RUN=1 MATSIM_HYDRAGNN_GATE=1 first" >&2; exit 8
+  fi
   "${MATSIM_PY}" "${q}" verify --mlip-config "${dest}/mlip-eval.yaml" --record "${dest}/model-qualification.json" \
-    || { echo "FAIL: model not qualified (see above)" >&2; exit 8; }
+    || {
+      if [[ "${ALLOW_UNQUALIFIED_MLIP:-0}" == 1 ]]; then
+        echo "WARNING: EXPLORATORY UNQUALIFIED MLIP run: qualification failed; result is not design-basis" >&2
+        write_unqualified_model_record "qualification failed or model identity mismatch"
+        return 0
+      fi
+      echo "FAIL: model not qualified (see above)" >&2; exit 8;
+    }
   # The model this stage will run (current-model.env or the environment) must be the qualified one too.
   local cur; cur="$(mktemp "${TMPDIR:-/tmp}/mlip-current.XXXXXX.yaml")"
   eval_mlip_config "${cur}"
   "${MATSIM_PY}" "${q}" verify --mlip-config "${cur}" --record "${dest}/model-qualification.json" \
-    || { rm -f "${cur}"; echo "FAIL: the model this stage would run is not the qualified one; rerun mlip_qualification" >&2; exit 8; }
+    || {
+      rm -f "${cur}"
+      if [[ "${ALLOW_UNQUALIFIED_MLIP:-0}" == 1 ]]; then
+        echo "WARNING: EXPLORATORY UNQUALIFIED MLIP run: active model differs from qualification candidate; result is not design-basis" >&2
+        write_unqualified_model_record "active model differs from qualification candidate"
+        return 0
+      fi
+      echo "FAIL: the model this stage would run is not the qualified one; rerun mlip_qualification" >&2; exit 8;
+    }
   rm -f "${cur}"
+}
+
+write_unqualified_model_record() {
+  local reason="$1" stage_name
+  stage_name="$(basename "$0" .sh)"
+  REASON="${reason}" STAGE_NAME="${stage_name}" "${MATSIM_PY}" - <<'PY'
+import datetime, hashlib, json, os, pathlib
+dest = pathlib.Path(os.environ['OUTPUT_DIR'], 'exploratory-mlip', os.environ['STAGE_NAME'] + '.json')
+dest.parent.mkdir(parents=True, exist_ok=True)
+record = pathlib.Path(os.environ['OUTPUT_DIR'], 'mlip-qualification', 'model-qualification.json')
+files = {}
+for p in (pathlib.Path(os.environ.get('MATSIM_HYDRAGNN_LOGDIR', '')) / os.environ.get('MATSIM_HYDRAGNN_CHECKPOINT', 'ft_model.pk'),
+          pathlib.Path(os.environ.get('MATSIM_HYDRAGNN_LOGDIR', '')) / 'newhead.json'):
+    if p.is_file(): files[str(p)] = hashlib.sha256(p.read_bytes()).hexdigest()
+prior = json.loads(record.read_text()) if record.is_file() else None
+data = {'status': 'EXPLORATORY_UNQUALIFIED', 'reason': os.environ['REASON'],
+  'stage': os.environ['STAGE_NAME'],
+        'at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'model_files_sha256': files, 'qualification_record': prior}
+dest.write_text(json.dumps(data, indent=2, sort_keys=True) + '\n')
+PY
+  export EXPLORATORY_MLIP=1
+  echo "EXPLORATORY_MLIP=1 stage=${stage_name}; see ${OUTPUT_DIR}/exploratory-mlip/${stage_name}.json" >&2
+}
+
+# Restart helpers. step_done DIR: DIR/.complete exists (the step finished and is reused on a re-run).
+# step_complete DIR: write the marker. step_restart DIR: remove a partial DIR (no marker) so a re-run starts it clean.
+step_done() { [[ -f "$1/.complete" ]]; }
+step_complete() { date -u +%Y-%m-%dT%H:%M:%SZ > "$1/.complete"; }
+step_restart() {
+  if [[ -e "$1" ]] && ! step_done "$1"; then
+    echo "NOTE: $1 is from an interrupted run (no .complete); moving it to $1.partial-$(date +%s) and redoing the step" >&2
+    mv "$1" "$1.partial-$(date +%s)"
+  fi
 }

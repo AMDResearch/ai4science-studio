@@ -108,7 +108,7 @@
             "required": ["provider", "model", "base_url", "max_tokens", "key"],
             "properties": {
               "description": {"type": "string"},
-              "provider": {"enum": ["vllm"]},
+              "provider": {"enum": ["vllm", "mag"]},
               "model": {"$ref": "#/$defs/stringOrEnv"},
               "base_url": {"$ref": "#/$defs/envDefault"},
               "max_tokens": {"oneOf": [{"type": "integer", "minimum": 1}, {"$ref": "#/$defs/envDefault"}], "description": "Token cap, or {env, default} for a runtime-configurable cap."},

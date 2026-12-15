@@ -124,7 +124,8 @@ def check_campaign(root: Path, path: Path, sites: dict[str, dict | None], result
         result.add(Finding("error", "campaign-stage-id", f"duplicate stage id {dup!r}", file=rel))
     llm = data.get("llm") or {}
     refs = [("llm.default", llm["default"])] if llm.get("default") else []
-    refs += [(f"llm.roles.{k}", v) for k, v in (llm.get("roles") or {}).items()]
+    refs += [(f"llm.roles.{k}", name) for k, v in (llm.get("roles") or {}).items()
+             for name in (v if isinstance(v, list) else [v])]
     refs += [(f"llm.stages.{k}", v) for k, v in (llm.get("stages") or {}).items()]
     for k in llm.get("stages") or {}:
         if k not in ids:

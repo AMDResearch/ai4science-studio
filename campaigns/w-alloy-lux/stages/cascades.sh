@@ -23,12 +23,23 @@ if [[ -z "${SPEC}" || ! -f "${SPEC}" ]]; then echo "FAIL: no PKA spectrum file (
 [[ -d "${MATSIM_HYDRAGNN_LOGDIR}" ]] || { echo "FAIL: MATSIM_HYDRAGNN_LOGDIR missing"; exit 4; }
 CFG="${OUTPUT_DIR}/cascades/cascade.yaml"
 export STAGE_DIR OUT="${CFG}"
-A="${LATTICE_A:-3.17}" SPEC="${SPEC}" "${MATSIM_PY}" -c '
+A="${LATTICE_A:-}"
+if [[ -z "${A}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
+    A="$("${MATSIM_PY}" -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["lattice_parameter_A"])' "${OUTPUT_DIR}/host/W/equilibrium.json")"
+fi
+A="${A:-3.17}" SPEC="${SPEC}" "${MATSIM_PY}" -c '
 import json, os, pathlib
 lg, ck = os.environ["MATSIM_HYDRAGNN_LOGDIR"], os.environ["MATSIM_HYDRAGNN_CHECKPOINT"]
 t = pathlib.Path(os.environ["STAGE_DIR"], "..", "config", "cascade-mlip-lux.yaml").read_text()
+alloy = __import__("yaml").safe_load(pathlib.Path(os.environ["ALLOY_CONFIG"]).read_text())
+sites = 2 * 8 ** 3
+raw = [float(x) * sites for x in alloy["mc_composition"]]
+counts = [int(x) for x in raw]
+for i in sorted(range(len(raw)), key=lambda i: -(raw[i] - counts[i]))[:sites - sum(counts)]:
+        counts[i] += 1
+composition = dict(zip(alloy["species"], counts))
 for k, v in {"LATTICE_A": os.environ["A"], "SPECTRUM_FILE": json.dumps(os.environ["SPEC"]), "MODEL_IDENTITY": json.dumps("pending"),
-             "LOGDIR": json.dumps(lg), "CHECKPOINT": json.dumps(ck)}.items():
+                         "COUNTS": json.dumps(composition), "LOGDIR": json.dumps(lg), "CHECKPOINT": json.dumps(ck)}.items():
     t = t.replace(f"@@{k}@@", v)
 pathlib.Path(os.environ["OUT"]).write_text(t)'
 # The campaign model (newhead, spin, magnetic moments) as qualified, then its identity from that exact block.
@@ -59,10 +70,29 @@ else:
             sys.exit(5)
     c["cascade_sources"] = src
 p.write_text(yaml.safe_dump(c, sort_keys=False))' || exit $?
-# The run record goes under this stage's output dir; the default (runs/, relative to the engine checkout this script cd's into)
-# would write into the engine repository. `resume --dispatch` takes the run dir from here.
-matsim_agents run "${CFG}" --runs-dir "${OUTPUT_DIR}/cascades/runs" 2>&1 | tee "${OUTPUT_DIR}/logs/cascade-preview.log"
-echo "cascades (preview only, exploratory): ${CFG}; no ensemble dispatched"
+run_args=(--runs-dir "${OUTPUT_DIR}/cascades")
+if [[ "${RUN:-0}" == 1 ]]; then
+    run_args+=(--dispatch)
+fi
+# Re-running the stage (after a wall-time end) resumes the existing run: finished cascades are not redone.
+mapfile -t records < <(find "${OUTPUT_DIR}/cascades" -mindepth 2 -maxdepth 2 -name run-record.json 2>/dev/null | sort)
+if [[ "${RUN:-0}" == 1 && ${#records[@]} -eq 1 ]]; then
+  matsim_agents resume "$(dirname "${records[0]}")" --dispatch 2>&1 | tee -a "${OUTPUT_DIR}/logs/cascades.log"
+elif [[ ${#records[@]} -gt 1 ]]; then
+  echo "FAIL: several cascade runs under ${OUTPUT_DIR}/cascades: ${records[*]}" >&2; exit 2
+else
+  matsim_agents run "${CFG}" "${run_args[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/cascades.log"
+fi
+if [[ "${RUN:-0}" == 1 ]]; then
+    mapfile -t reports < <(find "${OUTPUT_DIR}/cascades" -path '*/cascade/report.json' -type f | sort)
+    [[ ${#reports[@]} -eq 1 ]] || {
+        echo "FAIL: dispatched cascade run wrote ${#reports[@]} reports under ${OUTPUT_DIR}/cascades; expected one" >&2
+        exit 3
+    }
+    echo "cascades complete (exploratory): ${reports[0]}"
+else
+    echo "cascades preview (exploratory): ${CFG}; set RUN=1 to dispatch"
+fi
 # Provenance next to the cascade config: what was used, and what is NOT validated.
 SPEC="${SPEC}" CFG="${CFG}" OUT_DIR="${OUTPUT_DIR}" ENGINE="$(git -C "${MATSIM_AGENTS_REPO}" rev-parse HEAD)" "${MATSIM_PY}" -I -c '
 import hashlib, json, os, pathlib

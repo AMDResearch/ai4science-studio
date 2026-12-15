@@ -18,7 +18,11 @@ is a north star, not a current requirement; the focus is correctness of the camp
 
 ## Engine protocol at the pin
 
-Cutoffs 180/2160 Ry (owner decision; applied 2026-12-07; UNVALIDATED here: our cutoff study stopped at 160/1920; the 2026-12-04 validated runs used 100/1200), degauss 0.010 (mv), conv_thr 1e-9 (was 1e-7 in the 2026-12-04 runs; Max, 2026-12-06), mixing_beta 0.2, k 3x3x3 (derived from k-spacing 0.10 2pi/A). A magnetism
+Cutoffs 180/2160 Ry and the k floor are the owner's decision of 2026-12-05 for every campaign calculation, not conditional on a test
+run: k-points no coarser than 6x6x6 on the 54-site cell (|b_i|/n_i <= 0.1105 2pi/A, n*L >= 57 A). The 1,024-site cell keeps 3x3x3
+(n*L = 76 A, denser than the floor). Evidence: engine `docs/hydragnn-finetune-dataset-protocol.md` ("Round-0 k-point and cutoff
+checks") and `examples/fusion_bcc_1024/dft-parameterization.md`. degauss 0.010 (mv) stays until the smearing scan reports;
+conv_thr 1e-9, mixing_beta 0.1 (every W-alloy DFT calculation, including active-learning labels; owner decision 2026-12-08). The former 100/1200 Ry is retired. A magnetism
 block (Cr, starting 0.1) prepares every structure nonmagnetic, ferromagnetic and antiferromagnetic: **18 prepared entries
 (15 SCF + 3 NEB), none `INPUT_BLOCKED`**. Directories are state-qualified (`vacancy_nonmagnetic`, ...). Minimum pseudopotential
 cutoffs (53.793/645.077 Ry) are enforced in code. No converged 1,024-atom QE result exists. The former 51/650 Ry, 2x2x2 and nine-entry
@@ -93,9 +97,12 @@ The pin was moved on 2026-12-08 to the interim fork commit `966ea41b` (`ashwinma
 - 2026-11-25: accounts `ven136`/`csc709`; start with a minimal node set; all stages in scope; account never in `#SBATCH`.
 - 2026-12-04: DFT turned ON (`dft.enabled: true`) after the Lux QE GPU build in matsim-agents (#107-#115) was validated.
 - 2026-12-04 (later): DFT paused (`dft.enabled: false`) while an optimized QE GPU build was developed, then turned ON again the same day.
-- 2026-12-05 (owner, recorded on Max's PR #50 branch): 180/2160 Ry and the k floor (6x6x6 on 54 sites) for every campaign calculation, the 1,024-site
-  production included, with the 128-atom k-point test dropped. Cutoffs 180/2160 Ry APPLIED 2026-12-07 (the engine file at the pin; before 2026-12-08 the deployment copy campaign-lux.yaml; consistent with `config/al.yaml` and `STAGE_EXECUTION_CONTROL.yaml`; unvalidated on our side). NOT applied yet: the k floor and the dropping of `dft_128atom_test` (it and `submit-qe-kconv-lux.sh` stay). When applied, the 1,024-atom job default changes to pools of 4 nodes (Max's sizing: about 4.1 TB per pool).
-- 2026-12-06 (Max): conv_thr 1e-9.
+- 2026-12-05 (owner): 180/2160 Ry and the k floor (6x6x6 on 54 sites) for every campaign calculation, the 1,024-site production
+  included; not conditional on a test run. The 128-atom k-point test stage (`dft_128atom_test`) and its gate on `dft_1024_scf` were
+  dropped, with the kconv launcher, job script and prepare mode. The 1,024 job default is now 8 nodes, 2 pools of 4 nodes.
+- 2026-12-08 (owner): 1,024-atom `pw.x` runs, pristine or defected, use 16 nodes (128 GPU ranks, 4 pools of 4 nodes);
+  replaces the 8-node default. Basis: 4/8/16-node runs of a 1,024-atom W-alloy SCF (engine docs/quantum-espresso-lux.md).
+- 2026-12-08 (Studio, this branch): the 1,024-atom QE inputs come only from `matsim-agents dft prepare campaign` on the engine's own file plus the site overlay; the deployment copies `config/campaign-lux.yaml` and `config/application-lux.yaml` are deleted. The k-point test launcher (`submit-qe-kconv-lux.sh`, `prepare-walloy-lux.sh kconv`) is kept for hand-run tests although `dft_128atom_test` is no longer a campaign stage.
 - 2026-12-03: Studio owns the campaign declaration and Lux specifics; the engine owns the science; pin by commit; DFT off until the
   non-DFT stages are validated; W-alloy is now the top priority (the E3 pilot no longer gates it).
 

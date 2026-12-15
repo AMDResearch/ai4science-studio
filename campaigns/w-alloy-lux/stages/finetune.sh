@@ -25,7 +25,8 @@
 #                 and later rounds sample with, and fine-tune from (FT_INIT), the variant-2 model.
 #   FT_MAGNETIC_ELEMENTS (default Cr),
 #   FT_VALIDATION_SETS (optional validation set names for build --validation-sets),
-#   FT_INIT (default MATSIM_HYDRAGNN_LOGDIR: branch-7), FT_DRY_RUN (printed as 1 for the first submission).
+#   FT_INIT (campaign.yaml default: fine-tune 1 'mh', docs/STARTING_MODEL_2026-12-08.md; else MATSIM_HYDRAGNN_LOGDIR),
+#                 FT_DRY_RUN (printed as 1 for the first submission). A recorded starting model is sha256-checked.
 #   FT_CONTROL_INIT the initializer of the control (magnetic 0). A fine-tune without magnetic flags
 #                 inherits its initializer's moment inputs, so the control never starts from the
 #                 magnetic model. Default: FT_INIT when it is not magnetic (round 1: branch-7); when
@@ -41,11 +42,23 @@ JOB=deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh
 for f in "${BUILDER}" "${JOB}" src/matsim_agents/backends/mlip/training/finetune_hydragnn_newhead.py; do
   [[ -f "${f}" ]] || { echo "BLOCKED: engine checkout has no ${f}; the pin must include engine #101/#144" >&2; exit 6; }
 done
-: "${FT_ROUNDS:?set FT_ROUNDS to finished round dirs (each with labelled.extxyz from near_equilibrium_qe.py collect)}"
-DEST="${OUTPUT_DIR}/finetune"
+if [[ "${FT_PREBUILT_DATA:-0}" == 1 && -n "${FT_DATA:-}" ]]; then
+  # Cycle 1: a prebuilt moment-head training set (the starting model's), no label round to build from.
+  [[ -f "${FT_DATA}/train.extxyz" && -f "${FT_DATA}/summary.json" ]] || { echo "FAIL: FT_DATA=${FT_DATA} has no train.extxyz/summary.json" >&2; exit 3; }
+  mkdir -p "${OUTPUT_DIR}/finetune"
+  [[ -e "${OUTPUT_DIR}/finetune/data" ]] || ln -s "$(realpath "${FT_DATA}")" "${OUTPUT_DIR}/finetune/data"
+  FT_ROUNDS="${FT_DATA}"
+fi
+if [[ -z "${FT_ROUNDS:-}" ]]; then
+  mapfile -t discovered_rounds < <(find "${OUTPUT_DIR}" -type f -name labelled.extxyz -printf '%h\n' | sort -u)
+  FT_ROUNDS="${discovered_rounds[*]}"
+fi
+: "${FT_ROUNDS:?no finished labelled rounds found; set FT_ROUNDS or run/collect DFT/AL labels into OUTPUT_DIR}"
+DEST="${FT_DEST:-${OUTPUT_DIR}/finetune}"
 DATA="${DEST}/data"; MODELS="${DEST}/models"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 ROUND_ARGS=()
+[[ "${FT_PREBUILT_DATA:-0}" == 1 ]] && FT_ROUNDS=""
 for r in ${FT_ROUNDS}; do
   r="$(realpath "${r}")"
   for f in labelled.extxyz manifest.json; do
@@ -56,10 +69,21 @@ done
 BUILD_ARGS=("${ROUND_ARGS[@]}")
 [[ -n "${FT_VALIDATION_SETS:-}" ]] && { read -r -a vs <<< "${FT_VALIDATION_SETS}"; BUILD_ARGS+=(--validation-sets "${vs[@]}"); }
 BUILD_ARGS+=(--moment-head)   # campaign rule: every training set carries the moment-size head targets
+if [[ -n "${FT_QE_CONFIGS:-}" ]]; then
+  read -r -a qe_configs <<< "${FT_QE_CONFIGS}"
+  for qe_config in "${qe_configs[@]}"; do BUILD_ARGS+=(--qe-config "${qe_config}"); done
+fi
 BUILD_CMD=("${MATSIM_PY}" "${BUILDER}" build "${BUILD_ARGS[@]}" --out "${DATA}")
-if [[ "${BUILD:-0}" == 1 ]]; then
-  [[ ! -e "${DATA}" ]] || { echo "FAIL: ${DATA} exists; the builder never overwrites (move it aside to rebuild)" >&2; exit 4; }
-  "${BUILD_CMD[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/finetune-training-set.log"
+if [[ "${FT_PREBUILT_DATA:-0}" == 1 ]]; then
+  echo "training set: prebuilt ${DATA} -> $(realpath "${DATA}")"
+elif [[ "${BUILD:-0}" == 1 ]]; then
+  if step_done "${DATA}"; then
+    echo "training set ${DATA} already built (.complete); reused. Move it aside to rebuild."
+  else
+    step_restart "${DATA}"
+    "${BUILD_CMD[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/finetune-training-set.log"
+    step_complete "${DATA}"
+  fi
 else
   echo "plan: training set (BUILD=1 runs it):"; printf '  %q' "${BUILD_CMD[@]}"; echo
 fi
@@ -75,6 +99,7 @@ if [[ -f "${DATA}/summary.json" ]] && ! "${MATSIM_PY}" -I -c 'import json,sys;sy
   echo "FAIL: ${DATA} was built without --moment-head; move it aside and rebuild (BUILD=1)" >&2; exit 5
 fi
 [[ -n "${INIT}" ]] || { echo "FAIL: set FT_INIT or MATSIM_HYDRAGNN_LOGDIR (branch-7 logdir)" >&2; exit 2; }
+require_start_model "${INIT}" || exit 8
 # magnetic_features a fine-tune from $1 inherits: exit 0 none (the GFM, or "null"), 3 magnetic,
 # 1 unreadable or malformed newhead.json (never treated as non-magnetic).
 init_is_magnetic() {
@@ -99,6 +124,7 @@ if [[ " ${VARIANTS} " == *:0\ * ]]; then
       *) echo "FAIL: cannot read the magnetic metadata of FT_INIT=${INIT}" >&2; exit 2 ;;
     esac
   fi
+  require_start_model "${CONTROL_INIT}" || exit 8
   rc=0; init_is_magnetic "${CONTROL_INIT}" || rc=$?
   [[ "${rc}" == 0 ]] || { echo "FAIL: control initializer ${CONTROL_INIT} has moment inputs (or unreadable metadata); set FT_CONTROL_INIT to a non-magnetic model or branch-7" >&2; exit 2; }
   if [[ "${CONTROL_INIT}" != "${INIT}" ]] && ! grep -q FT_CONTROL_INIT "${JOB}"; then
@@ -108,25 +134,35 @@ fi
 if [[ -f "${DATA}/summary.json" ]]; then
   "${MATSIM_PY}" -I -c 'import json,sys;s=json.load(open(sys.argv[1]));print("training set:", json.dumps({k:s[k] for k in s if k in ("counts","train","validation","moment_head")})[:400])' "${DATA}/summary.json" || true
 fi
-cat <<MSG
-Fine-tune submission (not submitted; needs approval; 1 Lux node, ${VARIANTS// /, } on one GPU each).
-Dry run first (one forward and loss per variant), then the real run:
-  cd ${MATSIM_AGENTS_REPO} && FT_DATA=${DATA} FT_INIT=${INIT}${CONTROL_INIT:+ FT_CONTROL_INIT=${CONTROL_INIT}} FT_OUT=${MODELS} \\
-    FT_VARIANTS="${VARIANTS}" FT_MAGNETIC_ELEMENTS="${MAG_EL}" FT_READOUT=node_sum FT_EVAL_INIT=1 FT_DRY_RUN=1 \\
-    sbatch -A <account> -o ${DEST}/%x-%j.out -e ${DEST}/%x-%j.err ${JOB}
-  (repeat without FT_DRY_RUN=1; the trainer saves only at the end: size FT_EPOCHS to the 4 h wall time)
-Then qualify the chosen variant with the campaign gate (no waiver; on a pass it becomes the model of every later stage):
-  FT_MODEL_NAME=mag source ${DEST}/handoff.env   # or ctl, the control variant
-  RUN=1 MATSIM_HYDRAGNN_GATE=1 bash ${STAGE_DIR}/mlip_qualification.sh
-MSG
-# handoff.env names the candidate for mlip_qualification. Only a model that passes it becomes the campaign model
-# (OUTPUT_DIR/current-model.env, which every other stage reads), so a re-finetune changes nothing downstream until requalified.
-# The moments come from the training set's own DFT reference states (eval-crystals.txt), never typed in.
-cat > "${DEST}/handoff.env" <<ENV
-# Written by stages/finetune.sh. Pick the variant to qualify (mag or ctl), then source this file.
+CMD=(sbatch --parsable -A "${ACCOUNT:-}" -p "${PARTITION:-batch}" -N 1 --gpus-per-node="${GPUS_PER_NODE:-8}" -t "${FT_WALLTIME:-04:00:00}"
+  -J "${SLURM_JOB_PREFIX:-walloy}-finetune" -o "${DEST}/%x-%j.out" -e "${DEST}/%x-%j.err"
+  --export="ALL,PROJECT_ROOT=${MATSIM_AGENTS_REPO},FT_DATA=${DATA},FT_INIT=${INIT},FT_CONTROL_INIT=${CONTROL_INIT},FT_OUT=${MODELS},FT_VARIANTS=${VARIANTS},FT_MAGNETIC_ELEMENTS=${MAG_EL},FT_READOUT=node_sum,FT_EVAL_INIT=1,MATSIM_MAX_NODE_HOURS=${BUDGET_NODE_HOURS:-4}"
+  "${STAGE_DIR}/monitor_finetune.sh")
+if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
+  : "${ACCOUNT:?set ACCOUNT via campaign launcher}"
+  if [[ "${BUDGET_RESERVED:-0}" != 1 ]]; then
+    PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents reserve \
+      "${STAGE_DIR}/../campaign.yaml" --output-dir "${OUTPUT_DIR}" --scope finetune \
+      --job "finetune-$(date -u +%Y%m%dT%H%M%S)" --node-hours "${BUDGET_NODE_HOURS:-4}"
+  fi
+  job_id="$("${CMD[@]}")"
+  echo "submitted job ${job_id}"
+  cat > "${DEST}/handoff.env" <<ENV
+# Written when the job is submitted; coordinator still waits for the checkpoint before completing this stage.
 FT_MODEL_NAME=\${FT_MODEL_NAME:-mag}
 export MATSIM_HYDRAGNN_LOGDIR=${MODELS}/model-\${FT_MODEL_NAME}
-export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk   # finetune_hydragnn_newhead output name
-export MATSIM_FT_DATA=${DATA}   # apply_mlip_model.py reads the DFT moments from \${MATSIM_FT_DATA}/eval-crystals.txt
+export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk
+export MATSIM_FT_DATA=${DATA}
 ENV
-echo "finetune plan done: ${DEST} (handoff.env written; no job submitted)"
+else
+  echo "Fine-tune submission (requires stage approval; dry-run):"
+  printf '  %q' "${CMD[@]}"; echo
+  cat > "${DEST}/handoff.env" <<ENV
+# Candidate path only; qualification is gated on the actual checkpoint artifact.
+FT_MODEL_NAME=\${FT_MODEL_NAME:-mag}
+export MATSIM_HYDRAGNN_LOGDIR=${MODELS}/model-\${FT_MODEL_NAME}
+export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk
+export MATSIM_FT_DATA=${DATA}
+ENV
+fi
+echo "finetune handoff prepared: ${DEST}/handoff.env"

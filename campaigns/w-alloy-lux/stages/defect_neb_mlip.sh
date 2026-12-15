@@ -19,7 +19,10 @@ CFG="${OUTPUT_DIR}/neb-mlip-config.yaml"
 use_campaign_model --pattern random_signs "${CFG}" mlip W Ta Cr V Hf Mo Re Os   # Cr: seeded DLM (owner, 2026-12-06)
 if [[ "${DISPATCH:-0}" == 1 ]]; then
   : "${MATSIM_HYDRAGNN_CHECKPOINT:?set MATSIM_HYDRAGNN_CHECKPOINT}"
-  matsim_agents neb mlip "${CFG}" --dispatch --out "${OUTPUT_DIR}/neb-mlip" 2>&1 | tee "${OUTPUT_DIR}/logs/neb-mlip-run.log"
+  # --resume: after an interruption, transitions finished with the same model are kept (engine #178).
+  resume=(); [[ -d "${OUTPUT_DIR}/neb-mlip" ]] && resume=(--resume)
+  matsim_agents neb mlip "${CFG}" --dispatch --out "${OUTPUT_DIR}/neb-mlip" "${resume[@]}" 2>&1 | tee "${OUTPUT_DIR}/logs/neb-mlip-run.log"
+  "${MATSIM_PY}" -I "${STAGE_DIR}/check_neb_endpoints.py" "${OUTPUT_DIR}/neb-mlip" "${NEB_ENDPOINT_TOL_EV:-0.05}" || exit 1
 else
   matsim_agents neb mlip "${CFG}" 2>&1 | tee "${OUTPUT_DIR}/logs/neb-mlip-plan.log"
 fi

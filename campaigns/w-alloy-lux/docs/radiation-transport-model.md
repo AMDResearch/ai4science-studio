@@ -1,7 +1,8 @@
 # Radiation transport model (D-T fusion first wall): design choices and sources
 
 **Status: unvalidated.** This documents `config/radiation-transport-lux.yaml`, the OpenMC model that produces the neutron
-spectrum for the `radiation_inputs` stage. It is a 1D estimate of the spectrum at a plasma-facing W-alloy armour layer, not a
+spectrum for the `radiation_inputs` stage when `RADIATION_SPECTRUM_MODEL=slab`. The campaign default is the 3D sector
+spectrum (last sections). The slab is a 1D estimate of the spectrum at a plasma-facing W-alloy armour layer, not a
 reactor design. Each choice below states its source and a confidence tag:
 
 - **Sourced**: the value was read in a cited document during this work.
@@ -129,9 +130,11 @@ https://scipub.euro-fusion.org/wp-content/uploads/eurofusion/WPBBPR18_21090_subm
 
 [12] IAEA Nuclear Data Section, FENDL-3.2c. https://nds.iaea.org/fendl/ (search-snippet).
 
-## Higher-fidelity option: transported 3D sector spectrum (engine `docs/external/fusion-neutronics-model.md`)
+## Campaign default: transported 3D sector spectrum (engine `docs/external/fusion-neutronics-model.md`)
 
-Instead of the layered slab above, `NEUTRON_SPECTRUM_FILE` can point at the spectrum of the generic EU-DEMO-class 22.5° sector
+`radiation_inputs` takes the spectrum of the generic EU-DEMO-class 22.5° sector from stage `demo_sector_transport`
+(`${OUTPUT_DIR}/radiation/demo-sector/neutron-spectrum.json`) and exits 3 if it is absent. `NEUTRON_SPECTRUM_FILE` still
+overrides it, and `RADIATION_SPECTRUM_MODEL=slab` selects the layered slab above. The sector model is
 (CadQuery -> DAGMC -> OpenMC, engine commit 59b2a0e1 or later (was f7041c8b before the squash merge of engine PR #137)). Same JSON schema; still `unvalidated`, still generic (HCPB internals
 are assumed, see the engine document's verified/assumed table). Run in the engine checkout, Lux, array of 32 seeds x 1M histories:
 
@@ -142,6 +145,24 @@ are assumed, see the engine document's verified/assumed table). Run in the engin
 Result of the first run (2026-12-04): 32 seeds, 0 lost particles, mean TBR 1.436 (100 % coverage, overestimate), first-wall flux
 about 5e14 n/cm2/s. Use with `NEUTRON_SPECTRUM_FILE=<DEMO_OUT>/neutron-spectrum.json bash stages/radiation_inputs.sh`; the
 spectrum SHA-256 is then recorded with the cascade provenance (`spectrum_sha256`).
+
+### Completed Lux artifact (2026-12-08)
+
+The geometry and 3D transport are already built and run; do not treat CAD/DAGMC setup or the 3D calculation as an open
+prerequisite. Durable artifacts are in `DarioDemo/walloy-run-pka/radiation/demo-sector/`:
+
+| Artifact | SHA-256 | Evidence |
+| --- | --- | --- |
+| `geometry/dagmc.h5m` | `8b3a7a30cc5c6fbec69a601d3e1e75752aca5319a75957d117048855d5c91985` | DAGMC geometry used by the transport. |
+| `geometry/geometry.json` | `d8973844d9b5e5bd941385ad2a04b1315594b9b81830ce91e85d74bcea39b182` | 22.5-degree sector; R0=9 m, a=2.903 m, HCPB layers; geometry/source metadata. |
+| `neutron-spectrum.json` | `60ac73e549ad104166d3b2349e3433ff0fbc4eeef055bec0034cf59e78e2f426` | OpenMC 0.15.3, ENDF/B-VIII.0, 32 merged seeds, 32,000,000 histories, 50 batches; includes geometry and statepoint hashes. |
+
+The downstream SPECTRA-PKA run is also present under `DarioDemo/walloy-run-pka/radiation/`: the reaction-labelled,
+cascade-ready and elastic PKA spectra were generated. The run record (`walloy-run-pka/logs/spectra-pka-run.json`) says
+`STRUCTURALLY_VALID` and `numerical_validation: NOT_VALIDATED`; the elastic spectrum notes also mark numerical validation
+as NOT_VALIDATED. These are completed workflow artifacts, not a claim that the generic facility model or PKA yields are
+experimentally validated. Reuse them with `NEUTRON_SPECTRUM_FILE` / `PKA_SPECTRUM_FILE`, or stage the radiation directory
+under the selected campaign `OUTPUT_DIR`; no geometry rebuild is needed.
 
 Cascade input (2026-12-04): `pka_spectra` now also writes `radiation/pka-spectrum.json` (+ `.notes.json`) via `stages/export_pka_spectrum.py`,
 the file the `cascades` stage reads. It keeps only recoils of the alloy's own elements (55 of 155 entries) with parent := species; Yb, Zr,

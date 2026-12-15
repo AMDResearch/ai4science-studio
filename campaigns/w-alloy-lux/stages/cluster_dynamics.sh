@@ -15,13 +15,12 @@ matsim_agents kinetics cluster-dynamics --help >/dev/null 2>&1 \
 CONF="${STAGE_DIR}/../config/cluster-dynamics-lux.yaml"
 D="${OUTPUT_DIR}/cluster-dynamics"; mkdir -p "${D}" "${OUTPUT_DIR}/logs"
 NET="${OUTPUT_DIR}/kmc/network.json"
+MANIFEST="${OUTPUT_DIR}/catalog/manifest.json"
 rc=0; "${MATSIM_PY}" -I "${STAGE_DIR}/kinetics_inputs.py" check "${CONF}" - || rc=$?
 [[ ${rc} -eq 0 ]] || exit "${rc}"
 [[ -f "${NET}" ]] || { echo "BLOCKED (exit 3): ${NET} missing; run kmc (kinetics build-network on the NEB records) first"; exit 3; }
-# The network path is resolved against the config's directory by the engine: write it absolute.
-NET="${NET}" "${MATSIM_PY}" -I -c 'import os,sys,yaml
-c=yaml.safe_load(open(sys.argv[1])); c["transition_network"]["network"]=os.environ["NET"]
-open(sys.argv[2],"w").write(yaml.safe_dump(c,sort_keys=False))' "${CONF}" "${D}/config.yaml"
+[[ -f "${MANIFEST}" ]] || { echo "BLOCKED (exit 3): ${MANIFEST} missing; run defect_catalog first"; exit 3; }
+"${MATSIM_PY}" "${STAGE_DIR}/kinetics_inputs.py" prepare-network "${CONF}" "${NET}" "${MANIFEST}" "${D}/config.yaml"
 if [[ -f "${OUTPUT_DIR}/kinetics/sources.json" ]]; then
   "${MATSIM_PY}" "${STAGE_DIR}/kinetics_inputs.py" merge-sources "${D}/config.yaml" "${OUTPUT_DIR}/kinetics/sources.json" "${D}/config.yaml"
 else

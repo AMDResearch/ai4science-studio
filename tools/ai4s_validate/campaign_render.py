@@ -31,7 +31,7 @@ import yaml
 from ai4s_validate.discover import repo_root_from
 
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^${}]*))?\}")
-SECRET_ENVS = ("MATSIM_VLLM_API_KEY",)
+SECRET_ENVS = ("MATSIM_VLLM_API_KEY", "AMSC_TOKEN")
 
 
 def load_yaml_file(path: Path) -> dict[str, Any]:
@@ -122,7 +122,8 @@ def resolve_bindings(site: dict, campaign: dict, environ: dict[str, str]) -> dic
     wanted: list[str] = []
     if default:
         wanted.append(default)
-    wanted += list((llm.get("roles") or {}).values())
+    for value in (llm.get("roles") or {}).values():
+        wanted += value if isinstance(value, list) else [value]
     wanted += list((llm.get("stages") or {}).values())
     for stage in campaign.get("stages", []):
         if stage.get("llm"):
@@ -131,6 +132,7 @@ def resolve_bindings(site: dict, campaign: dict, environ: dict[str, str]) -> dic
     for name in dict.fromkeys(wanted):
         b = known[name]
         used[name] = {
+            "provider": b.get("provider", "vllm"),
             "model": _envdefault(b["model"], environ),
             "base_url": _envdefault(b["base_url"], environ),
             "max_tokens": _cap(b["max_tokens"], environ),
@@ -485,9 +487,10 @@ def render_env(site: dict, campaign: dict, bindings: dict[str, Any], environ: di
     default = bindings["default"]
     if default:
         b = bindings["used"][default]
-        put("MATSIM_LLM_PROVIDER", "vllm", f"binding:{default}")
+        put("MATSIM_LLM_PROVIDER", b["provider"], f"binding:{default}")
         put("MATSIM_LLM_MODEL", b["model"]["value"], f"binding:{default}")
-        put("MATSIM_VLLM_BASE_URL", b["base_url"]["value"], f"binding:{default}")
+        url_var = "MATSIM_MAG_BASE_URL" if b["provider"] == "mag" else "MATSIM_VLLM_BASE_URL"
+        put(url_var, b["base_url"]["value"], f"binding:{default}")
         put("MATSIM_VLLM_MAX_TOKENS", str(b["max_tokens"]["value"]), f"binding:{default}")
     for name, spec in (campaign.get("inputs") or {}).items():
         if spec.get("default"):

@@ -5,13 +5,26 @@
 #   2. `external spectra-pka run --execute` (run + parse + validate), then `status` and `import`.
 # Exit 0: PKA spectra produced.  Exit 3: radiation_inputs not run.  Exit 5: executable missing.  Exit 1: run/parse failed.
 # Env PKA_SPECTRUM_FILE (optional): a reaction-labelled engine PKASpectrum JSON; skips SPECTRA-PKA (exit 2: file unusable).
-# NOTE: results are NOT_VALIDATED; the neutron spectrum is the unvalidated OpenMC D-T first-wall model.
+# NOTE: results are NOT_VALIDATED; the neutron spectrum is the unvalidated OpenMC 3D EU-DEMO sector model (or the 1D slab).
 set -uo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 mkdir -p "${OUTPUT_DIR}/logs"
 LOGS="${OUTPUT_DIR}/logs"; CFG="${OUTPUT_DIR}/radiation/spectra-pka-campaign.yaml"
+
+if [[ -s "${OUTPUT_DIR}/radiation/pka-spectrum.json" \
+   && -s "${OUTPUT_DIR}/radiation/pka-spectrum-reaction.json" \
+   && -s "${OUTPUT_DIR}/radiation/pka-spectrum-cascade.json" ]]; then
+  "${MATSIM_PY}" - "${OUTPUT_DIR}/radiation" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+for name in ("pka-spectrum.json", "pka-spectrum-reaction.json", "pka-spectrum-cascade.json"):
+    json.loads((root / name).read_text())
+print(f"PKA SPECTRA: reusing completed, structurally readable bundle in {root}; provenance is retained")
+PY
+  exit $?
+fi
 
 # PKA_SPECTRUM_FILE: use your own reaction-labelled PKA spectrum; SPECTRA-PKA, OpenMC and radiation_inputs are not needed.
 if [ -n "${PKA_SPECTRUM_FILE:-}" ]; then
@@ -20,7 +33,7 @@ if [ -n "${PKA_SPECTRUM_FILE:-}" ]; then
   echo "PKA SPECTRA: SUPPLIED (${PKA_SPECTRUM_FILE}); SPECTRA-PKA was not run"
   exit 0
 fi
-export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${PROJECT_ROOT}/.hpc-build/lux/SPECTRA-PKA/spectra-pka}"
+export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${HPC_BUILD_ROOT}/lux/SPECTRA-PKA/spectra-pka}"
 
 if [ ! -f "${CFG}" ]; then
   echo "FAIL: ${CFG} not found; run the radiation_inputs stage first (it must end with 'RADIATION INPUTS: STAGED')"; exit 3
@@ -30,7 +43,11 @@ if [ ! -x "${SPECTRA_PKA_EXECUTABLE_PATH}" ]; then
 fi
 export COLUMNS=100000   # the CLI prints JSON through rich; avoid line wrapping inside strings
 echo "Running SPECTRA-PKA (config ${CFG})"
-if ! matsim_agents external spectra-pka run -c "${CFG}" --execute > "${LOGS}/spectra-pka-run.json" 2> "${LOGS}/spectra-pka-run.err"; then
+started="$(date +%s)"
+rc=0
+matsim_agents external spectra-pka run -c "${CFG}" --execute > "${LOGS}/spectra-pka-run.json" 2> "${LOGS}/spectra-pka-run.err" || rc=$?
+printf '%s %s %s %s\n' "${started}" "$(date +%s)" "${rc}" "${LOGS}/spectra-pka-run.err" > "${LOGS}/spectra-pka-run.timing"
+if ((rc)); then
   echo "FAIL: 'spectra-pka run --execute' failed (see ${LOGS}/spectra-pka-run.{json,err}):"
   head -8 "${LOGS}/spectra-pka-run.json" 2>/dev/null; tail -5 "${LOGS}/spectra-pka-run.err"; exit 1
 fi

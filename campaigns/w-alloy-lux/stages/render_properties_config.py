@@ -19,7 +19,7 @@ if mode == "host":
     c["alloy"]["enabled"] = False          # six-element alloy handled by alloy_sro_mc
 elif mode == "alloy":
     out = sys.argv[2]
-    a = yaml.safe_load((cfg_dir / "alloy-sro-six-element-lux.yaml").read_text())
+    a = yaml.safe_load(pathlib.Path(os.environ.get("ALLOY_CONFIG", cfg_dir / "alloy-sro-six-element-lux.yaml")).read_text())
     c["vars"].update(ELEMENT="W", OUTPUT_DIR="alloy-sro")
     c["material"]["lattice_parameter_A"] = float(os.environ.get("LATTICE_A", a["lattice_parameter_A"]))
     c["phonons"]["enabled"] = False

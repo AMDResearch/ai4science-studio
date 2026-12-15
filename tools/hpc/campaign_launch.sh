@@ -264,12 +264,36 @@ if [ "${submit}" -eq 1 ]; then
   # A file-backed key (MATSIM_VLLM_KEY_FILE) becomes MATSIM_VLLM_API_KEY for the stage; never printed.
   # shellcheck disable=SC1091
   source "${REPO_ROOT}/tools/hpc/load_llm_key.sh"
+  if [ -n "${OUTPUT_DIR:-}" ] && [ -n "${stage}" ]; then
+    stage_hours="$(field node_hours)"
+    if [ -n "${stage_hours}" ] && [ "${mode}" != "wrapper" ] && [ "${BUDGET_RESERVED:-0}" != 1 ]; then
+      reserve_py="${AI4S_PYTHON:-${REPO_ROOT}/.venv/bin/python}"
+      PYTHONPATH="${REPO_ROOT}/tools" "${reserve_py}" -m campaign_agents reserve "${campaign}" \
+        --output-dir "${OUTPUT_DIR}" --scope "${stage}" --node-hours "${stage_hours}" \
+        || { echo "refusing --submit: budget reservation failed" >&2; exit 6; }
+    fi
+  fi
   case "${mode}" in
     sbatch)
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
       build_sbatch "${account}"
+      [ -z "${SLURM_DEPENDENCY:-}" ] || cmd+=("--dependency=${SLURM_DEPENDENCY}" --kill-on-invalid-dep=yes)
       exec "${cmd[@]}" "${REPO_ROOT}/${script}" ;;
-    login) exec "${REPO_ROOT}/${script}" ;;
+    login)
+      if [ "${STAGE_AS_JOB:-0}" = 1 ]; then
+        # An MLIP stage as its own small GPU job (not on the driver's node); the script runs inside it.
+        [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
+        sb=(sbatch --parsable -A "${account}" -p "${partition}" -N "${STAGE_JOB_NODES:-1}" "--gpus-per-node=${gpus}"
+            --exclusive -t "${STAGE_JOB_WALLTIME:-04:00:00}" "--time-min=${STAGE_JOB_TIME_MIN:-${STAGE_JOB_WALLTIME:-04:00:00}}"
+            -J "${SLURM_JOB_PREFIX:-walloy}-${stage}" -o "${OUTPUT_DIR}/logs/${stage}-%j.out" -e "${OUTPUT_DIR}/logs/${stage}-%j.err"
+            "--export=ALL,OUTPUT_DIR=${OUTPUT_DIR},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/${stage}")
+        [ -z "${SLURM_DEPENDENCY:-}" ] || sb+=("--dependency=${SLURM_DEPENDENCY}" --kill-on-invalid-dep=yes)
+        mkdir -p "${OUTPUT_DIR}/logs"
+        job="$("${sb[@]}" "${REPO_ROOT}/campaigns/w-alloy-lux/stages/gpu_telemetry_job.sh" "${REPO_ROOT}/${script}")" || exit 1
+        echo "submitted job ${job}"
+        exit 0
+      fi
+      exec "${REPO_ROOT}/${script}" ;;
     wrapper)
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
       # The wrapper reads node count / npool / walltime / partition from the rendered launch plan (an explicit NODES/WALLTIME/NPOOL wins).

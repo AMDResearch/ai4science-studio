@@ -1,7 +1,7 @@
 """Write the cascade-ready PKA spectrum (DisplacementSpectrum, channel "elastic") from validated SPECTRA-PKA output.
 
 Usage: python export_pka_spectrum.py <spectra-pka-campaign.yaml> <out.json>   (run with the engine on PYTHONPATH)
-Env:   NEUTRON_SPECTRUM_FILE  the OpenMC neutron-spectrum JSON; its SHA-256 goes into the scenario identity.
+Env:   NEUTRON_SPECTRUM_FILE  overrides the campaign's flux.spectrum_file; that file's SHA-256 goes into the scenario identity.
 Also writes <out stem>-full.json: the UNFILTERED global-block PKASpectrum (no reaction/product_kind labels), and
 <out stem>-reaction.json: the LABELLED PKASpectrum from the engine's select_products (reaction, parent, product_kind:
 displacement / transmutation_daughter / emitted_light_ion; marginal distributions, not correlated events). The labelled
@@ -55,11 +55,12 @@ def main(campaign_yaml: str, out: str) -> int:
         print(f"FAIL: no spectrum ({result.status}: {result.message})", file=sys.stderr)
         return 1
     doc = json.loads(result.spectrum.model_dump_json())
-    nfile = os.environ.get("NEUTRON_SPECTRUM_FILE")
+    nfile = os.environ.get("NEUTRON_SPECTRUM_FILE") or parsed.campaign.flux.spectrum_file
     if nfile and Path(nfile).is_file():
         sha = hashlib.sha256(Path(nfile).read_bytes()).hexdigest()
+        kind = "3D sector" if "demo-sector" in str(nfile) else ("1D slab" if "openmc-spectrum" in str(nfile) else "supplied")
         doc["scenario"]["neutron_spectrum_identity"] = (
-            f"OpenMC 3D sector spectrum {Path(nfile).name} sha256:{sha}"
+            f"OpenMC {kind} spectrum {Path(nfile).name} sha256:{sha}"
         )
     Path(out).with_name(Path(out).stem + "-full.json").write_text(json.dumps(doc))
     from matsim_agents.backends.external.spectra_pka.parser import parse_output_file

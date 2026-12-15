@@ -1,6 +1,6 @@
 # Approval checklist per stage (w-alloy-lux)
 
-Updated 2026-12-07. Pin: engine `d48ea6a5`. Decisions to make: [APPROVAL_DECISIONS_REQUIRED.md](APPROVAL_DECISIONS_REQUIRED.md).
+Updated 2026-12-08. Pin: engine `1aae4b4c`. Decisions to make: [APPROVAL_DECISIONS_REQUIRED.md](APPROVAL_DECISIONS_REQUIRED.md).
 
 Stage scripts only prepare and validate. Launchers print their command and submit nothing unless `SUBMIT=1`. `RUN_MODE` is read only by `stages/material_classification.sh`; it does not dispatch the other stages.
 
@@ -23,11 +23,11 @@ flowchart LR
 - Cost: see Decision 1. Start with the 5a probe.
 - Run (prints only without `SUBMIT=1`):
   ```bash
-  ACCOUNT=csc709 CALC_DIR=<run>/pristine_nonmagnetic NODES=8 WALLTIME=02:00:00 \
+  ACCOUNT=csc709 CALC_DIR=<run>/pristine_nonmagnetic NODES=16 WALLTIME=02:00:00 \
     campaigns/w-alloy-lux/deployments-lux/launchers/submit-qe-1024-lux.sh
   ```
 - Restart: segments of 3,600 s relaunch inside the job; a job that ends with exit 75 needs a new submission, which needs approval.
-- Open: no 1,024-atom measurement of GPU memory or startup time exists.
+- Open: no GPU memory or startup-time measurement of the campaign input (180/2160 Ry) at 1,024 atoms. Nodes: 16 (128 GPU ranks), owner 2026-12-08.
 
 ## Stage 9 `defect_migration`
 
@@ -37,14 +37,15 @@ flowchart LR
 ## Stage 10 `active_learning`
 
 - `stages/active_learning.sh` generates the campaign directory, validates it, and copies the engine production template. It does not start the loop.
-- Needs `AL_MODEL_0..3`, `AL_SEED_FILES`, `AL_CHECKPOINT`, `AL_BENCH_DIR`, `AL_REFERENCE_MANIFEST`, `HYDRAGNN_DIR`, `PW_BIN`, `PW_WRAPPER`, `PSEUDO_DIR`, and a fresh `AL_OUT` per run (full list in the header of `config/al.yaml`).
+- Needs `AL_MODEL_0..9` (stage finetune_ensemble writes them to `ensemble.env`), `AL_SEED_FILES`, `AL_CHECKPOINT`, `AL_BENCH_DIR`, `AL_REFERENCE_MANIFEST`, `HYDRAGNN_DIR`, `PW_BIN`, `PW_WRAPPER`, `PSEUDO_DIR`, and a fresh `AL_OUT` per run (full list in the header of `config/al.yaml`).
 - Fails with a clear message when the pinned HydraGNN checkout is missing.
 - Decision 2 sets tier, temperature and labels.
 
 ## Stage 11 `finetune`
 
 - Needs `FT_ROUNDS`: finished round directories each holding `labelled.extxyz` and `manifest.json` (from `near_equilibrium_qe.py collect`). Exits 3 while a round is incomplete.
-- Defaults: stress weight 1.0, variants `mag:1.0:2` and `ctl:1.0:0`, readout `node_sum`, initial model branch-7.
+- Defaults: stress weight 1.0, variants `mag:1.0:2` and `ctl:1.0:0`, readout `node_sum`. Initial model: fine-tune 1 `mh`
+  (`FT_INIT`, control `FT_CONTROL_INIT`; owner 2026-12-08, `docs/STARTING_MODEL_2026-12-08.md`), sha256-checked.
 - Plan by default; `BUILD=1` builds the training set on CPU; the 1-node, 4 h training job is submitted by hand.
 - Blocked until round-0 labelling finishes.
 

@@ -10,6 +10,9 @@ require_engine_pin
 require_qualified_model
 T=scripts/cascade/threshold_displacement.py
 [[ -f "${T}" ]] || { echo "engine checkout has no ${T}; the pin must include it" >&2; exit 3; }
+if [[ -z "${LATTICE_A:-}" && -f "${OUTPUT_DIR}/host/W/equilibrium.json" ]]; then
+  LATTICE_A="$("${MATSIM_PY}" -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["lattice_parameter_A"])' "${OUTPUT_DIR}/host/W/equilibrium.json")"
+fi
 DEST="${OUTPUT_DIR}/cascade-tde"; mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 cmd=("${MATSIM_PY}" "${T}" --mlip-config "${OUTPUT_DIR}/mlip-qualification/mlip-eval.yaml" --element W --lattice bcc
   --a "${LATTICE_A:-3.184}" --short-range zbl --zbl-justification "cascade-mlip-lux.yaml short_range: zbl"

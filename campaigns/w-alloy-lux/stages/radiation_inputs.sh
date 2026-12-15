@@ -3,13 +3,16 @@
 # Login node, CPU only (OpenMC transport ~15 s). Never builds or downloads anything and never runs SPECTRA-PKA itself (stage pka_spectra does).
 #
 #   1. SPECTRA-PKA tool check (engine `external spectra-pka check`).
-#   2. Neutron spectrum: NEUTRON_SPECTRUM_FILE if you supply one, else OpenMC fixed-source transport
-#      (`external openmc spectrum`, model: config/radiation-transport-lux.yaml, ILLUSTRATIVE and UNVALIDATED).
+#   2. Neutron spectrum: NEUTRON_SPECTRUM_FILE if you supply one, else the 3D EU-DEMO sector spectrum of stage
+#      demo_sector_transport (the campaign default, UNVALIDATED). The 1D slab (`external openmc spectrum`, model:
+#      config/radiation-transport-lux.yaml) runs only with RADIATION_SPECTRUM_MODEL=slab.
 #   3. SPECTRA-PKA campaign generated from the alloy composition, the TENDL matrices and that spectrum; `prepare`.
 # Exit 0: tool usable and either inputs staged or the pending pieces listed (read the "RADIATION INPUTS:" line).
 # Exit 5: SPECTRA-PKA tool unusable.  Exit 1: the OpenMC transport run or `spectra-pka prepare` failed.
+# Exit 3: no 3D sector spectrum (run demo_sector_transport first) and RADIATION_SPECTRUM_MODEL is not slab.
 # Env: SPECTRA_PKA_EXECUTABLE_PATH, PKA_DATA_DIRECTORY (TENDL matrices; fetch-data), OPENMC_ROOT
-#   (default: engine .hpc-build/lux/openmc), NEUTRON_SPECTRUM_FILE (optional override), RADIATION_TRANSPORT_CONFIG.
+#   (default: engine .hpc-build/lux/openmc), NEUTRON_SPECTRUM_FILE (optional override), RADIATION_TRANSPORT_CONFIG,
+#   RADIATION_SPECTRUM_MODEL (sector, the default, or slab).
 # PKA_SPECTRUM_FILE (optional): you supply the PKA spectrum itself; this stage then does nothing (see pka_spectra.sh).
 set -uo pipefail
 # shellcheck disable=SC1091
@@ -21,9 +24,44 @@ if [ -n "${PKA_SPECTRUM_FILE:-}" ]; then
   echo "RADIATION INPUTS: SKIPPED (PKA_SPECTRUM_FILE is set; stage pka_spectra imports it, no SPECTRA-PKA or OpenMC needed)"
   exit 0
 fi
-export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${PROJECT_ROOT}/.hpc-build/lux/SPECTRA-PKA/spectra-pka}"
+RADIATION_ARTIFACTS="${WALLOY_RADIATION_ARTIFACTS:-${PROJECT_ROOT}/../walloy-run-pka/radiation}"
+# The archived artifacts are for the campaign alloy; a hypothesis branch computes its own.
+if [[ -z "${ALLOY_COMPOSITION_JSON:-}" && -s "${RADIATION_ARTIFACTS}/demo-sector/neutron-spectrum.json" \
+   && -s "${RADIATION_ARTIFACTS}/pka-spectrum.json" \
+   && -s "${RADIATION_ARTIFACTS}/pka-spectrum-reaction.json" \
+   && -s "${RADIATION_ARTIFACTS}/pka-spectrum-cascade.json" ]]; then
+  mkdir -p "${RAD}/demo-sector/geometry"
+  for name in pka-spectrum.json pka-spectrum.json.notes.json pka-spectrum-reaction.json \
+              pka-spectrum-cascade.json pka-spectrum-full.json spectra-pka-campaign.yaml; do
+    [[ ! -s "${RADIATION_ARTIFACTS}/${name}" ]] || cp -n "${RADIATION_ARTIFACTS}/${name}" "${RAD}/"
+  done
+  for name in neutron-spectrum.json geometry/dagmc.h5m geometry/geometry.json; do
+    [[ ! -s "${RADIATION_ARTIFACTS}/demo-sector/${name}" ]] || \
+      cp -n "${RADIATION_ARTIFACTS}/demo-sector/${name}" "${RAD}/demo-sector/${name}"
+  done
+  RADIATION_ARTIFACTS="${RADIATION_ARTIFACTS}" RAD="${RAD}" "${MATSIM_PY}" - <<'PY'
+import hashlib, json, os, pathlib
+source, dest = pathlib.Path(os.environ["RADIATION_ARTIFACTS"]), pathlib.Path(os.environ["RAD"])
+names = ("demo-sector/neutron-spectrum.json", "pka-spectrum.json", "pka-spectrum-reaction.json", "pka-spectrum-cascade.json")
+files = {}
+for name in names:
+    src, out = source / name, dest / name
+    json.loads(src.read_text())
+    if not out.is_file():
+        raise SystemExit(f"radiation import failed: {out} is missing")
+    files[name] = {"sha256": hashlib.sha256(src.read_bytes()).hexdigest()}
+    if hashlib.sha256(out.read_bytes()).hexdigest() != files[name]["sha256"]:
+        raise SystemExit(f"radiation import mismatch for {name}; use a fresh OUTPUT_DIR")
+(dest / "imported-artifacts.json").write_text(json.dumps(
+    {"source": str(source.resolve()), "status": "EXPLORATORY_UNVALIDATED", "files": files},
+    indent=2, sort_keys=True) + "\n")
+print(f"RADIATION INPUTS: imported completed 3D transport and PKA artifacts from {source}")
+PY
+  exit $?
+fi
+export SPECTRA_PKA_EXECUTABLE_PATH="${SPECTRA_PKA_EXECUTABLE_PATH:-${HPC_BUILD_ROOT}/lux/SPECTRA-PKA/spectra-pka}"
 export PKA_DATA_DIRECTORY="${PKA_DATA_DIRECTORY:-${PROJECT_ROOT}/../spectra-pka-data/TENDL2023n-pka}"
-OPENMC_ROOT="${OPENMC_ROOT:-${PROJECT_ROOT}/.hpc-build/lux/openmc}"
+OPENMC_ROOT="${OPENMC_ROOT:-${HPC_BUILD_ROOT}/lux/openmc}"
 TRANSPORT_CFG="${RADIATION_TRANSPORT_CONFIG:-${STAGE_DIR}/../config/radiation-transport-lux.yaml}"
 EXAMPLE="examples/external/spectra-pka/campaign.yaml"
 
@@ -43,9 +81,12 @@ SPECTRUM="${NEUTRON_SPECTRUM_FILE:-}"
 SECTOR_SPECTRUM="${RAD}/demo-sector/neutron-spectrum.json"
 if [ -n "${SPECTRUM}" ]; then
   echo "Neutron spectrum: supplied (${SPECTRUM}); OpenMC transport skipped"
-elif [ -f "${SECTOR_SPECTRUM}" ]; then
+elif [ -f "${SECTOR_SPECTRUM}" ] && [ "${RADIATION_SPECTRUM_MODEL:-sector}" != slab ]; then
   SPECTRUM="${SECTOR_SPECTRUM}"
   echo "Neutron spectrum: 3D DEMO sector from stage demo_sector_transport (UNVALIDATED); 1D slab skipped"
+elif [ "${RADIATION_SPECTRUM_MODEL:-sector}" != slab ]; then
+  echo "FAIL: 3D sector spectrum not found: ${SECTOR_SPECTRUM}"
+  echo "      run stage demo_sector_transport first (or set RADIATION_SPECTRUM_MODEL=slab for the 1D slab)"; exit 3
 elif [ -f "${OPENMC_ROOT}/activate.sh" ] && [ -x "${OPENMC_ROOT}/src/build/bin/openmc" ]; then
   SPECTRUM="${RAD}/openmc-spectrum/neutron-spectrum.json"
   if [ -f "${SPECTRUM}" ]; then
@@ -77,15 +118,19 @@ if [ -n "${pending}" ]; then
 fi
 CFG="${RAD}/spectra-pka-campaign.yaml"
 "${MATSIM_PY}" - "${EXAMPLE}" "${CFG}" "${SPECTRUM}" "${PKA_DATA_DIRECTORY}" "${SPECTRA_PKA_EXECUTABLE_PATH}" "${RAD}" <<'PY'
-import sys, yaml
+import json, os, sys, yaml
 ex, out, spec, data, exe, rad = sys.argv[1:]
 d = yaml.safe_load(open(ex))
 t = d["external_tools"]["spectra_pka"]
 t.update(executable=exe, nuclear_data_root=data, workdir=f"{rad}/spectra-pka")
 n = {"W": 640, "Ta": 128, "Cr": 64, "V": 96, "Hf": 32, "Mo": 64}   # 1,024-site cell (engine examples/fusion_bcc_1024/application.yaml)
+# A campaign cycle passes the hypothesis composition here, so the PKA spectrum follows the composition.
+if os.environ.get("ALLOY_COMPOSITION_JSON"):
+    n = {k: float(v) for k, v in json.loads(os.environ["ALLOY_COMPOSITION_JSON"]).items()}
 tot = sum(n.values())
 c = d["campaign"]
-c.update(scenario_id="w-ta-cr-v-hf-mo-illustrative", parent_alloy_id="W640Ta128Cr64V96Hf32Mo64",
+alloy_id = os.environ.get("ALLOY_ID", "W640Ta128Cr64V96Hf32Mo64")
+c.update(scenario_id=f"w-ta-cr-v-hf-mo-{alloy_id.lower()}", parent_alloy_id=alloy_id,
          composition={k: v / tot for k, v in n.items()}, results_stub="w_alloy_lux",
          nuclear_data_identity="TENDL-2023 neutron PKA matrices (TENDL2023n), 294 K")
 c["isotope_overrides"] = {"Ta": {181: 1.0}}   # same isotopics as the OpenMC model (only Ta-181 has a TENDL matrix)

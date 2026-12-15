@@ -18,8 +18,16 @@ if [[ -n "${VIBRATIONS_FILE:-}" ]]; then
   [[ -f "${VIBRATIONS_FILE}" ]] || { echo "FAIL: VIBRATIONS_FILE ${VIBRATIONS_FILE} not found"; exit 2; }
   echo "vibrations_file: ${VIBRATIONS_FILE}" >> "${K}/build.yaml"
 fi
-matsim_agents kinetics build-network "${K}/build.yaml" --out "${K}/network.json" 2>&1 | tee "${OUTPUT_DIR}/logs/kmc-build.log"
+timed_kmc() {
+  local step="$1" started rc=0
+  shift
+  started="$(date +%s)"
+  "$@" 2>&1 | tee "${OUTPUT_DIR}/logs/kmc-${step}.log" || rc=$?
+  printf '%s %s %s %s\n' "${started}" "$(date +%s)" "${rc}" "${OUTPUT_DIR}/logs/kmc-${step}.log" > "${K}/${step}.timing"
+  return "${rc}"
+}
+timed_kmc build matsim_agents kinetics build-network "${K}/build.yaml" --out "${K}/network.json"
 "${MATSIM_PY}" -I "${STAGE_DIR}/render_defect_configs.py" kmc "${CAT}" "${STAGE_DIR}/../config/kmc-lux.yaml" "${K}/network.json" "${K}/kmc.yaml" "${KMC_INITIAL_ENTRY:-V1}"
 INIT="$(sed -n 's/^initial_state: //p' "${K}/kmc.yaml")"
-matsim_agents kinetics validate "${K}/network.json" --initial-state "${INIT}" 2>&1 | tee "${OUTPUT_DIR}/logs/kmc-validate.log"
-matsim_agents kinetics kmc "${K}/kmc.yaml" --out "${K}/out" 2>&1 | tee "${OUTPUT_DIR}/logs/kmc-run.log"
+timed_kmc validate matsim_agents kinetics validate "${K}/network.json" --initial-state "${INIT}"
+timed_kmc run matsim_agents kinetics kmc "${K}/kmc.yaml" --out "${K}/out"

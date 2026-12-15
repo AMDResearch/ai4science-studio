@@ -24,6 +24,6 @@ else
 fi
 echo "alloy_sro_mc model: two-shell PAIR cluster expansion (engine PairModel, ridge fit, leave-one-out); multi-body terms are absent."
 if [[ "${RUN:-0}" == 1 ]]; then
-  THR="$("${MATSIM_PY}" -I -c 'import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))["max_loo_meV_atom"])' "${STAGE_DIR}/../config/alloy-sro-six-element-lux.yaml")"
+  THR="$("${MATSIM_PY}" -I -c 'import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))["max_loo_meV_atom"])' "${ALLOY_CONFIG}")"
   "${MATSIM_PY}" -I "${STAGE_DIR}/check_alloy_fit.py" "${OUTPUT_DIR}/alloy/out/alloy.json" "${THR}" | tee "${OUTPUT_DIR}/logs/alloy-fit-check.log" || echo "WARNING: MC flagged unqualified; see alloy-qualification.json"
 fi

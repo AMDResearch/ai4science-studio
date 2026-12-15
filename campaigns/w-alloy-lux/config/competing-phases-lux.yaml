@@ -4,10 +4,10 @@
 # EXPLORATORY: one MLIP (HydraGNN branch-7 OMat24 only), 0 K static energies plus ideal-solution configurational
 # entropy, a fixed PROTOTYPE set (a phase outside it is invisible), DFT validation deferred (DFT only for training data and the final validation), no phonon entropy, no
 # magnetic-state search. A "stable" verdict is "no lower-energy phase among those tried", not "no other phase exists".
-# Target cell: stages/competing_phases.sh builds target.extxyz next to this config (CELLS, default 4 = 128 sites,
+# Target cell: stages/competing_phases.sh builds target.extxyz next to this config (CELLS, default 8 = 1,024 sites,
 # composition from alloy-sro-six-element-lux.yaml, seeded random arrangement, no short-range order).
 # Doped variants substitute a fraction of the W atoms (fraction is of the W sites, count = round(fraction * n_W)):
-# 0.025 of 80 W = 2 atoms = 1.6 at.%, 0.075 = 6 atoms = 4.7 at.% (128-site cell).
+# 0.025 of 640 W = 16 atoms = 1.6 at.%, 0.075 = 48 atoms = 4.7 at.% (1,024-site cell).
 output_dir: out
 mlip:
   backend: hydragnn

@@ -94,6 +94,89 @@ def merge_sources(cd_in: Path, sources: Path, cd_out: Path) -> int:
     return 0
 
 
+def prepare_network(config: Path, network: Path, manifest: Path, out: Path) -> int:
+    cfg = _load(config)
+    raw = json.loads(network.read_text())
+    entries = {item["entry_id"]: item for item in json.loads(manifest.read_text())["entries"]}
+
+    def normalise(value):
+        return {
+            "n_vacancies": int(value.get("n_vacancies", 0)),
+            "n_helium": int(value.get("n_helium", 0)),
+            "n_hydrogen": int(value.get("n_hydrogen", 0)),
+            "n_interstitials": int(value.get("n_interstitials", 0)),
+            "solutes": dict(value.get("solutes") or {}),
+            "environment": value["environment"],
+        }
+
+    def inventory(state):
+        config_id = (state.get("config_id") or "").split("->", 1)[0]
+        entry = entries.get(config_id)
+        if entry is None:
+            sys.exit(f"{network}: state {state['state_id']} config {config_id!r} is absent from {manifest}")
+        # ref_keys of a single defect are aliases (e.g. I_<110>, I): the last one is the generic defect.
+        tokens = list(entry.get("components") or entry.get("ref_keys", [])[-1:])
+        vacancies = sum(token == "V" for token in tokens)
+        interstitials = sum(token == "I" or token.startswith("I_") for token in tokens)
+        helium = sum(token == "He_int" for token in tokens)
+        hydrogen = sum(token == "H_int" for token in tokens)
+        solutes = {}
+        environment = "bulk"
+        for token in tokens:
+            if not token.endswith("_sub"):
+                continue
+            symbol = token.removesuffix("_sub")
+            if symbol == "V":  # V is the vacancy label in ClusterState: a V solute is an environment
+                environment = "V_solute"
+            else:
+                solutes[symbol] = solutes.get(symbol, 0) + 1
+        return normalise({
+            "n_vacancies": vacancies, "n_helium": helium, "n_hydrogen": hydrogen,
+            "n_interstitials": interstitials, "solutes": solutes, "environment": environment,
+        })
+
+    states = {name: normalise(value) for name, value in (cfg.get("states") or {}).items()}
+    state_map = {}
+    by_inventory = {json.dumps(value, sort_keys=True): name for name, value in states.items()}
+    for state in raw["states"]:
+        value = inventory(state)
+        key = json.dumps(value, sort_keys=True)
+        name = by_inventory.get(key)
+        if name is None:
+            name = f"network_{len(by_inventory):03d}"
+            by_inventory[key] = name
+            states[name] = value
+        state_map[state["state_id"]] = name
+
+    # Hops out of a catalog (relaxed) state; a 0 eV barrier means an endpoint below the start, not a barrier.
+    catalog_states = {s["state_id"] for s in raw["states"] if "->" not in (s.get("config_id") or "")}
+    barriers = {"v": [], "i": []}
+    for event in raw["events"]:
+        evidence = event.get("evidence")
+        if evidence is None or event["source_id"] not in catalog_states:
+            continue
+        name = state_map[event["source_id"]]
+        barrier = float(evidence["forward_barrier_eV"])
+        if name == state_map[event["target_id"]] and name in barriers and barrier > 1e-3:
+            barriers[name].append(barrier)
+    for mobility in cfg.get("mobilities") or []:
+        candidates = sorted(barriers.get(mobility["state"], []))
+        if candidates:
+            mobility["migration_barrier_eV"] = candidates[len(candidates) // 2]
+            mobility["evidence_ref"] = (f"median of {len(candidates)} MLIP NEB barriers out of the catalog "
+                                        f"state in {network}")
+        else:
+            print(f"WARNING: no positive MLIP NEB barrier for state {mobility['state']} in {network}; "
+                  f"keeping the configured {mobility['migration_barrier_eV']} eV ({mobility['evidence_ref']})")
+
+    cfg["states"] = states
+    cfg["transition_network"]["network"] = str(network.resolve())
+    cfg["transition_network"]["state_map"] = state_map
+    out.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    print(f"cluster-dynamics network: mapped {len(state_map)} hashed states to {len(states)} inventories")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         sys.exit(__doc__)
@@ -105,6 +188,8 @@ def main(argv: list[str]) -> int:
         return section(Path(args[0]), args[1], Path(args[2]))
     if cmd == "merge-sources" and len(args) == 3:
         return merge_sources(*map(Path, args))
+    if cmd == "prepare-network" and len(args) == 4:
+        return prepare_network(*map(Path, args))
     sys.exit(__doc__)
 
 

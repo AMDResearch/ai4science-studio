@@ -1,6 +1,6 @@
 # matsim-agents
 
-**Hugging Face:** N/A — this is a multi-agent orchestration framework, not a hosted checkpoint. See "Obtaining model weights" below.
+**Hugging Face:** none; matsim-agents is a multi-agent orchestration framework. See "Obtaining model weights" below.
 **Upstream code:** [`ORNL/matsim-agents`](https://github.com/ORNL/matsim-agents) (branch `research/numerical-results-refresh`)
 **License:** [BSD 3-Clause](https://github.com/ORNL/matsim-agents/blob/main/LICENSE)
 **Task:** LLM-guided multi-agent crystal structure discovery — seed generation (AFLOW prototypes, pyXtal), SOAP novelty filtering, MACE/ASE relaxation, and stability ranking, with an LLM proposing/revising the search hypothesis each round.
@@ -18,9 +18,8 @@ back to the LLM so it can revise its hypothesis for the next round.
 This repo currently wires up one recipe from that framework —
 [`recipes/nb2o5-discovery/`](recipes/nb2o5-discovery/) — reproducing a
 documented three-round Nb2O5 discovery smoke test. The upstream framework
-supports other MLIP backends (HydraGNN, UMA) and a broader CLI
-(`supervisor-run`, active-learning handoff to DFT); only the discovery path
-exercised by this recipe is covered here.
+also runs HydraGNN and UMA and provides a broader CLI (`supervisor-run`,
+active-learning handoff to DFT).
 
 ## Obtaining model weights
 
