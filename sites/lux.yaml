@@ -122,6 +122,23 @@ llm:
       max_tokens: 4096
       key: {env: IGNITE_TOKEN}
       verified: true      # 2026-12-09: /v1/models lists le-chonk with IGNITE_TOKEN (the same key as muse-spark)
+    # vLLM started on a Lux compute node by the engine (#192: deployments/lux/launchers/vllm-server-lux.sh, through
+    # `matsim-agents resources serve`). It listens on the node itself and needs no key. Select with
+    # MATSIM_LLM_BINDING=lux-local; MATSIM_LLM_LOCAL_URL is the endpoint that `resources serve` reports.
+    lux-local:
+      description: Open model served locally by the engine's vLLM launcher on a Lux node (no key).
+      provider: vllm
+      model:
+        env: MATSIM_LLM_LOCAL_MODEL
+        default: Qwen2.5-72B-Instruct
+      base_url:
+        env: MATSIM_LLM_LOCAL_URL
+        default: "http://127.0.0.1:8000/v1"
+      max_tokens:
+        env: MATSIM_LLM_LOCAL_MAX_TOKENS
+        default: "4096"
+      key: {}
+      verified: false
     # Generic binding for any OpenAI-compatible endpoint (your own vLLM, another site's proxy).
     # Select at run time: MATSIM_LLM_BINDING=custom. Base URL and model have NO defaults and are
     # required when selected. Model-agnostic env names on purpose.

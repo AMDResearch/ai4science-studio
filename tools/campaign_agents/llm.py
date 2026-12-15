@@ -78,6 +78,9 @@ def chat_model(campaign_data: dict, role: str, key: str | None = None):
         key = os.environ.get(kspec["env"])
     if not key and kspec.get("file_env") and os.environ.get(kspec["file_env"]):
         key = Path(os.environ[kspec["file_env"]]).read_text().strip()
+    # A keyless local server (key: {}) gets the engine's own default ("EMPTY"), never a key from the shell.
+    if not kspec:
+        key = "EMPTY"
     max_tokens = _value(b.get("max_tokens"))
     return get_chat_model(
         provider=provider,

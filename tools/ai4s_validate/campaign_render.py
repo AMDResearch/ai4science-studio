@@ -247,7 +247,7 @@ def render_resources(site: dict, campaign: dict, bindings: dict[str, Any]) -> di
                     "kind": "external",
                     "base_url": b["base_url"]["value"] or f"UNRESOLVED:{b['base_url']['unresolved']}",
                     "served_name": b["model"]["value"] or f"UNRESOLVED:{b['model']['unresolved']}",
-                    "api_key_env": b["key"]["env"],
+                    "api_key_env": b["key"].get("env"),
                 }
                 for name, b in bindings["used"].items()
             ]
@@ -608,7 +608,7 @@ def summarize(campaign_path: Path, environ: dict[str, str] | None = None, root: 
                 "base_url": b["base_url"]["value"],
                 "max_tokens": b["max_tokens"]["value"],
                 "overrides": b["overrides"],
-                "key_env": b["key"]["env"],
+                "key_env": b["key"].get("env"),
                 "key_file_env": b["key"].get("file_env"),
                 "verified": b["verified"],
                 "unresolved": b["model"]["unresolved"] + b["base_url"]["unresolved"],
