@@ -82,6 +82,41 @@ def test_complete_phase_free_energy_includes_all_contributions():
     assert math.isclose(entropy, 1 - module.KB * 300 * math.log(2) / 2)
 
 
+def test_partition_normalization_is_invariant_to_explicit_degeneracy_expansion():
+    import math
+    module = _phase_study_module("phase_free_energy")
+    combined = module.partition([{"free_energy_eV_atom": -8, "degeneracy": 3}], 1200, 54)
+    expanded = module.partition([{"free_energy_eV_atom": -8, "degeneracy": 1}] * 3, 1200, 54)
+    assert math.isclose(combined, expanded, abs_tol=1e-14)
+    shifted = module.partition([{"free_energy_eV_atom": -7, "degeneracy": 3}], 1200, 54)
+    assert math.isclose(shifted - combined, 1, abs_tol=1e-14)
+
+
+def test_continuous_spin_correction_requires_validation_of_omitted_physics():
+    module = _phase_study_module("phase_free_energy")
+    plan = _complete_phase_evidence()
+    configuration = plan["phases"][0]["configurations"][0]
+    configuration["magnetic_approximation"] = "separable_classical_spin"
+    state = configuration["magnetic_states"][0]
+    state["spin_reference_energy_eV_atom"] = 0
+    spin = {"converged": True, "source": "synthetic-spin", "structure_sha256": "structure",
+            "energy_reference": "test-reference", "temperature_K": 300,
+            "definition": "F_spin(T)-E_spin(reference)", "exchange_model_id": "synthetic",
+            "reference_spin_energy_eV_atom": 0, "delta_free_energy_eV_atom": -0.01,
+            "uncertainty_eV_atom": 0.001}
+    state["temperatures"][0]["continuous_spin"] = spin
+    try:
+        module.assemble(plan)
+    except ValueError as error:
+        assert "spin Hamiltonian validation" in str(error)
+    else:
+        raise AssertionError("unvalidated separable spin Hamiltonian accepted")
+    spin["validity"] = {"converged": True, "source": "synthetic-validation", "temperature_range_K": [200, 400],
+                        "exchange_validated": True, "longitudinal_effects_assessed": True,
+                        "spin_lattice_coupling_assessed": True}
+    assert module.assemble(plan)["entries"]
+
+
 def test_gibbs_volume_minimum_is_bracketed_and_pressure_dependent():
     import math
     module = _phase_study_module("phase_free_energy")
@@ -96,6 +131,73 @@ def test_gibbs_volume_minimum_is_bracketed_and_pressure_dependent():
         pass
     else:
         raise AssertionError("unbracketed Gibbs minimum was accepted")
+
+
+def test_scientific_convergence_requires_matched_controls_and_small_spread():
+    module = _phase_study_module("phase_free_energy")
+    studies = {name: {"converged": True, "source": "synthetic-study", "controls": [1, 2],
+                      "free_energy_eV_atom": [-8, -8.0001], "tolerance_eV_atom": 0.001}
+               for name in ("system_size", "sampling_length", "independent_replicas", "coupling_grid")}
+    assert all(row["passed"] for row in module.assess_convergence(studies).values())
+    studies["system_size"]["free_energy_eV_atom"] = [-8, -7]
+    assert not module.assess_convergence(studies)["system_size"]["passed"]
+
+
+def test_workflow_resume_invalidates_changed_inputs(tmp_path):
+    import hashlib
+    from unittest import mock
+    module = _phase_study_module("phase_workflow")
+    model = tmp_path / "model.pk"
+    model.write_text("model")
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text("first")
+    output = tmp_path / "report.json"
+    plan = {"model_identity": "synthetic", "model_files": {"model.pk": hashlib.sha256(model.read_bytes()).hexdigest()},
+            "completion_artifact": "report.json", "resources": {
+                "nodes": 1, "walltime": "00:10:00", "node_hours": 1/6, "gpus": 0, "partition": "batch"},
+            "tasks": [{"id": "reduce", "script": "phase_free_energy.py", "arguments": [],
+                       "inputs": ["evidence.json"], "outputs": ["report.json"], "timeout_seconds": 120}]}
+    def run(*args, **kwargs):
+        output.write_text(evidence.read_text())
+        return subprocess.CompletedProcess(args[0], 0)
+    with mock.patch.object(module.subprocess, "run", side_effect=run) as launch:
+        module.execute(plan, tmp_path, tmp_path / "state")
+        module.execute(plan, tmp_path, tmp_path / "state")
+        assert launch.call_count == 1
+        evidence.write_text("second")
+        module.execute(plan, tmp_path, tmp_path / "state")
+        assert launch.call_count == 2
+    model.write_text("changed-model")
+    try:
+        module.execute(plan, tmp_path, tmp_path / "state")
+    except ValueError as error:
+        assert "model files changed" in str(error)
+    else:
+        raise AssertionError("changed model reused a cached calculation")
+
+
+def test_hull_uncertainty_uses_explicit_covariance():
+    import pytest
+    module = _phase_study_module("phase_free_energy")
+    try:
+        from matsim_agents.science.thermodynamics.finite_temperature import FiniteTemperatureEntry
+    except ImportError:
+        pytest.skip("pinned engine not importable")
+    entries = [FiniteTemperatureEntry(phase_id=name, formula="W", method_signature="test", temperature_K=300,
+               temperature_sampled=True, static_energy_eV_per_atom=0,
+               configurational_free_energy_eV_per_atom=energy, free_energy_uncertainty_eV_per_atom=0.01)
+               for name, energy in (("bcc", -8), ("fcc", -7.9))]
+    settings = {"target_phase_id": "bcc", "samples": 100, "covariance_eV2_atom2": [[0.0001, 0], [0, 0.0001]],
+                "entry_order": [["bcc", 300], ["fcc", 300]], "source": "synthetic",
+                "covariance_basis": "independent synthetic errors", "stability_tolerance_eV_atom": 0.001, "seed": 7}
+    result = module.hull_uncertainty(entries, [300], "W", settings)
+    assert result["points"][0]["probability_within_stability_tolerance"] == 1
+    settings["target_phase_id"] = "fcc"
+    unstable = module.hull_uncertainty(entries, [300], "W", settings)
+    assert unstable["points"][0]["probability_within_stability_tolerance"] == 0
+    settings["covariance_eV2_atom2"] = [[0, 0], [0, 0]]
+    with pytest.raises(ValueError, match="understates"):
+        module.hull_uncertainty(entries, [300], "W", settings)
 
 
 def test_pressure_phase_assembly_uses_complete_volume_evidence():
@@ -113,10 +215,14 @@ def test_pressure_phase_assembly_uses_complete_volume_evidence():
         evidence = state["temperatures"][0]
         evidence["volume_A3_per_atom"] = volume
         evidence["anharmonic"]["volume_A3_per_atom"] = volume
+        sample["shape_relaxation"] = {"converged": True, "source": "synthetic-shape",
+            "model_sha256": "test-model", "temperature_grid_K": [300.0], "pressure_GPa": 0,
+            "volume_A3_per_atom": volume,
+            "internal_coordinates_relaxed": True, "max_deviatoric_stress_GPa": 0.001}
         samples.append(sample)
     phase["volume_samples"] = samples
     phase["volume_grid_converged"] = True
-    plan.update(pressure_GPa=0, volume_fit_tolerance_eV_atom=1e-8)
+    plan.update(pressure_GPa=0, volume_fit_tolerance_eV_atom=1e-8, hydrostatic_stress_tolerance_GPa=0.01)
     bundle = module.assemble(plan)
     assert math.isclose(bundle["entries"][0]["configurational_free_energy_eV_per_atom"], -7.11)
     assert "constant-pressure" in bundle["notes"]["scope"]
@@ -143,6 +249,33 @@ def test_continuous_spin_energy_convention_and_unit_directions():
     vectors = np.array([module.direction(np.random.default_rng(seed)) for seed in range(1000)])
     assert np.allclose(np.linalg.norm(vectors, axis=1), 1)
     assert abs(vectors[:, 2].mean()) < 0.1
+
+
+def test_thermal_shape_preserves_volume_and_removes_only_deviatoric_stress():
+    import numpy as np
+    module = _phase_study_module("thermal_shape")
+    cell = np.diag([3., 4., 5.])
+    updated = module.strain_update(cell, np.diag([1., -1., 0.]), 0.01, 0.05)
+    assert np.isclose(np.linalg.det(updated), np.linalg.det(cell), rtol=1e-12)
+    assert updated[0, 0] < cell[0, 0] and updated[1, 1] > cell[1, 1]
+    assert np.allclose(module.deviatoric(np.eye(3) * 5), 0)
+    mean, error = module.blocked_mean(np.ones((64, 3, 3)), 8)
+    assert np.allclose(mean, 1) and np.allclose(error, 0)
+
+
+def test_coupled_magnetism_contains_longitudinal_and_distance_dependence():
+    import numpy as np
+    import pytest
+    pytest.importorskip("ase")
+    module = _phase_study_module("spin_lattice")
+    model = {"onsite": [{"a2_eV_muB2": 1, "a4_eV_muB4": 2}] * 2,
+             "pairs": [{"sites": [0, 1], "J0_eV_muB2": 0.5, "dJ_dr_eV_muB2_A": 0.2,
+                        "reference_distance_A": 2}]}
+    moments = np.array([[0, 0, 1.], [0, 0, 1.]])
+    first = module.magnetic_energy([[0, 0, 0], [2, 0, 0]], moments, np.eye(3)*10, model)
+    second = module.magnetic_energy([[0, 0, 0], [3, 0, 0]], moments, np.eye(3)*10, model)
+    assert np.isclose(first, 5.5) and np.isclose(second, 5.3)
+    assert not np.isclose(module.magnetic_energy([[0, 0, 0], [2, 0, 0]], moments/2, np.eye(3)*10, model), first)
 
 
 def test_representative_configurations_are_not_a_partition_function():
@@ -178,6 +311,8 @@ def test_absolute_reference_requires_classical_statistics_and_complete_basin_wei
                 plan["nuclear_statistics"] = "classical"
             else:
                 configuration["basin_assignment_complete"] = True
+                configuration["basin_assignment_evidence"] = {"converged": True,
+                    "source": "synthetic-labelled-enumeration", "measure": "labelled_sites_no_factorial"}
         else:
             raise AssertionError(f"missing {stage} normalization was accepted")
     result = module.assemble(plan)

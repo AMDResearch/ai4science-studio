@@ -108,6 +108,7 @@ def main():
                      "structure_sha256": plan["structure_sha256"], "energy_reference": plan["energy_reference"],
                      "exchange_model_id": plan["exchange_model_id"], "reference_spin_energy_eV_atom": reference_energy,
                      "measure": "independent unit vectors with normalized dOmega/(4*pi); explicit reference_state_measure",
+                     "validity": plan.get("validity", {}),
                      "windows": windows})
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({"rows": rows, "scope": "classical fixed-length spin Hamiltonian; no spin-lattice coupling or longitudinal fluctuations"}, indent=2, allow_nan=False)+"\n")

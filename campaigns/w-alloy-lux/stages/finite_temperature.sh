@@ -6,6 +6,11 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 mkdir -p "${OUTPUT_DIR}/logs" "${OUTPUT_DIR}/finite-temperature"
+if [[ -n "${PHASE_STUDY_WORKFLOW:-}" ]]; then
+	"${MATSIM_PY}" "${STAGE_DIR}/phase_workflow.py" --plan "${PHASE_STUDY_WORKFLOW}" \
+		--out "${OUTPUT_DIR}/finite-temperature/workflow" --submit --campaign-output "${OUTPUT_DIR}"
+	exit 0
+fi
 if [[ -n "${PHASE_FREE_ENERGY_EVIDENCE:-}" ]]; then
 	"${MATSIM_PY}" "${STAGE_DIR}/phase_free_energy.py" --evidence "${PHASE_FREE_ENERGY_EVIDENCE}" \
 		--out "${OUTPUT_DIR}/finite-temperature/bundle.json" \

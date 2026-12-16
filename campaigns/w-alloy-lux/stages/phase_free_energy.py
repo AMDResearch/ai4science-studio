@@ -14,6 +14,80 @@ KB = 8.617333262145e-5
 GPA_PER_EV_A3 = 160.2176634
 
 
+def assess_convergence(studies):
+    required = {"system_size", "sampling_length", "independent_replicas", "coupling_grid"}
+    if set(studies) != required:
+        raise ValueError(f"convergence assessment requires {sorted(required)}")
+    result = {}
+    for name, study in studies.items():
+        require_evidence(study, f"{name} evidence")
+        values = [finite(value, name) for value in study["free_energy_eV_atom"]]
+        controls = study["controls"]
+        if len(values) < 2 or len(controls) != len(values) or len({json.dumps(value, sort_keys=True) for value in controls}) != len(controls):
+            raise ValueError(f"{name} needs distinct matched controls and results")
+        tolerance = finite(study["tolerance_eV_atom"], "convergence tolerance")
+        if tolerance <= 0:
+            raise ValueError("convergence tolerance must be positive")
+        difference = max(values) - min(values)
+        result[name] = {"passed": difference <= tolerance, "spread_eV_atom": difference,
+                        "tolerance_eV_atom": tolerance, "source": study["source"]}
+    return result
+
+
+def hull_uncertainty(entries, temperatures, target, settings):
+    from matsim_agents.science.thermodynamics.finite_temperature import finite_temperature_hull
+    from pymatgen.core import Composition
+    target_composition = Composition(target).fractional_composition
+    phase_id = settings["target_phase_id"]
+    if not any(entry.phase_id == phase_id for entry in entries):
+        raise ValueError("uncertainty target phase is absent")
+    samples = settings["samples"]
+    if isinstance(samples, bool) or not isinstance(samples, int) or samples < 100:
+        raise ValueError("hull uncertainty requires at least 100 samples")
+    covariance = np.asarray(settings["covariance_eV2_atom2"], dtype=float)
+    if covariance.shape != (len(entries), len(entries)) or not np.isfinite(covariance).all():
+        raise ValueError("covariance dimensions must match the ordered bundle entries")
+    if settings["entry_order"] != [[entry.phase_id, entry.temperature_K] for entry in entries]:
+        raise ValueError("covariance entry order mismatch")
+    if not settings.get("source") or not settings.get("covariance_basis"):
+        raise ValueError("uncertainty requires a source and declared covariance basis")
+    if not np.allclose(covariance, covariance.T, atol=1e-14) or np.linalg.eigvalsh(covariance).min() < -1e-12:
+        raise ValueError("covariance must be symmetric positive semidefinite")
+    for index, entry in enumerate(entries):
+        declared = entry.free_energy_uncertainty_eV_per_atom
+        if declared is None or covariance[index, index] + 1e-15 < declared ** 2:
+            raise ValueError("covariance understates the declared entry uncertainty")
+    tolerance = finite(settings["stability_tolerance_eV_atom"], "stability tolerance")
+    if tolerance < 0:
+        raise ValueError("stability tolerance cannot be negative")
+    rng = np.random.default_rng(settings["seed"])
+    values = {temperature: [] for temperature in temperatures}
+    decompositions = {temperature: {} for temperature in temperatures}
+    for perturbation in rng.multivariate_normal(np.zeros(len(entries)), covariance, size=samples):
+        perturbed = [entry.model_copy(update={"configurational_free_energy_eV_per_atom":
+            entry.configurational_free_energy_eV_per_atom + float(delta)}) for entry, delta in zip(entries, perturbation)]
+        hull = finite_temperature_hull(perturbed, temperatures, target)
+        for point in hull.points:
+            candidates = [entry for entry in perturbed if entry.temperature_K == point.temperature_K
+                          and Composition(entry.formula).fractional_composition == target_composition]
+            selected = [entry for entry in candidates if entry.phase_id == phase_id]
+            if len(selected) != 1:
+                raise ValueError("uncertainty target requires exactly one matching phase per temperature")
+            minimum = min(entry.free_energy_eV_per_atom for entry in candidates)
+            above_hull = (point.energy_above_hull_eV_per_atom
+                          + selected[0].free_energy_eV_per_atom - minimum)
+            values[point.temperature_K].append(max(0.0, above_hull))
+            label = json.dumps(sorted(point.decomposition))
+            counts = decompositions[point.temperature_K]
+            counts[label] = counts.get(label, 0) + 1
+    return {"target_phase_id": phase_id, "source": settings["source"], "covariance_basis": settings["covariance_basis"],
+            "scope": "conditional Gaussian input uncertainty; excludes omitted phases and unspecified model discrepancy",
+            "samples": samples, "points": [{"temperature_K": temperature,
+                "energy_above_hull_interval_95_eV_atom": np.quantile(values[temperature], [0.025, 0.975]).tolist(),
+                "probability_within_stability_tolerance": float(np.mean(np.asarray(values[temperature]) <= tolerance)),
+                "decomposition_frequencies": decompositions[temperature]} for temperature in temperatures]}
+
+
 def gibbs_minimum(volumes, free_energies, pressure_GPa, fit_tolerance):
     volumes = np.asarray(volumes, dtype=float)
     energies = np.asarray(free_energies, dtype=float)
@@ -127,6 +201,8 @@ def reduce_phase(phase, temperatures, model, reference, nuclear_statistics="quan
         for configuration in configurations:
             if configuration.get("relaxed") is not True or not configuration.get("structure_sha256"):
                 raise ValueError("configuration requires relaxed structure provenance")
+            if configuration.get("n_atoms", n_atoms) != n_atoms:
+                raise ValueError("all configurations in a finite-cell partition must have the same atom count")
             magnetic_states = configuration.get("magnetic_states", [])
             if not magnetic_states or configuration.get("magnetic_ensemble_complete") is not True:
                 raise ValueError("magnetic ensemble cannot be omitted, including for nonmagnetic phases")
@@ -179,15 +255,30 @@ def reduce_phase(phase, temperatures, model, reference, nuclear_statistics="quan
                     uncertainty += anharmonic_uncertainty
                 elif reference_kind == "finite_temperature_absolute":
                     absolute = require_evidence(sample["absolute_free_energy"], "finite-temperature reference")
-                    if absolute.get("contains") != ["static", "vibrational", "anharmonic"]:
+                    coupled = absolute.get("contains") == ["static", "vibrational", "anharmonic", "magnetic"]
+                    if not coupled and absolute.get("contains") != ["static", "vibrational", "anharmonic"]:
                         raise ValueError("absolute reference must include static, vibrational and anharmonic terms only")
+                    if coupled and (len(magnetic_states) != 1 or state["degeneracy"] != 1
+                                    or "continuous_spin" in sample
+                                    or configuration.get("magnetic_approximation") != "coupled_spin_lattice"
+                                    or not absolute.get("hamiltonian_sha256")):
+                        raise ValueError("joint spin-lattice references replace, rather than add to, a magnetic ensemble")
+                    if coupled:
+                        require_evidence(absolute.get("hamiltonian_validity", {}), "coupled magnetic Hamiltonian")
+                        if (not absolute.get("calibration_source") or not absolute.get("validation_source")
+                                or absolute["calibration_source"] == absolute["validation_source"]):
+                            raise ValueError("joint magnetic reference requires independent calibration and validation provenance")
                     if absolute.get("normalization_established") is not True:
                         raise ValueError("a temperature-dependent effective phonon spectrum alone is not an absolute free energy")
                     if absolute.get("quantum_statistics") != nuclear_statistics:
                         raise ValueError("absolute and harmonic phase references must use the same nuclear statistics")
-                    if (absolute.get("reference") == "bounded_labelled_Einstein"
+                    if (absolute.get("reference", "").startswith("bounded_labelled_Einstein")
                             and configuration.get("basin_assignment_complete") is not True):
                         raise ValueError("labelled-basin references require complete, nonoverlapping basin assignments and degeneracies")
+                    if absolute.get("reference", "").startswith("bounded_labelled_Einstein"):
+                        assignment = require_evidence(configuration.get("basin_assignment_evidence", {}), "basin assignments")
+                        if assignment.get("measure") != "labelled_sites_no_factorial":
+                            raise ValueError("labelled-site references must not receive an additional particle factorial")
                     if (absolute.get("model_sha256") != model
                             or absolute.get("structure_sha256") != configuration["structure_sha256"]
                             or absolute.get("temperature_K") != temperature
@@ -212,6 +303,15 @@ def reduce_phase(phase, temperatures, model, reference, nuclear_statistics="quan
                         raise ValueError("continuous spin correction reference identity mismatch")
                     if state.get("spin_reference_energy_eV_atom") != spin.get("reference_spin_energy_eV_atom"):
                         raise ValueError("base-state spin energy must match the subtracted spin reference")
+                    validity = require_evidence(spin.get("validity", {}), "spin Hamiltonian validation")
+                    temperature_range = validity.get("temperature_range_K", [])
+                    if (len(temperature_range) != 2 or not all(math.isfinite(value) for value in temperature_range)
+                            or not temperature_range[0] <= temperature <= temperature_range[1]):
+                        raise ValueError("spin model is being extrapolated beyond its validated temperature range")
+                    if not all(validity.get(key) is True for key in (
+                        "exchange_validated", "longitudinal_effects_assessed", "spin_lattice_coupling_assessed",
+                    )):
+                        raise ValueError("fixed-length separable spins require explicit validation of omitted magnetic physics")
                     spin_error = finite(spin["uncertainty_eV_atom"], "spin uncertainty")
                     if spin_error < 0:
                         raise ValueError("spin uncertainty cannot be negative")
@@ -249,12 +349,33 @@ def assemble(plan):
         if phase["phase_id"] in names:
             raise ValueError("duplicate phase id")
         names.add(phase["phase_id"])
+        if plan.get("require_scientific_validation"):
+            studies = phase.get("convergence_studies", {})
+            for study in studies.values():
+                if (study.get("model_sha256") != model or study.get("phase_id") != phase["phase_id"]
+                        or study.get("temperatures_K") != temperatures):
+                    raise ValueError("convergence evidence model, phase or temperature identity mismatch")
+            checks = assess_convergence(studies)
+            if not all(check["passed"] for check in checks.values()):
+                raise ValueError(f"phase {phase['phase_id']} failed convergence studies: {checks}")
         if "pressure_GPa" in plan:
             if phase.get("volume_grid_converged") is not True:
                 raise ValueError("pressure-dependent phases require independent volume-grid convergence")
             samples = phase.get("volume_samples", [])
             if len(samples) < 5:
                 raise ValueError("every constant-pressure phase requires at least five complete volume samples")
+            for sample in samples:
+                shape = require_evidence(sample.get("shape_relaxation", {}), "finite-temperature cell shape")
+                if (shape.get("model_sha256") != model
+                        or shape.get("temperature_grid_K") != temperatures
+                        or shape.get("pressure_GPa") != plan["pressure_GPa"]
+                        or shape.get("internal_coordinates_relaxed") is not True
+                        or shape.get("volume_A3_per_atom") != sample["volume_A3_per_atom"]):
+                    raise ValueError("volume samples require model-matched temperature-dependent shape/internal-coordinate relaxation")
+                residual = finite(shape["max_deviatoric_stress_GPa"], "deviatoric stress")
+                tolerance = finite(plan["hydrostatic_stress_tolerance_GPa"], "hydrostatic stress tolerance")
+                if tolerance <= 0 or residual < 0 or residual > tolerance:
+                    raise ValueError("volume sample is not hydrostatic within the requested stress tolerance")
             reduced = [reduce_phase({**phase, **sample}, temperatures, model, reference, statistics) for sample in samples]
             volumes = [sample["volume_A3_per_atom"] for sample in samples]
             for index, temperature in enumerate(temperatures):
@@ -287,9 +408,24 @@ def main():
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--audit-only", action="store_true")
     args = parser.parse_args()
     raw = args.evidence.read_bytes()
-    bundle = assemble(json.loads(raw))
+    plan = json.loads(raw)
+    bundle = assemble(plan)
+    if args.audit_only:
+        evidence_hash = hashlib.sha256(json.dumps({key: value for key, value in plan.items()
+            if key != "independent_review"}, sort_keys=True).encode()).hexdigest()
+        audit = {"evidence_sha256": evidence_hash, "assembled_entries": len(bundle["entries"]),
+                 "model_sha256": plan["model_sha256"], "assumptions": bundle["notes"],
+                 "independent_review_completed": False,
+                 "review_required": ["partition measures and basin multiplicities", "energy reference subtraction",
+                    "nuclear statistics consistency", "magnetic Hamiltonian validity and omitted interactions",
+                    "finite-size and integration convergence", "hydrostatic cell shape and internal coordinates",
+                    "uncertainty covariance and missing-phase/model-discrepancy coverage"]}
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(audit, indent=2, allow_nan=False) + "\n")
+        return 0
     bundle["notes"]["evidence_sha256"] = hashlib.sha256(raw).hexdigest()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(bundle, indent=2, allow_nan=False) + "\n")
@@ -300,6 +436,19 @@ def main():
         report = {"schema": "studio.phase_free_energy_report.v1", "hull": hull.model_dump(mode="json"),
                   "entries": bundle["entries"], "assumptions": bundle["notes"],
                   "scope": bundle["notes"]["scope"]}
+        if "uncertainty" in plan:
+            report["uncertainty"] = hull_uncertainty(entries, bundle["temperatures_K"], bundle["target_formula"], plan["uncertainty"])
+        report["production_ready"] = False
+        if plan.get("require_scientific_validation"):
+            review = require_evidence(plan.get("independent_review", {}), "independent scientific review")
+            if review.get("evidence_sha256") != hashlib.sha256(json.dumps({key: value for key, value in plan.items()
+                if key != "independent_review"}, sort_keys=True).encode()).hexdigest():
+                raise ValueError("independent review does not cover this evidence plan")
+            if not review.get("reviewer") or review.get("normalization_approved") is not True:
+                raise ValueError("independent normalization review is required")
+            if "uncertainty" not in report:
+                raise ValueError("production scientific validation requires uncertainty propagation")
+            report["production_ready"] = True
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     return 0
