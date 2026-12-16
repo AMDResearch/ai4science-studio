@@ -117,6 +117,30 @@ entries:
   match: from matsim_agents.backends.dft import qe_checkpoint as qc
   count: 1
 - rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/absolute_reference.py
+  match: from matsim_agents.backends.mlip.calculator import make_mlip_calculator
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/absolute_reference.py
+  match: from matsim_agents.backends.mlip.config import load_mlip_config
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/absolute_reference.py
+  match: from matsim_agents.backends.mlip.gate import model_hash
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/anharmonic_integration.py
+  match: from matsim_agents.backends.mlip.calculator import make_mlip_calculator
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/anharmonic_integration.py
+  match: from matsim_agents.backends.mlip.config import load_mlip_config
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/anharmonic_integration.py
+  match: from matsim_agents.backends.mlip.gate import model_hash
+  count: 1
+- rule: boundary-engine-import
   file: campaigns/w-alloy-lux/stages/apply_mlip_model.py
   match: from matsim_agents.backends.mlip.config import HydraGNNConfig
   count: 1
@@ -125,8 +149,36 @@ entries:
   match: from matsim_agents.backends.mlip.hydragnn_newhead import newhead_magnetic
   count: 1
 - rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/ase_md.py
+  match: from matsim_agents.backends.mlip.calculator import make_mlip_calculator
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/ase_md.py
+  match: from matsim_agents.backends.mlip.config import load_mlip_config
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/ase_md.py
+  match: from matsim_agents.backends.mlip.gate import model_hash
+  count: 1
+- rule: boundary-engine-import
   file: campaigns/w-alloy-lux/stages/cascades.sh
   match: from matsim_agents.backends.mlip.config import HydraGNNConfig
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/check_vacancy_migration.py
+  match: from matsim_agents.backends.mlip import gate
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/check_vacancy_migration.py
+  match: from matsim_agents.backends.mlip.calculator import make_mlip_calculator
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/check_vacancy_migration.py
+  match: from matsim_agents.backends.mlip.config import load_mlip_config
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/check_vacancy_migration.py
+  match: from matsim_agents.backends.mlip.gate import model_hash
   count: 1
 - rule: boundary-engine-import
   file: campaigns/w-alloy-lux/stages/export_pka_spectrum.py
@@ -161,6 +213,18 @@ entries:
   match: from matsim_agents.workflows.radiation.build_sources import SourceBuildConfig
   count: 1
 - rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/magnetic_calibration.py
+  match: from matsim_agents.backends.dft.pseudo_validation import require_valid_pseudopotentials
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/phase_free_energy.py
+  match: from matsim_agents.science.thermodynamics.finite_temperature import FiniteTemperatureEntry, finite_temperature_hull
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/phase_free_energy.py
+  match: from matsim_agents.science.thermodynamics.finite_temperature import finite_temperature_hull
+  count: 1
+- rule: boundary-engine-import
   file: campaigns/w-alloy-lux/stages/phonon_al.py
   match: from matsim_agents.workflows.active_learning import ALConfig
   count: 1
@@ -175,6 +239,62 @@ entries:
 - rule: boundary-engine-import
   file: campaigns/w-alloy-lux/stages/phonon_al.py
   match: from matsim_agents.workflows.active_learning.magnetic_states import (
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/phonon_convergence.py
+  match: from matsim_agents.backends.mlip.calculator import make_mlip_calculator
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/phonon_convergence.py
+  match: from matsim_agents.backends.mlip.config import load_mlip_config
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/phonon_convergence.py
+  match: from matsim_agents.backends.mlip.gate import model_hash
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/phonon_convergence.py
+  match: from matsim_agents.science.phonons.thermo import harmonic_free_energy_eV
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/prepare_phase_study.py
+  match: from matsim_agents.backends.mlip.calculator import make_mlip_calculator
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/prepare_phase_study.py
+  match: from matsim_agents.backends.mlip.config import load_mlip_config
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/prepare_phase_study.py
+  match: from matsim_agents.backends.mlip.gate import model_hash
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/prepare_phase_study.py
+  match: from matsim_agents.science.thermodynamics.competing_phases import generate_candidates
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/spin_lattice.py
+  match: from matsim_agents.backends.mlip.calculator import make_mlip_calculator
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/spin_lattice.py
+  match: from matsim_agents.backends.mlip.config import load_mlip_config
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/spin_lattice.py
+  match: from matsim_agents.backends.mlip.gate import model_hash
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/thermal_shape.py
+  match: from matsim_agents.backends.mlip.calculator import make_mlip_calculator
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/thermal_shape.py
+  match: from matsim_agents.backends.mlip.config import load_mlip_config
+  count: 1
+- rule: boundary-engine-import
+  file: campaigns/w-alloy-lux/stages/thermal_shape.py
+  match: from matsim_agents.backends.mlip.gate import model_hash
   count: 1
 - rule: boundary-engine-import
   file: campaigns/w-alloy-lux/stages/transmutation_timeline.sh
