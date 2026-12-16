@@ -1,11 +1,11 @@
-engine pin ok: 5302744e8c5a879a9d399c7df9e7425a76f31e4d
+engine pin ok: 2d0eb3a0ad2c0a9eecc619fc4a3697c1d6b935d7
 SIF MISSING: <HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif
   pull on a LOGIN node (~20 GB; takes a while; keep caches off NFS home if quota is tight):
   mkdir -p "<HOME>/.cache/ai4s/images" "<HOME>/.cache/ai4s/images/.apptainer-cache" "<HOME>/.cache/ai4s/images/.tmp" && \
   APPTAINER_CACHEDIR="<HOME>/.cache/ai4s/images/.apptainer-cache" APPTAINER_TMPDIR="<HOME>/.cache/ai4s/images/.tmp" apptainer pull "<HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif" docker://rocm/pytorch:rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0
   fallback only if that pull fails:
   APPTAINER_CACHEDIR="<HOME>/.cache/ai4s/images/.apptainer-cache" APPTAINER_TMPDIR="<HOME>/.cache/ai4s/images/.tmp" apptainer pull "<HOME>/.cache/ai4s/images/pytorch_rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0.sif" docker://rocm/pytorch:rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0  # then export MATSIM_SIF=<HOME>/.cache/ai4s/images/pytorch_rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.10.0.sif
-campaign w-alloy-lux on site lux; engine pin 5302744e8c5a879a9d399c7df9e7425a76f31e4d
+campaign w-alloy-lux on site lux; engine pin 2d0eb3a0ad2c0a9eecc619fc4a3697c1d6b935d7
 allocation nodes: 8; dft enabled: True
 ACTIVE LLM binding: claude-opus-amazon (campaign llm.default) host=mag.genesis.americansciencecloud.org model=claude-opus-5-5@amazon cap=32768 verified=True
 binding claude-opus-amazon (default): model=claude-opus-5-5@amazon url=https://mag.genesis.americansciencecloud.org/v1 cap=32768 verified=True unresolved=[]
