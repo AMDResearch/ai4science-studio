@@ -26,13 +26,30 @@ FAIL = "\033[31mFAIL\033[0m"
 errors = 0
 
 
+def _secret_env_names():
+    """Every env var name this script may read a key value from (the same candidates _key_name() checks,
+    plus the fixed names, since AI4S_LLM_KEY_ENV can point anywhere)."""
+    return [n for n in (os.environ.get("AI4S_LLM_KEY_ENV"), "IGNITE_TOKEN", "MATSIM_VLLM_API_KEY") if n]
+
+
+def _redact(text: str) -> str:
+    """Strip every currently-set secret value out of a message before it is printed. Applied to every check's
+    result and exception text, not only the ones that read a key directly: a check's error text should never
+    be trusted not to contain one (for example the Ignite-endpoint check embeds it in a request header)."""
+    for name in _secret_env_names():
+        value = os.environ.get(name)
+        if value:
+            text = text.replace(value, f"<{name}, redacted>")
+    return text
+
+
 def check(label, fn):
     global errors
     try:
         result = fn()
-        print(f"[{PASS}] {label}" + (f": {result}" if result else ""))
+        print(f"[{PASS}] {label}" + (f": {_redact(result)}" if result else ""))
     except Exception as exc:
-        print(f"[{FAIL}] {label}: {exc}")
+        print(f"[{FAIL}] {label}: {_redact(str(exc))}")
         errors += 1
 
 
