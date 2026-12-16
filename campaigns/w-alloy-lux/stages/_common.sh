@@ -251,6 +251,14 @@ PY
   echo "EXPLORATORY_MLIP=1 stage=${stage_name}; see ${OUTPUT_DIR}/exploratory-mlip/${stage_name}.json" >&2
 }
 
+# ai4s_job_wrap STAGE: with AI4S_TELEMETRY=omnistat, AI4S_JOB_WRAP becomes the Omnistat wrapper to put before the job script of an sbatch line.
+ai4s_job_wrap() {
+  AI4S_JOB_WRAP=()
+  [[ "${AI4S_TELEMETRY:-none}" == omnistat ]] || return 0
+  export AI4S_REPO_ROOT="$(cd "${STAGE_DIR}/../../.." && pwd)" AI4S_STAGE_ID="$1" AI4S_TELEMETRY_ROOT="${AI4S_TELEMETRY_ROOT:-${OUTPUT_DIR}/telemetry}"
+  AI4S_JOB_WRAP=("${AI4S_REPO_ROOT}/tools/hpc/telemetry_job.sh")
+}
+
 # Restart helpers. step_done DIR: DIR/.complete exists (the step finished and is reused on a re-run).
 # step_complete DIR: write the marker. step_restart DIR: remove a partial DIR (no marker) so a re-run starts it clean.
 step_done() { [[ -f "$1/.complete" ]]; }

@@ -50,19 +50,25 @@ class Telemetry(unittest.TestCase):
         return {r["stage"]: r for r in cr.telemetry_listing(site, camp)}
 
     # --- shipped state
-    def test_shipped_repo_is_clean_and_site_default_is_none(self) -> None:
+    def test_shipped_repo_is_clean_and_only_w_alloy_lux_turns_omnistat_on(self) -> None:
         self.assertEqual(check_campaigns(REAL).errors, [])
         site = yaml.safe_load((REAL / "sites" / "lux.yaml").read_text())
         self.assertEqual(site["telemetry"]["default"], "none")
         for p in (REAL / "campaigns").glob("*/campaign.yaml"):
             d = yaml.safe_load(p.read_text())
-            self.assertNotIn("telemetry", d, p)
+            self.assertEqual(d.get("telemetry"), {"default": "omnistat"} if p.parent.name == "w-alloy-lux" else None, p)
             self.assertFalse([s["id"] for s in d["stages"] if "telemetry" in s], p)
 
-    def test_shipped_listing_is_all_none_from_the_site(self) -> None:
+    def test_shipped_listing_is_omnistat_for_stages_that_submit_jobs(self) -> None:
         rows = self.rows()
         self.assertTrue(rows)
         for r in rows.values():
+            want = "none" if r["placement"] == "login" else "omnistat"
+            self.assertEqual((r["requested"], r["effective"], r["source"]), ("omnistat", want, "campaign"), r["stage"])
+        self.assertEqual({rows[s]["effective"] for s in ("finetune", "finetune_ensemble", "active_learning")}, {"omnistat"})
+
+    def test_without_a_campaign_default_everything_is_none_from_the_site(self) -> None:
+        for r in self.rows(lambda d: d.pop("telemetry")).values():
             self.assertEqual((r["requested"], r["effective"], r["source"]), ("none", "none", "site"))
 
     # --- schema
@@ -101,7 +107,7 @@ class Telemetry(unittest.TestCase):
         self.assertEqual((other["effective"], other["interval_s"]), ("omnistat", 5))
 
     def test_site_default_omnistat_and_login_stages_are_downgraded_with_the_placement_reason(self) -> None:
-        rows = self.rows(site_mutate=lambda s: s["telemetry"].update(default="omnistat"))
+        rows = self.rows(lambda d: d.pop("telemetry"), site_mutate=lambda s: s["telemetry"].update(default="omnistat"))
         login = [r for r in rows.values() if r["placement"] == "login"]
         compute = [r for r in rows.values() if r["placement"] == "lux_compute"]
         self.assertTrue(login and compute)
@@ -125,7 +131,8 @@ class Telemetry(unittest.TestCase):
         camp = yaml.safe_load((REAL / "campaigns/w-alloy-lux/campaign.yaml").read_text())
         lines = buf.getvalue().splitlines()
         self.assertEqual(len(lines), len(camp["stages"]))
-        self.assertTrue(all("effective=none" in line and "source=site" in line for line in lines))
+        self.assertTrue(all("source=campaign" in line for line in lines))
+        self.assertEqual(sum("effective=omnistat" in line for line in lines), sum("placement=lux_compute" in line for line in lines))
 
     def test_render_summary_is_unaffected(self) -> None:
         base = cr.summarize(REAL / "campaigns/w-alloy-lux/campaign.yaml", {}, REAL)

@@ -20,7 +20,8 @@ usage: campaign_launch.sh <campaign.yaml> [--stage ID] [--nodes N] [--time HH:MM
 Env: ACCOUNT (site account param; default csc709, or ven136), MATSIM_AGENTS_REPO (engine checkout),
      AI4S_PYTHON (python with jsonschema+PyYAML; default .venv/bin/python or python3),
      AI4S_ALLOW_DIRTY_ENGINE=1 (accept tracked local changes in the engine checkout),
-     AI4S_MONITOR_URL (campaign monitor base URL; the engine then reports events to it).
+     AI4S_MONITOR_URL (campaign monitor base URL; the engine then reports events to it),
+     AI4S_TELEMETRY (none|omnistat for this launch; default: the stage's telemetry setting from the site, campaign and stage).
 USAGE
 }
 
@@ -180,6 +181,9 @@ else:
   fi
 fi
 
+# Telemetry for the stage's jobs: the caller's AI4S_TELEMETRY wins, else the site, campaign and stage setting (render telemetry STAGE).
+if [ -n "${stage}" ] && [ -z "${AI4S_TELEMETRY:-}" ]; then AI4S_TELEMETRY="$(render telemetry "${stage}" 2>/dev/null)" || AI4S_TELEMETRY=none; export AI4S_TELEMETRY; fi
+
 # 5b. Container image: report a missing SIF and print the pull command (never pulls here).
 # A site may declare no containers: container info is then {} and every field below is empty.
 container_json="$(render get container)"
@@ -261,6 +265,7 @@ fi
 acct_prefix=""
 [ -z "${account}" ] || [ -n "${!account_param:-}" ] || acct_prefix="${account_param}=${account} "  # account came from the site default
 echo "stage mode: ${mode}"
+echo "telemetry: ${AI4S_TELEMETRY:-none}"
 # Wrapper stages build their own sbatch line from NODES and WALLTIME (launch-plan workloads row, else the wrapper's literals).
 # NODES: forward ONLY what the user set (--nodes, else an exported NODES). The campaign allocation_nodes is the campaign allocation, not
 # the shape of this stage, and as an explicit value it would override the workloads row (e.g. 128 atoms x 4 k-points = 1 node).
@@ -306,8 +311,13 @@ if [ "${submit}" -eq 1 ]; then
             "--export=ALL,OUTPUT_DIR=${OUTPUT_DIR},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/${stage}")
         [ -z "${SLURM_DEPENDENCY:-}" ] || sb+=("--dependency=${SLURM_DEPENDENCY}" --kill-on-invalid-dep=yes)
         mkdir -p "${OUTPUT_DIR}/logs"
-        # Max's 1 s rocm-smi wrapper is opt-in (AI4S_GPU_WRAPPER=1); the default is Studio's Omnistat policy (tools/hpc/telemetry.sh), which the job does not need a wrapper for.
+        # Max's 1 s rocm-smi wrapper is opt-in (AI4S_GPU_WRAPPER=1); the default is Studio's Omnistat policy (tools/hpc/telemetry.sh).
         wrap=(); [ "${AI4S_GPU_WRAPPER:-0}" != 1 ] || wrap=("${REPO_ROOT}/campaigns/w-alloy-lux/stages/gpu_telemetry_job.sh")
+        # With AI4S_TELEMETRY=omnistat the stage job runs inside the Omnistat wrapper, one database per job under the campaign root.
+        if [ "${AI4S_TELEMETRY:-none}" = omnistat ]; then
+          export AI4S_REPO_ROOT="${REPO_ROOT}" AI4S_STAGE_ID="${stage}" AI4S_TELEMETRY_ROOT="${AI4S_TELEMETRY_ROOT:-${OUTPUT_DIR}/telemetry}"
+          wrap=("${REPO_ROOT}/tools/hpc/telemetry_job.sh" ${wrap[@]+"${wrap[@]}"})
+        fi
         job="$("${sb[@]}" ${wrap[@]+"${wrap[@]}"} "${REPO_ROOT}/${script}")" || exit 1
         echo "submitted job ${job}"
         exit 0

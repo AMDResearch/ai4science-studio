@@ -43,6 +43,7 @@ case "${MODE}" in
     : > "${FANOUT}/submitted-jobs.txt"
     # Max's 1 s rocm-smi wrapper is opt-in (AI4S_GPU_WRAPPER=1); Studio's Omnistat policy (tools/hpc/telemetry.sh) is the default.
     gpu_wrap=(); [[ "${AI4S_GPU_WRAPPER:-0}" != 1 ]] || gpu_wrap=("${STAGE_DIR}/gpu_telemetry_job.sh")
+    ai4s_job_wrap active_learning; gpu_wrap=(${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} ${gpu_wrap[@]+"${gpu_wrap[@]}"})
     while read -r tier pilots nodes minutes; do
       [[ "${BUDGET_RESERVED:-0}" == 1 ]] || PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" \
         "${MATSIM_PY}" -m campaign_agents reserve "${CAMPAIGN}" --output-dir "${OUTPUT_DIR}" --scope active_learning \
