@@ -1,3 +1,51 @@
+# Cycle scientific output retention
+
+Before opening the next scored hypothesis cycle, and before reporting the final
+cycle complete, the coordinator freezes a portable bundle at:
+
+```text
+<run-root>/hypotheses/cycle-001/scientific-output/
+  manifest.json
+  branches/H00/<original relative scientific file paths>
+```
+
+The bundle copies persisted XYZ/extended XYZ, ASE trajectory, CIF and VASP
+structure files, plus JSON/JSONL/CSV/YAML evidence files from every branch.
+Model checkpoint binaries, agents' operational files and QE scratch are excluded.
+Files are copied byte-for-byte and indexed by branch, original relative path,
+archive-relative path, size and SHA-256. Existing bundles are verified, never
+silently overwritten. A failed integrity check prevents cycle advancement.
+
+The manifest's `branch_screening_evidence` retains classification, damage and
+realized-composition records, including missing/not-assessable values.
+`structure_metric_links` records only explicit structure references found in
+JSON result records, with the complete containing record and its JSON pointer.
+This includes accepted and rejected results. Unresolved references are listed
+in `unresolved_structure_references`; they must not be interpreted as verified
+geometry-to-score links. Composition-level scores remain branch-level and are
+not falsely assigned to every atomistic frame. Units and scientific caveats
+remain in the original evidence files; no values or units are inferred.
+
+```python
+import hashlib
+import json
+from pathlib import Path
+
+bundle = Path("run/hypotheses/cycle-001/scientific-output")
+manifest = json.loads((bundle / "manifest.json").read_text())
+for record in manifest["files"]:
+  path = bundle / record["archive_path"]
+  assert hashlib.sha256(path.read_bytes()).hexdigest() == record["sha256"]
+links = manifest["structure_metric_links"]
+branch_scores = manifest["branch_screening_evidence"]
+```
+
+This preserves existing scientific files, not structures that a stage never
+wrote. Preserve model artifacts separately for reproducibility. The bundle is
+local scientific output, not an off-site backup or proof that every stage has
+produced every requested property. Review unresolved references and stage
+scientific-readiness reports before claiming complete evidence.
+
 # Campaign declaration and site layering
 
 Studio declares and deploys a campaign; the engine (`ORNL/matsim-agents`) owns

@@ -202,6 +202,8 @@ def driver_status(root: Path, max_cycles: int) -> str:
     branches = sorted(p.name for p in cycle_dir(root, cycle).glob("H*") if (p / "hypothesis.json").is_file())
     scored = set(scores(root, cycle))
     if branches and cycle >= max_cycles and scored >= set(branches):
+        from .scientific_output import freeze_cycle
+        freeze_cycle(root, cycle, scores(root, cycle))
         return "complete"
     halted = [b for b in branches if b not in scored and any(s in HALT_STATES for s in states.get(b, {}).values())]
     if branches and len(halted) == len(branches):
@@ -242,6 +244,8 @@ def advance(campaign_yaml: Path, root: Path, *, campaign_data: dict, count: int,
                 return status
             from . import pool
             pooled = pool.freeze(root, cycle)
+        from .scientific_output import freeze_cycle
+        status["scientific_output_manifest"] = str(freeze_cycle(root, cycle, scores(root, cycle)))
         history = [{"cycle": c, "hypotheses": json.loads((cycle_dir(root, c) / "hypotheses.json").read_text()),
                     "scores": scores(root, c)} for c in cycles]
         start_cycle(root, cycle + 1, propose(campaign_data, campaign_yaml.parent, count, history))
@@ -258,5 +262,7 @@ def advance(campaign_yaml: Path, root: Path, *, campaign_data: dict, count: int,
             status["pooled_labels"] = {"path": str(cycle_dir(root, cycle) / "pooled-labels/pool.json"),
                                        "frames": pooled["frames"], "sha256": pooled["sha256"]}
     elif len(status["scored"]) == n_branches and n_branches:
+        from .scientific_output import freeze_cycle
+        status["scientific_output_manifest"] = str(freeze_cycle(root, cycle, scores(root, cycle)))
         status["complete"] = True
     return status
