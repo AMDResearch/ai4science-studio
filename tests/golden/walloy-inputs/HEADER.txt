@@ -29,5 +29,5 @@ golden is only valid at the campaign pin; pin_bump_check.sh deliberately points 
 (MATSIM_PSEUDO_DIR, default from campaign.yaml). SKIPs (exit 0, clear message) if any is absent; (b) skips if the run dir is absent.
 usage: [MATSIM_PY=.. MATSIM_AGENTS_REPO=.. [MATSIM_PSEUDO_DIR=..]] walloy_inputs_golden.sh [--update] [--root TREE] [--golden-dir D]
 
-Generated at matsim-agents 2d0eb3a0ad2c0a9eecc619fc4a3697c1d6b935d7 (the golden is only valid at the campaign pin)
+Generated at matsim-agents dda2845efa586a8ec001fccf3d49ab7e40f358f4 (the golden is only valid at the campaign pin)
 scf_profile: hard-metal-conservative

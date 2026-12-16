@@ -98,16 +98,18 @@ description: >
   Pin bumped 2026-12-16 to 2d0eb3a0 (ORNL main; #198: compatible QE label fingerprints;
   #199: optional deviatoric-stress loss and predicted-moment training with finite zero-moment derivatives;
   #200: clear stale calculator stress). Generated QE inputs are unchanged; new training options remain off by default.
+  Pin bumped 2026-12-16 to dda2845e (ORNL main; #201: retain returned MD/NEB sampling candidates
+  as labelled extended XYZ with checksummed JSON manifests outside disposable iteration directories).
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
-  # Pinned to ORNL/matsim-agents main 2d0eb3a0 (2026-12-16; #193, #197-#200 on 5302744e): 052a62a (PR B #168 `matsim-agents dft prepare` verb + --set overlay, on PR A #167 sidecars,
+  # Pinned to ORNL/matsim-agents main dda2845e (2026-12-16; #193, #197-#201 on 5302744e): 052a62a (PR B #168 `matsim-agents dft prepare` verb + --set overlay, on PR A #167 sidecars,
   # MATSIM_DFT_NPOOL/TIMEOUT_SEC, MATSIM_MAX_NODE_HOURS) plus #171-#196 (Max's pin; his config/ files use the #196 relax/NEB force_growth_threshold keys, which
   # 052a62a rejects). Bumped with tools/hpc/pin_bump_check.sh: only the pin lines and the S5a header of the goldens changed. The launcher requires HEAD == engine.commit.
   repo: ORNL/matsim-agents
-  commit: 2d0eb3a0ad2c0a9eecc619fc4a3697c1d6b935d7
+  commit: dda2845efa586a8ec001fccf3d49ab7e40f358f4
   scf_profile: hard-metal-conservative   # engine-owned SCF-solver profile, by name (exported as AI4S_SCF_PROFILE); not a physics override
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
