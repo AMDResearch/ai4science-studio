@@ -2,6 +2,11 @@
 
 > Merge note (Max's w-alloy-lux-dft-off-spectra-fix tip 2eee9da, 2026-12-14): this document is Max's text. Where it differs from this branch, this branch wins: launch stack `lux_srun_pw` with `-npool` (OMP 16, `--cpu-bind=cores`, `lux-gpu-bind.sh`); QE inputs come only from `matsim-agents dft prepare` (the deployment copies `config/campaign-lux.yaml` and `config/application-lux.yaml` are deleted); `QE_CHECKPOINT` default is 0 (opt-in, untested with our launch stack); `dft_128atom_test` and `dft_1024_scf` are not stages of the campaign (Max, 881528e), their launchers `submit-qe-kconv-lux.sh` and `submit-qe-1024-lux.sh` remain for hand-run k-point tests and the 1,024-atom SCF (default 16 nodes from the launch-plan row); the declared `blocked:` field on `ood_committee` is ours. See recipes/w-alloy-lux/README.md.
 
+> Historical snapshot: the pin, dispatch status and qualification claims below
+> are not current readiness evidence. Outstanding calibration and validation work
+> is tracked in [Scientific Readiness TODO](SCIENTIFIC_READINESS_TODO.md).
+> Read the actual engine pin and exploratory policy from `campaign.yaml`.
+
 Engine pin: see `engine.commit` in [campaign.yaml](../campaign.yaml) (`ORNL/matsim-agents` main). Only the dft_1024_scf 5a probe has been dispatched (jobs 467354, 467391; no timing; [APPROVAL_DECISIONS_REQUIRED.md](./APPROVAL_DECISIONS_REQUIRED.md)); see [READY_TO_ACTIVATE.md](./READY_TO_ACTIVATE.md) for what is decided and how each gated stage is launched.
 
 "Wired" means the stage script and its config exist and run in plan mode against this pin. It does not mean the stage has run.
