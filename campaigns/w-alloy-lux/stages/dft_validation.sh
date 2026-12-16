@@ -19,6 +19,11 @@ for f in scripts/datasets/validation_sets.py scripts/datasets/qe_protocol_check.
 done
 DEST="${OUTPUT_DIR}/dft-validation"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
+if [[ -n "${MAGNETIC_CALIBRATION_PLAN:-}" ]]; then
+  "${MATSIM_PY}" "${STAGE_DIR}/magnetic_calibration.py" prepare \
+    --plan "${MAGNETIC_CALIBRATION_PLAN}" --pseudo-dir "${PSEUDO_DIR:?set PSEUDO_DIR}" \
+    --out "${DEST}/magnetic-calibration"
+fi
 A_W="${LATTICE_A:-3.184}"
 "${MATSIM_PY}" scripts/datasets/validation_sets.py build --a "${A_W}" --families mixing defects collisions --out "${DEST}/sets" \
   2>&1 | tee "${OUTPUT_DIR}/logs/validation-sets-build.log"

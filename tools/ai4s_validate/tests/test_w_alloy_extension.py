@@ -47,6 +47,64 @@ def _phase_study_module(name):
     return module
 
 
+def test_magnetic_calibration_parser_requires_vector_and_penalty_evidence():
+    import pytest
+    module = _phase_study_module("magnetic_calibration")
+    text = """convergence has been achieved
+ constraint energy (Ry) = 0.000001
+ ! total energy = -10.0 Ry
+ atom number 1 relative position : 0 0 0
+ magnetization : 0.0 0.0 0.1
+ magnetization/charge: 0.0 0.0 0.02
+ constrained moment : 0.0 0.0 0.1
+ JOB DONE.
+"""
+    result = module.parse_output(text, 1)
+    assert result["scf_converged"] and result["job_done"]
+    assert result["moments"][0]["integrated_moment_muB"] == [0, 0, 0.1]
+    with pytest.raises(ValueError, match="missing"):
+        module.parse_output(text.replace("constraint energy (Ry)", "unknown"), 1)
+
+
+def test_magnetic_calibration_collection_never_silently_accepts_unverified_conventions(tmp_path):
+    module = _phase_study_module("magnetic_calibration")
+    case = tmp_path / "cases/test"
+    case.mkdir(parents=True)
+    (case / "pw.in").write_text("constrained input")
+    import hashlib
+    record = {"frame_id": "test", "path": "cases/test", "n_atoms": 1,
+              "input_sha256": hashlib.sha256((case / "pw.in").read_bytes()).hexdigest(),
+              "requested_constraint_vectors": [[0, 0, 0.1]], "ordinary_training_eligible": False}
+    (tmp_path / "manifest.json").write_text(json.dumps({"cases": [record], "collection_policy": {
+        "local_moment_definition_verified": False, "energy_convention_verified": False}}))
+    (case / "pw.out").write_text("""convergence has been achieved
+ constraint energy (Ry) = 0.000001
+ ! total energy = -10 Ry
+ atom number 1 relative position : 0 0 0
+ magnetization : 0 0 0.1
+ constrained moment : 0 0 0.1
+ JOB DONE.
+""")
+    assert module.collect(tmp_path) == 1
+    result = json.loads((tmp_path / "calibration-results.json").read_text())
+    assert not result["ordinary_training_eligible"]
+    assert not result["cases"][0]["calibration_ready"]
+    assert "conventions require verification" in result["cases"][0]["rejection_reason"]
+
+
+def test_magnetic_calibration_species_preserve_opposite_vector_targets():
+    import pytest
+    pytest.importorskip("ase")
+    from ase import Atoms
+    module = _phase_study_module("magnetic_calibration")
+    atoms = Atoms("Cr2", positions=[[0, 0, 0], [1.4, 1.4, 1.4]], cell=[2.8]*3, pbc=True)
+    protocol = {"ecutwfc_ry": 180, "ecutrho_ry": 2160, "functional": "PBE", "degauss_ry": 0.01,
+                "lambda_ry": 0.1, "conv_thr": 1e-9, "kpts": [6, 6, 6], "pseudopotentials": {"Cr": "Cr.UPF"}}
+    text = module.render(atoms, [[0, 0, 0.1], [0, 0, -0.1]], protocol, Path("/pseudo"))
+    assert "Cr1" in text and "Cr2" in text and "'atomic'" in text
+    assert "noncolin" in text and "angle1(2)" in text
+
+
 def _complete_phase_evidence():
     source = {"converged": True, "source": "synthetic-regression", "model_sha256": "test-model",
               "structure_sha256": "structure", "temperature_K": 300}
