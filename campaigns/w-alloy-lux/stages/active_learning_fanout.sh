@@ -133,6 +133,8 @@ case "${MODE}" in
     # torch_scatter was built with GCC 14 (needs CXXABI_1.3.15; /lib64 has 1.3.13). Any entry point importing hydragnn needs this.
     export LD_LIBRARY_PATH="/sw/lux/gcc/14.4.0/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
     export MATSIM_QE_GPU_TELEMETRY_DIR="${run}/run/qe-gpu-telemetry"
+    npool="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${AL_FANOUT_DIR}" --npool "${temp_key}-${agent_key}" "${AL_TIER}")"
+    [[ -z "${npool}" ]] || export MATSIM_DFT_NPOOL="${npool}"
     matsim_agents active-learning validate-config "${config}"
     exec "${MATSIM_PY}" "${STAGE_DIR}/phonon_al.py" "${config}" --tier "${AL_TIER}"
     ;;

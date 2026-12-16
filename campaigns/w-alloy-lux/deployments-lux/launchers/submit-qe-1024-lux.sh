@@ -37,6 +37,8 @@ WALLTIME="${WALLTIME:-${PLAN_WALLTIME:-03:00:00}}"
 PARTITION="${PARTITION:-${PLAN_PARTITION:-}}"
 NPOOL_EXPORT=""   # a plan npool is forwarded only when the node count is the plan's (the job script requires NPOOL off the 8-node shape)
 [[ -n "${NPOOL:-}" || -z "${PLAN_NPOOL}" || "${NODES}" != "${PLAN_NODES}" ]] || NPOOL_EXPORT=",NPOOL=${PLAN_NPOOL}"
+# A row with fewer ranks per node than GPUs (250/432 atoms: host RAM) must reach lux_srun_pw.
+[[ -n "${RANKS_PER_NODE:-}" || -z "${PLAN_RPN}" || "${NODES}" != "${PLAN_NODES}" ]] || NPOOL_EXPORT="${NPOOL_EXPORT},RANKS_PER_NODE=${PLAN_RPN}"
 LOG_DIR="${LOG_DIR:-${OUTPUT_DIR:+${OUTPUT_DIR}/logs}}"
 LOG_DIR="${LOG_DIR:-${CALC_DIR}/slurm-logs}"
 # Site launch facts for lux-qe-env.sh (A8): LUX_SITE_VALUES if given, else rendered into LOG_DIR when AI4S_PYTHON is set (only on SUBMIT=1).

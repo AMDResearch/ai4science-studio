@@ -63,7 +63,7 @@ lux_cell_atoms() {
 }
 
 lux_plan_load() {
-  PLAN_NODES="" PLAN_NPOOL="" PLAN_WALLTIME="" PLAN_RANKS="" PLAN_PARTITION="" PLAN_ROW_FOUND="" PLAN_FIXED_MAX=""
+  PLAN_NODES="" PLAN_NPOOL="" PLAN_WALLTIME="" PLAN_RANKS="" PLAN_PARTITION="" PLAN_ROW_FOUND="" PLAN_FIXED_MAX="" PLAN_RPN=""
   local n_atoms="${1:?n_atoms}" n_kpts="${2:-}" plan="${LAUNCH_PLAN:-}" tmp="" py="${AI4S_PYTHON:-python3}"
   if [[ -z "${plan}" && -n "${AI4S_PYTHON:-}" ]]; then
     local root; root="$(CDPATH= cd -P -- "${LUX_DIR}/../../.." 2>/dev/null && pwd -P)" || return 0
@@ -86,11 +86,12 @@ for want in ((na, nk), (na, None)):
 def tok(v, pat):
     return str(v) if v is not None and re.fullmatch(pat, str(v)) else "-"
 print(tok(row.get("nodes"), r"[0-9]+"), tok(row.get("npool"), r"[0-9]+"), tok(row.get("walltime"), r"[0-9:-]+"),
-      tok(row.get("ranks"), r"[0-9]+"), tok(p.get("partition"), r"[A-Za-z0-9_.-]+"), "1" if row else "-", tok(p.get("fixed_shape_max_atoms"), r"[0-9]+"))
+      tok(row.get("ranks"), r"[0-9]+"), tok(p.get("partition"), r"[A-Za-z0-9_.-]+"), "1" if row else "-", tok(p.get("fixed_shape_max_atoms"), r"[0-9]+"),
+      tok(row.get("ranks_per_node"), r"[0-9]+"))
 ' "${plan}" "${n_atoms}" "${n_kpts}" 2>/dev/null)" || out=""
     if [[ -n "${out}" ]]; then
-      read -r PLAN_NODES PLAN_NPOOL PLAN_WALLTIME PLAN_RANKS PLAN_PARTITION PLAN_ROW_FOUND PLAN_FIXED_MAX <<<"${out}"
-      local v; for v in PLAN_NODES PLAN_NPOOL PLAN_WALLTIME PLAN_RANKS PLAN_PARTITION PLAN_ROW_FOUND PLAN_FIXED_MAX; do [[ "${!v}" != "-" ]] || printf -v "${v}" ''; done
+      read -r PLAN_NODES PLAN_NPOOL PLAN_WALLTIME PLAN_RANKS PLAN_PARTITION PLAN_ROW_FOUND PLAN_FIXED_MAX PLAN_RPN <<<"${out}"
+      local v; for v in PLAN_NODES PLAN_NPOOL PLAN_WALLTIME PLAN_RANKS PLAN_PARTITION PLAN_ROW_FOUND PLAN_FIXED_MAX PLAN_RPN; do [[ "${!v}" != "-" ]] || printf -v "${v}" ''; done
     fi
   fi
   [[ -z "${tmp}" ]] || rm -f "${tmp}"

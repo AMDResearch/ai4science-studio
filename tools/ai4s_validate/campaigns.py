@@ -198,13 +198,16 @@ def _check_dft_plan(dft: dict, site: dict | None, rel: str, result: Result) -> N
         return
     devices = int(site["node_geometry"]["devices_per_node"])
     rpd = int(dft.get("ranks_per_device", 1))
-    rows = [("resources.dft", int(dft.get("nodes_per_job", 1)), dft.get("npool"))]
+    rows = [("resources.dft", int(dft.get("nodes_per_job", 1)), dft.get("npool"), devices * rpd)]
     for w in dft.get("workloads") or []:
-        rows.append((f"resources.dft.workloads[n_atoms={w['n_atoms']}]", int(w.get("nodes", dft.get("nodes_per_job", 1))), w.get("npool", dft.get("npool"))))
-    for where, nodes, npool in rows:
-        ranks = nodes * devices * rpd
+        rows.append((f"resources.dft.workloads[n_atoms={w['n_atoms']}]", int(w.get("nodes", dft.get("nodes_per_job", 1))), w.get("npool", dft.get("npool")),
+                     int(w.get("ranks_per_node", devices * rpd))))
+    for where, nodes, npool, rpn in rows:
+        ranks = nodes * rpn
+        if rpn > devices * rpd:
+            result.add(Finding("error", "campaign-resources", f"{where}: ranks_per_node {rpn} exceeds {devices} devices x {rpd} ranks/device", file=rel))
         if npool is not None and (int(npool) > ranks or ranks % int(npool)):
-            result.add(Finding("error", "campaign-resources", f"{where}: npool {npool} must divide the rank count {ranks} ({nodes} node(s) x {devices} devices x {rpd} ranks/device)", file=rel))
+            result.add(Finding("error", "campaign-resources", f"{where}: npool {npool} must divide the rank count {ranks} ({nodes} node(s) x {rpn} ranks/node)", file=rel))
 
 
 def _agents_key(where: str) -> str:

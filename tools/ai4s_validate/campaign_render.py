@@ -339,13 +339,14 @@ def launch_plan(site: dict, campaign: dict) -> dict[str, Any]:
 
     def row(n_atoms: int | None, n_kpoints: int | None, over: dict, source: str) -> dict[str, Any]:
         nodes = int(over.get("nodes", dft.get("nodes_per_job", 1)))
+        rpn = int(over.get("ranks_per_node", devices * rpd))
         pick = lambda key: over.get(key, dft.get(key))  # noqa: E731
         return {
             "n_atoms": n_atoms,
             "n_kpoints": n_kpoints,
             "nodes": nodes,
-            "ranks_per_node": devices * rpd,
-            "ranks": nodes * devices * rpd,
+            "ranks_per_node": rpn,
+            "ranks": nodes * rpn,
             "npool": pick("npool"),
             "walltime": pick("walltime"),
             "mem": pick("mem"),

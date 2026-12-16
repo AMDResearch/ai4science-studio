@@ -114,6 +114,7 @@
                   "n_kpoints": {"type": "integer", "minimum": 1},
                   "nodes": {"type": "integer", "minimum": 1},
                   "npool": {"type": "integer", "minimum": 1},
+                  "ranks_per_node": {"type": "integer", "minimum": 1, "description": "pw.x ranks per node, one GPU each (default: every device)"},
                   "walltime": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}$"},
                   "mem": {"type": "string", "pattern": "^(0|[0-9]+[KMGT]?)$"},
                   "threads_per_rank": {"type": "integer", "minimum": 1}
@@ -192,7 +193,7 @@
             "shard_retries": {"type": "integer", "minimum": 0},
             "per_tier": {"type": "object", "propertyNames": {"enum": ["54", "128", "250", "432", "1024"]},
                          "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["pilots", "nodes", "minutes"],
-                                                  "properties": {"pilots": {"type": "integer", "minimum": 1}, "nodes": {"type": "integer", "minimum": 1}, "minutes": {"type": "integer", "minimum": 1, "maximum": 1440}}}}
+                                                  "properties": {"pilots": {"type": "integer", "minimum": 1}, "nodes": {"type": "integer", "minimum": 1}, "ranks_per_node": {"type": "integer", "minimum": 1}, "npool": {"type": "integer", "minimum": 1}, "minutes": {"type": "integer", "minimum": 1, "maximum": 1440}}}}
           }
         },
         "full_al_branches": {"type": "integer", "minimum": 1, "description": "Hypothesis branches per cycle that run their own active learning."},

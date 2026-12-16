@@ -1122,6 +1122,37 @@ def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_see
     assert read(second["seed_paths"][0]).get_chemical_symbols() != frame.get_chemical_symbols()
 
 
+def test_each_tier_runs_pw_x_with_its_measured_shape(tmp_path):
+    _require("ase")
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    alloy = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
+    campaign["active_learning"].update({"temperature_sweep": {"minimum_C": 1000, "maximum_C": 1000, "replicas": 1},
+                                        "agents_per_temperature": 1})
+    plan = fanout.build_plan(campaign, alloy)
+    shapes = {t["tier_sites"]: (t["nodes"], t.get("ranks_per_node"), t.get("npool")) for t in plan["shards"][0]["tiers"]}
+    assert shapes == {54: (4, 8, 32), 128: (1, 8, 8), 250: (2, 4, 4), 432: (2, 4, 2), 1024: (8, None, None)}
+    (tmp_path / "fanout-plan.json").write_text(json.dumps(plan))
+    for tier, (nodes, rpn, npool) in shapes.items():
+        assert fanout.tier_npool(plan, "T00-A000", tier) == npool
+        if npool is None:
+            continue
+        cfg = yaml.safe_load(fanout.prepare_tier(plan, tmp_path, alloy, "T00-A000", tier, 1).read_text())
+        assert (cfg["resources"]["pools"]["dft"]["nodes_per_job"], cfg["resources"]["pools"]["dft"]["devices"]) == (nodes, rpn)
+    fan = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
+    assert '--npool "${temp_key}-${agent_key}" "${AL_TIER}"' in fan and 'export MATSIM_DFT_NPOOL="${npool}"' in fan
+    bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    bad["active_learning"]["pilots"]["per_tier"]["432"]["npool"] = 3
+    try:
+        fanout.pilot_pools(bad, 1e6)
+    except ValueError as exc:
+        assert "must divide 8 ranks" in str(exc)
+    else:
+        raise AssertionError("an npool that does not divide the ranks was accepted")
+
+
 def test_qualification_publishes_current_model_only_after_the_record_passes():
     text = (CAMP / "stages" / "mlip_qualification.sh").read_text()
     assert "MATSIM_QUALIFYING_CANDIDATE=1" in text
@@ -1250,13 +1281,13 @@ def test_pilot_pools_match_the_active_learning_reservation():
     import active_learning_fanout as fanout
 
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    pools = fanout.pilot_pools(campaign, 16.5)
-    assert sum(p * n * m / 60 for _, p, n, m in pools) == 16.5
+    pools = fanout.pilot_pools(campaign, 245)
+    assert sum(p * n * m / 60 for _, p, n, m in pools) == 245
     assert all(m <= 1440 for *_, m in pools)
     try:
-        fanout.pilot_pools(campaign, 16.4)
+        fanout.pilot_pools(campaign, 244)
     except ValueError as exc:
-        assert "only 16.4" in str(exc)
+        assert "only 244" in str(exc)
     else:
         raise AssertionError("a pool larger than the reservation was accepted")
     bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
@@ -1264,7 +1295,7 @@ def test_pilot_pools_match_the_active_learning_reservation():
     try:
         fanout.pilot_pools(bad, 10000)
     except ValueError as exc:
-        assert "declares 16.5" in str(exc)
+        assert "declares 245" in str(exc)
     else:
         raise AssertionError("pools that disagree with the stage node_hours were accepted")
 

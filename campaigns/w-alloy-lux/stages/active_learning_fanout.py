@@ -16,7 +16,6 @@ from ase.io import read, write
 
 TIERS = {54: 3, 128: 4, 250: 5, 432: 6, 1024: 8}
 KPOINTS = {54: [6, 6, 6], 128: [5, 5, 5], 250: [4, 4, 4], 432: [3, 3, 3], 1024: [3, 3, 3]}
-NODES = {54: 1, 128: 1, 250: 1, 432: 1, 1024: 16}
 
 
 def propose_compositions(campaign_path: Path, campaign: dict, species: list[str], baseline: list[float], count: int) -> list[dict]:
@@ -102,6 +101,7 @@ def build_plan(campaign: dict, al_config: dict, hypotheses: list[dict] | None = 
     if agents < 1:
         raise ValueError("agents_per_temperature must be positive")
     per_agent_labels = sum(labels.values())
+    shapes = {int(k): v for k, v in active["pilots"]["per_tier"].items()}
     shards = []
     for temp_i, (temp_c, temp_k) in enumerate(zip(temperatures_c, temperatures_k, strict=True)):
         for agent_i in range(agents):
@@ -113,7 +113,8 @@ def build_plan(campaign: dict, al_config: dict, hypotheses: list[dict] | None = 
                     "structures": per_tier[tier],
                     "max_dft_labels": labels[tier],
                     "kpoints": KPOINTS[tier],
-                    "nodes": NODES[tier],
+                    "nodes": int(shapes[tier]["nodes"]),
+                    **{key: int(shapes[tier][key]) for key in ("ranks_per_node", "npool") if key in shapes[tier]},
                     "seed_dir": f"temperatures/T{temp_i:02d}/agents/A{agent_i:03d}/tier-{tier}/seeds",
                     "config_file": f"temperatures/T{temp_i:02d}/agents/A{agent_i:03d}/tier-{tier}/al-run.yaml",
                     "run_dir": f"temperatures/T{temp_i:02d}/agents/A{agent_i:03d}/tier-{tier}/run",
@@ -225,12 +226,18 @@ def prepare_tier(plan: dict, output: Path, composition_config: dict, shard_id: s
     al_template["vars"]["AL_OUT"] = str(run_dir / "run")
     al_template["loop"]["out_dir"] = str(run_dir / "run")
     al_template["loop"]["max_dft_calculations"] = cap
+    if "npool" in tier:
+        # One pw.x run spans the whole pilot allocation, with this tier's ranks per node (one GPU each).
+        dft_pool = al_template["resources"]["pools"]["dft"]
+        dft_pool["nodes_per_job"] = int(tier["nodes"])
+        dft_pool["devices"] = int(tier["ranks_per_node"])
     config.write_text(yaml.safe_dump(al_template, sort_keys=False))
     return config
 
 
 def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, int, int, int]]:
     """(tier, pilots, nodes, minutes) per tier; refuses a pool whose node-hours differ from the reservation."""
+    _check_tier_shapes(campaign)
     active = campaign["active_learning"]
     spec = active["pilots"]
     tiers = [int(t) for t in active["structure_tiers"]]
@@ -245,6 +252,24 @@ def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, i
     if reserved_node_hours + 1e-6 < total:
         raise ValueError(f"pilot pools need {total:g} node-hours, only {reserved_node_hours:g} reserved")
     return pools
+
+
+def _check_tier_shapes(campaign: dict, devices_per_node: int = 8) -> None:
+    for tier, spec in campaign["active_learning"]["pilots"]["per_tier"].items():
+        if ("npool" in spec) != ("ranks_per_node" in spec):
+            raise ValueError(f"pilots.per_tier[{tier}]: set npool and ranks_per_node together")
+        if "npool" not in spec:
+            continue
+        rpn, ranks = int(spec["ranks_per_node"]), int(spec["nodes"]) * int(spec["ranks_per_node"])
+        if rpn > devices_per_node or ranks % int(spec["npool"]):
+            raise ValueError(f"pilots.per_tier[{tier}]: npool {spec['npool']} must divide {ranks} ranks "
+                             f"({spec['nodes']} node(s) x {rpn}, at most {devices_per_node} per node)")
+
+
+def tier_npool(plan: dict, shard_id: str, tier_sites: int) -> int | None:
+    shard = next(s for s in plan["shards"] if s["shard_id"] == shard_id)
+    tier = next(t for t in shard["tiers"] if int(t["tier_sites"]) == int(tier_sites))
+    return tier.get("npool")
 
 
 def _label_prefix(fanout: Path) -> str:
@@ -298,6 +323,7 @@ def main() -> None:
     parser.add_argument("--pilot-pools", type=float, metavar="RESERVED_NODE_HOURS",
                         help="print 'tier pilots nodes minutes' per tier, checked against the reservation")
     parser.add_argument("--collect", type=Path, metavar="OUT", help="merge shard labels into OUT/labelled.extxyz")
+    parser.add_argument("--npool", nargs=2, metavar=("SHARD", "TIER"), help="the tier's pw.x npool (empty when unset)")
     parser.add_argument("--prepare", nargs=3, metavar=("SHARD", "TIER", "CYCLE"),
                         help="runtime: build one tier's structures for one cycle from the saved plan")
     args = parser.parse_args()
@@ -313,6 +339,10 @@ def main() -> None:
         print(json.dumps(collect_labels(json.loads((args.output / "fanout-plan.json").read_text()), args.output,
                                         args.collect, prefix=_label_prefix(args.output)), sort_keys=True))
         return
+    if args.npool:
+        npool = tier_npool(json.loads((args.output / "fanout-plan.json").read_text()), args.npool[0], int(args.npool[1]))
+        print("" if npool is None else npool)
+        return
     alloy = yaml.safe_load(args.alloy_config.read_text())
     if args.prepare:
         plan = json.loads((args.output / "fanout-plan.json").read_text())
@@ -327,6 +357,7 @@ def main() -> None:
                     "composition": {k: float(v) for k, v in json.loads(branch).items()}}] if branch else [])
     if args.reuse_hypotheses and not branch:
         hypotheses = json.loads((args.output / "composition-hypotheses.json").read_text())
+    _check_tier_shapes(campaign)
     plan = build_plan(campaign, alloy, hypotheses)
     plan["composition_hypotheses"] = hypotheses
     args.output.mkdir(parents=True, exist_ok=True)

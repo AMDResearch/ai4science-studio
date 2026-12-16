@@ -49,11 +49,14 @@ class LaunchPlan(unittest.TestCase):
         plan = cr.launch_plan(site, camp)
         self.assertEqual(plan["schema"], cr.LAUNCH_PLAN_SCHEMA)
         self.assertEqual(plan["partition"], "batch")
-        row, k4, big = plan["workloads"]   # default row + the declared 128-atom k4 row (1 node, npool 8; A7) + the 1,024-atom row (16 nodes, npool 4, 03:00:00; Max's owner rule)
+        row, k4, t250, t432, big = plan["workloads"]   # default row, the 128-atom k4 row (1 node, npool 8; A7), the measured 250/432-atom rows, the 1,024-atom row (Max's owner rule)
         self.assertIsNone(row["n_atoms"])
         self.assertEqual((row["nodes"], row["ranks"], row["npool"], row["walltime"], row["mem"]), (1, 8, None, None, None))
         self.assertEqual((k4["n_atoms"], k4["n_kpoints"], k4["nodes"], k4["npool"], k4["walltime"]), (128, 4, 1, 8, None))
         self.assertEqual((big["n_atoms"], big["n_kpoints"], big["nodes"], big["ranks"], big["npool"], big["walltime"]), (1024, None, 16, 128, 4, "03:00:00"))
+        # 250/432 atoms: 2 nodes x 4 ranks (host RAM), the shapes of jobs 479495 and 479844
+        self.assertEqual((t250["n_atoms"], t250["nodes"], t250["ranks_per_node"], t250["ranks"], t250["npool"]), (250, 2, 4, 8, 4))
+        self.assertEqual((t432["n_atoms"], t432["nodes"], t432["ranks_per_node"], t432["ranks"], t432["npool"]), (432, 2, 4, 8, 2))
 
     def test_new_fields_validate_and_ladder_is_keyed_by_workload(self) -> None:
         def m(d):
@@ -96,7 +99,9 @@ class LaunchPlan(unittest.TestCase):
         self.assertEqual((cr.lookup_workload(plan, 128, 6)["nodes"], cr.lookup_workload(plan, 128)["n_atoms"]), (1, None))   # default row, size <= 128
         big = cr.lookup_workload(plan, 1024)
         self.assertEqual((big["nodes"], big["npool"], big["walltime"]), (16, 4, "03:00:00"))
-        for n in (129, 200, 250, 432, 500):
+        self.assertEqual(cr.lookup_workload(plan, 250)["npool"], 4)
+        self.assertEqual(cr.lookup_workload(plan, 432)["npool"], 2)
+        for n in (129, 200, 300, 500):
             with self.assertRaises(cr.UnvalidatedShapeError) as cm:
                 cr.lookup_workload(plan, n)
             msg = str(cm.exception)
@@ -105,21 +110,26 @@ class LaunchPlan(unittest.TestCase):
 
     def test_a_validated_row_above_128_atoms_is_used_and_a_one_node_row_is_not(self) -> None:
         def m(d):
-            d["resources"]["dft"]["workloads"] += [{"n_atoms": 250, "nodes": 4, "npool": 4, "walltime": "02:00:00"}]
+            d["resources"]["dft"]["workloads"] += [{"n_atoms": 300, "nodes": 4, "npool": 4, "walltime": "02:00:00"}]
 
         plan = self.plan(m)
         self.assertEqual(self.codes(m), set())
-        self.assertEqual((cr.lookup_workload(plan, 250)["nodes"], cr.lookup_workload(plan, 250)["npool"]), (4, 4))
+        self.assertEqual((cr.lookup_workload(plan, 300)["nodes"], cr.lookup_workload(plan, 300)["npool"]), (4, 4))
         with self.assertRaises(cr.UnvalidatedShapeError):
-            cr.lookup_workload(plan, 432)   # between/above rows: still refused
+            cr.lookup_workload(plan, 350)   # between/above rows: still refused
 
         def one_node(d):
-            d["resources"]["dft"]["workloads"] += [{"n_atoms": 250, "nodes": 1, "npool": 8}]
+            d["resources"]["dft"]["workloads"] += [{"n_atoms": 300, "nodes": 1, "npool": 8}]
 
         self.assertIn("campaign-resources", self.codes(one_node))   # make check rejects a 1-node row above 128 atoms
         plan = self.plan(one_node)
         with self.assertRaises(cr.UnvalidatedShapeError):
-            cr.lookup_workload(plan, 250)
+            cr.lookup_workload(plan, 300)
+
+        def too_many_ranks(d):
+            d["resources"]["dft"]["workloads"][1]["ranks_per_node"] = 9
+
+        self.assertIn("campaign-resources", self.codes(too_many_ranks))
 
     def test_shell_limit_equals_the_python_limit(self) -> None:
         text = (REAL / "campaigns/w-alloy-lux/deployments-lux/setup/lux-launch-plan.sh").read_text()

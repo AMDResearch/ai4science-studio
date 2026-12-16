@@ -130,11 +130,15 @@ class SizeGuard(_PlanBase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("-p batch -N 1 -t 04:00:00", " ".join(r.stdout.split()))
 
-    def test_kconv_250_and_432_atoms_are_refused_even_with_the_plan_rendered(self) -> None:
-        for nat in (250, 432):
-            self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell(f"c{nat}", nat, (4,))), MESHES="4"), nat)
+    def test_kconv_250_and_432_atoms_take_their_rows_and_other_big_cells_are_refused(self) -> None:
+        # the campaign's measured rows (jobs 479495, 479844): 2 nodes x 4 ranks, npool 4 and 2
+        for nat, npool in ((250, 4), (432, 2)):
+            r = self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell(f"c{nat}", nat, (4,))), MESHES="4")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("-N 2 ", " ".join(r.stdout.split()))
+            self.assertIn(f"NPOOL={npool},RANKS_PER_NODE=4", r.stdout.replace("\\,", ","))
         # the size can also be declared: KCONV_N_ATOMS, with no prepared inputs yet; and a size between rows
-        self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.tmp / "none"), MESHES="4", KCONV_N_ATOMS="250"), 250)
+        self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.tmp / "none"), MESHES="4", KCONV_N_ATOMS="300"), 300)
         self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell("c200", 200, (4,))), MESHES="4"), 200)
         # no plan at all (no AI4S_PYTHON, no LAUNCH_PLAN) is not a way around it
         r = subprocess.run([str(LAUNCHERS / "submit-qe-kconv-lux.sh")], capture_output=True, text=True,
@@ -147,7 +151,8 @@ class SizeGuard(_PlanBase):
         self.assertEqual(k.returncode, 0, k.stderr)   # a validated multi-node row works
         self.assertIn("-N 4 -t 02:00:00", " ".join(k.stdout.split()))
         self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell("c250", 250, (4,))), MESHES="4", LAUNCH_PLAN=plan, NODES="1"), 250)
-        self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell("c432", 432, (4,))), MESHES="4", LAUNCH_PLAN=plan), 432)   # 432 has no row
+        self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell("c500", 500, (4,))), MESHES="4", LAUNCH_PLAN=plan), 500)   # 500 has no row
+        self.refused(self.attempt("submit-qe-kconv-lux.sh", KCONV_DIR=str(self.cell("c250", 250, (4,))), MESHES="4", NODES="1"), 250)   # nor with the campaign's row
 
     def test_1024_atoms_work_through_its_row_and_other_big_cells_are_refused(self) -> None:
         for env in ({"AI4S_PYTHON": sys.executable}, {"AI4S_PYTHON": ""}):   # with the plan rendered, and with the wrapper literals alone
@@ -156,9 +161,13 @@ class SizeGuard(_PlanBase):
             self.assertIn("-N 16 -t 03:00:00", " ".join(r.stdout.split()))
         r = self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.tmp / "nodir"))   # no input yet: default size 1024
         self.assertEqual(r.returncode, 0, r.stderr)
-        for nat in (250, 432):
+        for nat in (300, 500):
             self.refused(self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.cell(f"p{nat}", nat))), nat)
-        self.refused(self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.tmp / "nodir"), CALC_N_ATOMS="432"), 432)
+        self.refused(self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.tmp / "nodir"), CALC_N_ATOMS="300"), 300)
+        r = self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.cell("p432", 432)))   # the measured 432-atom row
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NPOOL=2,RANKS_PER_NODE=4", r.stdout.replace("\\,", ","))
+        self.refused(self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.cell("p432", 432)), AI4S_PYTHON=""), 432)   # no plan: no row
         self.refused(self.attempt("submit-qe-1024-lux.sh", CALC_DIR=str(self.cell("p1024", 1024)), NODES="1"), 1024)   # the 1-node shape at any size above 128
 
 
