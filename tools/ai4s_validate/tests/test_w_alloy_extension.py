@@ -66,6 +66,24 @@ def test_magnetic_calibration_parser_requires_vector_and_penalty_evidence():
         module.parse_output(text.replace("constraint energy (Ry)", "unknown"), 1)
 
 
+def test_magnetic_calibration_uses_only_the_final_complete_moment_report():
+    import pytest
+    module = _phase_study_module("magnetic_calibration")
+    header = "convergence has been achieved\n constraint energy (Ry) = 1d-6\n ! total energy = -1d1 Ry\n"
+    def atom(index, value):
+        return (f" atom number {index} relative position : 0 0 0\n"
+                f" magnetization : 0 0 {value}\n constrained moment : 0 0 0.1\n")
+    early = atom(1, 0.1) + atom(2, 0.2)
+    incomplete = header + early + atom(1, 0.3) + "JOB DONE.\n"
+    with pytest.raises(ValueError, match="complete atom-resolved"):
+        module.parse_output(incomplete, 2)
+    complete = module.parse_output(header + early + atom(1, 0.3) + atom(2, 0.4) + "JOB DONE.\n", 2)
+    assert [row["integrated_moment_muB"][2] for row in complete["moments"]] == [0.3, 0.4]
+    assert complete["raw_total_energy_eV"] == -10 * module.RY_EV
+    with pytest.raises(ValueError, match="duplicate"):
+        module.parse_output(header + early + atom(2, 0.5) + "JOB DONE.\n", 2)
+
+
 def test_magnetic_calibration_collection_never_silently_accepts_unverified_conventions(tmp_path):
     module = _phase_study_module("magnetic_calibration")
     case = tmp_path / "cases/test"
@@ -232,6 +250,55 @@ def test_workflow_resume_invalidates_changed_inputs(tmp_path):
         assert "model files changed" in str(error)
     else:
         raise AssertionError("changed model reused a cached calculation")
+
+
+def test_workflow_rejects_stale_outputs_and_recovers_after_timeout(tmp_path):
+    import hashlib
+    from unittest import mock
+    module = _phase_study_module("phase_workflow")
+    model = tmp_path / "model.pk"
+    model.write_text("model")
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text("first")
+    output = tmp_path / "report.json"
+    plan = {"model_identity": "synthetic", "model_files": {"model.pk": hashlib.sha256(model.read_bytes()).hexdigest()},
+            "completion_artifact": "report.json", "resources": {
+                "nodes": 1, "walltime": "00:10:00", "node_hours": 1/6, "gpus": 0, "partition": "batch"},
+            "tasks": [{"id": "reduce", "script": "phase_free_energy.py", "arguments": [],
+                       "inputs": ["evidence.json"], "outputs": ["report.json"], "timeout_seconds": 120}]}
+    state_dir = tmp_path / "state"
+    def successful(*args, **kwargs):
+        output.write_text(evidence.read_text())
+        return subprocess.CompletedProcess(args[0], 0)
+    with mock.patch.object(module.subprocess, "run", side_effect=successful):
+        module.execute(plan, tmp_path, state_dir)
+    assert module.workflow_complete(plan, tmp_path, state_dir)
+    output.write_text("tampered")
+    assert not module.workflow_complete(plan, tmp_path, state_dir)
+    evidence.write_text("second")
+    with mock.patch.object(module.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+        try:
+            module.execute(plan, tmp_path, state_dir)
+        except ValueError as error:
+            assert "failed" in str(error)
+        else:
+            raise AssertionError("zero-exit task reused an old output")
+    assert not output.exists()
+    assert list(tmp_path.glob("report.json.superseded-*"))
+    with mock.patch.object(module.subprocess, "run", side_effect=subprocess.TimeoutExpired("task", 120)):
+        try:
+            module.execute(plan, tmp_path, state_dir)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("timed-out task accepted")
+    state = json.loads((state_dir / "workflow-state.json").read_text())
+    assert state["reduce"]["exit_code"] == 124
+    assert not module.workflow_complete(plan, tmp_path, state_dir)
+    with mock.patch.object(module.subprocess, "run", side_effect=successful):
+        module.execute(plan, tmp_path, state_dir)
+    assert output.read_text() == "second"
+    assert module.workflow_complete(plan, tmp_path, state_dir)
 
 
 def test_hull_uncertainty_uses_explicit_covariance():

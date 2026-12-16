@@ -189,21 +189,26 @@ def parse_output(text, n_atoms):
     moments = {}
     blocks = re.split(r"atom number\s+(\d+)\s+relative position", text)
     for index in range(1, len(blocks)-1, 2):
+        atom_index = int(blocks[index]) - 1
+        if atom_index == 0:
+            moments = {}
+        if not 0 <= atom_index < n_atoms or atom_index in moments:
+            raise ValueError("duplicate or invalid atom index in final magnetic report")
         body = blocks[index+1]
         moment = re.search(r"magnetization\s*:\s*("+NUMBER+r")\s+("+NUMBER+r")\s+("+NUMBER+r")", body)
         target = re.search(r"constrained moment\s*:\s*("+NUMBER+r")\s+("+NUMBER+r")\s+("+NUMBER+r")", body)
         normalized = re.search(r"magnetization/charge\s*:\s*("+NUMBER+r")\s+("+NUMBER+r")\s+("+NUMBER+r")", body)
         if moment and target:
             number = lambda value: float(value.replace("D", "E").replace("d", "e"))
-            moments[int(blocks[index])-1] = {"integrated_moment_muB": [number(v) for v in moment.groups()],
+            moments[atom_index] = {"integrated_moment_muB": [number(v) for v in moment.groups()],
                 "printed_constraint": [number(v) for v in target.groups()],
                 "magnetization_per_charge": [number(v) for v in normalized.groups()] if normalized else None}
-    if not energies or not penalties or len(moments) != n_atoms:
+    if not energies or not penalties or set(moments) != set(range(n_atoms)):
         raise ValueError("missing total energy, penalty or complete atom-resolved vector moments")
     result = {"scf_converged": "convergence has been achieved" in text and "convergence NOT achieved" not in text,
             "job_done": "JOB DONE." in text,
-            "raw_total_energy_eV": float(energies[-1].replace("D", "E")) * RY_EV,
-            "constraint_penalty_eV": float(penalties[-1].replace("D", "E")) * RY_EV,
+            "raw_total_energy_eV": float(energies[-1].replace("D", "E").replace("d", "e")) * RY_EV,
+            "constraint_penalty_eV": float(penalties[-1].replace("D", "E").replace("d", "e")) * RY_EV,
             "moments": [moments[index] for index in range(n_atoms)]}
     if (not math.isfinite(result["raw_total_energy_eV"])
             or not math.isfinite(result["constraint_penalty_eV"]) or result["constraint_penalty_eV"] < 0):
@@ -222,9 +227,10 @@ def collect(root):
         try:
             if hashlib.sha256((directory / "pw.in").read_bytes()).hexdigest() != case["input_sha256"]:
                 raise ValueError("input changed after protocol fingerprinting")
-            parsed = parse_output(output.read_text(errors="replace"), case["n_atoms"])
+            output_bytes = output.read_bytes()
+            parsed = parse_output(output_bytes.decode(errors="replace"), case["n_atoms"])
             row.update(parsed)
-            row["output_sha256"] = hashlib.sha256(output.read_bytes()).hexdigest()
+            row["output_sha256"] = hashlib.sha256(output_bytes).hexdigest()
             if not parsed["scf_converged"] or not parsed["job_done"]:
                 raise ValueError("SCF did not finish successfully")
             requested = np.asarray(case["requested_constraint_vectors"])
