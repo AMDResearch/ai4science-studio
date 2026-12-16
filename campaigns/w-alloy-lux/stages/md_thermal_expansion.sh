@@ -8,6 +8,14 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 require_qualified_model
+if [[ -n "${ASE_MD_PLAN:-}" ]]; then
+  cmd=("${MATSIM_PY}" "${STAGE_DIR}/ase_md.py" --plan "${ASE_MD_PLAN}"
+    --mlip-config "${OUTPUT_DIR}/mlip-qualification/mlip-eval.yaml" --out "${OUTPUT_DIR}/md-sampling")
+  [[ "${MD_RESUME:-0}" != 1 ]] || cmd+=(--resume)
+  if [[ "${RUN:-0}" != 1 ]]; then printf 'plan:'; printf ' %q' "${cmd[@]}"; echo; exit 0; fi
+  "${cmd[@]}"
+  exit 0
+fi
 S=scripts/diagnostics/md_thermal_expansion.py
 [[ -f "${S}" ]] || { echo "engine checkout has no ${S}; the pin must include it" >&2; exit 3; }
 DEST="${OUTPUT_DIR}/md-thermal-expansion"; mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"

@@ -15,7 +15,7 @@ import time
 
 SCRIPTS = {"prepare_phase_study.py", "phonon_convergence.py", "anharmonic_integration.py",
            "absolute_reference.py", "continuous_spin.py", "electronic_free_energy.py", "phase_free_energy.py",
-           "thermal_shape.py", "spin_lattice.py"}
+           "thermal_shape.py", "spin_lattice.py", "ase_md.py"}
 
 
 def digest(path):

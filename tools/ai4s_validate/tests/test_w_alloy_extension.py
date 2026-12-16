@@ -47,6 +47,50 @@ def _phase_study_module(name):
     return module
 
 
+def test_ase_md_restart_matches_seeded_uninterrupted_nvt(tmp_path):
+    import pytest
+    import numpy as np
+    pytest.importorskip("ase")
+    from ase.build import bulk
+    from ase.calculators.emt import EMT
+    from ase.io import read
+    module = _phase_study_module("ase_md")
+    atoms = bulk("Cu", "fcc", a=3.6, cubic=True)
+    settings = {"ensemble": "NVT", "temperature_K": 300, "timestep_fs": 0.5,
+        "friction_per_fs": 0.01, "equilibration_steps": 4, "production_steps": 12,
+        "sample_interval": 2, "checkpoint_interval": 2, "seed": 7, "record_stress": True}
+    module.run(atoms.copy(), EMT(), settings, {"model": "test"}, tmp_path / "full")
+    module.run(atoms.copy(), EMT(), settings, {"model": "test"}, tmp_path / "split", maximum_steps=8)
+    result = module.run(atoms.copy(), EMT(), settings, {"model": "test"}, tmp_path / "split", resume=True)
+    full = read(tmp_path / "full/restart-000000000016.traj")
+    resumed = read(tmp_path / "split/restart-000000000016.traj")
+    np.testing.assert_allclose(full.positions, resumed.positions, atol=1e-12)
+    np.testing.assert_allclose(full.get_momenta(), resumed.get_momenta(), atol=1e-12)
+    assert result["production_samples"] == 6
+    state = json.loads((tmp_path / "split/restart.json").read_text())
+    for row in state["samples"]:
+        assert np.isclose(row["pressure_GPa"], -np.trace(row["stress_GPa"]) / 3)
+    with pytest.raises(ValueError, match="identity changed"):
+        module.run(atoms.copy(), EMT(), settings, {"model": "other"}, tmp_path / "split", resume=True)
+
+
+def test_ase_md_nve_records_drift_without_thermostat(tmp_path):
+    import pytest
+    import math
+    pytest.importorskip("ase")
+    from ase.build import bulk
+    from ase.calculators.emt import EMT
+    module = _phase_study_module("ase_md")
+    settings = {"ensemble": "NVE", "temperature_K": 100, "timestep_fs": 0.1,
+        "friction_per_fs": 0.01, "equilibration_steps": 2, "production_steps": 8,
+        "sample_interval": 2, "checkpoint_interval": 2, "seed": 7, "record_stress": False}
+    result = module.run(bulk("Cu", "fcc", a=3.6, cubic=True), EMT(), settings, {"model": "test"}, tmp_path)
+    assert result["complete"] and math.isfinite(result["energy_drift_eV_atom_ps"])
+    assert result["production_samples"] == 4
+    with pytest.raises(ValueError, match="existing MD output"):
+        module.run(bulk("Cu", "fcc", a=3.6, cubic=True), EMT(), settings, {"model": "test"}, tmp_path)
+
+
 def test_magnetic_calibration_parser_requires_vector_and_penalty_evidence():
     import pytest
     module = _phase_study_module("magnetic_calibration")
