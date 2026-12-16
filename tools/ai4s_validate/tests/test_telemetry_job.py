@@ -32,6 +32,16 @@ class TelemetryJobWrapper(unittest.TestCase):
             self.assertEqual(r.returncode, 0)
             self.assertFalse((Path(td) / "telemetry").exists())
 
+    def test_missing_module_command_is_taken_from_the_shell_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            init = Path(td) / "init.sh"
+            init.write_text(f'touch "{td}/sourced"\n')
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("AI4S_", "SLURM_", "BASH_FUNC_", "BASH_ENV"))}
+            r = subprocess.run(["bash", str(WRAPPER), "true"], env={**env, "AI4S_REPO_ROOT": str(REAL), "AI4S_SHELL_PROFILE": str(init)},
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue((Path(td) / "sourced").exists())
+
     def test_requires_repo_root(self) -> None:
         r = subprocess.run(["bash", str(WRAPPER), "true"], env={"PATH": os.environ["PATH"]}, capture_output=True, text=True, timeout=60)
         self.assertNotEqual(r.returncode, 0)
