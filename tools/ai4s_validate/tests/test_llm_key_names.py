@@ -8,6 +8,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -66,7 +67,9 @@ class Launcher(unittest.TestCase):
         drop = ("IGNITE_TOKEN", "AMSC_TOKEN", "MATSIM_VLLM_API_KEY", "MATSIM_VLLM_KEY_FILE", "IGNITE_TOKEN_FILE", "AMSC_TOKEN_FILE", "MATSIM_LLM_BINDING",
                 "AI4S_LLM_KEY_ENV", "AI4S_LLM_KEY_FILE_ENV")
         env = {k: v for k, v in os.environ.items() if k not in drop}
-        env.update(PATH=f"{bindir}:{env['PATH']}", MATSIM_AGENTS_REPO=td, AI4S_PYTHON=os.environ.get("AI4S_PYTHON") or "python3", **extra)
+        # The running interpreter is guaranteed to have jsonschema/PyYAML (it just imported them); a bare
+        # "python3" from PATH is not, e.g. under CI's uv-managed venv (see test_account_default.py).
+        env.update(PATH=f"{bindir}:{env['PATH']}", MATSIM_AGENTS_REPO=td, AI4S_PYTHON=os.environ.get("AI4S_PYTHON") or sys.executable, **extra)
         return subprocess.run(["bash", str(LAUNCH), str(REAL / "campaigns" / name / "campaign.yaml")], env=env, capture_output=True, text=True)
 
     def test_ignite_binding_reports_ignite_token_by_name_and_length_only(self) -> None:

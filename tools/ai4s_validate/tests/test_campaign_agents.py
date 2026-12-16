@@ -741,9 +741,12 @@ class OperationsAndModelRegistryTest(unittest.TestCase):
                 pool.verify(root / "hypotheses/cycle-001/pooled-labels/pool.json")
 
     def test_rounds_follow_the_cycle_rule_and_test_frames_never_train(self):
-        from ase import Atoms
-        from ase.calculators.singlepoint import SinglePointCalculator
-        from ase.io import write as ase_write
+        try:
+            from ase import Atoms
+            from ase.calculators.singlepoint import SinglePointCalculator
+            from ase.io import write as ase_write
+        except ImportError:
+            self.skipTest("ase not installed")
         from campaign_agents import pool
 
         def round_(path, prefix, n):

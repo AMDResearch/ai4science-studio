@@ -20,6 +20,20 @@ CAMP = ROOT / "campaigns" / "w-alloy-lux"
 NEW = ["host_properties", "alloy_sro_mc", "finite_temperature", "cascades", "defect_catalog", "defect_neb_mlip", "kmc"]
 
 
+def _require(*modules):
+    """Skip (not fail) a test that needs a science dependency (ase, numpy, matsim_agents, ...) not installed in
+    this interpreter. These are meant to run where matsim-agents' own deps are on PYTHONPATH (e.g.
+    `make test PYTHONPATH=tools:<pin>/src`); the lightweight CI job only validates manifests, schema and docs
+    and has neither ase nor numpy. Plain unittest.SkipTest, not pytest.skip: pytest need not be installed."""
+    import importlib
+
+    for name in modules:
+        try:
+            importlib.import_module(name)
+        except ImportError:
+            raise unittest.SkipTest(f"{name} not installed") from None
+
+
 def _stages():
     return {s["id"]: s for s in yaml.safe_load((CAMP / "campaign.yaml").read_text())["stages"]}
 
@@ -177,6 +191,7 @@ def test_radiation_inputs_requires_the_3d_sector_spectrum_unless_the_slab_is_req
 
 
 def test_competing_phases_target_defaults_to_1024_sites(tmp_path):
+    _require("ase")
     from ase.io import read
 
     alloy = CAMP / "config" / "alloy-sro-six-element-lux.yaml"
@@ -194,6 +209,7 @@ def test_competing_phases_target_defaults_to_1024_sites(tmp_path):
 
 
 def test_competing_phases_target_realizes_off_grid_hypothesis(tmp_path):
+    _require("ase")
     from ase.io import read
 
     config = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
@@ -212,6 +228,7 @@ def test_competing_phases_target_realizes_off_grid_hypothesis(tmp_path):
 
 
 def test_qe_curvature_probe_keeps_complete_pairs_within_magnetic_budget():
+    _require("numpy", "ase", "matsim_agents")
     from types import SimpleNamespace
     from unittest.mock import patch
 
@@ -386,6 +403,8 @@ def test_al_seed_generator_makes_selected_tier_and_composition(tmp_path):
     # The engine venv of a sibling checkout when there is one, else the interpreter running the tests (it needs matsim_agents deps).
     sibling = ROOT.parent / "matsim-agents" / ".venv" / "bin" / "python"
     python = sibling if sibling.is_file() else Path(sys.executable)
+    if subprocess.run([str(python), "-c", "import ase"], capture_output=True).returncode != 0:
+        raise unittest.SkipTest("ase not installed for the chosen interpreter")
     selection = tmp_path / "selection.json"
     selection.write_text('{"tier_sites":54,"temperature_K":1000}')
     output = tmp_path / "seeds"
@@ -398,6 +417,7 @@ def test_al_seed_generator_makes_selected_tier_and_composition(tmp_path):
 
 
 def test_branch_composition_reaches_alloy_openmc_and_dft_configs(tmp_path):
+    _require("ase")
     comp = {"W": 0.594, "Ta": 0.125, "Cr": 0.094, "V": 0.094, "Hf": 0.031, "Mo": 0.062}
     env = {**os.environ, "OUTPUT_DIR": str(tmp_path), "MATSIM_AGENTS_REPO": str(tmp_path), "MATSIM_PY": sys.executable,
            "ALLOY_COMPOSITION_JSON": json.dumps(comp)}
@@ -437,6 +457,7 @@ def test_branch_composition_reaches_alloy_openmc_and_dft_configs(tmp_path):
 
 
 def test_active_learning_fanout_is_a_pyramid_and_rejects_inverted_splits():
+    _require("ase")
     sys.path.insert(0, str(CAMP / "stages"))
     import active_learning_fanout as fanout
 
@@ -459,6 +480,7 @@ def test_active_learning_fanout_is_a_pyramid_and_rejects_inverted_splits():
 
 
 def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_seeds(tmp_path):
+    _require("ase")
     from ase.io import read
 
     helper = CAMP / "stages" / "active_learning_fanout.py"
@@ -625,6 +647,7 @@ def test_active_learning_budget_gate_accepts_an_approval_larger_than_one_cycle(t
 
 
 def test_pilot_pools_match_the_active_learning_reservation():
+    _require("ase")
     sys.path.insert(0, str(CAMP / "stages"))
     import active_learning_fanout as fanout
 
@@ -676,9 +699,9 @@ def test_driver_stops_instead_of_requeueing_forever():
 
 
 def test_collected_labels_are_accepted_by_the_engine_builder(tmp_path):
+    _require("ase")
     import importlib.util
 
-    import pytest
     from ase import Atoms
     from ase.calculators.singlepoint import SinglePointCalculator
     from ase.io import write
@@ -697,7 +720,7 @@ def test_collected_labels_are_accepted_by_the_engine_builder(tmp_path):
     engine = os.environ.get("MATSIM_AGENTS_REPO")
     builder = Path(engine or "") / "scripts" / "datasets" / "finetune_training_set.py"
     if not builder.is_file():
-        pytest.skip("MATSIM_AGENTS_REPO not set")
+        raise unittest.SkipTest("MATSIM_AGENTS_REPO not set")
     spec = importlib.util.spec_from_file_location("fts", builder)
     fts = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fts)

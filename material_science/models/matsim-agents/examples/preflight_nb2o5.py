@@ -78,8 +78,14 @@ def _endpoint():
     req = urllib.request.Request(models_url, headers={
         "Authorization": f"Bearer {os.environ[_key_name()]}",
     })
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        return f"{models_url} -> HTTP {resp.status}"
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return f"{models_url} -> HTTP {resp.status}"
+    except Exception as exc:
+        # Re-raise without the request object or the original exception text: some urllib/http error
+        # strings can echo the failed request (headers and all), which would put the bearer token into
+        # check()'s printed failure message.
+        raise RuntimeError(f"{models_url} -> {type(exc).__name__}") from None
 
 
 check("Ignite endpoint reachable", _endpoint)
