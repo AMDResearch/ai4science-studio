@@ -91,6 +91,8 @@ description: >
   OMP 16 under --cpu-bind=cores (k4: OMP 8 / 16 took 28m / 27m versus 65 min at OMP 1, identical energy); the default account is csc709; MATSIM_DFT_NPOOL and the node-hour
   cap (MATSIM_MAX_NODE_HOURS) are exported by the launcher. The standalone 128-atom k-point test and 1,024-atom SCF are not stages (dropped as Max did, 881528e; user decision 2026-12-15); their
   launchers (submit-qe-kconv-lux.sh, submit-qe-1024-lux.sh) remain for hand-run k-point tests and the 1,024-atom SCF.
+  Pin bumped 2026-12-16 to fe4bdf7b (ORNL main; #193: optional campaign-monitor reporting for run states,
+  workflow phases and agent steps, with bounded flushing and batched HTTP posts).
   Starting model 2026-12-08 (owner): every fine-tune starts from fine-tune 1 'mh' (inputs FT_INIT and
   FT_CONTROL_INIT; docs/STARTING_MODEL_2026-12-08.md), not from branch-7 directly. All 18 fine-tune-1 models are
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
@@ -100,7 +102,7 @@ engine:
   # MATSIM_DFT_NPOOL/TIMEOUT_SEC, MATSIM_MAX_NODE_HOURS) plus #171-#196 (Max's pin; his config/ files use the #196 relax/NEB force_growth_threshold keys, which
   # 052a62a rejects). Bumped with tools/hpc/pin_bump_check.sh: only the pin lines and the S5a header of the goldens changed. The launcher requires HEAD == engine.commit.
   repo: ORNL/matsim-agents
-  commit: 5302744e8c5a879a9d399c7df9e7425a76f31e4d
+  commit: fe4bdf7b038b7f439cbf717e3c6f795cb167fe9f
   scf_profile: hard-metal-conservative   # engine-owned SCF-solver profile, by name (exported as AI4S_SCF_PROFILE); not a physics override
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
