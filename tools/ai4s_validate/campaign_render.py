@@ -10,9 +10,10 @@ CLI (used by tools/hpc/campaign_launch.sh)::
     python -m ai4s_validate.campaign_render <campaign.yaml> summary|json|env|resources
     python -m ai4s_validate.campaign_render <campaign.yaml> launch-plan [--out launch-plan.json]
     python -m ai4s_validate.campaign_render <campaign.yaml> agents
-    python -m ai4s_validate.campaign_render <campaign.yaml> telemetry
+    python -m ai4s_validate.campaign_render <campaign.yaml> telemetry [STAGE]
 
-`launch-plan`, `agents` and `telemetry` are separate subcommands on purpose: nothing in the launcher or the existing renders reads them.
+`launch-plan`, `agents` and `telemetry` are separate subcommands on purpose: the existing renders do not read them. `telemetry STAGE` prints that
+stage's effective source (omnistat or none); the launcher exports it as AI4S_TELEMETRY unless the caller set one.
 """
 
 from __future__ import annotations
@@ -433,9 +434,10 @@ def agents_listing(campaign: dict) -> list[dict[str, Any]]:
 
 
 def telemetry_listing(site: dict, campaign: dict) -> list[dict[str, Any]]:
-    """Per-stage telemetry resolution (inert listing): stage > campaign > site > built-in none, then the placement check.
+    """Per-stage telemetry resolution: stage > campaign > site > built-in none, then the placement check.
 
-    placement: stage mode login -> `login`; sbatch/wrapper (or compute) -> `lux_compute` (lux_k8s is a placeholder no stage maps to yet).
+    placement: a login stage that submits no compute job -> `login`; sbatch/wrapper, or a login stage with `compute: true` (its script
+    submits the job) -> `lux_compute` (lux_k8s is a placeholder no stage maps to yet).
     A placement whose `supports` lacks the requested source downgrades the effective value to none and records the placement reason.
     """
     site_t = site.get("telemetry") or {}
@@ -457,7 +459,7 @@ def telemetry_listing(site: dict, campaign: dict) -> list[dict[str, Any]]:
             requested, source = "none", "builtin"
         interval = (st or {}).get("interval_s") or camp_t.get("interval_s") or om.get("interval_s") or 10
         mode = s.get("mode") or ("sbatch" if s.get("compute") else "login")
-        placement = "login" if mode == "login" else "lux_compute"
+        placement = "login" if mode == "login" and not s.get("compute") else "lux_compute"
         place = placements.get(placement)
         supported = ("omnistat" in place.get("supports", [])) if place is not None else (placement != "login" and bool(om))
         effective = requested
@@ -628,7 +630,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="ai4s_validate.campaign_render")
     p.add_argument("campaign", type=Path)
     p.add_argument("what", choices=("summary", "json", "env", "resources", "get", "launch-plan", "site-launch", "agents", "telemetry"))
-    p.add_argument("key", nargs="?", help="for `get`: dotted path into the summary")
+    p.add_argument("key", nargs="?", help="for `get`: dotted path into the summary; for `telemetry`: a stage id")
     p.add_argument("--out", type=Path, help="for `launch-plan`/`site-launch`: write the output here instead of stdout")
     a = p.parse_args(argv)
     if a.what == "agents":
@@ -642,7 +644,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.what == "telemetry":
         site, campaign = load_layers(a.campaign)
-        for r in telemetry_listing(site, campaign):
+        rows = telemetry_listing(site, campaign)
+        if a.key:
+            match = [r["effective"] for r in rows if r["stage"] == a.key]
+            if not match:
+                print(f"unknown stage: {a.key}", file=sys.stderr)
+                return 2
+            print(match[0])
+            return 0
+        for r in rows:
             why = f" reason={r['reason']}" if r["reason"] else ""
             print(f"{r['stage']}: placement={r['placement']} requested={r['requested']} effective={r['effective']} source={r['source']} interval_s={r['interval_s']}{why}")
         return 0
