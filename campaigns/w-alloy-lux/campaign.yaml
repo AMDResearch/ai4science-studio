@@ -168,7 +168,8 @@ active_learning:
   structure_tiers: [54, 128, 250, 432, 1024]
   # Pyramid: many cheap small cells, progressively fewer as the cell grows, never zero at 1,024 atoms (P11).
   structures_per_tier: {"54": 4, "128": 2, "250": 2, "432": 1, "1024": 1}
-  dft_labels_per_tier: {"54": 12, "128": 8, "250": 5, "432": 4, "1024": 2}
+  # 250 and 432 at 2 (was 5 and 4) so a shard fits one pilot walltime; 2 is the pyramid floor set by the 1,024-atom tier.
+  dft_labels_per_tier: {"54": 12, "128": 8, "250": 2, "432": 2, "1024": 2}
   max_concurrent_temperatures: 20
   hpo_agents: 10
   max_concurrent_llm_agents: 96
