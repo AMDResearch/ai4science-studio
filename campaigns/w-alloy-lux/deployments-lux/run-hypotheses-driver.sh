@@ -28,7 +28,7 @@ root="${DRIVER_ROOT:-$(dirname "${repo}")/runs/${campaign_id}}"
 # The Python of the pin: a frozen venv next to the pinned engine; the shared ../matsim-agents/.venv only as fallback.
 py="${engine}/.venv/bin/python"
 [[ -x "${py}" ]] || py="$(dirname "${repo}")/matsim-agents/.venv/bin/python"
-export MATSIM_AGENTS_REPO="${engine}" MATSIM_PY="${MATSIM_PY:-${py}}"
+export MATSIM_AGENTS_REPO="${engine}" MATSIM_PY="${py}"
 export AI4S_PYTHON="${repo}/../ci-venv/bin/python" ACCOUNT="${ACCOUNT:-lrn130}" XALT_EXECUTABLE_TRACKING=no
 export PYTHONPATH="${repo}/tools:${engine}/src${PYTHONPATH:+:${PYTHONPATH}}"
 export CAMPAIGN_ROOT="${root}" CAMPAIGN_ID="${campaign_id}" SLURM_JOB_PREFIX="walloy-${campaign_id}"

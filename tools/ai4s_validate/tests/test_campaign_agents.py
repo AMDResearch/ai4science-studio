@@ -19,6 +19,31 @@ from campaign_agents import approvals, coordinator, graph, hpo, launch, policy, 
 
 
 class GraphTest(unittest.TestCase):
+    def test_al_workers_replace_inherited_test_python(self):
+        import subprocess
+
+        script = (CAMP / "stages/active_learning_fanout.sh").read_text()
+        selection = script.split("set -euo pipefail\n", 1)[1].split('\nsource "', 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            engine = root / "engine-pin"
+            engine.mkdir()
+            runtime = root / "matsim-agents/.venv/bin/python"
+            runtime.parent.mkdir(parents=True)
+            runtime.write_text("#!/bin/sh\nexit 0\n")
+            runtime.chmod(0o755)
+            for mode in ("pilot", "worker"):
+                result = subprocess.run(
+                    ["bash", "-eu", "-c", selection + '\nprintf "%s" "$MATSIM_PY"'],
+                    env={**os.environ, "AL_FANOUT_MODE": mode,
+                         "MATSIM_AGENTS_REPO": str(engine), "MATSIM_PY": "/wrong/test-python"},
+                    capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(result.stdout, str(runtime))
+        driver = (CAMP / "deployments-lux/run-hypotheses-driver.sh").read_text()
+        self.assertIn('MATSIM_PY="${py}"', driver)
+        self.assertNotIn('MATSIM_PY="${MATSIM_PY:-${py}}"', driver)
+
     def test_short_training_jobs_and_longer_54_atom_pilots(self):
         campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
         stages = {stage["id"]: stage for stage in campaign["stages"]}

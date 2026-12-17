@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Plan or generate the full 20-temperature x 10-agent active-learning fanout.
 set -euo pipefail
+if [[ "${AL_FANOUT_MODE:-}" == pilot || "${AL_FANOUT_MODE:-}" == worker ]]; then
+  runtime_python="${MATSIM_AGENTS_REPO:?}/.venv/bin/python"
+  [[ -x "${runtime_python}" ]] || runtime_python="$(dirname "${MATSIM_AGENTS_REPO}")/matsim-agents/.venv/bin/python"
+  [[ -x "${runtime_python}" ]] || { echo "BLOCKED: production Python unavailable: ${runtime_python}" >&2; exit 7; }
+  export MATSIM_PY="${runtime_python}"
+fi
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 
@@ -236,13 +242,16 @@ PY
     hydragnn_export_pythonpath
     # torch_scatter was built with GCC 14 (needs CXXABI_1.3.15; /lib64 has 1.3.13). Any entry point importing hydragnn needs this.
     export LD_LIBRARY_PATH="/sw/lux/gcc/14.4.0/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+    echo "AL runtime: python=${MATSIM_PY} gcc_runtime=/sw/lux/gcc/14.4.0/lib64"
+    env "LD_LIBRARY_PATH=${LD_LIBRARY_PATH}" "${MATSIM_PY}" -c \
+      'import torch; from torch_scatter import scatter; import hydragnn; print("HydraGNN/torch_scatter preflight OK")'
     export MATSIM_QE_GPU_TELEMETRY_DIR="${run}/run/qe-gpu-telemetry"
     npool="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${AL_FANOUT_DIR}" --npool "${temp_key}-${agent_key}" "${AL_TIER}")"
     [[ -z "${npool}" || -n "${explore}" ]] || export MATSIM_DFT_NPOOL="${npool}"
     # An explore worker's deadline is now: QE refuses every label and the shard is deferred with its selection saved.
     [[ -z "${explore}" ]] || export SLURM_JOB_END_TIME="$(date +%s)"
     matsim_agents active-learning validate-config "${config}"
-    exec "${MATSIM_PY}" "${STAGE_DIR}/phonon_al.py" "${config}" --tier "${AL_TIER}"
+    exec env "LD_LIBRARY_PATH=${LD_LIBRARY_PATH}" "${MATSIM_PY}" "${STAGE_DIR}/phonon_al.py" "${config}" --tier "${AL_TIER}"
     ;;
   *)
     echo "usage: AL_FANOUT_MODE=plan|generate|submit|collect $0" >&2; exit 2
