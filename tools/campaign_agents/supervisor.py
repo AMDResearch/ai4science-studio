@@ -23,6 +23,11 @@ ACTIONS = {"none", "cancel_stage_jobs", "reset_stage", "resubmit_stranded"}
 REPAIR_PATHS = re.compile(r"^campaigns/[a-z0-9-]+/(stages|config)/[A-Za-z0-9_.\-/]+$")
 MAX_REPAIRS_PER_SIGNATURE = 2
 MIN_REPEATS = 3
+RUNTIME_FAILURES = {
+    "torch_scatter_missing": ("No module named 'torch_scatter'",),
+    "torch_scatter_abi": ("CXXABI_1.3.15", "Could not load this library"),
+    "mutable_pilot_script": ("unbound variable", "unexpected EOF while looking for matching"),
+}
 
 
 def _now() -> str:
@@ -39,7 +44,7 @@ def _job_ids(run: Path, stage: str) -> list[str]:
     return [str(j) for j in rows.get(stage, {}).get("job_ids", [])]
 
 
-def _reset(run: Path, stage: str, reason: str) -> None:
+def _reset(run: Path, stage: str, reason: str, *, preserve_al_claims: bool = False) -> None:
     from .approvals import Ledger
     from .state import State
     ledger = run / "agents" / "ledger.jsonl"
@@ -52,7 +57,7 @@ def _reset(run: Path, stage: str, reason: str) -> None:
         data = json.loads(jobs.read_text())
         data.pop(stage, None)
         jobs.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
-    if stage == "active_learning":
+    if stage == "active_learning" and not preserve_al_claims:
         fan = run / "active-learning-fanout"
         if (fan / "claims").is_dir():
             dest = fan / f"claims-reset-{dt.datetime.now():%Y%m%dT%H%M%S}"
@@ -99,6 +104,69 @@ def requeue_stale_pin(root: Path, campaign_data: dict, engine: str) -> list[dict
     if done:
         events.emit(root, "supervisor_action", action="requeue_stale_pin", stage=None,
                     reason=f"engine pin {os.path.basename(engine)}", done=done)
+    return done
+
+
+def _runtime_failure(run: Path) -> str | None:
+    fan = run / "active-learning-fanout"
+    paths = sorted(fan.glob("temperatures/*/agents/*/tier-*/logs/worker-*.log"),
+                   key=lambda path: path.stat().st_mtime, reverse=True)[:30]
+    paths += sorted((run / "logs").glob("al-t*.err"), key=lambda path: path.stat().st_mtime, reverse=True)[:12]
+    text = "\n".join(path.read_text(errors="replace")[-6000:] for path in paths)
+    return next((name for name, terms in RUNTIME_FAILURES.items() if any(term in text for term in terms)), None)
+
+
+def _runtime_ready(engine: str, campaign_dir: Path) -> tuple[bool, str]:
+    engine = os.path.realpath(engine)
+    python = Path(engine) / ".venv/bin/python"
+    if not python.is_file():
+        python = Path(engine).parent / "matsim-agents/.venv/bin/python"
+    stage = campaign_dir / "stages/active_learning_fanout.sh"
+    if not python.is_file() or not stage.is_file():
+        return False, "production Python or AL stage script missing"
+    syntax = subprocess.run(["bash", "-n", str(stage)], capture_output=True, text=True)
+    if syntax.returncode:
+        return False, syntax.stderr[-300:]
+    env = {**os.environ, "PYTHONPATH": f"{engine}/src", "LD_LIBRARY_PATH": "/sw/lux/gcc/14.4.0/lib64"}
+    check = subprocess.run([str(python), "-c", "import torch, torch_scatter"], env=env,
+                           capture_output=True, text=True)
+    return check.returncode == 0, (check.stderr or check.stdout)[-300:]
+
+
+def remediate_runtime_failures(root: Path, campaign_dir: Path, engine: str) -> list[dict]:
+    """Replan failed AL branches only for verified, allowlisted runtime failures."""
+    ready, detail = _runtime_ready(engine, campaign_dir)
+    if not ready:
+        events.emit(root, "supervisor_action", action="runtime_recovery_blocked", reason=detail)
+        return []
+    done = []
+    for run in _runs(root):
+        from .state import Lock, State
+        with Lock(run):
+            state = State(run)
+            if state.stage("active_learning").get("state") != "failed":
+                continue
+            failure = _runtime_failure(run)
+            if failure is None:
+                continue
+            jobs = _job_ids(run, "active_learning")
+            if jobs:
+                subprocess.run(["scancel", *jobs], check=False)
+            fan = run / "active-learning-fanout"
+            stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
+            archive = fan / f"runtime-reset-{stamp}"
+            archive.mkdir(parents=True, exist_ok=True)
+            claims = fan / "claims"
+            for claim in list(claims.glob("t*-*")) if claims.is_dir() else []:
+                if claim.is_dir() and not (claim / "done").exists():
+                    claim.rename(archive / claim.name)
+            submitted = fan / "submitted-jobs.txt"
+            if submitted.is_file():
+                submitted.rename(archive / "submitted-jobs.txt")
+            _reset(run, "active_learning", f"verified runtime recovery: {failure}", preserve_al_claims=True)
+            done.append({"branch": run.parent.name, "failure": failure, "cancelled": jobs})
+    if done:
+        events.emit(root, "supervisor_action", action="remediate_runtime_failures", done=done)
     return done
 
 

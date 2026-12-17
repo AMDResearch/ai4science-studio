@@ -2551,6 +2551,38 @@ class PerModelSlotTest(unittest.TestCase):
 
 
 class StrandedReservationTest(unittest.TestCase):
+    def test_runtime_remediation_preserves_completed_claims(self):
+        from campaign_agents import supervisor
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            run = root / "hypotheses/cycle-001/H00/run"
+            claims = run / "active-learning-fanout/claims"
+            done = claims / "t54-0"
+            unfinished = claims / "t54-1"
+            done.mkdir(parents=True)
+            unfinished.mkdir()
+            (done / "done").touch()
+            log = run / "active-learning-fanout/temperatures/T00/agents/A001/tier-54/logs/worker-x.log"
+            log.parent.mkdir(parents=True)
+            log.write_text("ModuleNotFoundError: No module named 'torch_scatter'\n")
+            (run / "agents").mkdir()
+            (run / "agents/state.json").write_text(json.dumps(
+                {"stages": {"active_learning": {"state": "failed"}}}))
+            (run / "agents/jobs.json").write_text(json.dumps(
+                {"active_learning": {"job_ids": ["101"], "status": "failed"}}))
+            with patch("campaign_agents.supervisor._runtime_ready", return_value=(True, "")), \
+                 patch("campaign_agents.supervisor.subprocess.run"), \
+                 patch("campaign_agents.supervisor._reset") as reset:
+                result = supervisor.remediate_runtime_failures(root, Path(d), "/engine")
+            self.assertEqual(result[0]["failure"], "torch_scatter_missing")
+            self.assertTrue((done / "done").is_file())
+            self.assertFalse(unfinished.exists())
+            self.assertTrue(any((run / "active-learning-fanout").glob("runtime-reset-*/t54-1")))
+            reset.assert_called_once_with(
+                run, "active_learning", "verified runtime recovery: torch_scatter_missing",
+                preserve_al_claims=True,
+            )
+
     def test_pending_jobs_of_an_ended_reservation_go_to_the_normal_queue(self):
         calls = []
 

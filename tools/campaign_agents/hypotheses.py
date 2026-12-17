@@ -167,6 +167,8 @@ def tick_branches(campaign_yaml: Path, root: Path, cycle: int, *, max_concurrent
         operations.review(data, root, campaign_yaml.parent)
         from . import supervisor
         supervisor.requeue_stale_pin(root, data, os.environ.get("MATSIM_AGENTS_REPO", ""))
+        supervisor.remediate_runtime_failures(root, campaign_yaml.parent,
+                              os.environ.get("MATSIM_AGENTS_REPO", ""))
         supervisor.remediate(data, root, campaign_yaml.parent)
         if os.environ.get("SUPERVISOR_REPAIR", "1") == "1":
             supervisor.repair(data, root, campaign_yaml.parent, campaign_yaml.parents[2])
