@@ -133,7 +133,7 @@ alloy_id = os.environ.get("ALLOY_ID", "W640Ta128Cr64V96Hf32Mo64")
 c.update(scenario_id=f"w-ta-cr-v-hf-mo-{alloy_id.lower()}", parent_alloy_id=alloy_id,
          composition={k: v / tot for k, v in n.items()}, results_stub="w_alloy_lux",
          nuclear_data_identity="TENDL-2023 neutron PKA matrices (TENDL2023n), 294 K")
-c["isotope_overrides"] = {"Ta": {181: 1.0}}   # same isotopics as the OpenMC model (only Ta-181 has a TENDL matrix)
+c["isotope_overrides"] = {"Ta": {181: 1.0}} if n.get("Ta", 0) > 0 else {}   # only Ta-181 has a TENDL matrix
 c["flux"].pop("file", None)
 c["flux"].update(spectrum_file=spec, identity= "OpenMC D-T first-wall layered-slab spectrum (unvalidated; see docs/radiation-transport-model.md)" if "openmc-spectrum" in spec else ("OpenMC 3D generic EU-DEMO HCPB sector spectrum (unvalidated; engine docs/external/fusion-neutronics-model.md)" if "demo-sector" in spec else "supplied spectrum"))
 yaml.safe_dump(d, open(out, "w"), sort_keys=False)
