@@ -19,6 +19,61 @@ from campaign_agents import approvals, coordinator, graph, hpo, launch, policy, 
 
 
 class GraphTest(unittest.TestCase):
+    def test_al_script_rejects_import_failures_before_scheduler_or_claims(self):
+        import shlex
+        import subprocess
+
+        for mode in ("submit", "pilot"):
+            for failure in ("missing_module", "library_load"):
+                with self.subTest(mode=mode, failure=failure), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    stage = root / "stages"
+                    stage.mkdir()
+                    script = stage / "active_learning_fanout.sh"
+                    script.write_text((CAMP / "stages/active_learning_fanout.sh").read_text())
+                    (stage / "_common.sh").write_text(
+                        'PROJECT_ROOT="$MATSIM_AGENTS_REPO"\n'
+                        'STAGE_DIR="$(dirname "${BASH_SOURCE[0]}")"\n'
+                        'ALLOY_CONFIG="$STAGE_DIR/alloy.yaml"\n'
+                        'require_engine_pin() { :; }\n'
+                    )
+                    engine = root / "engine"
+                    helper = engine / "deployments/common/hydragnn-env.sh"
+                    helper.parent.mkdir(parents=True)
+                    helper.write_text("hydragnn_export_pythonpath() { :; }\n")
+                    modules = root / "modules"
+                    modules.mkdir()
+                    (modules / "torch.py").write_text("")
+                    (modules / "hydragnn.py").write_text("")
+                    (modules / "torch_scatter.py").write_text(
+                        "import missing_al_runtime_dependency\n" if failure == "missing_module"
+                        else "import ctypes\nctypes.CDLL('/nonexistent/al-runtime-library.so')\n"
+                    )
+                    runtime = engine / ".venv/bin/python"
+                    runtime.parent.mkdir(parents=True)
+                    runtime.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -S "$@"\n')
+                    runtime.chmod(0o755)
+                    scheduler = root / "bin/sbatch"
+                    scheduler.parent.mkdir()
+                    marker = root / "submitted"
+                    scheduler.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(marker))}\nexit 99\n")
+                    scheduler.chmod(0o755)
+                    output = root / "output"
+                    result = subprocess.run(
+                        ["bash", str(script)],
+                        env={"PATH": f"{scheduler.parent}{os.pathsep}{os.environ['PATH']}",
+                             "AL_FANOUT_MODE": mode, "AL_TIER": "54", "AL_RUN": "0",
+                             "MATSIM_AGENTS_REPO": str(engine), "MATSIM_PY": "/wrong/test-python",
+                             "OUTPUT_DIR": str(output), "AL_FANOUT_DIR": str(output / "active-learning-fanout"),
+                             "PYTHONPATH": str(modules)},
+                        capture_output=True, text=True, timeout=15,
+                    )
+                    self.assertEqual(result.returncode, 7, result.stderr)
+                    self.assertIn("AL dependency preflight failed", result.stderr)
+                    self.assertIn("ModuleNotFoundError" if failure == "missing_module" else "OSError", result.stderr)
+                    self.assertFalse(marker.exists(), "broken runtime reached sbatch")
+                    self.assertFalse((output / "active-learning-fanout/claims").exists())
+
     def test_al_runtime_preflight_blocks_broken_dependencies(self):
         import subprocess
 
