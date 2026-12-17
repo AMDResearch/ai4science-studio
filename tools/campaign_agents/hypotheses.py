@@ -38,8 +38,11 @@ def validate(rows: list, count: int) -> list[dict]:
         for e, v in values.items():
             if not BOUNDS[e][0] <= v <= BOUNDS[e][1]:
                 raise ValueError(f"hypothesis {i}: {e}={v} outside {BOUNDS[e]}")
-        if not math.isclose(sum(values.values()), 1.0, abs_tol=1e-6):
-            raise ValueError(f"hypothesis {i} fractions must sum to 1")
+        total = sum(values.values())
+        # LLM fractions are rounded; renormalise small drift, reject a real error.
+        if not math.isfinite(total) or not math.isclose(total, 1.0, abs_tol=0.02):
+            raise ValueError(f"hypothesis {i} fractions must sum to 1 (got {total})")
+        values = {e: v / total for e, v in values.items()}
         if sum(value > 0 for value in values.values()) < 2:
             raise ValueError(f"hypothesis {i} must contain at least two elements")
         key = tuple(round(values[e], 6) for e in SPECIES)
