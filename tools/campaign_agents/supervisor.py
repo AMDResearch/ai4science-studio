@@ -72,6 +72,36 @@ def _stranded(job_ids: list[str]) -> list[str]:
             if v and v != "(null)" and f"ReservationName={v} " not in active + " "]
 
 
+def _stale_pin(job_ids: list[str], engine: str) -> list[str]:
+    """Pending jobs whose working directory is an engine pin worktree other than ``engine``."""
+    if not job_ids or not engine:
+        return []
+    out = subprocess.run(["squeue", "-h", "-t", "PD", "-j", ",".join(job_ids), "-o", "%i|%Z"],
+                         capture_output=True, text=True, check=False).stdout
+    current = os.path.realpath(engine)
+    return [j for j, _, cwd in (line.partition("|") for line in out.split())
+            if "matsim-agents-pin-" in os.path.basename(cwd) and os.path.realpath(cwd) != current]
+
+
+def requeue_stale_pin(root: Path, campaign_data: dict, engine: str) -> list[dict]:
+    """After a pin bump, pending jobs still fail the pin check at start: cancel them and replan their stages."""
+    done = []
+    for run in _runs(root):
+        rows = json.loads((run / "agents" / "jobs.json").read_text()) if (run / "agents" / "jobs.json").is_file() else {}
+        for stage, row in rows.items():
+            if row.get("status") != "submitted":
+                continue
+            stale = _stale_pin([str(j) for j in row.get("job_ids", [])], engine)
+            if stale:
+                subprocess.run(["scancel", *stale], check=False)
+                _reset(run, stage, f"pending jobs {stale} predate the engine pin {os.path.basename(engine)}")
+                done.append({"branch": run.parent.name, "stage": stage, "requeued": stale})
+    if done:
+        events.emit(root, "supervisor_action", action="requeue_stale_pin", stage=None,
+                    reason=f"engine pin {os.path.basename(engine)}", done=done)
+    return done
+
+
 def apply_action(root: Path, action: dict) -> dict:
     """Execute one menu action across the branches it names; returns what was done."""
     kind, stage = action.get("action"), action.get("stage")

@@ -207,7 +207,7 @@ execution_policy:
   # Campaign-wide admission over every branch: stages wait (waiting_capacity) rather than flood the queue.
   admission:
     max_jobs: 150            # lrn130 allows 200 submitted jobs; leaves room for manual work
-    max_nodes: 10            # the 10 ces-lrn130 nodes kept free for this campaign (2026-12-16)
+    max_nodes: 64            # the ces-lrn130 reservation (64 nodes to 2026-12-17T23:50; owner 2026-12-17)
     max_user_jobs: 195       # every job of this user counts against MaxSubmitJobs=200; wait instead of failing
     max_llm_calls: 24        # concurrent calls to any model without its own cap (opus roles)
     # Ramp probe 2026-12-09 (runs/walloy-20261210/ramp): each model is clean at 24; haiku and ml4 hit 429 at 48.

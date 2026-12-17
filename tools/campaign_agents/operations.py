@@ -16,7 +16,8 @@ def decision_path(root: Path) -> Path:
     return Path(root) / "agents" / "operations" / "decision.json"
 
 
-def current_decision(root: Path) -> dict:
+def current_decision(root: Path, *, queue_headroom: bool = False) -> dict:
+    """The active pause, if any. A pause ends early when the caller reports submit headroom again."""
     path = decision_path(root)
     if not path.is_file():
         return {"action": "continue"}
@@ -24,10 +25,27 @@ def current_decision(root: Path) -> dict:
         row = json.loads(path.read_text())
         expiry = dt.datetime.fromisoformat(row["expires_at"])
         if row.get("action") == "pause_submissions" and expiry > dt.datetime.now(dt.timezone.utc):
+            if queue_headroom and row.get("cause") == "submit_limit":
+                _lift(path, row, "user queue has submit headroom again")
+                return {"action": "continue"}
             return row
     except (KeyError, ValueError, OSError):
         pass
     return {"action": "continue"}
+
+
+def _lift(path: Path, row: dict, why: str) -> None:
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    row.update(expires_at=now, lifted={"at": now, "why": why})
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(row, indent=2, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+    events.emit(path.parents[2], "operations_decision", action="continue", reason=why)
+
+
+def _submit_limit_cause(digest: dict) -> bool:
+    text = json.dumps(digest, default=str)
+    return "AssocMaxSubmitJobLimit" in text or "job submit limit" in text
 
 
 def review(campaign_data: dict, root: Path, campaign_dir: Path) -> dict | None:
@@ -67,6 +85,8 @@ def review(campaign_data: dict, root: Path, campaign_dir: Path) -> dict | None:
                "expires_at": (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=PAUSE_SECONDS)).isoformat()}
         if action == "continue":
             row["expires_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
+        elif _submit_limit_cause(digest):
+            row["cause"] = "submit_limit"
     except Exception as exc:  # noqa: BLE001
         row = {"action": "continue", "reason": f"operations LLM unavailable: {type(exc).__name__}",
                "input_sha256": digest_sha, "created_at": dt.datetime.now(dt.timezone.utc).isoformat(),

@@ -201,7 +201,8 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             continue
         if not plan_only and (st.needs_approval or st.compute):
             from . import operations
-            ops_decision = operations.current_decision(events.campaign_root(Path(output_dir)))
+            ops_decision = operations.current_decision(events.campaign_root(Path(output_dir)),
+                                                       queue_headroom=user_queue_headroom(campaign))
             if ops_decision.get("action") == "pause_submissions":
                 note = f"operations pause until {ops_decision['expires_at']}: {ops_decision.get('reason', '')}"
                 state.record(sid, state="waiting_operations", note=note)
@@ -557,6 +558,19 @@ def _all_jobs_files(output_dir: Path) -> list[Path]:
         if (parent / "hypotheses").is_dir():
             return sorted(parent.glob("hypotheses/cycle-*/H*/run/agents/jobs.json")) + [parent / "agents" / "jobs.json"]
     return [root / "agents" / "jobs.json"]
+
+
+def user_queue_headroom(campaign: graph.Campaign) -> bool:
+    """True when this user's queue is below the admission cap (max_user_jobs) by at least a tenth."""
+    cap = (ops(campaign).get("admission") or {}).get("max_user_jobs")
+    if not cap:
+        return False
+    try:
+        out = subprocess.run(["squeue", "--me", "-h", "-o", "%i"], capture_output=True, text=True,
+                             timeout=60, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return len(out.split()) <= int(cap) * 0.9
 
 
 def admission_full(campaign: graph.Campaign, output_dir: Path) -> tuple[bool, str]:

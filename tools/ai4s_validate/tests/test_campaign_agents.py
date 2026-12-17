@@ -690,6 +690,29 @@ class OperationsAndModelRegistryTest(unittest.TestCase):
                 row = operations.review({}, root, CAMP)
             self.assertEqual(row["action"], "continue")
 
+    def test_submit_limit_pause_lifts_when_the_queue_has_headroom(self):
+        from campaign_agents import operations
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "ops-digest.json").write_text('{"errors": ["sbatch: error: AssocMaxSubmitJobLimit"]}')
+            reply = {"action": "pause_submissions", "reason": "submit limit", "pillars": ["P5"]}
+            with patch("campaign_agents.llm.propose_json", return_value=reply):
+                row = operations.review({}, root, CAMP)
+            self.assertEqual(row["cause"], "submit_limit")
+            self.assertEqual(operations.current_decision(root)["action"], "pause_submissions")
+            self.assertEqual(operations.current_decision(root, queue_headroom=True)["action"], "continue")
+            self.assertEqual(operations.current_decision(root)["action"], "continue")
+
+    def test_other_pauses_ignore_queue_headroom(self):
+        from campaign_agents import operations
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "ops-digest.json").write_text('{"errors": ["SCF diverged"]}')
+            reply = {"action": "pause_submissions", "reason": "repeated SCF failures", "pillars": ["P5"]}
+            with patch("campaign_agents.llm.propose_json", return_value=reply):
+                operations.review({}, root, CAMP)
+            self.assertEqual(operations.current_decision(root, queue_headroom=True)["action"], "pause_submissions")
+
     def _model(self, root, name, payload):
         model = root / name / "models" / "model-mag"
         model.mkdir(parents=True)
@@ -2227,3 +2250,25 @@ class StrandedReservationTest(unittest.TestCase):
         self.assertEqual(moved, ["101"])
         self.assertIn(["scontrol", "update", "JobId=101", "Reservation="], calls)
         self.assertEqual(coordinator.release_stranded_reservations([]), [])
+
+    def test_pending_jobs_from_an_old_engine_pin_are_cancelled_and_replanned(self):
+        from campaign_agents import supervisor
+        calls = []
+
+        def fake(cmd, **_kw):
+            calls.append(cmd)
+            stdout = "201|/x/matsim-agents-pin-2bc16085\n202|/x/matsim-agents-pin-eca452c2\n203|/x/other\n"
+            return type("R", (), {"stdout": stdout if cmd[0] == "squeue" else "", "returncode": 0})()
+
+        with tempfile.TemporaryDirectory() as d:
+            run = Path(d) / "hypotheses" / "cycle-001" / "H00" / "run"
+            (run / "agents").mkdir(parents=True)
+            (run / "agents" / "jobs.json").write_text(json.dumps(
+                {"active_learning": {"job_ids": ["201", "202", "203"], "status": "submitted"}}))
+            with patch("campaign_agents.supervisor.subprocess.run", side_effect=fake), \
+                 patch("campaign_agents.supervisor._reset") as reset, \
+                 patch("campaign_agents.supervisor.os.path.realpath", side_effect=lambda p: p):
+                done = supervisor.requeue_stale_pin(Path(d), {}, "/x/matsim-agents-pin-eca452c2")
+            self.assertEqual(done, [{"branch": "H00", "stage": "active_learning", "requeued": ["201"]}])
+            self.assertIn(["scancel", "201"], calls)
+            reset.assert_called_once()
