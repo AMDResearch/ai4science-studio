@@ -207,6 +207,7 @@
         "allow_unqualified_mlip": {"type": "boolean", "default": false},
         "admission": {"type": "object", "additionalProperties": false,
           "properties": {"max_jobs": {"type": "integer", "minimum": 1}, "max_nodes": {"type": "integer", "minimum": 1},
+                         "max_user_jobs": {"type": "integer", "minimum": 1},
                          "max_llm_calls": {"type": "integer", "minimum": 1},
                          "max_llm_calls_per_model": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}}},
         "cycle_shared_stages": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/stageId"}},
