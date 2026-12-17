@@ -2131,6 +2131,31 @@ class EvidenceTest(unittest.TestCase):
             self.assertEqual(dg["branches"]["cycle-001/H03"]["states"], {"failed": 1})
             self.assertTrue(dg["inputs_sha256"]["events"])
 
+    def test_digest_failure_rates_honor_ledger_reset(self):
+        from campaign_agents import events
+        with tempfile.TemporaryDirectory() as d:
+            root, _ = self._campaign(d)
+            records = root / "agents" / "job-records.jsonl"
+            now = dt.datetime.now(dt.timezone.utc)
+            before = (now - dt.timedelta(hours=3)).isoformat()
+            reset = (now - dt.timedelta(hours=2)).isoformat()
+            after = (now - dt.timedelta(hours=1)).isoformat()
+            events.append_jsonl(records, {"at": before, "stage": "active_learning",
+                                          "node_hours_used": 1.0, "queue_wait_h": 0.0,
+                                          "end_state": "failed", "resubmits": 0})
+            events.append_jsonl(root / "agents" / "ledger.jsonl",
+                                {"at": reset, "kind": "failure_window_reset"})
+            events.append_jsonl(records, {"at": after, "stage": "active_learning",
+                                          "node_hours_used": 2.0, "queue_wait_h": 0.0,
+                                          "end_state": "completed", "resubmits": 0})
+            digest = events.build_digest(root)
+            self.assertEqual(digest["slurm"]["jobs_recorded"], 1)
+            self.assertEqual(digest["slurm"]["failed"], 0)
+            self.assertEqual(digest["slurm"]["lifetime_jobs_recorded"], 2)
+            self.assertEqual(digest["slurm"]["lifetime_failed"], 1)
+            self.assertEqual(digest["stage_cost"]["active_learning"]["jobs"], 1)
+            self.assertEqual(digest["stage_cost"]["active_learning"]["failed"], 0)
+
     def test_evidence_never_breaks_the_campaign(self):
         from campaign_agents import events
         events.emit(Path("/proc/nonexistent/run"), "x")  # unwritable: silently skipped

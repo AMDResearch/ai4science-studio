@@ -118,8 +118,12 @@ def build_digest(root: Path, *, since_hours: float = 24.0) -> dict:
     cutoff = (now - dt.timedelta(hours=since_hours)).isoformat(timespec="seconds")
     # Failures before a recorded reset were fixed by it; they are no evidence about the current code.
     resets = [e["at"] for e in events if e.get("kind") == "campaign_reset" and e.get("at")]
+    ledger_path = root / "agents" / "ledger.jsonl"
+    resets += [e["at"] for e in read_jsonl(ledger_path)
+               if e.get("kind") == "failure_window_reset" and e.get("at")]
     cutoff = max([cutoff, *resets])
     recent = [e for e in events if e.get("at", "") >= cutoff]
+    current_jobs = [j for j in jobs if not j.get("at") or j["at"] >= cutoff]
 
     branches = {}
     for p in sorted(root.glob("hypotheses/cycle-*/H*/run/agents/state.json")):
@@ -128,7 +132,7 @@ def build_digest(root: Path, *, since_hours: float = 24.0) -> dict:
         branches[f"{p.parts[-5]}/{p.parts[-4]}"] = {"states": dict(c), "done": c.get("done", 0) + c.get("skipped", 0),
                                                    "total": len(stages)}
     cost = defaultdict(list)
-    for j in jobs:
+    for j in current_jobs:
         if j.get("node_hours_used") is not None:
             cost[j["stage"]].append(j)
     stage_cost = {}
@@ -172,8 +176,12 @@ def build_digest(root: Path, *, since_hours: float = 24.0) -> dict:
         "inputs_sha256": {"events": _sha(ev_path), "job_records": _sha(jr_path), "ledger": _sha(root / "agents" / "ledger.jsonl")},
         "sources": {"events": str(ev_path), "job_records": str(jr_path), "status": str(root / "campaign-status.json")},
         "budget": budget, "branches": branches, "stage_cost": stage_cost,
-        "slurm": {"jobs_recorded": len(jobs), "failed": sum(1 for j in jobs if j.get("end_state") != "completed"),
-                  "resubmits": sum(int(j.get("resubmits", 0)) for j in jobs)},
+        "slurm": {"jobs_recorded": len(current_jobs),
+              "failed": sum(1 for j in current_jobs if j.get("end_state") != "completed"),
+              "resubmits": sum(int(j.get("resubmits", 0)) for j in current_jobs),
+              "lifetime_jobs_recorded": len(jobs),
+              "lifetime_failed": sum(1 for j in jobs if j.get("end_state") != "completed"),
+              "failure_window_start": cutoff},
         "errors": errors,
         "llm": {"calls": len(llm), "failures": sum(1 for e in llm if not e.get("ok")),
                 "fallbacks": sum(1 for e in llm if e.get("fallback")),
