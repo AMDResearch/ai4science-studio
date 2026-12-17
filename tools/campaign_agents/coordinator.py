@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from uuid import uuid4
 
 from . import approvals, events, graph, launch, policy, stage_agents
 from .agent_log import AgentLog
@@ -97,9 +98,9 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 if status == "failed":
                     events.emit(output_dir, "job_failed", stage=sid, why=why[:300], signature=events.signature(why))
             if status in ("failed", "completed") and _pilots_timed_out_with_work_left(output_dir, sid, why):
-                if reservations:
-                    approvals.Authority(output_dir).reconcile_job(sid, reservations[0],
-                                                                  sacct_job=job_row.get("job_ids", []))
+                for reservation in reservations:
+                    approvals.Authority(output_dir).reconcile_job(
+                        sid, reservation, sacct_job=job_row.get("job_ids", []))
                 (Path(output_dir) / "active-learning-fanout" / "submitted-jobs.txt").unlink(missing_ok=True)
                 state.record(sid, state="planned", note=f"AL pilots ended with shards left; "
                                                         f"new pilots claim the rest: {why}")
@@ -263,7 +264,7 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
         if execute and not _submitted_job_ids(log_text) and (
                 "AssocMaxSubmitJobLimit" in log_text or "QOSMaxSubmitJobPerUserLimit" in log_text):
             new = "waiting_capacity"
-        if execute and rc == 0 and new != "failed":
+        if execute and (_submitted_job_ids(log_text) or (rc == 0 and new != "failed")):
             job_ids = _submitted_job_ids(log_text)
             if job_ids:
                 new = "submitted"
@@ -689,7 +690,7 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
         if st.node_hours is not None:
             left = min(left, st.node_hours)
         try:
-            auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", left)
+            auth.reserve(st.id, f"stage-{st.id}-{uuid4().hex}", left)
         except approvals.ApprovalError as exc:
             return False, {}, f"{BUDGET_WAIT}{exc}"
         extra = {"MATSIM_MAX_NODE_HOURS": f"{left:g}", "ACCOUNT": own.account,
@@ -704,7 +705,7 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
     if st.node_hours is None:
         return False, {}, f"{st.id} declares no node_hours in campaign.yaml, so the envelope cannot cover it"
     try:
-        env = auth.reserve(st.id, f"stage-{st.id}-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}", st.node_hours,
+        env = auth.reserve(st.id, f"stage-{st.id}-{uuid4().hex}", st.node_hours,
                            jobs=int(st.raw.get("slurm_jobs", 1)))
     except approvals.ApprovalError as exc:
         return False, {}, f"{BUDGET_WAIT}{exc}"

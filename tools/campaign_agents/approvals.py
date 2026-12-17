@@ -290,12 +290,16 @@ class Authority:
         day = dt.datetime.now(dt.timezone.utc).date().isoformat()
         released = {r["job"] for r in rows if r["kind"] == "released"}
         env_rows = [r for r in env_rows if r.get("job") not in released]
-        today_used = sum(r["node_hours"] for r in env_rows if r["kind"] == "reserved" and r["at"].startswith(day))
+        consumed = {r["job"]: r["node_hours"] for r in rows
+                if r["kind"] == "consumed" and r["scope"] == ENVELOPE}
+        today_used = sum(consumed.get(r["job"], r["node_hours"]) for r in env_rows
+                 if r["kind"] == "reserved" and r["at"].startswith(day))
         if caps.get("per_day") is not None and today_used + node_hours > float(caps["per_day"]) + 1e-9:
             problems.append(f"per_day cap {caps['per_day']} (today {today_used:.1f})")
         per_scope = caps.get("per_scope") or {}
         if scope in per_scope:
-            used = sum(r["node_hours"] for r in env_rows if r["kind"] == "reserved" and r.get("for") == scope)
+            used = sum(consumed.get(r["job"], r["node_hours"]) for r in env_rows
+                       if r["kind"] == "reserved" and r.get("for") == scope)
             if used + node_hours > float(per_scope[scope]) + 1e-9:
                 problems.append(f"per_scope cap {scope}={per_scope[scope]} (used {used:.1f})")
         # Outcomes before a failure-window reset were caused by fixed defects; they say nothing about current jobs.

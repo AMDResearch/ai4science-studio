@@ -1594,7 +1594,7 @@ class Fix4Test(unittest.TestCase):
         self.assertNotIn("waiting_budget", policy.HALT_STATES)
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
-            self._envelope(out, total=1)
+            self._envelope(out, total=0.1)
             st = graph.load(CAMP / "campaign.yaml").stages["finetune"]
             execute, _, note = coordinator._execute_decision(st, out, False, "awaiting_approval")
             self.assertFalse(execute)
@@ -2097,6 +2097,51 @@ if __name__ == "__main__":
 
 
 class BudgetAccountingFixTest(unittest.TestCase):
+    def test_stage_reservation_ids_are_unique_for_concurrent_branches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            self._envelope(out)
+            stage = graph.load(CAMP / "campaign.yaml").stages["active_learning"]
+            first = coordinator._execute_decision(stage, out, False, "planned")
+            second = coordinator._execute_decision(stage, out, False, "planned")
+            self.assertTrue(first[0])
+            self.assertTrue(second[0])
+            self.assertNotEqual(first[1]["BUDGET_RESERVATION_ID"], second[1]["BUDGET_RESERVATION_ID"])
+
+    def test_partial_submission_tracks_jobs_and_keeps_the_reservation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            self._envelope(out)
+            state.State(out).record("finetune", state="awaiting_approval")
+
+            def submit(campaign_yaml, sid, *, output_dir, execute, env_extra, log_dir):
+                log_dir.mkdir(parents=True, exist_ok=True)
+                log = log_dir / f"{sid}.log"
+                log.write_text("submitted tier 54: job 123456 (4 pilots)\n"
+                               "sbatch: error: AssocMaxSubmitJobLimit\n")
+                return 1, log
+
+            with patch("campaign_agents.coordinator.launch.run_stage", side_effect=submit), \
+                    patch("campaign_agents.coordinator.stage_agents.report"):
+                coordinator.tick(CAMP / "campaign.yaml", out, use_llm=False)
+            self.assertEqual(state.State(out).stage("finetune")["state"], "submitted")
+            jobs = json.loads((out / "agents/jobs.json").read_text())["finetune"]
+            self.assertEqual(jobs["job_ids"], ["123456"])
+            self.assertGreater(approvals.Ledger(out).used("envelope"), 0)
+
+    def test_settled_usage_replaces_reservation_in_daily_and_scope_caps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            self._envelope(out, "caps:\n  per_day: 10\n  per_scope: {active_learning: 10}\n")
+            authority = approvals.Authority(out)
+            authority.reserve("active_learning", "first", 8)
+            authority.ledger.consume("envelope", "first", 2)
+            authority.reserve("active_learning", "second", 8)
+            with self.assertRaises(approvals.ApprovalError):
+                authority.reserve("active_learning", "third", 1)
+            authority.ledger.release("second", "submission refused")
+            authority.reserve("active_learning", "replacement", 8)
+
     def _envelope(self, out, extra=""):
         (out / "agents" / "approvals").mkdir(parents=True, exist_ok=True)
         (out / "agents" / "approvals" / "envelope.yaml").write_text(
