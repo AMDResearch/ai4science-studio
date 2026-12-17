@@ -255,10 +255,11 @@ def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, i
     pools = []
     for t in tiers:
         explore = per[t].get("explore")
-        pools.append((t, int(per[t]["pilots"]), int(per[t]["nodes"]), int(per[t]["minutes"]),
-                      "dft" if explore else "full"))
+        # Explorers first: the submitter makes the tier's dft pilots wait for them to start.
         if explore:
             pools.append((t, int(explore["pilots"]), 1, int(explore["minutes"]), "explore"))
+        pools.append((t, int(per[t]["pilots"]), int(per[t]["nodes"]), int(per[t]["minutes"]),
+                      "dft" if explore else "full"))
     total = sum(p * n * m / 60 for _, p, n, m, _ in pools)
     declared = next(float(s["node_hours"]) for s in campaign["stages"] if s["id"] == "active_learning")
     if abs(total - declared) > 1e-6:

@@ -1130,7 +1130,7 @@ def test_explore_pilots_run_md_on_one_node_and_leave_labels_for_dft_pilots(tmp_p
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
     stage = next(s for s in campaign["stages"] if s["id"] == "active_learning")
     pools = fanout.pilot_pools(campaign, stage["node_hours"])
-    assert [(t, n, r) for t, _, n, _, r in pools] == [(54, 4, "dft"), (54, 1, "explore"), (128, 1, "full")]
+    assert [(t, n, r) for t, _, n, _, r in pools] == [(54, 1, "explore"), (54, 4, "dft"), (128, 1, "full")]
     assert sum(p for _, p, _, _, _ in pools) * 20 == 180
     alloy = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
     campaign["active_learning"].update({"temperature_sweep": {"minimum_C": 1000, "maximum_C": 1000, "replicas": 1},

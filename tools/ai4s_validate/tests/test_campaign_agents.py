@@ -66,6 +66,31 @@ class GraphTest(unittest.TestCase):
                 self.assertNotIn("unbound variable", result.stderr)
             self.assertIn('"${pilot_script}")', original)
 
+    def test_dft_pilots_wait_for_their_explorers(self):
+        import subprocess
+
+        script = (CAMP / "stages/active_learning_fanout.sh").read_text()
+        loop = "while read -r tier pilots nodes minutes role; do" + script.split(
+            "while read -r tier pilots nodes minutes role; do", 1)[1].split('done <<< "${pools}"', 1)[0] + 'done <<< "${pools}"'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            calls = root / "sbatch.calls"
+            harness = (
+                "set -euo pipefail\n"
+                f"FANOUT={root}; OUTPUT_DIR={root}; STAGE_DIR={root}; ACCOUNT=a; BUDGET_RESERVED=1; deferred=0; gpu_wrap=(); pilot_script=p\n"
+                "touch \"$FANOUT/submitted-jobs.txt\"\n"
+                "submitted_pilots() { echo 0; }\nsubmit_headroom() { echo -1; }\n"
+                f"submit_with_backoff() {{ n=$((101 + $(cat {calls} 2>/dev/null | wc -l))); echo \"$n $*\" >> {calls}; echo $n; }}\n"
+                "pools=$'54 3 1 120 explore\\n54 3 4 120 dft\\n128 3 1 75 full'\n"
+            )
+            subprocess.run(["bash", "-c", harness + loop], check=True, capture_output=True, text=True)
+            lines = calls.read_text().splitlines()
+        explore, dft, full = lines
+        self.assertIn("AL_PILOT_ROLE=explore", explore)
+        self.assertIn("AL_PILOT_ROLE=dft", dft)
+        self.assertIn(f"--dependency=after:{explore.split()[0]}", dft)
+        self.assertNotIn("--dependency", explore + full)
+
     def test_al_script_rejects_import_failures_before_scheduler_or_claims(self):
         import shlex
         import subprocess
