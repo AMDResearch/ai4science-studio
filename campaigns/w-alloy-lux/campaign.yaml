@@ -182,7 +182,7 @@ active_learning:
   max_concurrent_temperatures: 20
   hpo_agents: 10
   max_concurrent_llm_agents: 96
-  hypotheses_per_cycle: 10
+  hypotheses_per_cycle: 20
   max_hypothesis_cycles: 3
   max_concurrent_hypotheses: 10
   large_tier_label_floor: 1

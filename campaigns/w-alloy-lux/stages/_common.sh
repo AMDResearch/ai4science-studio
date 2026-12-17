@@ -52,14 +52,32 @@ import json, os, sys, yaml
 base, out, engine_wf = sys.argv[1:]
 c = yaml.safe_load(open(base))
 comp = json.loads(os.environ["ALLOY_COMPOSITION_JSON"])
+original_species = list(c["species"])
+selected = [element for element in original_species if float(comp.get(element, 0)) > 0]
+if set(comp) - set(original_species) or not selected:
+  sys.exit("unsupported or empty branch composition")
+c["species"] = selected
 sites = 2 * c["mc_supercell"][0] ** 3
 # Snap to integer site counts on the MC supercell so every stage builds the same cell.
-raw = [float(comp[s]) * sites for s in c["species"]]
+raw = [float(comp.get(s, 0)) * sites for s in c["species"]]
 n = [int(x) for x in raw]
 for i in sorted(range(len(raw)), key=lambda i: -(raw[i] - n[i]))[: sites - sum(n)]:
     n[i] += 1
-c["mc_composition"] = [k / sites for k in n]
-c["training_compositions"][0] = list(c["mc_composition"])
+present = [(element, count) for element, count in zip(c["species"], n) if count > 0]
+c["species"] = [element for element, count in present]
+c["mc_composition"] = [count / sites for element, count in present]
+projected = []
+for composition in c["training_compositions"]:
+  values = dict(zip(original_species, composition))
+  weights = [values[element] for element in c["species"]]
+  total = sum(weights)
+  if total > 0:
+    normalized = [value / total for value in weights]
+    if normalized not in projected:
+      projected.append(normalized)
+c["training_compositions"] = [list(c["mc_composition"])] + [
+  values for values in projected if values != c["mc_composition"]
+]
 yaml.safe_dump(c, open(out, "w"), sort_keys=False)
 frac = dict(zip(c["species"], c["mc_composition"]))
 config = os.path.dirname(base)

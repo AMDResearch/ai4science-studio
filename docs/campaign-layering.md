@@ -1,5 +1,17 @@
 # Cycle scientific output retention
 
+## Alloy Hypothesis Search
+
+The W-alloy campaign proposes 20 hypotheses per cycle over W, Ta, V, Cr, Ti, Hf
+and Mo. Each composition may use any subset with at least two positive fractions;
+no individual element is required. Fractions must be finite, nonnegative and sum
+to one. Absent and explicitly zero elements are equivalent for duplicate checks.
+Fusion-oriented W/Ta/V/Cr/Ti chemistry is prioritized in the proposal guidance;
+Hf/Mo extensions are also allowed. Branch-specific training compositions are
+projected onto the selected species, and geometry generation records realized
+integer site counts. Concurrency remains capped at 10 branches and the temporary
+54/128-atom exploration policy remains in force. Existing cycles are not rewritten.
+
 ## Ensemble Qualification And Refresh
 
 Every campaign cycle launches its committee against that cycle's cumulative

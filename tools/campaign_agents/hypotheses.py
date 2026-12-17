@@ -16,9 +16,8 @@ from pathlib import Path
 
 from . import coordinator
 
-SPECIES = ["W", "Ta", "Cr", "V", "Hf", "Mo"]
-BOUNDS = {"W": (0.45, 0.75), "Ta": (0.05, 0.25), "Cr": (0.02, 0.12), "V": (0.03, 0.16), "Hf": (0.01, 0.08),
-          "Mo": (0.02, 0.12)}
+SPECIES = ["W", "Ta", "V", "Cr", "Ti", "Hf", "Mo"]
+BOUNDS = {element: (0.0, 1.0) for element in SPECIES}
 SCORE = "material-classification/material-classification.json"
 DAMAGE = "radiation/demo-sector/armour-damage.json"
 
@@ -33,19 +32,21 @@ def validate(rows: list, count: int) -> list[dict]:
     out, seen = [], set()
     for i, row in enumerate(rows[:count]):
         comp = row.get("composition")
-        if not isinstance(comp, dict) or set(comp) != set(SPECIES):
-            raise ValueError(f"hypothesis {i} must name exactly {SPECIES}")
-        values = {e: float(comp[e]) for e in SPECIES}
+        if not isinstance(comp, dict) or not comp or set(comp) - set(SPECIES):
+            raise ValueError(f"hypothesis {i} must use a subset of {SPECIES}")
+        values = {e: float(comp.get(e, 0.0)) for e in SPECIES}
         for e, v in values.items():
             if not BOUNDS[e][0] <= v <= BOUNDS[e][1]:
                 raise ValueError(f"hypothesis {i}: {e}={v} outside {BOUNDS[e]}")
         if not math.isclose(sum(values.values()), 1.0, abs_tol=1e-6):
             raise ValueError(f"hypothesis {i} fractions must sum to 1")
+        if sum(value > 0 for value in values.values()) < 2:
+            raise ValueError(f"hypothesis {i} must contain at least two elements")
         key = tuple(round(values[e], 6) for e in SPECIES)
         if key in seen:
             raise ValueError(f"duplicate hypothesis {i}")
         seen.add(key)
-        out.append({"hypothesis_id": f"H{i:02d}", "composition": values, "rationale": str(row.get("rationale", ""))})
+        out.append({"hypothesis_id": f"H{i:02d}", "composition": {e: v for e, v in values.items() if v > 0}, "rationale": str(row.get("rationale", ""))})
     return out
 
 
@@ -84,7 +85,12 @@ def propose(campaign_data: dict, campaign_dir: Path, count: int, history: list[d
         "branch (spectrum, active learning, HPO, physics, kinetics, material scoring). Use the measured material "
         "scores of earlier cycles and the separate armour NRT dpa/FPY evidence: keep and refine compositions "
         "that scored well, drop ones that scored badly; NRT dpa is not a classifier risk score or surviving defects. "
-        "test one clear idea per hypothesis. Return JSON {\"hypotheses\": [{\"composition\": {element: fraction}, "
+        "Test W-Ta-V-Cr-Ti fusion-oriented alloys and optional Hf/Mo extensions, including seven-element and "
+        "subset alloys. No individual element is mandatory; include at least two elements. "
+        "Omit absent elements or give zero fractions. Prioritize fusion-oriented hypotheses while "
+        "also testing clearly motivated Hf/Mo extensions. "
+        "Diversify the selected element subsets, not only fractions. Test one clear idea per hypothesis. "
+        "Return JSON {\"hypotheses\": [{\"composition\": {element: fraction}, "
         "\"rationale\": str}], \"pillars\": [ids]}. A score marked not assessable is missing evidence, not a result.",
         json.dumps({"number_of_hypotheses": count, "allowed_elements": SPECIES, "bounds": BOUNDS,
                     "history": history}, default=str, sort_keys=True),

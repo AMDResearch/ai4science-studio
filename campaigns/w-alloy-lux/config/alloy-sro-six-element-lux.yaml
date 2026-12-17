@@ -3,17 +3,18 @@
 # ridge-fit, leave-one-out validated). Multi-body (triplet, quadruplet) terms and a general cluster-expansion basis are ABSENT.
 # Temporary exploration cap: training and MC use 4x4x4 BCC cells (128 atoms).
 # with compositions chosen as multiples of 1/128 so counts are integers.
-species: [W, Ta, Cr, V, Hf, Mo]
+species: [W, Ta, Cr, V, Hf, Mo, Ti]
 lattice_parameter_A: 3.17        # replaced by the W a0 from host_properties when available (LATTICE_A env)
 training_compositions:
-  - [0.625, 0.125, 0.0625, 0.09375, 0.03125, 0.0625]   # target
-  - [0.375, 0.25, 0.125, 0.125, 0.0625, 0.0625]
-  - [0.5, 0.1875, 0.0625, 0.125, 0.0625, 0.0625]
-  - [0.75, 0.0625, 0.0625, 0.0625, 0.03125, 0.03125]
-  - [0.25, 0.25, 0.125, 0.125, 0.125, 0.125]
+  - [0.625, 0.125, 0.0625, 0.09375, 0.03125, 0.0625, 0.0]   # baseline
+  - [0.375, 0.25, 0.125, 0.125, 0.0625, 0.0625, 0.0]
+  - [0.5, 0.1875, 0.0625, 0.125, 0.0625, 0.0625, 0.0]
+  - [0.75, 0.0625, 0.0625, 0.0625, 0.03125, 0.03125, 0.0]
+  - [0.25, 0.25, 0.125, 0.125, 0.125, 0.125, 0.0]
+  - [0.5, 0.125, 0.0625, 0.0625, 0.0625, 0.0625, 0.125]
 structures_per_composition: 6
 training_supercell: [4, 4, 4]
-mc_composition: [0.625, 0.125, 0.0625, 0.09375, 0.03125, 0.0625]
+mc_composition: [0.625, 0.125, 0.0625, 0.09375, 0.03125, 0.0625, 0.0]
 mc_supercell: [4, 4, 4]
 mc_temperatures_K: [2000, 1200, 800]
 equilibration_sweeps: 200

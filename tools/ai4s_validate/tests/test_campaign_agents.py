@@ -595,6 +595,25 @@ class GpuWrapperOptInTest(unittest.TestCase):
 
 
 class HypothesisLevelTest(unittest.TestCase):
+    def test_twenty_hypotheses_allow_seven_elements_and_subsets(self):
+        from campaign_agents import hypotheses
+
+        rows = [{"composition": {"W": 0.5 + index / 100, "Ti": 0.5 - index / 100}}
+                for index in range(18)]
+        rows += [{"composition": {"Ta": 0.5, "V": 0.5}},
+                 {"composition": {element: 1 / 7 for element in hypotheses.SPECIES}}]
+        result = hypotheses.validate(rows, 20)
+        self.assertEqual(result[-1]["hypothesis_id"], "H19")
+        self.assertEqual(set(result[0]["composition"]), {"W", "Ti"})
+        self.assertNotIn("W", result[-2]["composition"])
+        self.assertEqual(set(result[-1]["composition"]), set(hypotheses.SPECIES))
+        self.assertEqual(graph.load(CAMP / "campaign.yaml").data["active_learning"]["hypotheses_per_cycle"], 20)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            hypotheses.validate([rows[0], {"composition": dict(rows[0]["composition"], Mo=0)}], 2)
+        for composition in ({"W": 1}, {"W": 0.5, "Ni": 0.5}, {"W": float("nan"), "Ti": 0.5}):
+            with self.assertRaises(ValueError):
+                hypotheses.validate([{"composition": composition}], 1)
+
     H = [{"composition": {"W": 0.625, "Ta": 0.125, "Cr": 0.0625, "V": 0.09375, "Hf": 0.03125, "Mo": 0.0625}},
          {"composition": {"W": 0.594, "Ta": 0.125, "Cr": 0.094, "V": 0.094, "Hf": 0.031, "Mo": 0.062}}]
 
@@ -638,7 +657,7 @@ class HypothesisLevelTest(unittest.TestCase):
             self.assertEqual(sorted(r["branches"]), ["H00", "H01"])
             self.assertEqual(r["opened_cycle"], 2)
             self.assertEqual({e["ALLOY_ID"] for e in seen_env}, {"H00", "H01"})
-            self.assertEqual(json.loads(seen_env[0]["ALLOY_COMPOSITION_JSON"]).keys(), set(hypotheses.SPECIES))
+            self.assertEqual(set(json.loads(seen_env[0]["ALLOY_COMPOSITION_JSON"])), set(self.H[0]["composition"]))
             role, payload = prompts[-1]
             self.assertEqual(role, "hypothesis")
             self.assertEqual(sorted(payload["history"][0]["scores"]), ["H00", "H01"])
