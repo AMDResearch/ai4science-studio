@@ -4,6 +4,11 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 require_engine_pin
 
+pilot_has_time() {
+  local deadline="$1" minimum="$2" now="$3"
+  [[ ! "${deadline}" =~ ^[0-9]+$ ]] || (( deadline - now >= minimum ))
+}
+
 FANOUT="${OUTPUT_DIR}/active-learning-fanout"
 PLANNER="${STAGE_DIR}/active_learning_fanout.py"
 CAMPAIGN="${STAGE_DIR}/../campaign.yaml"
@@ -114,8 +119,19 @@ case "${MODE}" in
     stale_s="${AL_CLAIM_STALE_S:-1800}" retries="${AL_SHARD_RETRIES:-1}"
     # A pilot whose first shards all fail stops and fails its job, so the failure reaches Slurm and the supervisor.
     fail_fast="${AL_PILOT_FAIL_FAST:-3}" ok=0 failed=0
+    deadline="${SLURM_JOB_END_TIME:-}"
+    if [[ -n "${SLURM_JOB_ID:-}" ]]; then
+      job_end="$(squeue -j "${SLURM_JOB_ID}" -h -o %e | head -n1)"
+      [[ -z "${job_end}" || "${job_end}" == Unknown ]] || deadline="$(date -d "${job_end}" +%s)"
+    fi
+    export SLURM_JOB_END_TIME="${deadline}"
+    claim_min="${AL_PILOT_MIN_REMAINING_SEC:-1200}"
     for ((index = 0; index < shards; index++)); do
       [[ -e "${CAMPAIGN_ROOT:-/nonexistent}/STOP" ]] && { echo "STOP file: pilot exits after its current shard" >&2; break; }
+      if ! pilot_has_time "${deadline}" "${claim_min}" "$(date +%s)"; then
+        echo "pilot defers remaining shards: insufficient allocation time" >&2
+        break
+      fi
       claim="${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}"
       [[ -f "${claim}/done" ]] && continue
       if ! mkdir "${claim}" 2>/dev/null; then
@@ -136,6 +152,22 @@ case "${MODE}" in
       log="$(mktemp "${shard_logs}/worker-${SLURM_ARRAY_JOB_ID:-manual}-${SLURM_ARRAY_TASK_ID:-0}-XXXXXX.log")"
       started="$(date +%s)"
       if AL_FANOUT_MODE=worker SLURM_ARRAY_TASK_ID="${index}" "${BASH_SOURCE[0]}" > "${log}" 2>&1; then
+        if "${MATSIM_PY}" - "${AL_FANOUT_DIR}/temperatures/${temp_key}/agents/${agent_key}/tier-${AL_TIER}/run" <<'PY'
+import json
+import sys
+from pathlib import Path
+states = Path(sys.argv[1]).glob("iteration_*/state.json")
+raise SystemExit(0 if any(json.loads(path.read_text()).get("status") == "deferred" for path in states) else 1)
+PY
+        then
+          kill "${beat_pid}" 2>/dev/null || true; wait "${beat_pid}" 2>/dev/null || true
+          rm -f "${claim}/heartbeat"
+          tries="$(cat "${claim}/attempts")"
+          echo $(( tries > 0 ? tries - 1 : 0 )) > "${claim}/attempts"
+          touch -d '@0' "${claim}" 2>/dev/null || true
+          echo "shard ${temp_key}-${agent_key} deferred; resume in a fresh allocation" >&2
+          break
+        fi
         printf '%s %s %s %s\n' "${started}" "$(date +%s)" "0" "${log}" > "${log%.log}.timing"
         touch "${claim}/done"; ok=$((ok + 1))
         echo "shard ${temp_key}-${agent_key} tier ${AL_TIER}: ${log}"

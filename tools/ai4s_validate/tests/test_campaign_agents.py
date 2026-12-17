@@ -2012,6 +2012,16 @@ class AgentHistoryTest(unittest.TestCase):
 class JobStateFixTest(unittest.TestCase):
     """Ended jobs stop counting against admission; AL pilot timeouts are not failures."""
 
+    def test_pilot_stops_claiming_before_the_checkpoint_margin(self):
+        import subprocess
+        script = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
+        function = "pilot_has_time() {" + script.split("pilot_has_time() {", 1)[1].split("\n}", 1)[0] + "\n}"
+        for deadline, minimum, now, expected in [(2000, 1200, 800, 0), (2000, 1200, 801, 1),
+                                                  (2000, 1200, 2100, 1), ("", 1200, 800, 0)]:
+            result = subprocess.run(["bash", "-c", function + '\npilot_has_time "$1" "$2" "$3"',
+                                     "test", str(deadline), str(minimum), str(now)])
+            self.assertEqual(result.returncode, expected)
+
     def test_ended_stage_jobs_are_no_longer_counted(self):
         camp = graph.load(CAMP / "campaign.yaml")
         with tempfile.TemporaryDirectory() as d:
@@ -2034,6 +2044,8 @@ class JobStateFixTest(unittest.TestCase):
             (fan / "claims" / "t54-0" / "done").touch()
             why = "Slurm job 472286 ended in states ['TIMEOUT']"
             self.assertTrue(coordinator._pilots_timed_out_with_work_left(out, "active_learning", why))
+            self.assertTrue(coordinator._pilots_timed_out_with_work_left(
+                out, "active_learning", "Slurm jobs ['1'] completed"))
             self.assertFalse(coordinator._pilots_timed_out_with_work_left(out, "finetune", why))
             self.assertFalse(coordinator._pilots_timed_out_with_work_left(out, "active_learning", "Slurm job 1 ended in states ['FAILED']"))
             for shard in range(1, 4):

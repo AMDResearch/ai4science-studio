@@ -96,11 +96,12 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                                                               "queue_wait_h", "run_h", "resubmits")})
                 if status == "failed":
                     events.emit(output_dir, "job_failed", stage=sid, why=why[:300], signature=events.signature(why))
-            if status == "failed" and _pilots_timed_out_with_work_left(output_dir, sid, why):
+            if status in ("failed", "completed") and _pilots_timed_out_with_work_left(output_dir, sid, why):
                 if reservations:
                     approvals.Authority(output_dir).reconcile_job(sid, reservations[0],
                                                                   sacct_job=job_row.get("job_ids", []))
-                state.record(sid, state="planned", note=f"AL pilots reached their wall time with shards left; "
+                (Path(output_dir) / "active-learning-fanout" / "submitted-jobs.txt").unlink(missing_ok=True)
+                state.record(sid, state="planned", note=f"AL pilots ended with shards left; "
                                                         f"new pilots claim the rest: {why}")
                 report.append((sid, "planned", f"AL pilots timed out with shards left: {why}"))
                 continue
@@ -387,10 +388,11 @@ def _mark_jobs_ended(output_dir: Path, sid: str, status: str) -> None:
 
 def _pilots_timed_out_with_work_left(output_dir: Path, sid: str, why: str) -> bool:
     """AL pilots end at their wall time by design; unfinished shards go to the next pilots, not to a failure."""
-    if sid != "active_learning" or "TIMEOUT" not in why:
+    if sid != "active_learning":
         return False
     states = re.findall(r"'([A-Z_]+)'", why.split("ended in states", 1)[-1])
-    if not states or any(s not in ("TIMEOUT", "COMPLETED") for s in states):
+    clean_exit = why.startswith("Slurm jobs ") and why.endswith(" completed")
+    if not clean_exit and (not states or any(s not in ("TIMEOUT", "COMPLETED") for s in states)):
         return False
     fanout = Path(output_dir) / "active-learning-fanout"
     plan_path = fanout / "fanout-plan.json"
