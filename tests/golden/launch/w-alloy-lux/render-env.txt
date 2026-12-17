@@ -1,11 +1,11 @@
 if [ -z "${AI4S_SCF_PROFILE:-}" ]; then export AI4S_SCF_PROFILE=hard-metal-conservative; fi
-if [ -z "${FT_CONTROL_INIT:-}" ]; then export FT_CONTROL_INIT=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms-ctrl__ctrl/model; fi
-if [ -z "${FT_INIT:-}" ]; then export FT_INIT=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms__mh/model; fi
-if [ -z "${MATSIM_FT_DATA:-}" ]; then export MATSIM_FT_DATA=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-partial-20261208; fi
+if [ -z "${FT_CONTROL_INIT:-}" ]; then export FT_CONTROL_INIT=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-ctrl; fi
+if [ -z "${FT_INIT:-}" ]; then export FT_INIT=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-mh; fi
+if [ -z "${MATSIM_FT_DATA:-}" ]; then export MATSIM_FT_DATA=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-data-20261216; fi
 if [ -z "${MATSIM_LLM_MODEL:-}" ]; then export MATSIM_LLM_MODEL=claude-opus-5-5@amazon; fi
 if [ -z "${MATSIM_LLM_PROVIDER:-}" ]; then export MATSIM_LLM_PROVIDER=mag; fi
 if [ -z "${MATSIM_MAG_BASE_URL:-}" ]; then export MATSIM_MAG_BASE_URL=https://mag.genesis.americansciencecloud.org/v1; fi
-if [ -z "${MATSIM_PSEUDO_DIR:-}" ]; then export MATSIM_PSEUDO_DIR=/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/pslibrary-1.0.0-pbe-paw; fi
+if [ -z "${MATSIM_PSEUDO_DIR:-}" ]; then export MATSIM_PSEUDO_DIR=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/pslibrary-1.0.0-pbe-paw; fi
 if [ -z "${MATSIM_QE_CONFIG:-}" ]; then export MATSIM_QE_CONFIG=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/round-0/jobs/qe-gpu-463663.yaml; fi
 if [ -z "${MATSIM_ROUND0_LABELLED:-}" ]; then export MATSIM_ROUND0_LABELLED=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/snapshots/labelled-20261208.extxyz; fi
 if [ -z "${MATSIM_ROUND0_MANIFEST:-}" ]; then export MATSIM_ROUND0_MANIFEST=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/round-0/manifest.json; fi

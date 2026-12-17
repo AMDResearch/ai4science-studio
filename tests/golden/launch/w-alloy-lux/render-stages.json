@@ -109,7 +109,7 @@
         "id": "active_learning",
         "kind": "task",
         "ref": "matsim-agents:w-alloy-lux-active-learning",
-        "description": "Automatically fan out 20 temperature runs concurrently. Each temperature has 10 independent AL agents, each assigned 100 deterministic MD starting structures balanced across 54, 128, 250, 432 and 1,024 atoms. This is 20,000 starting structures, not pre-committed DFT labels; AL acquires up to 200 labels per tier run and the campaign ledger enforces the available budget.",
+        "description": "Automatically fan out temperature runs across the configured independent AL agents. Exploration is temporarily restricted to 54- and 128-atom structures; each agent receives six 54-atom and four 128-atom starting structures. DFT acquisition remains bounded by the configured per-tier label budgets and campaign ledger.",
         "required_for_next": [
             "branch_update"
         ],
@@ -125,8 +125,8 @@
         "compute": true,
         "needs_approval": false,
         "outside_envelope": false,
-        "node_hours": 16.5,
-        "slurm_jobs": 5,
+        "node_hours": 21,
+        "slurm_jobs": 2,
         "mode": "wrapper"
     },
     {
@@ -206,9 +206,9 @@
         ],
         "mlip_backend": "hydragnn",
         "compute": true,
-        "node_hours": 4,
+        "node_hours": 12,
         "walltime": "12:00:00",
-        "time_min": "04:00:00",
+        "time_min": "12:00:00",
         "script": "campaigns/w-alloy-lux/stages/mlip_qualification.sh",
         "mode": "login"
     },
@@ -540,7 +540,8 @@
         ],
         "mlip_backend": "hydragnn",
         "compute": true,
-        "node_hours": 4,
+        "node_hours": 12,
+        "walltime": "12:00:00",
         "needs_approval": false,
         "script": "campaigns/w-alloy-lux/stages/pooled_qualification.sh",
         "mode": "login"
