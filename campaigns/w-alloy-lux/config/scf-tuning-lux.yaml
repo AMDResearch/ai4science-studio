@@ -1,0 +1,25 @@
+# Search space of the SCF-tuning agent (tools/campaign_agents/scf_tuning.py). Objective: shortest wall time to a
+# converged SCF at the FIXED conv_thr 1.0e-9 (owner, 2026-12-08; never loosened). A trial that does not converge
+# disqualifies its setting. A setting must reproduce the baseline's total energy and forces on every frame.
+# Defaults are the current campaign values (hard-metal-conservative: beta 0.1, ndim 12; AL electron_maxstep 300).
+search:
+  mixing_beta:      {kind: log, low: 0.05, high: 0.4, default: 0.1}   # 0.2-0.3 diverged on 128-atom BCC (Lux GPU build)
+  mixing_ndim:      {kind: int, low: 8,    high: 16,  default: 12}
+fixed:
+  conv_thr: 1.0e-9
+# electron_maxstep is not searched: it is a stop limit, set from the measured iterations (worst case x margin).
+maxstep:
+  margin: 1.3
+  floor: 100
+  ceiling: 400
+  default: 300
+acceptance:
+  energy_tol_ry_per_atom: 1.0e-6      # converged total energy vs the baseline setting, per frame
+  force_tol_ry_per_bohr: 1.0e-4       # max |dF| vs the baseline setting, per frame
+  min_speedup: 0.10                   # median wall time at least 10 % below the baseline
+# Representative frames per group: fixed, include frames that were hard to converge. Paths are pw.in files prepared by
+# the engine (dft prepare or the AL labelling); each trial copies one and changes only mixing_beta, mixing_ndim and
+# electron_maxstep.
+groups:
+  t054: {frames: [], nodes: 1, npool: 8, walltime: "01:00:00"}
+  t128: {frames: [], nodes: 1, npool: 8, walltime: "02:00:00"}

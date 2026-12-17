@@ -1,0 +1,8 @@
+MODULE: load rocm/7.2.4
+MODULE: load amd-llvm/7.2.4
+MODULE: load openmpi/5.0.10
+MODULE: load ucx/1.22.0
+MODULE: load ucc/1.8.0
+MODULE: load qe/develop_omp5_76omp-lux-tuned
+NPOOL must be set explicitly for NODES=4: 16 nodes (the owner's rule) or 8 nodes, each with NPOOL=4, are the supported defaults; see runbook 5b
+[exit 2]

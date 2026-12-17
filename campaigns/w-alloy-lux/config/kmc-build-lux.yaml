@@ -1,0 +1,7 @@
+# Template for `matsim-agents kinetics build-network`, rendered by stages/kmc.sh. Records are the neb mlip outputs.
+# The attempt frequency is an ASSUMED generic value that the engine records as an assumption. Where harmonic frequencies exist
+# (engine #133), stages/kmc.sh appends `vibrations_file: $VIBRATIONS_FILE` and those events get Vineyard prefactors instead.
+network_id: w-alloy-lux-exploratory
+records: [@@NEB_DIR@@]
+attempt_frequency_hz: 1.0e13
+prefactor_note: assumed generic attempt frequency; not computed

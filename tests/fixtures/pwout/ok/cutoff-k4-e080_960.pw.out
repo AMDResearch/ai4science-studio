@@ -1,0 +1,65 @@
+[fixture: excerpt of a real pw.out, 12019 lines; source cutoff-k4/e080_960/k4/pw.out under walloy-run-2026-12-04]
+
+     Program PWSCF v.8.0dev starts on  4Dec2026 at 14:27:28 
+
+     This program is part of the open-source Quantum ESPRESSO suite
+     for quantum simulation of materials; please cite
+         "P. Giannozzi et al., J. Phys.:Condens. Matter 21 395502 (2009);
+         "P. Giannozzi et al., J. Phys.:Condens. Matter 29 465901 (2017);
+         "P. Giannozzi et al., J. Chem. Phys. 152 154105 (2020);
+          URL http://www.quantum-espresso.org", 
+     in publications or presentations arising from this work. More details at
+     http://www.quantum-espresso.org/quote
+
+     Parallel version (MPI & OpenMP), running on       8 processor cores
+     Number of MPI processes:                 8
+     Threads/MPI process:                     1
+
+     MPI processes distributed on     1 nodes
+     2738499 MiB available memory on the printing compute node when the environment starts
+
+     Reading input from pw.in
+
+     Current dimensions of program PWSCF are:
+     Max number of different atomic species (ntypx) = 10
+     Max number of k-points (npk) =  40000
+     Max angular momentum in pseudopotentials (lmaxx) =  4
+[... elided ...]
+
+!    total energy              =  -82705.52904707 Ry
+     total all-electron energy =  -3307237.628991 Ry
+--
+
+     convergence has been achieved in  42 iterations
+
+[... elided ...]
+     cegterg:last :     15.55s CPU     17.44s WALL (     286 calls)
+     h_psi        :    158.59s CPU    203.51s WALL (     820 calls)
+     s_psi        :     22.74s CPU     26.22s WALL (     820 calls)
+     g_psi        :      0.39s CPU      0.43s WALL (     600 calls)
+
+     Called by h_psi:
+     h_psi:calbec :     34.96s CPU     33.39s WALL (     820 calls)
+     vloc_psi     :     99.85s CPU    142.90s WALL (     820 calls)
+     add_vuspsi   :     23.15s CPU     26.54s WALL (     820 calls)
+
+     General routines
+     calbec       :   1345.08s CPU   1357.88s WALL (      65 calls)
+     fft          :     11.86s CPU     15.41s WALL (     583 calls)
+     ffts         :      1.81s CPU      1.93s WALL (      86 calls)
+     fftw         :     89.78s CPU    115.78s WALL (   72974 calls)
+     interpolate  :     13.30s CPU     14.68s WALL (      43 calls)
+
+     Parallel routines
+
+     PAW routines
+     PAW_pot      :     24.63s CPU     27.00s WALL (      43 calls)
+
+     PWSCF        :  44m44.33s CPU  48m48.42s WALL
+
+
+   This run was terminated on:  15:16:16   4Dec2026            
+
+=------------------------------------------------------------------------------=
+   JOB DONE.
+=------------------------------------------------------------------------------=

@@ -1,0 +1,41 @@
+{
+ "area_A2": 30.0,
+ "axis": [
+  0,
+  0,
+  1
+ ],
+ "best": {
+  "converged": true,
+  "energy_eV": -500.0,
+  "gamma_J_m2": 2.4,
+  "n_atoms": 40,
+  "overlap_A": 0.1,
+  "shift_A": [
+   0.0,
+   0.0
+  ]
+ },
+ "converged": true,
+ "limitations": [],
+ "misorientation_deg": 36.87,
+ "normal": [
+  3,
+  1,
+  0
+ ],
+ "problems": [],
+ "trials": [
+  {
+   "converged": true,
+   "energy_eV": -500.0,
+   "gamma_J_m2": 2.4,
+   "n_atoms": 40,
+   "overlap_A": 0.1,
+   "shift_A": [
+    0.0,
+    0.0
+   ]
+  }
+ ]
+}

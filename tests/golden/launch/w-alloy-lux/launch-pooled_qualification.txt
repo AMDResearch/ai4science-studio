@@ -1,0 +1,28 @@
+engine pin ok: 5302744e8c5a879a9d399c7df9e7425a76f31e4d
+campaign w-alloy-lux on site lux; engine pin 5302744e8c5a879a9d399c7df9e7425a76f31e4d
+allocation nodes: 8; dft enabled: True
+ACTIVE LLM binding: claude-opus-amazon (campaign llm.default) host=mag.genesis.americansciencecloud.org model=claude-opus-5-5@amazon cap=32768 verified=True
+binding claude-opus-amazon (default): model=claude-opus-5-5@amazon url=https://mag.genesis.americansciencecloud.org/v1 cap=32768 verified=True unresolved=[]
+binding muse-spark: model=muse-spark url=https://muse-spark.apps.ignite.olcf.ornl.gov/v1 cap=32768 verified=True unresolved=[]
+binding ml4: model=le-chonk url=https://ml4.apps.ignite.olcf.ornl.gov/v1 cap=4096 verified=True unresolved=[]
+binding claude-haiku-amazon: model=claude-haiku-5-5@amazon url=https://mag.genesis.americansciencecloud.org/v1 cap=32768 verified=True unresolved=[]
+env MATSIM_SIF=<HOME>/.cache/ai4s/images/pytorch_rocm7.14.1_ubuntu24.04_py3.12_pytorch_release_2.12.0.sif  [site-default]
+env MATSIM_LLM_PROVIDER=mag  [binding:claude-opus-amazon]
+env MATSIM_LLM_MODEL=claude-opus-5-5@amazon  [binding:claude-opus-amazon]
+env MATSIM_MAG_BASE_URL=https://mag.genesis.americansciencecloud.org/v1  [binding:claude-opus-amazon]
+env MATSIM_VLLM_MAX_TOKENS=32768  [binding:claude-opus-amazon]
+env MATSIM_PSEUDO_DIR=/lustre/orion/csc709/proj-shared/ashwinaji/ai4science/matsim-eval/pslibrary-1.0.0-pbe-paw  [campaign-default]
+env FT_INIT=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms__mh/model  [campaign-default]
+env FT_CONTROL_INIT=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms-ctrl__ctrl/model  [campaign-default]
+env MATSIM_FT_DATA=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-partial-20261208  [campaign-default]
+env MATSIM_QE_CONFIG=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/round-0/jobs/qe-gpu-463663.yaml  [campaign-default]
+env MATSIM_ROUND0_LABELLED=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/snapshots/labelled-20261208.extxyz  [campaign-default]
+env MATSIM_ROUND0_MANIFEST=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/round-0/manifest.json  [campaign-default]
+env AI4S_SCF_PROFILE=hard-metal-conservative  [campaign.engine.scf_profile]
+account: csc709 [env $ACCOUNT] (sbatch -A "$ACCOUNT"); allowed: ven136  csc709  lrn130
+llm key: unset (set AMSC_TOKEN or AMSC_TOKEN_FILE before a real run); length 0
+engine resources validation skipped: matsim-agents CLI not on PATH (run: matsim-agents resources validate <plan>)
+stage mode: login
+login-node command (dry run):
+  campaigns/w-alloy-lux/stages/pooled_qualification.sh
+[exit 0]

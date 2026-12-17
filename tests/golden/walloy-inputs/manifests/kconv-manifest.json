@@ -1,0 +1,29 @@
+{
+  "natoms": 128,
+  "composition": {
+    "W": 80,
+    "Ta": 16,
+    "Cr": 8,
+    "V": 12,
+    "Hf": 4,
+    "Mo": 8
+  },
+  "hubbard_u_eV": {},
+  "hubbard_manifold": {},
+  "hubbard_projector": "ortho-atomic",
+  "cases": {
+    "k4": {
+      "mesh": 4,
+      "equivalent_full_cell_mesh": 2
+    },
+    "k6": {
+      "mesh": 6,
+      "equivalent_full_cell_mesh": 3
+    },
+    "k8": {
+      "mesh": 8,
+      "equivalent_full_cell_mesh": 4
+    }
+  },
+  "scf_profile": "hard-metal-conservative"
+}

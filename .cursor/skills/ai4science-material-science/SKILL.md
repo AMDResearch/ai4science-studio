@@ -27,6 +27,10 @@ The `material_science/` domain covers **materials**, **chemistry**, and related 
 
 MPI/ADIOS training, DDStore, inference branch mismatch: [reference/hydragnn.md](reference/hydragnn.md). Shared ROCm patterns: [ai4science-studio/reference/rocm.md](../ai4science-studio/reference/rocm.md).
 
+## matsim-agents / E3-QE (Lux)
+
+E3-QE/MACE active learning on Lux: [../ai4science-matsim-agents/SKILL.md](../ai4science-matsim-agents/SKILL.md). Takeover docs: `material_science/models/matsim-agents/recipes/e3-qe-lux/TAKEOVER.md`.
+
 ## Safety and licensing
 
 - Chemistry and materials models may have **use-based** restrictions; mirror the model card's limitations in the local `README.md`.
