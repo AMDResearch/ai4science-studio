@@ -50,21 +50,22 @@ case "${MODE}" in
       [[ -n "${j}" ]] && [[ -n "$(squeue -h -j "${j%%;*}" -o %i 2>/dev/null | head -n1)" ]]
     }
     # Bounded wait-and-retry only for the submit-limit rejection. Any other sbatch error fails at once.
-    # When the retries are used up the stage stops (exit 75) and asks a person; nothing is skipped or relabelled.
+    # Default one attempt: the coordinator retries a submit-limit refusal next tick; sleeping here stalls the driver.
     submit_with_backoff() {
-      local tries="${AL_SUBMIT_RETRIES:-12}" wait_s="${AL_SUBMIT_WAIT_S:-300}" out rc i errf
+      local tries="${AL_SUBMIT_RETRIES:-1}" wait_s="${AL_SUBMIT_WAIT_S:-300}" out rc i errf
       errf="$(mktemp)"
       for ((i = 1; i <= tries; i++)); do
         rc=0; out="$(sbatch "$@" 2>"${errf}")" || rc=$?
         cat "${errf}" >&2
         if (( rc == 0 )); then rm -f "${errf}"; printf '%s\n' "${out}" | tail -n1; return 0; fi
         grep -qE 'AssocMaxSubmitJobLimit|QOSMaxSubmitJob|job submit limit' "${errf}" || { rm -f "${errf}"; return "${rc}"; }
+        (( i < tries )) || break
         echo "submit limit reached (attempt ${i}/${tries}); waiting ${wait_s} s for queued jobs to drain" >&2
         sleep "${wait_s}"
       done
       rm -f "${errf}"
-      echo "BLOCKED: Slurm job submit limit still reached after ${tries} attempts; stopping for a person to decide" >&2
-      return 75
+      echo "sbatch: error: AssocMaxSubmitJobLimit (still reached after ${tries} attempt(s)); the coordinator retries" >&2
+      return 1
     }
     # Max's 1 s rocm-smi wrapper is opt-in (AI4S_GPU_WRAPPER=1); Studio's Omnistat policy (tools/hpc/telemetry.sh) is the default.
     gpu_wrap=(); [[ "${AI4S_GPU_WRAPPER:-0}" != 1 ]] || gpu_wrap=("${STAGE_DIR}/gpu_telemetry_job.sh")
