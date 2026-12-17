@@ -19,6 +19,53 @@ from campaign_agents import approvals, coordinator, graph, hpo, launch, policy, 
 
 
 class GraphTest(unittest.TestCase):
+    def test_al_pilot_exit_uses_snapshot_not_worker_variables(self):
+        import shlex
+        import subprocess
+
+        original = (CAMP / "stages/active_learning_fanout.sh").read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            stage = root / "stages"
+            stage.mkdir()
+            (stage / "_common.sh").write_text(
+                'PROJECT_ROOT="$MATSIM_AGENTS_REPO"\n'
+                'STAGE_DIR="$AL_STAGE_DIR"\nALLOY_CONFIG=unused\n'
+                'require_engine_pin() { :; }\n'
+            )
+            engine = root / "engine"
+            runtime = engine / ".venv/bin/python"
+            runtime.parent.mkdir(parents=True)
+            runtime.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -S "$@"\n')
+            runtime.chmod(0o755)
+            helper = engine / "deployments/common/hydragnn-env.sh"
+            helper.parent.mkdir(parents=True)
+            helper.write_text("hydragnn_export_pythonpath() { :; }\n")
+            modules = root / "modules"
+            modules.mkdir()
+            for module in ("torch", "torch_scatter", "hydragnn"):
+                (modules / f"{module}.py").write_text("")
+            fanout = root / "fanout"
+            fanout.mkdir()
+            (fanout / "fanout-plan.json").write_text(json.dumps({"shards": [{}], "agents_per_temperature": 1}))
+            snapshot = fanout / "pilot.sh"
+            snapshot.write_text(original)
+            (stage / "active_learning_fanout.sh").write_text("exit 99\n")
+            for role in ("full", "explore", "dft"):
+                result = subprocess.run(
+                    ["bash", str(snapshot)],
+                    env={"PATH": os.environ["PATH"], "MATSIM_AGENTS_REPO": str(engine),
+                         "AL_STAGE_DIR": str(stage), "AL_FANOUT_DIR": str(fanout),
+                         "OUTPUT_DIR": str(root / "output"), "AL_FANOUT_MODE": "pilot",
+                         "AL_TIER": "54", "AL_PILOT_ROLE": role,
+                         "SLURM_JOB_END_TIME": "1", "PYTHONPATH": str(modules)},
+                    capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("insufficient allocation time", result.stderr)
+                self.assertNotIn("unbound variable", result.stderr)
+            self.assertIn('"${pilot_script}")', original)
+
     def test_al_script_rejects_import_failures_before_scheduler_or_claims(self):
         import shlex
         import subprocess

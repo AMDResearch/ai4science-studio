@@ -7,7 +7,7 @@ if [[ "${AL_FANOUT_MODE:-}" == pilot || "${AL_FANOUT_MODE:-}" == worker || "${AL
   [[ -x "${runtime_python}" ]] || { echo "BLOCKED: production Python unavailable: ${runtime_python}" >&2; exit 7; }
   export MATSIM_PY="${runtime_python}"
 fi
-source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+source "${AL_STAGE_DIR:-$(dirname "${BASH_SOURCE[0]}")}/_common.sh"
 require_engine_pin
 
 pilot_has_time() {
@@ -57,6 +57,15 @@ case "${MODE}" in
     : "${ACCOUNT:?set ACCOUNT in the site environment}"
     : "${BUDGET_RESERVED:?coordinator must reserve node-hours before execute}"
     [[ "${BUDGET_RESERVED}" == 1 ]] || { echo "BLOCKED: coordinator did not reserve the campaign node-hour budget" >&2; exit 5; }
+    export AL_STAGE_DIR="${STAGE_DIR}"
+    mkdir -p "${FANOUT}/pilot-scripts"
+    pilot_script="${FANOUT}/pilot-scripts/$(sha256sum "${BASH_SOURCE[0]}" | cut -d' ' -f1).sh"
+    if [[ ! -f "${pilot_script}" ]]; then
+      pilot_tmp="$(mktemp "${FANOUT}/pilot-scripts/.pilot-XXXXXX")"
+      cp "${BASH_SOURCE[0]}" "${pilot_tmp}"
+      chmod 755 "${pilot_tmp}"
+      mv "${pilot_tmp}" "${pilot_script}"
+    fi
     mkdir -p "${OUTPUT_DIR}/logs" "${FANOUT}/claims"
     # Pool sizes from campaign.yaml active_learning.pilots; their total must equal the reservation.
     pools="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --pilot-pools "${BUDGET_NODE_HOURS:-0}")" || exit 5
@@ -115,8 +124,8 @@ case "${MODE}" in
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
         -t "${minutes}:00" --time-min="${minutes}:00" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${key}" -o "${OUTPUT_DIR}/logs/al-t${key}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${key}-%A_%a.err" \
-        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_PILOT_ROLE=${role},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/active_learning-t${tier}" \
-        ${gpu_wrap[@]+"${gpu_wrap[@]}"} "${STAGE_DIR}/active_learning_fanout.sh")"
+        --export="ALL,AL_STAGE_DIR=${STAGE_DIR},AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_PILOT_ROLE=${role},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/active_learning-t${tier}" \
+        ${gpu_wrap[@]+"${gpu_wrap[@]}"} "${pilot_script}")"
       printf '%s %s %s\n' "${key}" "${job}" "${todo}" >> "${FANOUT}/submitted-jobs.txt"
       echo "submitted tier ${key}: job ${job} (${todo} pilots, now $(( done_p + todo ))/${pilots}, x ${nodes} nodes, ${minutes} min)"
     done <<< "${pools}"
@@ -227,6 +236,7 @@ PY
     (( $(date +%s) - idle_since < idle_max )) || { echo "dft pilot: no labelling work for ${idle_max} s; exiting" >&2; break; }
     (( stop )) || sleep "${AL_DFT_PILOT_POLL_SEC:-60}"
     done
+    exit 0
     ;;
   worker)
     : "${SLURM_ARRAY_TASK_ID:?worker mode requires SLURM_ARRAY_TASK_ID}"
