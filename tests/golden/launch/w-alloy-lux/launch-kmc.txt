@@ -1,5 +1,5 @@
-engine pin ok: f099f2d457aac15bb34dbf6a50609edcab2d408a
-campaign w-alloy-lux on site lux; engine pin f099f2d457aac15bb34dbf6a50609edcab2d408a
+engine pin ok: 8c4db8500b2274f692cbc01b57d776b1d67c169a
+campaign w-alloy-lux on site lux; engine pin 8c4db8500b2274f692cbc01b57d776b1d67c169a
 allocation nodes: 8; dft enabled: True
 ACTIVE LLM binding: claude-opus-amazon (campaign llm.default) host=mag.genesis.americansciencecloud.org model=claude-opus-5-5@amazon cap=32768 verified=True
 binding claude-opus-amazon (default): model=claude-opus-5-5@amazon url=https://mag.genesis.americansciencecloud.org/v1 cap=32768 verified=True unresolved=[]
