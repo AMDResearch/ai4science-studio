@@ -44,11 +44,20 @@ case "${MODE}" in
     # earlier array jobs were still queued. Each array task counts against the association's
     # MaxSubmitJobs limit, which is where AssocMaxSubmitJobLimit came from.
     touch "${FANOUT}/submitted-jobs.txt"
-    tier_live() {
-      local j
-      j="$(awk -v t="$1" '$1==t{j=$2} END{print j}' "${FANOUT}/submitted-jobs.txt")"
-      [[ -n "${j}" ]] && [[ -n "$(squeue -h -j "${j%%;*}" -o %i 2>/dev/null | head -n1)" ]]
+    # Pilots already submitted for a tier. Lines are 'tier job [count]'. An old two-field line was a full array.
+    submitted_pilots() {
+      awk -v t="$1" -v p="$2" '$1==t{s+=($3==""?p:$3)} END{print s+0}' "${FANOUT}/submitted-jobs.txt"
     }
+    # Free MaxSubmitJobs slots for this user/account. Every pending or running array task counts as one job.
+    # -1 means the limit is unknown; the sbatch refusal path below still applies.
+    submit_headroom() {
+      local lim used
+      lim="${AL_MAX_SUBMIT_JOBS:-$(sacctmgr -nP show assoc where user="${USER}" account="${ACCOUNT}" format=MaxSubmit </dev/null 2>/dev/null | awk -F'|' '$1~/^[0-9]+$/{print $1; exit}')}"
+      [[ -n "${lim}" ]] || { echo -1; return 0; }
+      used="$(squeue -h -r -u "${USER}" -A "${ACCOUNT}" -o %i </dev/null 2>/dev/null | wc -l)"
+      echo $(( lim - used ))
+    }
+    deferred=0
     # Bounded wait-and-retry only for the submit-limit rejection. Any other sbatch error fails at once.
     # Default one attempt: the coordinator retries a submit-limit refusal next tick; sleeping here stalls the driver.
     submit_with_backoff() {
@@ -71,19 +80,29 @@ case "${MODE}" in
     gpu_wrap=(); [[ "${AI4S_GPU_WRAPPER:-0}" != 1 ]] || gpu_wrap=("${STAGE_DIR}/gpu_telemetry_job.sh")
     ai4s_job_wrap active_learning; gpu_wrap=(${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} ${gpu_wrap[@]+"${gpu_wrap[@]}"})
     while read -r tier pilots nodes minutes; do
-      if tier_live "${tier}"; then echo "tier ${tier}: earlier job still queued/running; not resubmitting"; continue; fi
+      done_p="$(submitted_pilots "${tier}" "${pilots}")"
+      todo=$(( pilots - done_p ))
+      if (( todo <= 0 )); then echo "tier ${tier}: all ${pilots} pilots already submitted; not resubmitting"; continue; fi
+      room="$(submit_headroom)"
+      if (( room >= 0 && room < todo )); then todo=$(( room > 0 ? room : 0 )); fi
+      deferred=$(( deferred + pilots - done_p - todo ))
+      if (( todo <= 0 )); then echo "tier ${tier}: no MaxSubmitJobs headroom; ${done_p}/${pilots} pilots submitted, rest deferred" >&2; continue; fi
       [[ "${BUDGET_RESERVED:-0}" == 1 ]] || PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" \
         "${MATSIM_PY}" -m campaign_agents reserve "${CAMPAIGN}" --output-dir "${OUTPUT_DIR}" --scope active_learning \
         --job "al-t${tier}-$(date -u +%Y%m%dT%H%M%S)" --node-hours "$(awk -v p=$pilots -v n=$nodes -v m=$minutes 'BEGIN{printf "%.4f", p*n*m/60}')" || exit 5
-      job="$(submit_with_backoff --parsable --array="0-$(( pilots - 1 ))" -A "${ACCOUNT}" \
+      job="$(submit_with_backoff --parsable --array="${done_p}-$(( done_p + todo - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
         -t "${minutes}:00" --time-min="${minutes}:00" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
         --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/active_learning-t${tier}" \
         ${gpu_wrap[@]+"${gpu_wrap[@]}"} "${STAGE_DIR}/active_learning_fanout.sh")"
-      printf '%s %s\n' "${tier}" "${job}" >> "${FANOUT}/submitted-jobs.txt"
-      echo "submitted tier ${tier}: job ${job} (${pilots} pilots x ${nodes} nodes, ${minutes} min)"
+      printf '%s %s %s\n' "${tier}" "${job}" "${todo}" >> "${FANOUT}/submitted-jobs.txt"
+      echo "submitted tier ${tier}: job ${job} (${todo} pilots, now $(( done_p + todo ))/${pilots}, x ${nodes} nodes, ${minutes} min)"
     done <<< "${pools}"
+    if (( deferred > 0 )); then
+      echo "sbatch: error: AssocMaxSubmitJobLimit (still reached after headroom check; ${deferred} pilot(s) deferred, submitted pilots recorded in ${FANOUT}/submitted-jobs.txt); the coordinator retries" >&2
+      exit 1
+    fi
     ;;
   collect)
     # After the pilots: merge every shard's labelled frames into one round for the fine-tune stages.
