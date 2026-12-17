@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from . import al_agent, coordinator, graph, hpo, scf_tuning, state, uq_calibration
@@ -26,7 +27,7 @@ def _table(rows) -> None:
         print(f"{sid:<{width}}  {stage_state:<22}  {note}")
 
 
-def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path):
+def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path, evidence_path=None):
     """Ensemble disagreement and primary-model force MAE on labelled frames (engine scorer, as AL acquisition)."""
     import numpy as np
     import yaml
@@ -47,7 +48,27 @@ def _uq_scores_errors(campaign: graph.Campaign, models: list[Path], labels: Path
     frames = read(labels, index=":")
     cands = [Candidate(candidate_id=str(i), atoms=a, seed_path="", md_step=0) for i, a in enumerate(frames)]
     scores = score_ensemble(cands, calcs)
-    errors = [float(np.mean(np.abs(_forces_from(calcs[0], a) - a.arrays.get("forces", a.get_forces())))) for a in frames]
+    errors = []
+    records = []
+    for atoms, candidate, score in zip(frames, cands, scores):
+        reference = atoms.arrays.get("forces")
+        if reference is None:
+            reference = atoms.get_forces()
+        error = float(np.mean(np.abs(_forces_from(calcs[0], atoms) - reference)))
+        errors.append(error)
+        records.append({
+            "frame_id": atoms.info.get("frame_id", candidate.candidate_id),
+            "symbols": atoms.get_chemical_symbols(),
+            "positions_A": atoms.positions.tolist(), "cell_A": atoms.cell.array.tolist(),
+            "score_eV_per_A": float(score), "primary_force_mae_eV_per_A": error,
+            "ensemble": candidate.provenance["ensemble_force_statistics"],
+        })
+    if evidence_path is not None:
+        digest, members = uq_calibration.ensemble_hash(models, os.environ.get("AL_CHECKPOINT", "ft_model.pk"))
+        path = Path(evidence_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"ensemble_hash": digest, "members": members,
+                                    "labels": str(labels), "structures": records}, indent=2) + "\n")
     return list(map(float, scores)), errors
 
 
@@ -211,7 +232,9 @@ def main(argv=None) -> int:
             ap.error("uq needs --models (primary first, at least 2)")
         models = [Path(m) for m in a.models]
         store = uq_calibration.Store(out)
-        digest, members = uq_calibration.ensemble_hash(models, os.environ.get("AL_CHECKPOINT", "ft_model.pk"))
+        digest, members = uq_calibration.ensemble_hash(
+            models, os.environ.get("AL_CHECKPOINT", "ft_model.pk"), verify_training=True
+        )
         target = uq_calibration.target_from(cdir / "config" / "al.yaml")
         if action == "gate":
             rc, msg = store.gate(digest, out, agent=al_agent.ALAgent(cdir, out))
@@ -219,7 +242,8 @@ def main(argv=None) -> int:
             return rc
         if not a.labels:
             ap.error(f"uq {action} needs --labels (held-out labelled extxyz)")
-        scores, errors = _uq_scores_errors(campaign, models, Path(a.labels))
+        evidence = store.root / f"{digest}-{action}-{time.time_ns()}.json"
+        scores, errors = _uq_scores_errors(campaign, models, Path(a.labels), evidence)
         if action == "calibrate":
             rec = store.save(digest, members, target, uq_calibration.calibrate(scores, errors, target=target,
                                                                                 partition="validation"))

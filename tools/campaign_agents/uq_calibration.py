@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 
@@ -38,17 +39,68 @@ def target_from(al_yaml: Path) -> float:
     return float(v["AL_TARGET_FORCE_ERR"])
 
 
-def ensemble_hash(model_dirs: list[Path], checkpoint: str) -> tuple[str, list[dict]]:
+def ensemble_hash(model_dirs: list[Path], checkpoint: str, *, verify_training: bool = False) -> tuple[str, list[dict]]:
     members = []
+    if len(model_dirs) < 2:
+        raise ValueError("ensemble needs at least two members")
+    generations = set()
+    seeds = set()
+    first_epoch = []
+    initializers = set()
     for d in model_dirs:
         ck = Path(d) / checkpoint
         members.append({"logdir": str(Path(d).resolve()), "checkpoint_sha256": hashlib.sha256(ck.read_bytes()).hexdigest()})
+        if verify_training:
+            root = Path(d).parent.parent
+            bootstrap = json.loads((root / "data/bootstrap.json").read_text())
+            source = Path(bootstrap["source"])
+            for name, field in (("train.extxyz", "source_sha256"), ("validation.extxyz", "validation_sha256")):
+                if hashlib.sha256((source / name).read_bytes()).hexdigest() != bootstrap[field]:
+                    raise ValueError("stale ensemble bootstrap source; rebuild the committee")
+            generations.add((bootstrap["source_sha256"], bootstrap["validation_sha256"]))
+            history = json.loads((Path(d) / "training-history.json").read_text())
+            if history["status"] != "completed":
+                raise ValueError(f"unfinished committee member: {d}")
+            health = history["training_health"]
+            initial = health["initial_validation_loss"]
+            best = health["best_validation_loss"]
+            if initial is None or best is None or not all(math.isfinite(value) for value in (initial, best)):
+                raise ValueError(f"missing or nonfinite training-health evidence: {d}")
+            if best >= initial:
+                raise ValueError(f"committee member did not improve over its initializer: {d}")
+            first_epoch.append(history["best_epoch"] == 1)
+            key = history["checkpoint_key"]
+            initializers.add(json.dumps(key.get("gfm_files_sha256"), sort_keys=True))
+            if "gfm" in key:
+                for name, expected in (key.get("gfm_files_sha256") or {}).items():
+                    if hashlib.sha256((Path(key["gfm"]) / name).read_bytes()).hexdigest() != expected:
+                        raise ValueError(f"changed committee initializer: {d}")
+            seed = key["seed"]
+            if seed in seeds:
+                raise ValueError("committee training seeds must be distinct")
+            seeds.add(seed)
+            member_name = Path(d).name.removeprefix("model-m")
+            dataset = root / "data" / f"member-{member_name}" / "train.extxyz"
+            dataset_hash = hashlib.sha256(dataset.read_bytes()).hexdigest()
+            if dataset_hash != key["dataset_sha256"] or key["validation_sha256"] != bootstrap["validation_sha256"]:
+                raise ValueError(f"stale training inputs for committee member: {d}")
+            members[-1].update(training_health=health, seed=seed, dataset_sha256=dataset_hash)
+    if len({member["checkpoint_sha256"] for member in members}) != len(members):
+        raise ValueError("ensemble contains duplicate checkpoint contents")
+    if verify_training and (len(generations) != 1 or len(initializers) != 1 or all(first_epoch)):
+        raise ValueError("mixed ensemble generations or every member selected epoch 1; retrain and qualify")
     digest = hashlib.sha256(json.dumps([m["checkpoint_sha256"] for m in members]).encode()).hexdigest()[:16]
     return digest, members
 
 
 def missed(scores, errors, *, target: float, max_missed: float = MAX_MISSED) -> dict:
     """Of the labels whose real error exceeds the target, the fraction the fixed threshold would have skipped."""
+    if len(scores) != len(errors) or len(scores) == 0:
+        raise ValueError("scores and errors must be nonempty and equally sized")
+    if not math.isfinite(target) or target <= 0 or any(
+        not math.isfinite(value) or value < 0 for value in [*scores, *errors]
+    ):
+        raise ValueError("calibration requires finite nonnegative scores/errors and a positive target")
     bad = [s for s, e in zip(scores, errors) if e > target]
     n_missed = sum(1 for s in bad if s < FIXED_MIN_UNC)
     frac = n_missed / len(bad) if bad else 0.0
@@ -59,8 +111,9 @@ def missed(scores, errors, *, target: float, max_missed: float = MAX_MISSED) -> 
 def calibrate(scores, errors, *, target: float, partition: str) -> dict:
     from matsim_agents.workflows.active_learning.uncertainty import calibrate_uncertainty  # engine at the pin
 
+    check = missed(scores, errors, target=target)
     report = calibrate_uncertainty(scores, errors, error_threshold=target, partition=partition)
-    report["fixed_threshold_check"] = missed(scores, errors, target=target)
+    report["fixed_threshold_check"] = check
     return report
 
 

@@ -39,7 +39,12 @@ def main(data: str, n: str, out: str) -> int:
     for atoms in frames:
         groups[group_key(atoms.info["frame_id"])].append(atoms)
     keys = sorted(groups)
-    report = {"source": str(data_dir), "n_frames": len(frames), "n_groups": len(keys), "members": []}
+    report = {
+        "source": str(data_dir),
+        "source_sha256": hashlib.sha256((data_dir / "train.extxyz").read_bytes()).hexdigest(),
+        "validation_sha256": hashlib.sha256((data_dir / "validation.extxyz").read_bytes()).hexdigest(),
+        "n_frames": len(frames), "n_groups": len(keys), "members": [],
+    }
     for m in range(n_members):
         mdir = out_dir / f"member-{m}"
         mdir.mkdir(parents=True)

@@ -1,5 +1,39 @@
 # Cycle scientific output retention
 
+## Ensemble Qualification And Refresh
+
+Every campaign cycle launches its committee against that cycle's cumulative
+training view and current promoted initializer (or the declared starting model).
+An existing bootstrap directory is reusable only while its source training and
+validation hashes and member count still match. Changed inputs require a fresh
+round output directory; finished checkpoints are not silently retrained in place.
+
+Production `uq calibrate`, `uq check` and `uq gate` verify distinct checkpoint
+contents, distinct seeds, matching bootstrap/trained-data hashes, a common source
+generation and initializer, and completed training histories. Each member must
+improve its validation objective over its initializer. A committee whose every
+member selects epoch 1 is blocked for training review, not forced to select worse
+later epochs. Legacy models without this evidence must be retrained with the new
+engine before qualification. This does not prove scientific accuracy: held-out
+DFT calibration remains required, including representative defects and cell sizes.
+
+Calibration retains timestamped per-structure evidence alongside its summary:
+committee checkpoint hashes, geometry, ensemble force means, component standard
+deviations, per-atom RMS spread, maximum and 95th-percentile local spread, and
+primary-model DFT force errors. Nonfinite or negative scores/errors are rejected.
+The deployed physics model remains member 0; reporting the ensemble mean does not
+silently change the deployed potential.
+
+The acquisition gate still uses global RMS component spread with population
+standard deviation (`ddof=0`) and the fixed `0.02 eV/angstrom` threshold. Local
+spread statistics expose size dilution but do not introduce an uncalibrated local
+threshold. `below_threshold_policy: skip` means no DFT acquisition when all scores
+are below threshold. Generic engine users may explicitly select `top_n` for the
+previous fallback, within their existing selection/DFT budget; the campaign does
+not enable it. Failed calibration is not evidence that low spread is trustworthy.
+These changes require the updated engine and Studio together; the old engine pin
+must be updated before production use.
+
 ## Diagnostic evidence, registries and late results
 
 Cycle exports also retain persisted evaluation/training `.log` files, scheduler

@@ -88,6 +88,7 @@ acquisition:
   n_select: ${AL_N_SELECT}
   diversity_filter: true
   min_uncertainty_eV_per_A: ${AL_MIN_UNC}
+  below_threshold_policy: skip
 
 # Same physics settings as round 0 (protocol section 2): PBE PAW pslibrary 1.0.0, 180/2160 Ry,
 # MV 0.01 Ry, conv_thr 1e-9. kpts is per tier and not part of qe_settings_sha256.

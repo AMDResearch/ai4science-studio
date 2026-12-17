@@ -36,6 +36,15 @@ ENVS="${DEST}/variant-env"
 mkdir -p "${DEST}" "${OUTPUT_DIR}/logs"
 if [[ "${BUILD:-0}" == 1 ]]; then
   if step_done "${SETS}"; then
+    "${MATSIM_PY}" -I -c '
+import hashlib,json,pathlib,sys
+data,sets,n=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2]),int(sys.argv[3])
+record=json.loads((sets/"bootstrap.json").read_text())
+for name,key in (("train.extxyz","source_sha256"),("validation.extxyz","validation_sha256")):
+    if hashlib.sha256((data/name).read_bytes()).hexdigest()!=record.get(key):
+        sys.exit("BLOCKED: stale ensemble data; use a fresh round output directory")
+if len(record["members"])!=n: sys.exit("BLOCKED: ensemble size changed; use a fresh round output directory")
+' "${DATA}" "${SETS}" "${N}"
     echo "bootstrap sets ${SETS} already built (.complete); reused"
   else
     step_restart "${SETS}"

@@ -77,7 +77,7 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
     if execute and sid == "finetune_ensemble":
         env["BUDGET_RESERVED"] = "1"
         env["BUDGET_NODE_HOURS"] = "8"
-    if sid in TRAINING_STAGES | {"hpo", "mlip_qualification", "pooled_qualification"}:
+    if sid in TRAINING_STAGES | {"finetune_ensemble", "hpo", "mlip_qualification", "pooled_qualification"}:
         from . import events, pool
         root = events.campaign_root(Path(output_dir))
         cycle = int(events._where(Path(output_dir)).get("cycle", 1))
@@ -102,6 +102,11 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
                 env["BUDGET_RESERVED"] = "1"
                 env["BUDGET_NODE_HOURS"] = "4"
         own = Path(output_dir) / "branch-update/finetune/handoff.env"
+        if sid == "finetune_ensemble":
+            env["FT_DATA"] = str(Path(output_dir) / "finetune/data")
+            env["FT_INIT"] = init or campaign_start_model(campaign_yaml.parent)
+            if own.is_file():
+                env["FT_DATA"] = str(Path(output_dir) / "branch-update/finetune/data")
         if sid in {"hpo", "mlip_qualification"} and own.is_file():
             env.update(_load_handoff(own, env))
             env["FT_DATA"] = str(Path(output_dir) / "branch-update/finetune/data")

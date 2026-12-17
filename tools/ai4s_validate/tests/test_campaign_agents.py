@@ -866,6 +866,84 @@ class HPOAssessTest(unittest.TestCase):
 
 
 class UQCalibrationTest(unittest.TestCase):
+    def test_calibration_retains_structure_statistics(self):
+        import numpy as np
+        from ase import Atoms
+        from ase.calculators.singlepoint import SinglePointCalculator
+        from ase.io import write
+        from campaign_agents.__main__ import _uq_scores_errors
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            atoms = Atoms("H", positions=[[0, 0, 0]])
+            atoms.calc = SinglePointCalculator(atoms, forces=np.zeros((1, 3)))
+            labels = root / "labels.extxyz"
+            write(labels, atoms)
+            calculators = [SinglePointCalculator(atoms, forces=np.full((1, 3), value))
+                           for value in (-0.1, 0.1)]
+            evidence = root / "evidence.json"
+            with patch("matsim_agents.backends.mlip.calculator.build_ensemble", return_value=calculators), \
+                 patch.object(uq_calibration, "ensemble_hash", return_value=("committee", [])), \
+                 patch.dict(os.environ, {"HYDRAGNN_DIR": str(root)}):
+                scores, errors = _uq_scores_errors(
+                    graph.load(CAMP / "campaign.yaml"), [root, root], labels, evidence
+                )
+            record = json.loads(evidence.read_text())["structures"][0]
+            self.assertAlmostEqual(scores[0], 0.1)
+            self.assertAlmostEqual(errors[0], 0.1)
+            self.assertTrue(np.allclose(record["ensemble"]["mean_forces"], 0))
+            self.assertTrue(np.allclose(record["ensemble"]["component_std"], 0.1))
+
+    def test_invalid_calibration_is_rejected(self):
+        for scores, errors in (([], []), ([0.1], []), ([float("nan")], [0.1]), ([-0.1], [0.1])):
+            with self.assertRaises(ValueError):
+                uq_calibration.missed(scores, errors, target=0.02)
+
+    def test_committee_integrity_and_training_health(self):
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            source.mkdir()
+            for name in ("train.extxyz", "validation.extxyz"):
+                (source / name).write_text(name)
+            digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+            ensemble = root / "finetune-ensemble"
+            (ensemble / "data").mkdir(parents=True)
+            bootstrap = {"source": str(source), "source_sha256": digest(source / "train.extxyz"),
+                         "validation_sha256": digest(source / "validation.extxyz")}
+            (ensemble / "data/bootstrap.json").write_text(json.dumps(bootstrap))
+            models = []
+            for member in range(2):
+                data = ensemble / "data" / f"member-{member}"
+                data.mkdir()
+                (data / "train.extxyz").write_text(f"bootstrap-{member}")
+                model = ensemble / "models" / f"model-m{member}"
+                model.mkdir(parents=True)
+                (model / "ft_model.pk").write_text(f"weights-{member}")
+                history = {"status": "completed", "best_epoch": 2,
+                           "training_health": {"initial_validation_loss": 1.0, "best_validation_loss": 0.5},
+                           "checkpoint_key": {"seed": member, "dataset_sha256": digest(data / "train.extxyz"),
+                                              "validation_sha256": bootstrap["validation_sha256"],
+                                              "gfm_files_sha256": {"ft_model.pk": "initializer"}}}
+                (model / "training-history.json").write_text(json.dumps(history))
+                models.append(model)
+            self.assertEqual(len(uq_calibration.ensemble_hash(models, "ft_model.pk", verify_training=True)[1]), 2)
+            for model in models:
+                path = model / "training-history.json"
+                history = json.loads(path.read_text())
+                history["best_epoch"] = 1
+                path.write_text(json.dumps(history))
+            with self.assertRaisesRegex(ValueError, "epoch 1"):
+                uq_calibration.ensemble_hash(models, "ft_model.pk", verify_training=True)
+            (models[1] / "ft_model.pk").write_bytes((models[0] / "ft_model.pk").read_bytes())
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                uq_calibration.ensemble_hash(models, "ft_model.pk")
+            (source / "train.extxyz").write_text("new round")
+            with self.assertRaisesRegex(ValueError, "stale"):
+                uq_calibration.ensemble_hash(models, "ft_model.pk", verify_training=True)
+
     def test_threshold_and_target_are_fixed_in_al_yaml(self):
         v = uq_calibration.al_vars(CAMP / "config" / "al.yaml")
         self.assertEqual((v["AL_MIN_UNC"], v["AL_TARGET_FORCE_ERR"]), ("0.02", "0.02"))
@@ -921,7 +999,7 @@ class UQCalibrationTest(unittest.TestCase):
             self.skipTest("matsim_agents not importable")
         rng = np.random.default_rng(0)
         err = rng.uniform(0.0, 0.06, 200)
-        rep = uq_calibration.calibrate(err * 1.2 + rng.normal(0, 0.001, 200), err, target=0.02, partition="validation")
+        rep = uq_calibration.calibrate(np.maximum(0, err * 1.2 + rng.normal(0, 0.001, 200)), err, target=0.02, partition="validation")
         self.assertGreater(rep["spearman_score_vs_error"], 0.9)
         self.assertFalse(rep["fixed_threshold_check"]["fails"])
         rep = uq_calibration.calibrate(err * 0.3, err, target=0.02, partition="validation")
