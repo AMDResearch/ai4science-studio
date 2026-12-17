@@ -40,15 +40,41 @@ case "${MODE}" in
     mkdir -p "${OUTPUT_DIR}/logs" "${FANOUT}/claims"
     # Pool sizes from campaign.yaml active_learning.pilots; their total must equal the reservation.
     pools="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --pilot-pools "${BUDGET_NODE_HOURS:-0}")" || exit 5
-    : > "${FANOUT}/submitted-jobs.txt"
+    # Keep the record across coordinator retries. Truncating it made every retry resubmit tiers whose
+    # earlier array jobs were still queued. Each array task counts against the association's
+    # MaxSubmitJobs limit, which is where AssocMaxSubmitJobLimit came from.
+    touch "${FANOUT}/submitted-jobs.txt"
+    tier_live() {
+      local j
+      j="$(awk -v t="$1" '$1==t{j=$2} END{print j}' "${FANOUT}/submitted-jobs.txt")"
+      [[ -n "${j}" ]] && [[ -n "$(squeue -h -j "${j%%;*}" -o %i 2>/dev/null | head -n1)" ]]
+    }
+    # Bounded wait-and-retry only for the submit-limit rejection. Any other sbatch error fails at once.
+    # When the retries are used up the stage stops (exit 75) and asks a person; nothing is skipped or relabelled.
+    submit_with_backoff() {
+      local tries="${AL_SUBMIT_RETRIES:-12}" wait_s="${AL_SUBMIT_WAIT_S:-300}" out rc i errf
+      errf="$(mktemp)"
+      for ((i = 1; i <= tries; i++)); do
+        rc=0; out="$(sbatch "$@" 2>"${errf}")" || rc=$?
+        cat "${errf}" >&2
+        if (( rc == 0 )); then rm -f "${errf}"; printf '%s\n' "${out}" | tail -n1; return 0; fi
+        grep -qE 'AssocMaxSubmitJobLimit|QOSMaxSubmitJob|job submit limit' "${errf}" || { rm -f "${errf}"; return "${rc}"; }
+        echo "submit limit reached (attempt ${i}/${tries}); waiting ${wait_s} s for queued jobs to drain" >&2
+        sleep "${wait_s}"
+      done
+      rm -f "${errf}"
+      echo "BLOCKED: Slurm job submit limit still reached after ${tries} attempts; stopping for a person to decide" >&2
+      return 75
+    }
     # Max's 1 s rocm-smi wrapper is opt-in (AI4S_GPU_WRAPPER=1); Studio's Omnistat policy (tools/hpc/telemetry.sh) is the default.
     gpu_wrap=(); [[ "${AI4S_GPU_WRAPPER:-0}" != 1 ]] || gpu_wrap=("${STAGE_DIR}/gpu_telemetry_job.sh")
     ai4s_job_wrap active_learning; gpu_wrap=(${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} ${gpu_wrap[@]+"${gpu_wrap[@]}"})
     while read -r tier pilots nodes minutes; do
+      if tier_live "${tier}"; then echo "tier ${tier}: earlier job still queued/running; not resubmitting"; continue; fi
       [[ "${BUDGET_RESERVED:-0}" == 1 ]] || PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" \
         "${MATSIM_PY}" -m campaign_agents reserve "${CAMPAIGN}" --output-dir "${OUTPUT_DIR}" --scope active_learning \
         --job "al-t${tier}-$(date -u +%Y%m%dT%H%M%S)" --node-hours "$(awk -v p=$pilots -v n=$nodes -v m=$minutes 'BEGIN{printf "%.4f", p*n*m/60}')" || exit 5
-      job="$(sbatch --parsable --array="0-$(( pilots - 1 ))" -A "${ACCOUNT}" \
+      job="$(submit_with_backoff --parsable --array="0-$(( pilots - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
         -t "${minutes}:00" --time-min="${minutes}:00" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
