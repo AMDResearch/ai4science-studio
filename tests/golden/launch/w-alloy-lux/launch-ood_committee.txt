@@ -1,3 +1,3 @@
-engine pin ok: eca452c2e59dee524bc8f6d495f5f23653564668
+engine pin ok: 279894f0eef231f1bad5182b7a66ce11e959955e
 stage ood_committee is declared BLOCKED: 2026-12-07 (pin d48ea6a5, valstages dry run): no inputs to run on: COMMITTEE_MEMBERS (two or more model variants; none exist before the fine-tune), COMMITTEE_FRAMES (a cascade, SRO or NEB trajectory; none exists) and both tolerances have no default and are campaign decisions (the script exits 1 without them). Remove this field when they are supplied
 [exit 5]
