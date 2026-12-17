@@ -19,6 +19,32 @@ from campaign_agents import approvals, coordinator, graph, hpo, launch, policy, 
 
 
 class GraphTest(unittest.TestCase):
+    def test_al_runtime_preflight_blocks_broken_dependencies(self):
+        import subprocess
+
+        script = (CAMP / "stages/active_learning_fanout.sh").read_text()
+        function = "al_runtime_preflight() (" + script.split("al_runtime_preflight() (", 1)[1].split("\n)", 1)[0] + "\n)"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            helper = root / "deployments/common/hydragnn-env.sh"
+            helper.parent.mkdir(parents=True)
+            helper.write_text("hydragnn_export_pythonpath() { :; }\n")
+            python = root / "python"
+            for status in (0, 1):
+                python.write_text(f"#!/bin/sh\nexit {status}\n")
+                python.chmod(0o755)
+                result = subprocess.run(
+                    ["bash", "-eu", "-c", function + "\nal_runtime_preflight"],
+                    env={**os.environ, "PROJECT_ROOT": str(root), "MATSIM_PY": str(python)},
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, status)
+        submit = script.split("  submit)\n", 1)[1]
+        self.assertLess(submit.index("al_runtime_preflight ||"), submit.index("sbatch"))
+        pilot = script.split("  pilot)\n", 1)[1]
+        self.assertLess(pilot.index("al_runtime_preflight ||"), pilot.index('mkdir "${claim}"'))
+        self.assertIn("import sys, torch, torch_scatter, hydragnn", function)
+
     def test_al_workers_replace_inherited_test_python(self):
         import subprocess
 

@@ -15,6 +15,14 @@ pilot_has_time() {
   [[ ! "${deadline}" =~ ^[0-9]+$ ]] || (( deadline - now >= minimum ))
 }
 
+al_runtime_preflight() (
+  set -euo pipefail
+  source "${PROJECT_ROOT}/deployments/common/hydragnn-env.sh"
+  hydragnn_export_pythonpath
+  export LD_LIBRARY_PATH="/sw/lux/gcc/14.4.0/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+  "${MATSIM_PY}" -c 'import sys, torch, torch_scatter, hydragnn; print("AL runtime verified:", sys.executable, torch_scatter.__file__, hydragnn.__file__)'
+)
+
 FANOUT="${OUTPUT_DIR}/active-learning-fanout"
 PLANNER="${STAGE_DIR}/active_learning_fanout.py"
 CAMPAIGN="${STAGE_DIR}/../campaign.yaml"
@@ -39,6 +47,7 @@ case "${MODE}" in
     exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
     ;;
   submit)
+    al_runtime_preflight || { echo "BLOCKED: AL dependency preflight failed; no pilots submitted" >&2; exit 7; }
     [[ -f "${FANOUT}/fanout-plan.json" ]] || "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --generate
     # Shard agents run beside the pilots, not before them: a shard without cap.json uses the planned pyramid.
     mkdir -p "${OUTPUT_DIR}/logs"
@@ -122,6 +131,7 @@ case "${MODE}" in
     ;;
   pilot)
     : "${AL_TIER:?pilot mode requires AL_TIER}"
+    al_runtime_preflight || { echo "BLOCKED: AL dependency preflight failed; no shards claimed" >&2; exit 7; }
     read -r shards agents < <("${MATSIM_PY}" -c 'import json,sys; p=json.load(open(sys.argv[1])); print(len(p["shards"]), p["agents_per_temperature"])' "${AL_FANOUT_DIR}/fanout-plan.json")
     stale_s="${AL_CLAIM_STALE_S:-1800}" retries="${AL_SHARD_RETRIES:-1}"
     # A pilot whose first shards all fail stops and fails its job, so the failure reaches Slurm and the supervisor.
