@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Plan or generate the full 20-temperature x 10-agent active-learning fanout.
 set -euo pipefail
-if [[ "${AL_FANOUT_MODE:-}" == pilot || "${AL_FANOUT_MODE:-}" == worker ]]; then
+if [[ "${AL_FANOUT_MODE:-}" == pilot || "${AL_FANOUT_MODE:-}" == worker || "${AL_FANOUT_MODE:-}" == submit || "${1:-}" == --worker || ( -z "${AL_FANOUT_MODE:-}" && "${AL_RUN:-0}" == 1 ) ]]; then
   runtime_python="${MATSIM_AGENTS_REPO:?}/.venv/bin/python"
   [[ -x "${runtime_python}" ]] || runtime_python="$(dirname "${MATSIM_AGENTS_REPO}")/matsim-agents/.venv/bin/python"
   [[ -x "${runtime_python}" ]] || { echo "BLOCKED: production Python unavailable: ${runtime_python}" >&2; exit 7; }

@@ -32,14 +32,31 @@ class GraphTest(unittest.TestCase):
             runtime.parent.mkdir(parents=True)
             runtime.write_text("#!/bin/sh\nexit 0\n")
             runtime.chmod(0o755)
-            for mode in ("pilot", "worker"):
+            for mode, arguments, execute in (("pilot", [], "0"), ("worker", [], "0"),
+                                              ("submit", [], "0"), ("", ["--worker"], "0"),
+                                              ("", [], "1")):
                 result = subprocess.run(
-                    ["bash", "-eu", "-c", selection + '\nprintf "%s" "$MATSIM_PY"'],
+                    ["bash", "-eu", "-c", selection + '\nprintf "%s" "$MATSIM_PY"', "test", *arguments],
                     env={**os.environ, "AL_FANOUT_MODE": mode,
+                         "AL_RUN": execute,
                          "MATSIM_AGENTS_REPO": str(engine), "MATSIM_PY": "/wrong/test-python"},
                     capture_output=True, text=True, check=True,
                 )
                 self.assertEqual(result.stdout, str(runtime))
+            pinned_runtime = engine / ".venv/bin/python"
+            pinned_runtime.parent.mkdir(parents=True)
+            pinned_runtime.write_text("#!/bin/sh\nexit 0\n")
+            pinned_runtime.chmod(0o755)
+            environment = {**os.environ, "AL_FANOUT_MODE": "worker",
+                           "MATSIM_AGENTS_REPO": str(engine), "MATSIM_PY": "/wrong/test-python"}
+            command = ["bash", "-eu", "-c", selection + '\nprintf "%s" "$MATSIM_PY"']
+            result = subprocess.run(command, env=environment, capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout, str(pinned_runtime))
+            pinned_runtime.unlink()
+            runtime.unlink()
+            result = subprocess.run(command, env=environment, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 7)
+            self.assertIn("production Python unavailable", result.stderr)
         driver = (CAMP / "deployments-lux/run-hypotheses-driver.sh").read_text()
         self.assertIn('MATSIM_PY="${py}"', driver)
         self.assertNotIn('MATSIM_PY="${MATSIM_PY:-${py}}"', driver)
