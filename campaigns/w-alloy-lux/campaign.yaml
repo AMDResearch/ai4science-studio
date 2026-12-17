@@ -110,11 +110,11 @@ description: >
   kept read-only with checksums; stages/finetune.sh and finetune_ensemble.sh verify the initializer's sha256.
 
 engine:
-  # Pinned to matsim-agents f332165f (2026-12-16; ORNL main 8c4db850 + #206 Ti displacement threshold): 052a62a (PR B #168 `matsim-agents dft prepare` verb + --set overlay, on PR A #167 sidecars,
+  # Pinned to ORNL/matsim-agents main 2bc16085 (2026-12-16; #193, #197-#206 on 5302744e): 052a62a (PR B #168 `matsim-agents dft prepare` verb + --set overlay, on PR A #167 sidecars,
   # MATSIM_DFT_NPOOL/TIMEOUT_SEC, MATSIM_MAX_NODE_HOURS) plus #171-#196 (Max's pin; his config/ files use the #196 relax/NEB force_growth_threshold keys, which
   # 052a62a rejects). Bumped with tools/hpc/pin_bump_check.sh: only the pin lines and the S5a header of the goldens changed. The launcher requires HEAD == engine.commit.
   repo: ORNL/matsim-agents
-  commit: f332165fe8da30d40b8c0a079d0545355ef2c4e6
+  commit: 2bc16085a44feb817a5107d7c7c47077986475d3
   scf_profile: hard-metal-conservative   # engine-owned SCF-solver profile, by name (exported as AI4S_SCF_PROFILE); not a physics override
   application: examples/fusion_bcc_1024/application.yaml
   workflow_config: examples/fusion_bcc_1024/campaign.yaml
