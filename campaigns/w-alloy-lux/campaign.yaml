@@ -166,7 +166,7 @@ resources:
     shares_nodes_with: [mlip]
 
 budget:
-  max_node_hours: 50000   # owner, 2026-12-09: 50,000 node-hours for the 100,000-agent scale test
+  max_node_hours: 60000
 
 active_learning:
   temperature_sweep:

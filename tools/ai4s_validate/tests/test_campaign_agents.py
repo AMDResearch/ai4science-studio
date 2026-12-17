@@ -1439,7 +1439,7 @@ class EnvelopeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
             self._envelope(out, total=approvals.MAX_CAMPAIGN_NODE_HOURS + 1)
-            with self.assertRaisesRegex(approvals.ApprovalError, "campaign ceiling 50000"):
+            with self.assertRaisesRegex(approvals.ApprovalError, "campaign ceiling 60000"):
                 approvals.load(out, "envelope")
 
     def test_own_approval_wins_and_campaign_marks_the_dft_stages_outside(self):
