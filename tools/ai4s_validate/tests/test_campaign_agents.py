@@ -1899,7 +1899,7 @@ class SubmissionContractTest(unittest.TestCase):
         for f in files:
             lines = f.read_text().splitlines()
             for i, line in enumerate(lines):
-                if re.search(r'sbatch(["\']?,)? +(["\']?)--parsable', line) and not line.lstrip().startswith("#"):
+                if re.search(r'(sbatch|submit_with_backoff)(["\']?,)? +(["\']?)--parsable', line) and not line.lstrip().startswith("#"):
                     block = " ".join(lines[i:i + 5])
                     seen += 1
                     for flag in ("-A", "-p", "--gpus", "-t"):

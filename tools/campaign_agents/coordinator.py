@@ -257,9 +257,10 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                             signature=events.signature(log_text))
                 if rc == 0 or new in policy.RETRY_STATES:
                     new = "failed"
-                if "AssocMaxSubmitJobLimit" in log_text or "QOSMaxSubmitJobPerUserLimit" in log_text:
-                    new = "waiting_capacity"
                 note = f"{note}; submission failed, reservation {reservation} released (see {log})"
+        if execute and not _submitted_job_ids(log_text) and (
+                "AssocMaxSubmitJobLimit" in log_text or "QOSMaxSubmitJobPerUserLimit" in log_text):
+            new = "waiting_capacity"
         if execute and rc == 0 and new != "failed":
             job_ids = _submitted_job_ids(log_text)
             if job_ids:
