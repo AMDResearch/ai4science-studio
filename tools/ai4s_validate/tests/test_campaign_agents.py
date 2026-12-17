@@ -170,7 +170,17 @@ class GraphTest(unittest.TestCase):
         self.assertLess(submit.index("al_runtime_preflight ||"), submit.index("sbatch"))
         pilot = script.split("  pilot)\n", 1)[1]
         self.assertLess(pilot.index("al_runtime_preflight ||"), pilot.index('mkdir "${claim}"'))
+        self.assertLess(pilot.index("al_device_preflight ||"), pilot.index('mkdir "${claim}"'))
         self.assertIn("import sys, torch, torch_scatter, hydragnn", function)
+
+    def test_al_pilot_gpu_preflight_exercises_scatter_before_claims(self):
+        script = (CAMP / "stages/active_learning_fanout.sh").read_text()
+        function = "al_device_preflight() (" + script.split("al_device_preflight() (", 1)[1].split("\n)", 1)[0] + "\n)"
+        self.assertIn("qualify_torch_pyg_device.py", function)
+        self.assertIn("--device cuda", function)
+        self.assertIn("--output", function)
+        pilot = script.split("  pilot)\n", 1)[1]
+        self.assertLess(pilot.index("al_device_preflight ||"), pilot.index('mkdir "${claim}"'))
 
     def test_al_workers_replace_inherited_test_python(self):
         import subprocess

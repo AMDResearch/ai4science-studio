@@ -23,6 +23,13 @@ al_runtime_preflight() (
   "${MATSIM_PY}" -c 'import sys, torch, torch_scatter, hydragnn; print("AL runtime verified:", sys.executable, torch_scatter.__file__, hydragnn.__file__)'
 )
 
+al_device_preflight() (
+  set -euo pipefail
+  export LD_LIBRARY_PATH="/sw/lux/gcc/14.4.0/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+  output="${PERF_DIR:?}/runtime-${SLURM_ARRAY_JOB_ID:-manual}_${SLURM_ARRAY_TASK_ID:-0}.json"
+  "${MATSIM_PY}" "${PROJECT_ROOT}/deployments/common/qualify_torch_pyg_device.py" --device cuda --output "${output}"
+)
+
 FANOUT="${OUTPUT_DIR}/active-learning-fanout"
 PLANNER="${STAGE_DIR}/active_learning_fanout.py"
 CAMPAIGN="${STAGE_DIR}/../campaign.yaml"
@@ -143,6 +150,7 @@ case "${MODE}" in
   pilot)
     : "${AL_TIER:?pilot mode requires AL_TIER}"
     al_runtime_preflight || { echo "BLOCKED: AL dependency preflight failed; no shards claimed" >&2; exit 7; }
+    al_device_preflight || { echo "BLOCKED: AL GPU preflight failed; no shards claimed" >&2; exit 7; }
     read -r shards agents < <("${MATSIM_PY}" -c 'import json,sys; p=json.load(open(sys.argv[1])); print(len(p["shards"]), p["agents_per_temperature"])' "${AL_FANOUT_DIR}/fanout-plan.json")
     stale_s="${AL_CLAIM_STALE_S:-1800}" retries="${AL_SHARD_RETRIES:-1}"
     # A pilot whose first shards all fail stops and fails its job, so the failure reaches Slurm and the supervisor.
