@@ -2156,6 +2156,25 @@ class EvidenceTest(unittest.TestCase):
             self.assertEqual(digest["stage_cost"]["active_learning"]["jobs"], 1)
             self.assertEqual(digest["stage_cost"]["active_learning"]["failed"], 0)
 
+    def test_digest_includes_shard_failure_logs_for_repairs(self):
+        from campaign_agents import events
+        with tempfile.TemporaryDirectory() as d:
+            root, run = self._campaign(d)
+            fanout = run / "active-learning-fanout"
+            fanout.mkdir()
+            log = fanout / "worker.log"
+            log.write_text("NameError: run is not defined\n")
+            at = dt.datetime.now(dt.timezone.utc).isoformat()
+            (fanout / "shard-failures.tsv").write_text(
+                f"{at}\t{log}\tNameError: run is not defined\n"
+            )
+            digest = events.build_digest(root)
+            error = next(e for e in digest["errors"] if e["signature"] == events.signature("NameError: run is not defined"))
+            self.assertEqual(error["count"], 1)
+            self.assertEqual(error["stages"], ["active_learning:shard"])
+            self.assertEqual(error["branches"], ["H03"])
+            self.assertEqual(error["example_log"], str(log))
+
     def test_evidence_never_breaks_the_campaign(self):
         from campaign_agents import events
         events.emit(Path("/proc/nonexistent/run"), "x")  # unwritable: silently skipped

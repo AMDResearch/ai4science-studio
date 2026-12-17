@@ -150,9 +150,6 @@ def build_digest(root: Path, *, since_hours: float = 24.0) -> dict:
             s["stages"].add(e.get("stage"))
             s["branches"].add(e.get("branch"))
             s["example"] = s["example"] or e.get("log")
-    errors = sorted(({"signature": k, "count": v["count"], "stages": sorted(x for x in v["stages"] if x),
-                      "branches": sorted(x for x in v["branches"] if x), "example_log": v["example"]}
-                     for k, v in sigs.items()), key=lambda x: -x["count"])[:15]
     for tsv in root.glob("hypotheses/cycle-*/H*/run/active-learning-fanout/shard-failures.tsv"):
         branch = tsv.parts[-4]
         for line in tsv.read_text(errors="replace").splitlines():
@@ -164,6 +161,9 @@ def build_digest(root: Path, *, since_hours: float = 24.0) -> dict:
             s["stages"].add("active_learning:shard")
             s["branches"].add(branch)
             s["example"] = s["example"] or log
+    errors = sorted(({"signature": k, "count": v["count"], "stages": sorted(x for x in v["stages"] if x),
+                      "branches": sorted(x for x in v["branches"] if x), "example_log": v["example"]}
+                     for k, v in sigs.items()), key=lambda x: -x["count"])[:15]
     decisions = [e for e in events if e.get("kind") in ("decision", "llm_call", "env_check", "driver")][-20:]
     llm = [e for e in recent if e.get("kind") == "llm_call"]
     try:
