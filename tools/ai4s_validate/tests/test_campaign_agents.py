@@ -2084,6 +2084,9 @@ class JobStateFixTest(unittest.TestCase):
             why = "Slurm job 472286 ended in states ['TIMEOUT']"
             self.assertTrue(coordinator._pilots_timed_out_with_work_left(out, "active_learning", why))
             self.assertTrue(coordinator._pilots_timed_out_with_work_left(
+                out, "active_learning", "Slurm jobs ['490188', '490189'] ended in states "
+                "['CANCELLED BY 14767', 'CANCELLED BY 14767']"))
+            self.assertTrue(coordinator._pilots_timed_out_with_work_left(
                 out, "active_learning", "Slurm jobs ['1'] completed"))
             self.assertFalse(coordinator._pilots_timed_out_with_work_left(out, "finetune", why))
             self.assertFalse(coordinator._pilots_timed_out_with_work_left(out, "active_learning", "Slurm job 1 ended in states ['FAILED']"))

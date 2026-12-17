@@ -392,9 +392,9 @@ def _pilots_timed_out_with_work_left(output_dir: Path, sid: str, why: str) -> bo
     """AL pilots end at their wall time by design; unfinished shards go to the next pilots, not to a failure."""
     if sid != "active_learning":
         return False
-    states = re.findall(r"'([A-Z_]+)'", why.split("ended in states", 1)[-1])
+    states = re.findall(r"'([A-Z_]+)(?: BY \d+)?'", why.split("ended in states", 1)[-1])
     clean_exit = why.startswith("Slurm jobs ") and why.endswith(" completed")
-    if not clean_exit and (not states or any(s not in ("TIMEOUT", "COMPLETED") for s in states)):
+    if not clean_exit and (not states or any(s not in ("TIMEOUT", "COMPLETED", "CANCELLED") for s in states)):
         return False
     fanout = Path(output_dir) / "active-learning-fanout"
     plan_path = fanout / "fanout-plan.json"
