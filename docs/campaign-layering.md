@@ -1,5 +1,48 @@
 # Cycle scientific output retention
 
+## Diagnostic evidence, registries and late results
+
+Cycle exports also retain persisted evaluation/training `.log` files, scheduler
+`.out`/`.err` files and numerical arrays (`.npy`, `.npz`, `.h5`, `.hdf5`). An
+allowlist admits agent state, jobs, reviews, events, resource/ledger records and
+stage logs; environment dumps and arbitrary agent files are excluded. Secret-like
+assignments are redacted from text, with original-source and sanitized-output
+hashes recorded separately. Redaction is best-effort: never place credentials in
+scientific logs. Source files are not modified.
+
+Allowlisted records under the campaign-root `agents/` directory are also retained,
+with `branch: null` so shared job/state evidence is not attributed to a hypothesis.
+
+Model/checkpoint files inside the branch run (`.pk`, `.pt`, `.pth`, `.model`) and
+allowlisted raw DFT attempt evidence are copied once into the run-level
+`scientific-artifacts/sha256/<digest>` registry. Manifest records reference that
+registry through `registry_path`; resolve it relative to the campaign run root,
+not the snapshot directory. Hash-identical artifacts share one object. QE
+wavefunctions, `.save` directories and restart scratch remain excluded. External
+model paths are not automatically traversed: copy required external weights into
+the run or preserve them separately with their recorded hashes.
+
+New or changed files/scores create a numbered `scientific-output/supplement-XXXX`
+snapshot without rewriting earlier bundles. Existing file/registry checksums are
+verified before reuse. Call `freeze_cycle` again to capture late evidence; the
+coordinator invokes it at cycle-completion gates. It does not continuously watch
+already completed historical cycles.
+
+The campaign-root `scientific-output-index.json` provides cross-round scalar
+records with cycle, branch, snapshot, source, JSON pointer, evidence hash where
+available, value and the containing result context. Units, references, thresholds,
+uncertainties and assessability/convergence flags remain explicit in that context;
+missing units are not guessed. Branch scores carry `scope=branch`, separate from
+stage `evidence_record` rows. This is an evidence index, not a normalized table
+asserting that unlike properties or model versions are comparable. CSV/JSONL
+histories are retained in their native format; the scalar index traverses JSON.
+
+When retrieving a file record, use `run_root / record["registry_path"]` if that
+key exists; otherwise use `snapshot_directory / record["archive_path"]`. Verify
+the resulting file against `sha256`. Keep the whole campaign root, including the
+registry, for source-independent retrieval. Versioned manifests and registry data
+are local retention, not an external backup policy.
+
 Before opening the next scored hypothesis cycle, and before reporting the final
 cycle complete, the coordinator freezes a portable bundle at:
 
@@ -11,10 +54,12 @@ cycle complete, the coordinator freezes a portable bundle at:
 
 The bundle copies persisted XYZ/extended XYZ, ASE trajectory, CIF and VASP
 structure files, plus JSON/JSONL/CSV/YAML evidence files from every branch.
-Model checkpoint binaries, agents' operational files and QE scratch are excluded.
-Files are copied byte-for-byte and indexed by branch, original relative path,
-archive-relative path, size and SHA-256. Existing bundles are verified, never
-silently overwritten. A failed integrity check prevents cycle advancement.
+Numerical files are copied byte-for-byte; text evidence is secret-redacted as
+described above. Allowlisted operational records and content-addressed model/DFT
+artifacts are retained, while QE scratch remains excluded. Files are indexed by
+branch, original relative path, archive or registry path, size and SHA-256.
+Existing bundles are verified, never silently overwritten. A failed integrity
+check prevents cycle advancement.
 
 The manifest's `branch_screening_evidence` retains classification, damage and
 realized-composition records, including missing/not-assessable values.
