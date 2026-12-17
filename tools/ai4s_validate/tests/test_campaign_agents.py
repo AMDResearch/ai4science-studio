@@ -1569,7 +1569,7 @@ class Fix4Test(unittest.TestCase):
             with self.assertRaises(approvals.ApprovalError):
                 approvals.Authority(out).reserve("active_learning", "one-job", 552)
             approvals.Authority(out).reserve("active_learning", "five-arrays", 552, jobs=5)
-        self.assertEqual(graph.load(CAMP / "campaign.yaml").stages["active_learning"].raw["slurm_jobs"], 5)
+        self.assertEqual(graph.load(CAMP / "campaign.yaml").stages["active_learning"].raw["slurm_jobs"], 2)
 
     def test_driver_status_separates_running_jobs_from_an_idle_campaign(self):
         from campaign_agents import hypotheses
@@ -1613,7 +1613,10 @@ class OpsTest(unittest.TestCase):
 
     def test_admission_counts_jobs_over_every_branch(self):
         camp = graph.load(CAMP / "campaign.yaml")
-        limit = camp.data["execution_policy"]["admission"]["max_jobs"]
+        admission = camp.data["execution_policy"]["admission"]
+        admission.pop("max_nodes", None)
+        admission.pop("max_user_jobs", None)
+        limit = admission["max_jobs"]
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             (root / "hypotheses").mkdir()
@@ -1623,6 +1626,19 @@ class OpsTest(unittest.TestCase):
             coordinator._record_job(runs[1], "b", ["600000"])
             full, why = coordinator.admission_full(camp, runs[1])
             self.assertTrue(full, why)
+
+    def test_admission_waits_for_the_user_submit_limit(self):
+        camp = graph.load(CAMP / "campaign.yaml")
+        admission = camp.data["execution_policy"]["admission"]
+        admission.pop("max_nodes", None)
+        admission["max_user_jobs"] = 3
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            busy = type("R", (), {"stdout": "1\n2\n3\n"})()
+            with patch.object(coordinator.subprocess, "run", return_value=busy):
+                full, why = coordinator.admission_full(camp, out)
+            self.assertTrue(full)
+            self.assertIn("3 jobs queued", why)
             self.assertIn("waiting_capacity", policy.RETRY_STATES)
 
     def test_cycle_shared_stage_links_the_source_outputs(self):

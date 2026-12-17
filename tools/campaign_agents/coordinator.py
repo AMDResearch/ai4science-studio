@@ -65,6 +65,8 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
         if current == "waiting_operations":
             current = "planned"
             state.record(sid, state="planned", note="operations pause expired or changed")
+        if current == "waiting_capacity":
+            current = "planned"
         if sid == "active_learning" and current == "done":
             next_cycle = output_dir / "agents" / "al-agent" / "next-cycle.env"
             if next_cycle.is_file() and "export AL_DECISION=stop" not in next_cycle.read_text():
@@ -255,6 +257,8 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                             signature=events.signature(log_text))
                 if rc == 0 or new in policy.RETRY_STATES:
                     new = "failed"
+                if "AssocMaxSubmitJobLimit" in log_text or "QOSMaxSubmitJobPerUserLimit" in log_text:
+                    new = "waiting_capacity"
                 note = f"{note}; submission failed, reservation {reservation} released (see {log})"
         if execute and rc == 0 and new != "failed":
             job_ids = _submitted_job_ids(log_text)
@@ -569,6 +573,16 @@ def admission_full(campaign: graph.Campaign, output_dir: Path) -> tuple[bool, st
         return True, f"admission: {jobs} campaign jobs in flight (max {caps['max_jobs']})"
     if caps.get("max_nodes") and nodes >= int(caps["max_nodes"]):
         return True, f"admission: {nodes} campaign nodes in flight (max {caps['max_nodes']})"
+    if caps.get("max_user_jobs"):
+        # Other work under the same user counts against the Slurm submit limit too.
+        try:
+            out = subprocess.run(["squeue", "--me", "-h", "-o", "%i"], capture_output=True, text=True,
+                                 timeout=60, check=True).stdout
+        except (OSError, subprocess.SubprocessError):
+            return True, "admission: squeue unavailable; not submitting"
+        queued = len(out.split())
+        if queued >= int(caps["max_user_jobs"]):
+            return True, f"admission: {queued} jobs queued for this user (max {caps['max_user_jobs']})"
     return False, ""
 
 
