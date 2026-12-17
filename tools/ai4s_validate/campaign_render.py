@@ -13,7 +13,8 @@ CLI (used by tools/hpc/campaign_launch.sh)::
     python -m ai4s_validate.campaign_render <campaign.yaml> telemetry [STAGE]
 
 `launch-plan`, `agents` and `telemetry` are separate subcommands on purpose: the existing renders do not read them. `telemetry STAGE` prints that
-stage's effective source (omnistat or none); the launcher exports it as AI4S_TELEMETRY unless the caller set one.
+stage's effective source (omnistat or none) and sampling interval in seconds; the launcher exports them as AI4S_TELEMETRY and
+AI4S_TELEMETRY_INTERVAL unless the caller set them.
 """
 
 from __future__ import annotations
@@ -646,7 +647,7 @@ def main(argv: list[str] | None = None) -> int:
         site, campaign = load_layers(a.campaign)
         rows = telemetry_listing(site, campaign)
         if a.key:
-            match = [r["effective"] for r in rows if r["stage"] == a.key]
+            match = [f"{r['effective']} {r['interval_s']}" for r in rows if r["stage"] == a.key]
             if not match:
                 print(f"unknown stage: {a.key}", file=sys.stderr)
                 return 2

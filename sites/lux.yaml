@@ -167,7 +167,7 @@ memory:
 
 # Per-job telemetry (tools/hpc/telemetry.sh, 2026-12-07 probes 466745-466747). default: none keeps every job byte-for-byte as before; a campaign
 # `telemetry.default: omnistat` or a stage `telemetry: {omnistat: true}` turns Omnistat usermode on; a stage opts out with `{omnistat: false, reason: ...}`.
-# campaign_launch.sh exports the stage's resolved value as AI4S_TELEMETRY unless the caller set one; stage jobs then run inside tools/hpc/telemetry_job.sh.
+# campaign_launch.sh exports the stage's resolved value and interval_s as AI4S_TELEMETRY and AI4S_TELEMETRY_INTERVAL unless the caller set them; stage jobs then run inside tools/hpc/telemetry_job.sh.
 # The helper reads these from env (AI4S_TELEMETRY=none|omnistat, AI4S_TELEMETRY_INTERVAL); tools/ai4s_validate/tests/test_telemetry_helper.py checks its
 # defaults equal this block. Omnistat runs through the site wrapper module (omnistat-wrapper), which loads its own python and ROCm SMI inside the
 # wrapper process, so nothing is added to the job's environment (never pipe the `module load`). AI4S_TELEMETRY_LABELS=on (default) also publishes

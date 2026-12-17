@@ -273,9 +273,10 @@ inputs:
 # consumes them; the agent overview (docs/agent-overview.md) lists them next to the Slurm jobs of the stages they watch.
 # Read-only monitors only: no agent here may submit, cancel or edit anything. The run-time settings of the campaign driver
 # (admission, resubmits, concurrency; tools/campaign_agents) are NOT here: they live in `execution_policy` above.
-# Omnistat on every stage job of this campaign (sites/lux.yaml keeps the site default at none).
+# Omnistat on every stage job of this campaign, sampled every 5 s (sites/lux.yaml keeps the site default at none and 10 s).
 telemetry:
   default: omnistat
+  interval_s: 5
 
 agents:
   - name: dft-watch

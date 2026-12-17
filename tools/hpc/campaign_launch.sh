@@ -21,7 +21,8 @@ Env: ACCOUNT (site account param; default csc709, or ven136), MATSIM_AGENTS_REPO
      AI4S_PYTHON (python with jsonschema+PyYAML; default .venv/bin/python or python3),
      AI4S_ALLOW_DIRTY_ENGINE=1 (accept tracked local changes in the engine checkout),
      AI4S_MONITOR_URL (campaign monitor base URL; the engine then reports events to it),
-     AI4S_TELEMETRY (none|omnistat for this launch; default: the stage's telemetry setting from the site, campaign and stage).
+     AI4S_TELEMETRY (none|omnistat for this launch; default: the stage's telemetry setting from the site, campaign and stage),
+     AI4S_TELEMETRY_INTERVAL (Omnistat sampling interval in seconds; default: the stage's interval_s from the same settings).
 USAGE
 }
 
@@ -182,7 +183,11 @@ else:
 fi
 
 # Telemetry for the stage's jobs: the caller's AI4S_TELEMETRY wins, else the site, campaign and stage setting (render telemetry STAGE).
-if [ -n "${stage}" ] && [ -z "${AI4S_TELEMETRY:-}" ]; then AI4S_TELEMETRY="$(render telemetry "${stage}" 2>/dev/null)" || AI4S_TELEMETRY=none; export AI4S_TELEMETRY; fi
+if [ -n "${stage}" ]; then
+  read -r tel_source tel_interval <<<"$(render telemetry "${stage}" 2>/dev/null || echo none)"
+  export AI4S_TELEMETRY="${AI4S_TELEMETRY:-${tel_source:-none}}"
+  [ -z "${tel_interval:-}" ] || export AI4S_TELEMETRY_INTERVAL="${AI4S_TELEMETRY_INTERVAL:-${tel_interval}}"
+fi
 
 # 5b. Container image: report a missing SIF and print the pull command (never pulls here).
 # A site may declare no containers: container info is then {} and every field below is empty.
@@ -265,7 +270,7 @@ fi
 acct_prefix=""
 [ -z "${account}" ] || [ -n "${!account_param:-}" ] || acct_prefix="${account_param}=${account} "  # account came from the site default
 echo "stage mode: ${mode}"
-echo "telemetry: ${AI4S_TELEMETRY:-none}"
+echo "telemetry: ${AI4S_TELEMETRY:-none}${AI4S_TELEMETRY_INTERVAL:+ every ${AI4S_TELEMETRY_INTERVAL} s}"
 # Wrapper stages build their own sbatch line from NODES and WALLTIME (launch-plan workloads row, else the wrapper's literals).
 # NODES: forward ONLY what the user set (--nodes, else an exported NODES). The campaign allocation_nodes is the campaign allocation, not
 # the shape of this stage, and as an explicit value it would override the workloads row (e.g. 128 atoms x 4 k-points = 1 node).
@@ -273,7 +278,8 @@ echo "telemetry: ${AI4S_TELEMETRY:-none}"
 fwd_nodes="${nodes_cli:-${NODES:-}}"
 fwd_walltime="${walltime_cli}"; [ -n "${walltime_cli}" ] || [ -n "${WALLTIME:-}" ] || fwd_walltime="${walltime}"
 case "${mode}" in
-  sbatch) build_sbatch "\$${account_param}"; echo "sbatch command (dry run):"; echo "  ${acct_prefix}${cmd[*]} ${script}" ;;
+  sbatch) build_sbatch "\$${account_param}"; echo "sbatch command (dry run):"
+          if [ "${AI4S_TELEMETRY:-none}" = omnistat ]; then echo "  ${acct_prefix}${cmd[*]} tools/hpc/telemetry_job.sh ${script}"; else echo "  ${acct_prefix}${cmd[*]} ${script}"; fi ;;
   login)  echo "login-node command (dry run):"; echo "  ${script}" ;;
   wrapper) echo "wrapper command (dry run; the wrapper itself prints or submits):"
            echo "  ACCOUNT=\"$([ -n "${acct_prefix}" ] && echo "${account}" || echo "\$${account_param}")\"${fwd_nodes:+ NODES=${fwd_nodes}}${fwd_walltime:+ WALLTIME=${fwd_walltime}} ${script}   # SUBMIT=1 is added only with --submit" ;;
@@ -300,7 +306,13 @@ if [ "${submit}" -eq 1 ]; then
       [ -n "${account}" ] || { echo "refusing --submit: \$${account_param} is not set" >&2; exit 2; }
       build_sbatch "${account}"
       [ -z "${SLURM_DEPENDENCY:-}" ] || cmd+=("--dependency=${SLURM_DEPENDENCY}" --kill-on-invalid-dep=yes)
-      exec "${cmd[@]}" "${REPO_ROOT}/${script}" ;;
+      # With AI4S_TELEMETRY=omnistat the stage job runs inside the Omnistat wrapper, as the STAGE_AS_JOB jobs below do.
+      wrap=()
+      if [ "${AI4S_TELEMETRY:-none}" = omnistat ]; then
+        export AI4S_REPO_ROOT="${REPO_ROOT}" AI4S_STAGE_ID="${stage}" AI4S_TELEMETRY_ROOT="${AI4S_TELEMETRY_ROOT:-${OUTPUT_DIR:-${PWD}}/telemetry}"
+        wrap=("${REPO_ROOT}/tools/hpc/telemetry_job.sh")
+      fi
+      exec "${cmd[@]}" ${wrap[@]+"${wrap[@]}"} "${REPO_ROOT}/${script}" ;;
     login)
       if [ "${STAGE_AS_JOB:-0}" = 1 ]; then
         # An MLIP stage as its own small GPU job (not on the driver's node); the script runs inside it.

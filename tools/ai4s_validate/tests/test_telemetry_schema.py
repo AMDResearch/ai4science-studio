@@ -56,7 +56,7 @@ class Telemetry(unittest.TestCase):
         self.assertEqual(site["telemetry"]["default"], "none")
         for p in (REAL / "campaigns").glob("*/campaign.yaml"):
             d = yaml.safe_load(p.read_text())
-            self.assertEqual(d.get("telemetry"), {"default": "omnistat"} if p.parent.name == "w-alloy-lux" else None, p)
+            self.assertEqual(d.get("telemetry"), {"default": "omnistat", "interval_s": 5} if p.parent.name == "w-alloy-lux" else None, p)
             self.assertFalse([s["id"] for s in d["stages"] if "telemetry" in s], p)
 
     def test_shipped_listing_is_omnistat_for_stages_that_submit_jobs(self) -> None:

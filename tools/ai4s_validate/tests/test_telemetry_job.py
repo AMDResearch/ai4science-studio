@@ -47,6 +47,13 @@ class TelemetryJobWrapper(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("AI4S_REPO_ROOT", r.stderr)
 
+    def test_launcher_wraps_every_job_it_submits_itself(self) -> None:
+        lines = (REAL / "tools" / "hpc" / "campaign_launch.sh").read_text().splitlines()
+        submits = [line for line in lines if line.lstrip().startswith(('exec "${cmd[@]}"', 'job="$("${sb[@]}"'))]
+        self.assertEqual(len(submits), 2, submits)
+        for line in submits:
+            self.assertIn('${wrap[@]+"${wrap[@]}"}', line)
+
     def test_every_stage_script_that_submits_a_job_can_wrap_it(self) -> None:
         for f in sorted((REAL / "campaigns" / "w-alloy-lux" / "stages").glob("*.sh")):
             text = f.read_text()
@@ -76,7 +83,7 @@ class TelemetrySetting(unittest.TestCase):
     def test_render_prints_one_stage(self) -> None:
         r = subprocess.run([sys.executable, "-W", "ignore", "-m", "ai4s_validate.campaign_render", str(REAL / "campaigns" / "w-alloy-lux" / "campaign.yaml"), "telemetry", "finetune"],
                            cwd=REAL / "tools", capture_output=True, text=True, timeout=120)
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, "omnistat"))
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "omnistat 5"))
 
 
 if __name__ == "__main__":
