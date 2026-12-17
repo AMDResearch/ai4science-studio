@@ -26,6 +26,7 @@ class GraphTest(unittest.TestCase):
         self.assertEqual(pools["54"]["minutes"], 120)
         self.assertEqual(pools["128"]["minutes"], 75)
         self.assertEqual(sum(pool["pilots"] * pool["nodes"] * pool["minutes"] / 60
+                             + pool.get("explore", {}).get("pilots", 0) * pool.get("explore", {}).get("minutes", 0) / 60
                              for pool in pools.values()), stages["active_learning"]["node_hours"])
         self.assertEqual(stages["finetune"]["node_hours"], 0.5)
         self.assertEqual(stages["finetune_ensemble"]["node_hours"], 0.5)
@@ -1607,7 +1608,7 @@ class Fix4Test(unittest.TestCase):
             with self.assertRaises(approvals.ApprovalError):
                 approvals.Authority(out).reserve("active_learning", "one-job", 552)
             approvals.Authority(out).reserve("active_learning", "five-arrays", 552, jobs=5)
-        self.assertEqual(graph.load(CAMP / "campaign.yaml").stages["active_learning"].raw["slurm_jobs"], 2)
+        self.assertEqual(graph.load(CAMP / "campaign.yaml").stages["active_learning"].raw["slurm_jobs"], 3)
 
     def test_driver_status_separates_running_jobs_from_an_idle_campaign(self):
         from campaign_agents import hypotheses

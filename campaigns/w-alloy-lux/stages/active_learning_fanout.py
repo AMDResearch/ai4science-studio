@@ -176,8 +176,10 @@ def generate(plan: dict, output: Path, composition_config: dict) -> None:
 
 
 def prepare_tier(plan: dict, output: Path, composition_config: dict, shard_id: str, tier_sites: int,
-                 cycle: int) -> Path:
-    """Build one tier's starting structures for one cycle and write its al-run.yaml; returns the config path."""
+                 cycle: int, explore: bool = False) -> Path:
+    """Build one tier's starting structures for one cycle and write its al-run.yaml; returns the config path.
+
+    ``explore`` writes the config for a 1-node MD/selection pass whose labels are left for a dft pilot."""
     shard = next(s for s in plan["shards"] if s["shard_id"] == shard_id)
     tier = next(t for t in shard["tiers"] if int(t["tier_sites"]) == int(tier_sites))
     species = list(composition_config["species"])
@@ -231,12 +233,18 @@ def prepare_tier(plan: dict, output: Path, composition_config: dict, shard_id: s
         dft_pool = al_template["resources"]["pools"]["dft"]
         dft_pool["nodes_per_job"] = int(tier["nodes"])
         dft_pool["devices"] = int(tier["ranks_per_node"])
+    if explore:
+        al_template["resources"]["pools"]["dft"]["nodes_per_job"] = 1
+        # A warm start would move a neighbour's saved state into a label that this pass never runs.
+        al_template["dft"]["qe"]["warm_start"] = {"enabled": False}
     config.write_text(yaml.safe_dump(al_template, sort_keys=False))
     return config
 
 
-def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, int, int, int]]:
-    """(tier, pilots, nodes, minutes) per tier; refuses a pool whose node-hours differ from the reservation."""
+def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, int, int, int, str]]:
+    """(tier, pilots, nodes, minutes, role) per pool; refuses pools whose node-hours differ from the reservation.
+
+    A tier with ``explore`` gets 1-node explore pilots (MD and selection) beside its full-size dft pilots."""
     _check_tier_shapes(campaign)
     active = campaign["active_learning"]
     spec = active["pilots"]
@@ -244,8 +252,14 @@ def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, i
     per = {int(k): v for k, v in spec["per_tier"].items()}
     if sorted(per) != sorted(tiers):
         raise ValueError("active_learning.pilots.per_tier must name exactly the structure_tiers")
-    pools = [(t, int(per[t]["pilots"]), int(per[t]["nodes"]), int(per[t]["minutes"])) for t in tiers]
-    total = sum(p * n * m / 60 for _, p, n, m in pools)
+    pools = []
+    for t in tiers:
+        explore = per[t].get("explore")
+        pools.append((t, int(per[t]["pilots"]), int(per[t]["nodes"]), int(per[t]["minutes"]),
+                      "dft" if explore else "full"))
+        if explore:
+            pools.append((t, int(explore["pilots"]), 1, int(explore["minutes"]), "explore"))
+    total = sum(p * n * m / 60 for _, p, n, m, _ in pools)
     declared = next(float(s["node_hours"]) for s in campaign["stages"] if s["id"] == "active_learning")
     if abs(total - declared) > 1e-6:
         raise ValueError(f"pilot pools use {total:g} node-hours, the active_learning stage declares {declared:g}")
@@ -326,6 +340,7 @@ def main() -> None:
     parser.add_argument("--npool", nargs=2, metavar=("SHARD", "TIER"), help="the tier's pw.x npool (empty when unset)")
     parser.add_argument("--prepare", nargs=3, metavar=("SHARD", "TIER", "CYCLE"),
                         help="runtime: build one tier's structures for one cycle from the saved plan")
+    parser.add_argument("--explore", action="store_true", help="with --prepare: config for a 1-node explore pass")
     args = parser.parse_args()
     if args.pilot_pools is not None:
         campaign_data = yaml.safe_load(args.campaign.read_text())
@@ -347,7 +362,7 @@ def main() -> None:
     if args.prepare:
         plan = json.loads((args.output / "fanout-plan.json").read_text())
         shard_id, tier_sites, cycle = args.prepare
-        print(prepare_tier(plan, args.output, alloy, shard_id, int(tier_sites), int(cycle)))
+        print(prepare_tier(plan, args.output, alloy, shard_id, int(tier_sites), int(cycle), explore=args.explore))
         return
     campaign = yaml.safe_load(args.campaign.read_text())
     species = list(alloy["species"])

@@ -195,11 +195,13 @@ active_learning:
     # ~50 min (jobs 480017/480018); 128 atoms on 1 node npool 8 in 65 min; 250 and 432 atoms run only on 2 nodes x 4
     # ranks (jobs 479495, 479844; first SCF iteration at 30 and 47 min, no per-iteration time yet). Pilots that end
     # mid-label resume from the QE checkpoint.
+    # explore: 1-node pilots run MD and selection (the MLIP uses one node); shards that select labels are marked
+    # needs-dft and the tier's 4-node pilots label only those (cycle-1 timings: ~97% of 54-atom shards select none).
     claim_stale_s: 1800      # a claim without a heartbeat for 30 min is re-claimed (pilot died)
     shard_retries: 1
     per_tier:                          # minutes: pilot walltime (sbatch -t) and reservation basis
-      "54": {pilots: 4, nodes: 4, ranks_per_node: 8, npool: 32, minutes: 120}
-      "128": {pilots: 4, nodes: 1, ranks_per_node: 8, npool: 8, minutes: 75}
+      "54": {pilots: 3, nodes: 4, ranks_per_node: 8, npool: 32, minutes: 120, explore: {pilots: 3, minutes: 120}}
+      "128": {pilots: 3, nodes: 1, ranks_per_node: 8, npool: 8, minutes: 75}
 
 # Run-time policy of the campaign driver (tools/campaign_agents: coordinator, supervisor) next to the MLIP qualification policy.
 execution_policy:
@@ -401,8 +403,8 @@ stages:
     compute: true
     needs_approval: false
     outside_envelope: false
-    node_hours: 37  # 4 x 4 x 120/60 + 4 x 1 x 75/60; checked by the fanout
-    slurm_jobs: 2     # one pilot array per cell size
+    node_hours: 33.75  # 3 x 4 x 120/60 + 3 x 1 x 120/60 (explore) + 3 x 1 x 75/60; 9 tasks x 20 branches = 180 <= 195
+    slurm_jobs: 3     # 54-atom dft and explore arrays, 128-atom array
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     mode: wrapper
   - id: hpo

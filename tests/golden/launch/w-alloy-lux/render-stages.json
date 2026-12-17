@@ -125,8 +125,8 @@
         "compute": true,
         "needs_approval": false,
         "outside_envelope": false,
-        "node_hours": 37,
-        "slurm_jobs": 2,
+        "node_hours": 33.75,
+        "slurm_jobs": 3,
         "mode": "wrapper"
     },
     {

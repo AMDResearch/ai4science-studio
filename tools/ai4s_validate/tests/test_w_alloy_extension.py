@@ -1122,6 +1122,33 @@ def test_active_learning_fanout_assigns_hypotheses_and_generates_composition_see
     assert read(second["seed_paths"][0]).get_chemical_symbols() != frame.get_chemical_symbols()
 
 
+def test_explore_pilots_run_md_on_one_node_and_leave_labels_for_dft_pilots(tmp_path):
+    _require("ase")
+    sys.path.insert(0, str(CAMP / "stages"))
+    import active_learning_fanout as fanout
+
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    stage = next(s for s in campaign["stages"] if s["id"] == "active_learning")
+    pools = fanout.pilot_pools(campaign, stage["node_hours"])
+    assert [(t, n, r) for t, _, n, _, r in pools] == [(54, 4, "dft"), (54, 1, "explore"), (128, 1, "full")]
+    assert sum(p for _, p, _, _, _ in pools) * 20 == 180
+    alloy = yaml.safe_load((CAMP / "config" / "alloy-sro-six-element-lux.yaml").read_text())
+    campaign["active_learning"].update({"temperature_sweep": {"minimum_C": 1000, "maximum_C": 1000, "replicas": 1},
+                                        "agents_per_temperature": 1})
+    plan = fanout.build_plan(campaign, alloy)
+    full = yaml.safe_load(fanout.prepare_tier(plan, tmp_path, alloy, "T00-A000", 54, 1).read_text())
+    explore = yaml.safe_load(fanout.prepare_tier(plan, tmp_path, alloy, "T00-A000", 54, 1, explore=True).read_text())
+    assert full["resources"]["pools"]["dft"]["nodes_per_job"] == 4
+    assert explore["resources"]["pools"]["dft"]["nodes_per_job"] == 1
+    assert explore["dft"]["qe"]["warm_start"] == {"enabled": False}
+    assert {k: v for k, v in explore["dft"]["qe"].items() if k != "warm_start"} == \
+        {k: v for k, v in full["dft"]["qe"].items() if k != "warm_start"}
+    fan = (CAMP / "stages" / "active_learning_fanout.sh").read_text()
+    assert 'export SLURM_JOB_END_TIME="$(date +%s)"' in fan and 'touch "${needs_dft}"' in fan
+    assert '[[ "${role}" != dft || -f "${needs_dft}" ]] || continue' in fan
+    assert 'mv "${claim}" "${handoff}"' in fan and "AL_DFT_PILOT_IDLE_SEC:-5400" in fan
+
+
 def test_each_tier_runs_pw_x_with_its_measured_shape(tmp_path):
     _require("ase")
     sys.path.insert(0, str(CAMP / "stages"))
@@ -1281,13 +1308,14 @@ def test_pilot_pools_match_the_active_learning_reservation():
     import active_learning_fanout as fanout
 
     campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
-    pools = fanout.pilot_pools(campaign, 245)
-    assert sum(p * n * m / 60 for _, p, n, m in pools) == 245
-    assert all(m <= 1440 for *_, m in pools)
+    declared = next(s["node_hours"] for s in campaign["stages"] if s["id"] == "active_learning")
+    pools = fanout.pilot_pools(campaign, declared)
+    assert sum(p * n * m / 60 for _, p, n, m, _ in pools) == declared
+    assert all(pool[3] <= 1440 for pool in pools)
     try:
-        fanout.pilot_pools(campaign, 244)
+        fanout.pilot_pools(campaign, declared - 1)
     except ValueError as exc:
-        assert "only 244" in str(exc)
+        assert f"only {declared - 1:g}" in str(exc)
     else:
         raise AssertionError("a pool larger than the reservation was accepted")
     bad = yaml.safe_load((CAMP / "campaign.yaml").read_text())
@@ -1295,7 +1323,7 @@ def test_pilot_pools_match_the_active_learning_reservation():
     try:
         fanout.pilot_pools(bad, 10000)
     except ValueError as exc:
-        assert "declares 245" in str(exc)
+        assert f"declares {declared:g}" in str(exc)
     else:
         raise AssertionError("pools that disagree with the stage node_hours were accepted")
 

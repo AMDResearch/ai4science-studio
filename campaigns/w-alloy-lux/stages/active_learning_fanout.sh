@@ -84,25 +84,26 @@ case "${MODE}" in
     # Max's 1 s rocm-smi wrapper is opt-in (AI4S_GPU_WRAPPER=1); Studio's Omnistat policy (tools/hpc/telemetry.sh) is the default.
     gpu_wrap=(); [[ "${AI4S_GPU_WRAPPER:-0}" != 1 ]] || gpu_wrap=("${STAGE_DIR}/gpu_telemetry_job.sh")
     ai4s_job_wrap active_learning; gpu_wrap=(${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} ${gpu_wrap[@]+"${gpu_wrap[@]}"})
-    while read -r tier pilots nodes minutes; do
-      done_p="$(submitted_pilots "${tier}" "${pilots}")"
+    while read -r tier pilots nodes minutes role; do
+      key="${tier}"; [[ "${role}" != explore ]] || key="${tier}-explore"
+      done_p="$(submitted_pilots "${key}" "${pilots}")"
       todo=$(( pilots - done_p ))
-      if (( todo <= 0 )); then echo "tier ${tier}: all ${pilots} pilots already submitted; not resubmitting"; continue; fi
+      if (( todo <= 0 )); then echo "tier ${key}: all ${pilots} pilots already submitted; not resubmitting"; continue; fi
       room="$(submit_headroom)"
       if (( room >= 0 && room < todo )); then todo=$(( room > 0 ? room : 0 )); fi
       deferred=$(( deferred + pilots - done_p - todo ))
-      if (( todo <= 0 )); then echo "tier ${tier}: no MaxSubmitJobs headroom; ${done_p}/${pilots} pilots submitted, rest deferred" >&2; continue; fi
+      if (( todo <= 0 )); then echo "tier ${key}: no MaxSubmitJobs headroom; ${done_p}/${pilots} pilots submitted, rest deferred" >&2; continue; fi
       [[ "${BUDGET_RESERVED:-0}" == 1 ]] || PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" \
         "${MATSIM_PY}" -m campaign_agents reserve "${CAMPAIGN}" --output-dir "${OUTPUT_DIR}" --scope active_learning \
-        --job "al-t${tier}-$(date -u +%Y%m%dT%H%M%S)" --node-hours "$(awk -v p=$pilots -v n=$nodes -v m=$minutes 'BEGIN{printf "%.4f", p*n*m/60}')" || exit 5
+        --job "al-t${key}-$(date -u +%Y%m%dT%H%M%S)" --node-hours "$(awk -v p=$pilots -v n=$nodes -v m=$minutes 'BEGIN{printf "%.4f", p*n*m/60}')" || exit 5
       job="$(submit_with_backoff --parsable --array="${done_p}-$(( done_p + todo - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
-        -t "${minutes}:00" --time-min="${minutes}:00" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${tier}" -o "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.out" \
-        -e "${OUTPUT_DIR}/logs/al-t${tier}-%A_%a.err" \
-        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/active_learning-t${tier}" \
+        -t "${minutes}:00" --time-min="${minutes}:00" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${key}" -o "${OUTPUT_DIR}/logs/al-t${key}-%A_%a.out" \
+        -e "${OUTPUT_DIR}/logs/al-t${key}-%A_%a.err" \
+        --export="ALL,AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_PILOT_ROLE=${role},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/active_learning-t${tier}" \
         ${gpu_wrap[@]+"${gpu_wrap[@]}"} "${STAGE_DIR}/active_learning_fanout.sh")"
-      printf '%s %s %s\n' "${tier}" "${job}" "${todo}" >> "${FANOUT}/submitted-jobs.txt"
-      echo "submitted tier ${tier}: job ${job} (${todo} pilots, now $(( done_p + todo ))/${pilots}, x ${nodes} nodes, ${minutes} min)"
+      printf '%s %s %s\n' "${key}" "${job}" "${todo}" >> "${FANOUT}/submitted-jobs.txt"
+      echo "submitted tier ${key}: job ${job} (${todo} pilots, now $(( done_p + todo ))/${pilots}, x ${nodes} nodes, ${minutes} min)"
     done <<< "${pools}"
     if (( deferred > 0 )); then
       echo "sbatch: error: AssocMaxSubmitJobLimit (still reached after headroom check; ${deferred} pilot(s) deferred, submitted pilots recorded in ${FANOUT}/submitted-jobs.txt); the coordinator retries" >&2
@@ -126,14 +127,21 @@ case "${MODE}" in
     fi
     export SLURM_JOB_END_TIME="${deadline}"
     claim_min="${AL_PILOT_MIN_REMAINING_SEC:-1200}"
+    # explore: MD and selection only, selected labels are left for dft pilots; dft: only shards marked needs-dft.
+    role="${AL_PILOT_ROLE:-full}" idle_max="${AL_DFT_PILOT_IDLE_SEC:-5400}" idle_since="$(date +%s)" stop=0
+    while (( ! stop )); do
+    claimed=0
     for ((index = 0; index < shards; index++)); do
-      [[ -e "${CAMPAIGN_ROOT:-/nonexistent}/STOP" ]] && { echo "STOP file: pilot exits after its current shard" >&2; break; }
+      [[ -e "${CAMPAIGN_ROOT:-/nonexistent}/STOP" ]] && { echo "STOP file: pilot exits after its current shard" >&2; stop=1; break; }
       if ! pilot_has_time "${deadline}" "${claim_min}" "$(date +%s)"; then
         echo "pilot defers remaining shards: insufficient allocation time" >&2
-        break
+        stop=1; break
       fi
       claim="${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}"
+      needs_dft="${claim}.needs-dft"
       [[ -f "${claim}/done" ]] && continue
+      [[ "${role}" != explore || ! -f "${needs_dft}" ]] || continue
+      [[ "${role}" != dft || -f "${needs_dft}" ]] || continue
       if ! mkdir "${claim}" 2>/dev/null; then
         # Re-claim only a shard whose owner stopped heartbeating (pilot killed, node lost) and has retries left.
         beat="$(stat -c %Y "${claim}/heartbeat" 2>/dev/null || stat -c %Y "${claim}")"
@@ -142,6 +150,7 @@ case "${MODE}" in
         echo "re-claiming stale shard t${AL_TIER}-${index} (owner $(cat "${claim}/owner" 2>/dev/null))" >&2
       fi
       echo "${SLURM_ARRAY_JOB_ID:-manual}_${SLURM_ARRAY_TASK_ID:-0}@$(hostname)" > "${claim}/owner"
+      claimed=$((claimed + 1))
       echo $(( $(cat "${claim}/attempts" 2>/dev/null || echo 0) + 1 )) > "${claim}/attempts"
       touch "${claim}/heartbeat"
       ( exec >/dev/null 2>&1; while sleep 300; do touch "${claim}/heartbeat"; done ) & beat_pid=$!
@@ -165,11 +174,19 @@ PY
           tries="$(cat "${claim}/attempts")"
           echo $(( tries > 0 ? tries - 1 : 0 )) > "${claim}/attempts"
           touch -d '@0' "${claim}" 2>/dev/null || true
+          if [[ "${role}" == explore ]]; then
+            touch "${needs_dft}"
+            handoff="${claim}.handoff-${SLURM_JOB_ID:-manual}-${index}"
+            mv "${claim}" "${handoff}"
+            rm -rf "${handoff}"
+            echo "shard ${temp_key}-${agent_key} selected DFT labels; left for a dft pilot" >&2
+            ok=$((ok + 1)); continue
+          fi
           echo "shard ${temp_key}-${agent_key} deferred; resume in a fresh allocation" >&2
-          break
+          stop=1; break
         fi
         printf '%s %s %s %s\n' "${started}" "$(date +%s)" "0" "${log}" > "${log%.log}.timing"
-        touch "${claim}/done"; ok=$((ok + 1))
+        rm -f "${needs_dft}"; touch "${claim}/done"; ok=$((ok + 1))
         echo "shard ${temp_key}-${agent_key} tier ${AL_TIER}: ${log}"
       else
         printf '%s %s %s %s\n' "${started}" "$(date +%s)" "1" "${log}" > "${log%.log}.timing"
@@ -186,6 +203,14 @@ PY
         exit 7
       fi
     done
+    # Only dft pilots wait: explore pilots running beside them hand over shards for labelling.
+    [[ "${role}" == dft ]] || break
+    (( claimed == 0 )) || idle_since="$(date +%s)"
+    left=0; for ((index = 0; index < shards; index++)); do [[ -f "${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}/done" ]] || left=$((left + 1)); done
+    (( left > 0 )) || break
+    (( $(date +%s) - idle_since < idle_max )) || { echo "dft pilot: no labelling work for ${idle_max} s; exiting" >&2; break; }
+    (( stop )) || sleep "${AL_DFT_PILOT_POLL_SEC:-60}"
+    done
     ;;
   worker)
     : "${SLURM_ARRAY_TASK_ID:?worker mode requires SLURM_ARRAY_TASK_ID}"
@@ -198,9 +223,10 @@ PY
     printf -v agent_key 'A%03d' "${agent_i}"
     run="${AL_FANOUT_DIR}/temperatures/${temp_key}/agents/${agent_key}/tier-${AL_TIER}"
     [[ -f "${run}/.stop" ]] && { echo "shard ${temp_key}-${agent_key}: its agent stopped AL ($(cat "${run}/.stop"))"; exit 0; }
+    explore=; [[ "${AL_PILOT_ROLE:-full}" != explore ]] || explore=1
     # Structures are built here, at runtime, for this cycle only.
     config="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${AL_FANOUT_DIR}" \
-      --prepare "${temp_key}-${agent_key}" "${AL_TIER}" "${AL_CYCLE:-1}")"
+      --prepare "${temp_key}-${agent_key}" "${AL_TIER}" "${AL_CYCLE:-1}" ${explore:+--explore})"
     # The branch's 10 fine-tuned members (AL_MODEL_0..9, AL_CHECKPOINT), written by finetune_ensemble.
     ens="${OUTPUT_DIR}/finetune-ensemble/ensemble.env"
     [[ -f "${ens}" ]] || { echo "BLOCKED: ${ens} missing (finetune_ensemble not done)" >&2; exit 3; }
@@ -212,7 +238,9 @@ PY
     export LD_LIBRARY_PATH="/sw/lux/gcc/14.4.0/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
     export MATSIM_QE_GPU_TELEMETRY_DIR="${run}/run/qe-gpu-telemetry"
     npool="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${AL_FANOUT_DIR}" --npool "${temp_key}-${agent_key}" "${AL_TIER}")"
-    [[ -z "${npool}" ]] || export MATSIM_DFT_NPOOL="${npool}"
+    [[ -z "${npool}" || -n "${explore}" ]] || export MATSIM_DFT_NPOOL="${npool}"
+    # An explore worker's deadline is now: QE refuses every label and the shard is deferred with its selection saved.
+    [[ -z "${explore}" ]] || export SLURM_JOB_END_TIME="$(date +%s)"
     matsim_agents active-learning validate-config "${config}"
     exec "${MATSIM_PY}" "${STAGE_DIR}/phonon_al.py" "${config}" --tier "${AL_TIER}"
     ;;
