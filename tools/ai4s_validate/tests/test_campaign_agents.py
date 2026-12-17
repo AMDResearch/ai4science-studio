@@ -19,6 +19,21 @@ from campaign_agents import approvals, coordinator, graph, hpo, launch, policy, 
 
 
 class GraphTest(unittest.TestCase):
+    def test_short_training_jobs_and_longer_54_atom_pilots(self):
+        campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+        stages = {stage["id"]: stage for stage in campaign["stages"]}
+        pools = campaign["active_learning"]["pilots"]["per_tier"]
+        self.assertEqual(pools["54"]["minutes"], 120)
+        self.assertEqual(pools["128"]["minutes"], 75)
+        self.assertEqual(sum(pool["pilots"] * pool["nodes"] * pool["minutes"] / 60
+                             for pool in pools.values()), stages["active_learning"]["node_hours"])
+        self.assertEqual(stages["finetune"]["node_hours"], 0.5)
+        self.assertEqual(stages["finetune_ensemble"]["node_hours"], 0.5)
+        self.assertEqual(stages["transmutation_timeline"]["walltime"], "00:15:00")
+        for stage, default in [("finetune", "00:30:00"), ("finetune_ensemble", "00:15:00")]:
+            self.assertIn('${FT_WALLTIME:-' + default + '}',
+                          (CAMP / "stages" / (stage + ".sh")).read_text())
+
     def test_w_alloy_graph_loads_and_mlip_stages_wait_for_the_gate(self):
         c = graph.load(CAMP / "campaign.yaml")
         roles = c.data["llm"]["roles"]

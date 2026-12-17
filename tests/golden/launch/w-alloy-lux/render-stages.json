@@ -125,7 +125,7 @@
         "compute": true,
         "needs_approval": false,
         "outside_envelope": false,
-        "node_hours": 21,
+        "node_hours": 37,
         "slurm_jobs": 2,
         "mode": "wrapper"
     },
@@ -153,7 +153,7 @@
         "id": "finetune",
         "kind": "task",
         "ref": "matsim-agents:w-alloy-lux-finetune",
-        "description": "Engine protocol section 4: HydraGNN fine-tune on the collected QE label rounds (180/2160 Ry) (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build --moment-head (CPU). The 1-node, 4 h training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, moment-size-head variant magnetic=2 and its control 0; owner rule 2026-12-06) is printed, never submitted: it needs approval. Needs FT_STRESS_WEIGHT (no documented value). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate.",
+        "description": "Engine protocol section 4: HydraGNN fine-tune on the collected QE label rounds (180/2160 Ry) (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build --moment-head (CPU). The 1-node, 30-minute training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, moment-size-head variant magnetic=2 and its control 0; owner rule 2026-12-06) is printed, never submitted: it needs approval. Needs FT_STRESS_WEIGHT (no documented value). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate.",
         "required_for_next": [
             "finetune_ensemble"
         ],
@@ -163,7 +163,7 @@
         "mlip_backend": "hydragnn",
         "compute": true,
         "needs_approval": true,
-        "node_hours": 4,
+        "node_hours": 0.5,
         "script": "campaigns/w-alloy-lux/stages/finetune.sh",
         "mode": "login"
     },
@@ -171,7 +171,7 @@
         "id": "finetune_ensemble",
         "kind": "task",
         "ref": "matsim-agents:w-alloy-lux-finetune-ensemble",
-        "description": "The 10-member AL ensemble (owner, 2026-12-08; ENSEMBLE_SIZE): the finetune training set resampled by structure (bootstrap_training_sets.py; member 0 = full set), one magnetic-2 fine-tune per member with seed = member index, 8 members per Lux node through the engine job (job-hydragnn-formation-ft-lux.sh, FT_VARIANT_ENV_DIR, engine #173). Default = plan; BUILD=1 builds the bootstrap sets (CPU). The node-jobs (2 for 10 members, ~4 h each) are printed, never submitted: they need approval. Writes ensemble.env (AL_MODEL_0..N-1). Member 0 is the one stage 12 qualifies; the ensemble is only for AL frame selection. Exit 3 until the finetune training set exists.",
+        "description": "The 10-member AL ensemble (owner, 2026-12-08; ENSEMBLE_SIZE): the finetune training set resampled by structure (bootstrap_training_sets.py; member 0 = full set), one magnetic-2 fine-tune per member with seed = member index, 8 members per Lux node through the engine job (job-hydragnn-formation-ft-lux.sh, FT_VARIANT_ENV_DIR, engine #173). Default = plan; BUILD=1 builds the bootstrap sets (CPU). The node-jobs (2 for 10 members, 15 minutes each) are printed, never submitted: they need approval. Writes ensemble.env (AL_MODEL_0..N-1). Member 0 is the one stage 12 qualifies; the ensemble is only for AL frame selection. Exit 3 until the finetune training set exists.",
         "required_for_next": [
             "active_learning"
         ],
@@ -181,7 +181,7 @@
         "mlip_backend": "hydragnn",
         "compute": true,
         "needs_approval": true,
-        "node_hours": 8,
+        "node_hours": 0.5,
         "script": "campaigns/w-alloy-lux/stages/finetune_ensemble.sh",
         "mode": "login"
     },
@@ -401,8 +401,8 @@
         "script": "campaigns/w-alloy-lux/stages/transmutation_timeline.sh",
         "mode": "login",
         "as_job": true,
-        "walltime": "01:00:00",
-        "node_hours": 1,
+        "walltime": "00:15:00",
+        "node_hours": 0.25,
         "optional": true
     },
     {
