@@ -72,8 +72,8 @@ class ALAgent:
                     campaign_data, "active_learning",
                     "Select one allowed AL configuration. This is a scheduling choice only; do not change physics settings. "
                     "Follow pillar P11 and scientific pillar S14: choose tiers for representative coverage, not maximum "
-                    "DFT label throughput. Do not repeatedly choose small cells for convenience; include 1,024-atom "
-                    "structures in the campaign coverage. The recorded 40 Ry scaling is only a resource-planning "
+                    "DFT label throughput. Respect the configured allowed size tiers, including temporary owner caps. "
+                    "The recorded 40 Ry scaling is only a resource-planning "
                     "reference; do not extrapolate it to production settings without measurements.",
                     prompt + " Include a rationale for how this choice contributes to cell-size coverage.",
                     campaign_dir=self.campaign_dir)

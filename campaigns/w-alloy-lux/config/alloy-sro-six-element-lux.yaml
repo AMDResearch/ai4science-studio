@@ -1,7 +1,7 @@
 # Studio-side bindings for alloy_sro_mc (stage 4). Engine pair model + lattice MC at the pin (no general cluster-expansion basis).
 # MODEL: a two-shell PAIR cluster expansion (engine PairModel: constant + point + unlike-pair terms in two neighbour shells,
 # ridge-fit, leave-one-out validated). Multi-body (triplet, quadruplet) terms and a general cluster-expansion basis are ABSENT.
-# Target W640Ta128Cr64V96Hf32Mo64 (1,024 sites = 8x8x8 bcc, integer counts). Training supercell 4x4x4 (128 atoms)
+# Temporary exploration cap: training and MC use 4x4x4 BCC cells (128 atoms).
 # with compositions chosen as multiples of 1/128 so counts are integers.
 species: [W, Ta, Cr, V, Hf, Mo]
 lattice_parameter_A: 3.17        # replaced by the W a0 from host_properties when available (LATTICE_A env)
@@ -14,7 +14,7 @@ training_compositions:
 structures_per_composition: 6
 training_supercell: [4, 4, 4]
 mc_composition: [0.625, 0.125, 0.0625, 0.09375, 0.03125, 0.0625]
-mc_supercell: [8, 8, 8]
+mc_supercell: [4, 4, 4]
 mc_temperatures_K: [2000, 1200, 800]
 equilibration_sweeps: 200
 production_sweeps: 800

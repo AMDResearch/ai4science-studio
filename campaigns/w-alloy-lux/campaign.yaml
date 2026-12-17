@@ -175,11 +175,10 @@ active_learning:
     replicas: 20
   agents_per_temperature: 167  # 20 x 167 = 3,340 shard agents per branch; x 10 branches x 3 cycles = 100,200
   structures_per_agent: 10
-  structure_tiers: [54, 128, 250, 432, 1024]
-  # Pyramid: many cheap small cells, progressively fewer as the cell grows, never zero at 1,024 atoms (P11).
-  structures_per_tier: {"54": 4, "128": 2, "250": 2, "432": 1, "1024": 1}
-  # 250 and 432 at 2 (was 5 and 4) so a shard fits one pilot walltime; 2 is the pyramid floor set by the 1,024-atom tier.
-  dft_labels_per_tier: {"54": 12, "128": 8, "250": 2, "432": 2, "1024": 2}
+  structure_tiers: [54, 128]
+  # Temporary owner cap: no exploration above 128 atoms.
+  structures_per_tier: {"54": 6, "128": 4}
+  dft_labels_per_tier: {"54": 12, "128": 8}
   max_concurrent_temperatures: 20
   hpo_agents: 10
   max_concurrent_llm_agents: 96
@@ -201,9 +200,6 @@ active_learning:
     per_tier:                          # minutes: pilot walltime (sbatch -t) and reservation basis
       "54": {pilots: 4, nodes: 4, ranks_per_node: 8, npool: 32, minutes: 60}
       "128": {pilots: 4, nodes: 1, ranks_per_node: 8, npool: 8, minutes: 75}
-      "250": {pilots: 3, nodes: 2, ranks_per_node: 4, npool: 4, minutes: 720}
-      "432": {pilots: 3, nodes: 2, ranks_per_node: 4, npool: 2, minutes: 1440}
-      "1024": {pilots: 2, nodes: 8, minutes: 30}    # 16-node pilots could not be placed
 
 # Run-time policy of the campaign driver (tools/campaign_agents: coordinator, supervisor) next to the MLIP qualification policy.
 execution_policy:
@@ -395,7 +391,7 @@ stages:
   - id: active_learning
     kind: task
     ref: "matsim-agents:w-alloy-lux-active-learning"
-    description: "Automatically fan out 20 temperature runs concurrently. Each temperature has 10 independent AL agents, each assigned 100 deterministic MD starting structures balanced across 54, 128, 250, 432 and 1,024 atoms. This is 20,000 starting structures, not pre-committed DFT labels; AL acquires up to 200 labels per tier run and the campaign ledger enforces the available budget."
+    description: "Automatically fan out temperature runs across the configured independent AL agents. Exploration is temporarily restricted to 54- and 128-atom structures; each agent receives six 54-atom and four 128-atom starting structures. DFT acquisition remains bounded by the configured per-tier label budgets and campaign ledger."
     required_for_next: [branch_update]
     requires_flag: resources.dft.enabled
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
@@ -404,8 +400,8 @@ stages:
     compute: true
     needs_approval: false
     outside_envelope: false
-    node_hours: 245  # = active_learning.pilots: sum of pilots x nodes x minutes/60 per tier; checked by the fanout
-    slurm_jobs: 5     # one pilot array per cell size; the envelope's per_job cap applies to each
+    node_hours: 21  # 4 x 4 x 60/60 + 4 x 1 x 75/60; checked by the fanout
+    slurm_jobs: 2     # one pilot array per cell size
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     mode: wrapper
   - id: hpo
