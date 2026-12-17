@@ -24,7 +24,7 @@ case "${1:-run}" in
     campaign="${repo}/campaigns/w-alloy-lux/campaign.yaml"
     pin="$(sed -n 's/^  commit: *\([0-9a-f]\{40\}\).*/\1/p' "${campaign}" | head -1)"
     engine="${DRIVER_ENGINE:-$(dirname "${repo}")/matsim-agents-pin-${pin:0:8}}"
-    py="${MATSIM_PY:-${engine}/.venv/bin/python}"
+    py="${engine}/.venv/bin/python"
     [[ -x "${py}" ]] || py="$(dirname "${repo}")/matsim-agents/.venv/bin/python"
     if [[ "$1" == accept-env ]]; then action=(accept --by "$(id -un)@$(hostname -s)"); else action=(status); fi
     shift
@@ -43,7 +43,7 @@ fi
 tmux="$(command -v tmux || echo /sw/lux/spack/envs/env_1/opt/gcc-11.5.0/tmux-3.6a-bhkl4ujbs5xg7mmgmqt42wtjacbtv7gs/bin/tmux)"
 # Exact (=) target: tmux matches by prefix, which would also kill other campaigns' walloy-driver-* sessions.
 "${tmux}" kill-session -t =walloy-driver 2>/dev/null || true
-"${tmux}" new -d -s walloy-driver "cd ${repo} && env -u MATSIM_AGENTS_REPO CAMPAIGN_ID=${campaign_id} ${here}/run-hypotheses-driver.sh >> ${log} 2>&1"
+"${tmux}" new -d -s walloy-driver "cd ${repo} && env -u MATSIM_AGENTS_REPO -u MATSIM_PY CAMPAIGN_ID=${campaign_id} ${here}/run-hypotheses-driver.sh >> ${log} 2>&1"
 echo "$(date -u +%FT%TZ) $(hostname -s): driver (re)started"
 if [[ -f "${root}/agents/driver.heartbeat" ]]; then
   to="${DRIVER_MAIL_TO:-$(git -C "${repo}" config user.email 2>/dev/null)}"

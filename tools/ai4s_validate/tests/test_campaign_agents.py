@@ -86,6 +86,10 @@ class GraphTest(unittest.TestCase):
         driver = (CAMP / "deployments-lux/run-hypotheses-driver.sh").read_text()
         self.assertIn('MATSIM_PY="${py}"', driver)
         self.assertNotIn('MATSIM_PY="${MATSIM_PY:-${py}}"', driver)
+        watchdog = (CAMP / "deployments-lux/driver-watchdog.sh").read_text()
+        self.assertIn('py="${engine}/.venv/bin/python"', watchdog)
+        self.assertNotIn('py="${MATSIM_PY:-', watchdog)
+        self.assertIn('env -u MATSIM_AGENTS_REPO -u MATSIM_PY', watchdog)
 
     def test_short_training_jobs_and_longer_54_atom_pilots(self):
         campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
