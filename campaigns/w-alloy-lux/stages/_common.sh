@@ -136,6 +136,8 @@ matsim_agents() { "${MATSIM_PY}" -c 'from matsim_agents.cli import app; app()' "
 # require_start_model DIR: a fine-tune initializer named in STARTING_MODEL_SHA256 must match its recorded checksum,
 # so an archived starting model cannot be swapped or edited unnoticed. Other initializers (branch-7) pass with a note.
 STARTING_MODEL_SHA256=(
+  "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-mh:efb111a2fb668d3ebdc12ad3b5ef4e1390ca480702c27f996ded0d5d2ba23c8e"
+  "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-ctrl:28d70bd82c932e70c56700ff551fdaa8e31b33af043d63982c14830aa2d9e017"
   "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms__mh/model:e9a197e5f6f76f01b44d3d382e4f5089d4fd1cb3060543b0d2cc4eaaa1c45cc9"
   "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms-ctrl__ctrl/model:6cfdf55dc982ffe4a8382c3cdeca6e090f8285d0d37aff8217b36fe581fedac0"
 )
