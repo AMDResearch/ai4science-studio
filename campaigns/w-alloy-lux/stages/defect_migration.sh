@@ -114,7 +114,7 @@ for state in "${MAGNETIC_STATES[@]}"; do
         ${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} "${run_dir}/submit-relax-${role}.sh")")
     done
     # The coordinator submits NEB once both endpoint summaries are accepted; queued afterok jobs held submit slots.
-    printf '%q ' sbatch --parsable ${SBATCH_RESERVATION:+--reservation="${SBATCH_RESERVATION}"} -A "${ACCOUNT}" \
+    printf '%q ' sbatch --parsable -A "${ACCOUNT}" \
       -p "${PARTITION:-batch}" -N "${NEB_NODES}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive -t "${NEB_WALLTIME}" \
       -J "${SLURM_JOB_PREFIX:-walloy}-neb-${state}" -o "${run_dir}/neb-%j.out" \
       ${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} "${run_dir}/submit-neb.sh" > "${run_dir}/submit-neb.cmd"

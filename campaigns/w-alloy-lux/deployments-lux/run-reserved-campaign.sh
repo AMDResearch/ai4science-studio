@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
-: "${CAMPAIGN_ID:?}" "${SBATCH_RESERVATION:?}"
+: "${CAMPAIGN_ID:?}"
+# Every job goes to the normal batch queue; sbatch would otherwise inherit a reservation from the caller.
+unset SBATCH_RESERVATION
 campaign="${repo}/campaigns/w-alloy-lux/campaign.yaml"
 pin="$(sed -n 's/^  commit: *\([0-9a-f]\{40\}\).*/\1/p' "${campaign}")"
 engine="$(dirname "${repo}")/matsim-agents-pin-${pin:0:8}"

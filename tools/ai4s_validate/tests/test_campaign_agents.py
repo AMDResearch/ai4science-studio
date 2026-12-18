@@ -233,14 +233,14 @@ class GraphTest(unittest.TestCase):
         stages = {stage["id"]: stage for stage in campaign["stages"]}
         pools = campaign["active_learning"]["pilots"]["per_tier"]
         self.assertEqual(pools["54"]["minutes"], 120)
-        self.assertEqual(pools["128"]["minutes"], 75)
+        self.assertEqual(pools["128"]["minutes"], 120)
         self.assertEqual(sum(pool["pilots"] * pool["nodes"] * pool["minutes"] / 60
                              + pool.get("explore", {}).get("pilots", 0) * pool.get("explore", {}).get("minutes", 0) / 60
                              for pool in pools.values()), stages["active_learning"]["node_hours"])
-        self.assertEqual(stages["finetune"]["node_hours"], 0.5)
-        self.assertEqual(stages["finetune_ensemble"]["node_hours"], 0.5)
+        self.assertEqual(stages["finetune"]["node_hours"], 2)
+        self.assertEqual(stages["finetune_ensemble"]["node_hours"], 8)
         self.assertEqual(stages["transmutation_timeline"]["walltime"], "00:15:00")
-        for stage, default in [("finetune", "00:30:00"), ("finetune_ensemble", "00:15:00")]:
+        for stage, default in [("finetune", "02:00:00"), ("finetune_ensemble", "04:00:00")]:
             self.assertIn('${FT_WALLTIME:-' + default + '}',
                           (CAMP / "stages" / (stage + ".sh")).read_text())
 

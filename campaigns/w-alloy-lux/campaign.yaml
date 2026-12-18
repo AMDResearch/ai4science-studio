@@ -439,7 +439,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
-    node_hours: 0.5
+    node_hours: 8   # 2 node-jobs x 4 h (FT_WALLTIME default)
     script: campaigns/w-alloy-lux/stages/finetune_ensemble.sh
     mode: login
   - id: mlip_qualification
