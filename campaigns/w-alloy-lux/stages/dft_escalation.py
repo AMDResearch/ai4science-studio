@@ -11,7 +11,6 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from ase.io.jsonio import decode, encode
 from ase.neighborlist import neighbor_list
 
 
@@ -171,7 +170,16 @@ def authorize(cfg, fanout, run):
     fanout, run = Path(fanout), Path(run)
     ledger = json.loads((fanout / "escalation/ledger.json").read_text())
     allowed = ledger["authorized"].get(str(run.relative_to(fanout)), [])
-    if ledger["escalated"] > 50 or sum(map(len, ledger["authorized"].values())) != ledger["escalated"]:
+    counts = Counter()
+    for relative, identifiers in ledger["authorized"].items():
+        parts = Path(relative).parts
+        tiers = [part for part in parts if part.startswith("tier-")]
+        if len(tiers) != 1 or tiers[0] not in ("tier-54", "tier-128") or len(set(identifiers)) != len(identifiers):
+            raise ValueError("invalid authorization entry")
+        counts[int(tiers[0].split("-")[1])] += len(identifiers)
+    if (ledger["max_labels"] != 50 or ledger["per_tier"] != {"54": 30, "128": 20}
+            or ledger["escalated"] > 50 or counts[54] > 30 or counts[128] > 20
+            or sum(counts.values()) != ledger["escalated"]):
         raise ValueError("invalid escalation ledger")
     if not allowed:
         raise ValueError("shard has no DFT authorization")
@@ -182,13 +190,16 @@ def authorize(cfg, fanout, run):
         raise ValueError("authorized candidates missing from pool")
     iteration = run / "iteration_0000"
     iteration.mkdir(parents=True, exist_ok=True)
+    cfg.loop.max_dft_calculations = len(allowed)
+    cfg.acquisition.n_select = len(allowed)
+    cfg.loop.n_iterations = 1
+    cfg.loop.resume = True
+    state_path = iteration / "state.json"
+    if state_path.exists() and json.loads(state_path.read_text()).get("status") == "complete":
+        return
     if not (iteration / "pending-selection.json").exists():
         _save_pending_selection(iteration / "pending-selection.json", selected)
         atomic(iteration / "state.json", json.dumps({"iteration": 0, "status": "deferred"}))
     pending = _load_pending_selection(iteration / "pending-selection.json")
     if {candidate.candidate_id for candidate in pending} != set(allowed):
         raise ValueError("pending selection differs from branch authorization")
-    cfg.loop.max_dft_calculations = len(allowed)
-    cfg.acquisition.n_select = len(allowed)
-    cfg.loop.n_iterations = 1
-    cfg.loop.resume = True

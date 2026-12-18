@@ -1566,6 +1566,217 @@ def test_driver_guards_the_environment_and_the_watchdog_upgrades_it():
     assert "accept-env" in wd and "env-status" in wd and "campaign_agents.env_guard" in wd
 
 
+def _escalation_fixture(tmp_path):
+    from types import SimpleNamespace
+    from ase import Atoms
+    from matsim_agents.workflows.active_learning.candidates import Candidate
+    module = _phase_study_module("dft_escalation")
+    cfg = SimpleNamespace(acquisition=SimpleNamespace(min_uncertainty_eV_per_A=0.5), magnetism=None)
+    plan = {"shards": []}
+    for index in range(3):
+        tiers = []
+        for tier in (54, 128):
+            relative = f"temperatures/T{index:02d}/agents/A000/tier-{tier}/run"
+            tiers.append({"tier_sites": tier, "run_dir": relative})
+            candidates = [Candidate(candidate_id=f"c-{number}", atoms=Atoms(
+                "W2", positions=[[0, 0, 0], [0.5 + 0.11 * number, 0, 0]],
+                cell=[20 + index, 20, 20], pbc=True))
+                for number in range(20)]
+            assert module.capture(cfg, candidates, [float(number + 1) for number in range(20)],
+                                  tmp_path, tier, tmp_path / relative) == []
+            claim = tmp_path / f"claims/t{tier}-{index}"
+            claim.mkdir(parents=True)
+            (claim / "explored").touch()
+        plan["shards"].append({"tiers": tiers})
+    policy = {"max_labels": 50, "per_tier": {"54": 30, "128": 20}, "exploration_seconds": 7200}
+    return module, cfg, plan, policy
+
+
+def test_escalation_capture_and_branch_quotas(tmp_path):
+    module, cfg, plan, policy = _escalation_fixture(tmp_path)
+    ledger = module.freeze(tmp_path, plan, policy)
+    assert ledger["screened"] == 120
+    assert ledger["escalated"] <= 50
+    counts = Counter()
+    for relative, identifiers in ledger["authorized"].items():
+        counts[54 if "tier-54/" in relative else 128] += len(identifiers)
+    assert counts[54] <= 30 and counts[128] <= 20
+    assert ledger["best_excluded_uncertainty"] is not None
+    assert module.freeze(tmp_path, plan, policy) == ledger
+
+
+def test_escalation_waits_for_exploration_then_closes_by_deadline(tmp_path):
+    module, cfg, plan, policy = _escalation_fixture(tmp_path)
+    (tmp_path / "claims/t54-0/explored").unlink()
+    assert module.freeze(tmp_path, plan, policy) is None
+    (tmp_path / "escalation/started").write_text("0")
+    assert module.freeze(tmp_path, plan, policy)["escalated"] <= 50
+
+
+def test_escalation_authorization_rejects_tampered_pending_selection(tmp_path):
+    from types import SimpleNamespace
+    from matsim_agents.workflows.active_learning.labelling import _load_pending_selection, _save_pending_selection
+    module, cfg, plan, policy = _escalation_fixture(tmp_path)
+    ledger = module.freeze(tmp_path, plan, policy)
+    relative = next(iter(ledger["authorized"]))
+    cfg.loop = SimpleNamespace()
+    module.authorize(cfg, tmp_path, tmp_path / relative)
+    assert cfg.loop.max_dft_calculations == len(ledger["authorized"][relative])
+    module.authorize(cfg, tmp_path, tmp_path / relative)
+    pending = tmp_path / relative / "iteration_0000/pending-selection.json"
+    candidates = _load_pending_selection(pending)
+    candidates[0].candidate_id = "not-authorized"
+    _save_pending_selection(pending, candidates)
+    try:
+        module.authorize(cfg, tmp_path, tmp_path / relative)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("tampered selection was authorized")
+
+
+def test_escalation_pilot_pools_separate_both_tiers(tmp_path):
+    module = _phase_study_module("active_learning_fanout")
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    pools = module.pilot_pools(campaign, 37.5)
+    assert {(tier, role) for tier, _, _, _, role in pools} == {
+        (54, "explore"), (54, "dft"), (128, "explore"), (128, "dft")}
+
+
+def test_escalation_saturates_quotas_and_retains_temperature_coverage(tmp_path):
+    module, cfg, plan, policy = _escalation_fixture(tmp_path)
+    module.environment_key = lambda candidate: str(candidate.atoms.cell[0, 0]) + candidate.candidate_id
+    ledger = module.freeze(tmp_path, plan, policy)
+    counts = Counter()
+    temperatures = {54: set(), 128: set()}
+    for relative, identifiers in ledger["authorized"].items():
+        tier = 54 if "tier-54/" in relative else 128
+        counts[tier] += len(identifiers)
+        temperatures[tier].add(Path(relative).parts[1])
+        assert "c-19" in identifiers
+    assert counts == {54: 30, 128: 20}
+    assert ledger["escalated"] == 50
+    assert all(len(values) == 3 for values in temperatures.values())
+    assert ledger["expanded_labels"] == 120
+    assert ledger["best_excluded_uncertainty"] == 14.0
+
+
+def test_escalation_completed_worker_does_not_recreate_pending_work(tmp_path):
+    from types import SimpleNamespace
+    module, cfg, plan, policy = _escalation_fixture(tmp_path)
+    ledger = module.freeze(tmp_path, plan, policy)
+    relative = next(iter(ledger["authorized"]))
+    cfg.loop = SimpleNamespace()
+    module.authorize(cfg, tmp_path, tmp_path / relative)
+    iteration = tmp_path / relative / "iteration_0000"
+    (iteration / "pending-selection.json").unlink()
+    (iteration / "state.json").write_text(json.dumps({"iteration": 0, "status": "complete"}))
+    module.authorize(cfg, tmp_path, tmp_path / relative)
+    assert not (iteration / "pending-selection.json").exists()
+    assert json.loads((iteration / "state.json").read_text())["status"] == "complete"
+
+
+def test_escalation_rejects_invalid_quota_ledger(tmp_path):
+    from types import SimpleNamespace
+    module, cfg, plan, policy = _escalation_fixture(tmp_path)
+    ledger = module.freeze(tmp_path, plan, policy)
+    relative = next(iter(ledger["authorized"]))
+    ledger["per_tier"] = {"54": 50, "128": 0}
+    (tmp_path / "escalation/ledger.json").write_text(json.dumps(ledger))
+    cfg.loop = SimpleNamespace()
+    try:
+        module.authorize(cfg, tmp_path, tmp_path / relative)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid tier quota was authorized")
+
+
+def test_escalation_empty_pool_closes_without_dft(tmp_path):
+    module = _phase_study_module("dft_escalation")
+    policy = {"max_labels": 50, "per_tier": {"54": 30, "128": 20}, "exploration_seconds": 7200}
+    ledger = module.freeze(tmp_path, {"shards": []}, policy)
+    assert ledger["escalated"] == 0 and ledger["authorized"] == {}
+    assert ledger["best_excluded_uncertainty"] is None
+
+
+def test_escalation_deduplicates_same_geometry_across_temperatures(tmp_path):
+    module, cfg, plan, policy = _escalation_fixture(tmp_path)
+    ledger = module.freeze(tmp_path, plan, policy)
+    assert ledger["deduplicated"] < ledger["expanded_labels"]
+    assert ledger["screened"] == 120
+    assert ledger["escalated"] <= ledger["deduplicated"]
+
+
+def test_escalation_dispatch_guards_select_only_the_closed_pool_phase(tmp_path):
+    text = (CAMP / "stages/active_learning_fanout.sh").read_text()
+    guards = text.split('while read -r tier pilots nodes minutes role; do\n', 1)[1].split('      key=', 1)[0]
+    script = 'set -euo pipefail\nwhile read -r tier pilots nodes minutes role; do\n' + guards
+    script += 'printf "%s %s\\n" "$tier" "$role"\ndone\n'
+    pools = '54 3 1 120 explore\n54 3 4 120 dft\n128 3 1 75 explore\n128 3 1 75 dft\n'
+    for phase, expected in (("explore", ["54 explore", "128 explore"]),
+                            ("dft", ["54 dft", "128 dft"]), ("complete", [])):
+        result = subprocess.run(["bash", "-c", script], input=pools, text=True,
+                                capture_output=True, env={**os.environ, "gate_phase": phase})
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines() == expected
+
+
+def test_escalation_worker_explore_captures_without_dft(tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from ase import Atoms
+    from matsim_agents.workflows.active_learning.candidates import Candidate
+
+    worker = _phase_study_module("phonon_al")
+    gate = _phase_study_module("dft_escalation")
+    run = tmp_path / "temperatures/T00/agents/A000/tier-54/run"
+    cfg = SimpleNamespace(loop=SimpleNamespace(out_dir=str(run)),
+                          acquisition=SimpleNamespace(min_uncertainty_eV_per_A=0.5), magnetism=None)
+    candidate = Candidate(candidate_id="flagged", atoms=Atoms("W2", positions=[[0, 0, 0], [2, 0, 0]]))
+    calls = []
+    def execute(config, **kwargs):
+        calls.append(kwargs)
+        assert kwargs["candidate_selector"]([candidate], [1.0], 1) == []
+    with patch.dict(sys.modules, {"dft_escalation": gate}), \
+         patch.dict(os.environ, {"AL_FANOUT_DIR": str(tmp_path), "AL_PILOT_ROLE": "explore"}), \
+         patch.object(sys, "argv", ["phonon_al.py", "ignored.yaml", "--tier", "54"]), \
+         patch.object(worker.ALConfig, "from_yaml", return_value=cfg), \
+         patch.object(worker, "run_active_learning", side_effect=execute):
+        worker.main()
+    assert len(calls) == 1
+    assert list((tmp_path / "escalation/pool").glob("*.candidates.json"))
+    assert not (tmp_path / "escalation/ledger.json").exists()
+
+
+def test_escalation_worker_dft_uses_authorized_pending_selection(tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    worker = _phase_study_module("phonon_al")
+    gate, cfg, plan, policy = _escalation_fixture(tmp_path)
+    ledger = gate.freeze(tmp_path, plan, policy)
+    relative = next(iter(ledger["authorized"]))
+    cfg.loop = SimpleNamespace(out_dir=str(tmp_path / relative))
+    with patch.dict(sys.modules, {"dft_escalation": gate}), \
+         patch.dict(os.environ, {"AL_FANOUT_DIR": str(tmp_path), "AL_PILOT_ROLE": "dft"}), \
+         patch.object(sys, "argv", ["phonon_al.py", "ignored.yaml", "--tier", "54"]), \
+         patch.object(worker.ALConfig, "from_yaml", return_value=cfg), \
+         patch.object(worker, "run_active_learning") as execute:
+        worker.main()
+    execute.assert_called_once_with(cfg)
+    assert cfg.loop.max_dft_calculations == len(ledger["authorized"][relative])
+    assert cfg.loop.resume is True
+
+
+def test_escalation_branch_ledgers_are_independent(tmp_path):
+    results = []
+    for branch in ("H00", "H01"):
+        module, cfg, plan, policy = _escalation_fixture(tmp_path / branch)
+        module.environment_key = lambda candidate: str(candidate.atoms.cell[0, 0]) + candidate.candidate_id
+        results.append(module.freeze(tmp_path / branch, plan, policy))
+    assert [result["escalated"] for result in results] == [50, 50]
+
+
 def load_tests(loader, tests, pattern):
     """unittest discovery: wrap each module-level test_* function (pytest style) as a test case; `tmp_path` is a fresh temp dir."""
     suite = unittest.TestSuite()

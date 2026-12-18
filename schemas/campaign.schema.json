@@ -175,6 +175,19 @@
         "structure_tiers": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": [54, 128, 250, 432, 1024]}},
         "structures_per_tier": {"type": "object", "propertyNames": {"enum": ["54", "128", "250", "432", "1024"]}, "additionalProperties": {"type": "integer", "minimum": 1}, "description": "Starting structures per agent at each cell size; must sum to structures_per_agent and shrink as the cell grows (pyramid)."},
         "dft_labels_per_tier": {"type": "object", "propertyNames": {"enum": ["54", "128", "250", "432", "1024"]}, "additionalProperties": {"type": "integer", "minimum": 1}, "description": "DFT-label cap per agent per cycle at each cell size; shrinks as the cell grows (pyramid)."},
+        "dft_escalation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_labels", "per_tier", "exploration_seconds"],
+          "properties": {
+            "max_labels": {"const": 50},
+            "per_tier": {
+              "type": "object", "additionalProperties": false, "required": ["54", "128"],
+              "properties": {"54": {"const": 30}, "128": {"const": 20}}
+            },
+            "exploration_seconds": {"type": "integer", "minimum": 1}
+          }
+        },
         "max_concurrent_temperatures": {"type": "integer", "minimum": 1},
         "hpo_agents": {"type": "integer", "minimum": 1},
         "max_concurrent_llm_agents": {"type": "integer", "minimum": 1, "description": "Shard LLM agents in flight at once; cap it at the MAG rate limit."},
