@@ -27,7 +27,12 @@ if [ -f "${INPUTS_TGZ}" ]; then
     grep -rlF "${MATSIM_PSEUDO_DIR}" "${IN}" | xargs -r sed -i "s|${MATSIM_PSEUDO_DIR}|${LOCAL_PSEUDO}|g"
   fi
   matsim_agents magnetic generate "${IN}/pristine_nonmagnetic/structure.extxyz" -o "${OUTPUT_DIR}/magnetic" --structure-id pristine
-  matsim_agents magnetic collect "${IN}"      # expected: all groups provisional, selected=None (no DFT outputs)
+  # Branches without magnetic species (e.g. W-Ta) have no survey entries to collect.
+  if grep -q '"structure_key": *"' "${IN}/campaign_manifest.json"; then
+    matsim_agents magnetic collect "${IN}"      # expected: all groups provisional, selected=None (no DFT outputs)
+  else
+    echo "note: no magnetic survey entries for this composition; skipping magnetic collect"
+  fi
 else
   echo "note: ${INPUTS_TGZ} absent (run generate_inputs first); skipping magnetic generate/collect"
 fi
