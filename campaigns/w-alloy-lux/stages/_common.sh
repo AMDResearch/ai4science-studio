@@ -95,6 +95,13 @@ m = [int(x) for x in raw]
 for i in sorted(range(len(raw)), key=lambda i: -(raw[i] - m[i]))[: parent - sum(m)]:
     m[i] += 1
 q["parent_supercell"]["composition"] = dict(zip(c["species"], m))
+if q.get("magnetism"):
+  magnetic_elements = {element: settings for element, settings in q["magnetism"]["elements"].items()
+             if q["parent_supercell"]["composition"].get(element, 0) > 0}
+  if magnetic_elements:
+    q["magnetism"]["elements"] = magnetic_elements
+  else:
+    q["magnetism"] = None
 yaml.safe_dump(q, open(os.path.join(os.path.dirname(out), "campaign-lux.yaml"), "w"), sort_keys=False)
 PY
   ALLOY_CONFIG="${_branch_alloy}"

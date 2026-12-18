@@ -1084,6 +1084,7 @@ def test_branch_composition_reaches_alloy_openmc_and_dft_configs(tmp_path):
     (tmp_path / "examples" / "fusion_bcc_1024").mkdir(parents=True)
     (tmp_path / "examples" / "fusion_bcc_1024" / "campaign.yaml").write_text(yaml.safe_dump({
         "campaign_id": "wtacrvhfmo-1024",
+        "magnetism": {"elements": {"Cr": {"moment_muB": 1.0, "qe_starting_magnetization": 0.1}}},
         "parent_supercell": {"lattice": "bcc", "conventional_repeats": [8, 8, 8], "expected_parent_atoms": 1024, "lattice_parameter": 3.16,
                              "ordering": "random", "seed": 1, "composition": {"W": 640, "Ta": 128, "Cr": 64, "V": 96, "Hf": 32, "Mo": 64}}}))
     r = subprocess.run(["bash", "-c", f"source {CAMP}/stages/_common.sh; echo \"model=${{RADIATION_SPECTRUM_MODEL:-sector}}\""],
@@ -1093,6 +1094,19 @@ def test_branch_composition_reaches_alloy_openmc_and_dft_configs(tmp_path):
     d = tmp_path / "alloy-config"
     sector = json.loads((d / "armour.json").read_text())
     assert abs(sum(sector["composition"].values()) - 1) < 1e-9 and sector["density_g_cm3"] > 0
+    workflow = yaml.safe_load((d / "campaign-lux.yaml").read_text())
+    assert set(workflow["magnetism"]["elements"]) == {"Cr"}
+    for composition in ({"W": 0.98, "Ta": 0.02}, {"W": 1.0}):
+        result = subprocess.run(["bash", "-c", f"source {CAMP}/stages/_common.sh"],
+                                capture_output=True, text=True, cwd=tmp_path,
+                                env={**env, "ALLOY_COMPOSITION_JSON": json.dumps(composition)})
+        assert result.returncode == 0, result.stderr
+        workflow = yaml.safe_load((d / "campaign-lux.yaml").read_text())
+        assert workflow["magnetism"] is None
+        assert set(workflow["parent_supercell"]["composition"]) == set(composition)
+    result = subprocess.run(["bash", "-c", f"source {CAMP}/stages/_common.sh"],
+                            capture_output=True, text=True, cwd=tmp_path, env=env)
+    assert result.returncode == 0, result.stderr
     stage = (CAMP / "stages" / "demo_sector_transport.sh").read_text()
     assert '"${ARMOUR[@]}"' in stage and "--armour-composition" in stage
     assert '-z "${ALLOY_COMPOSITION_JSON:-}"' in (CAMP / "stages" / "radiation_inputs.sh").read_text()
