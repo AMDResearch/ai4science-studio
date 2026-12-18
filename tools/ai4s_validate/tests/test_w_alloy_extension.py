@@ -46,7 +46,7 @@ def test_clean_seed1_recipe_arguments(tmp_path):
     arguments = module.recipe_arguments(["--dataset", str(dataset), "--magnetic-moment-head"])
     assert "--train-at-predicted-moments" in arguments
     for option, value in (("--seed", "1"), ("--epochs", "150"),
-                          ("--lr", "3e-5"), ("--batch-size", "8"),
+                          ("--lr", "1e-5"), ("--batch-size", "8"),
                           ("--shear-stress-weight", "3"),
                           ("--early-stopping-patience", "12")):
         assert arguments[arguments.index(option) + 1] == value

@@ -8,7 +8,8 @@ export WALLOY_REAL_PY="${MATSIM_PY:-${MATSIM_AGENTS_REPO:?}/.venv/bin/python}"
 export WALLOY_RECIPE_INIT="${FT_INIT:-}"
 export MATSIM_PY="$(dirname "${BASH_SOURCE[0]}")/recipe_python.sh"
 # Same epoch ceiling and early stopping as the walloy-20261217-clean campaign.
-export FT_EPOCHS=150 FT_LR="${FT_LR:-3e-5}" FT_BATCH="${FT_BATCH:-8}"
+# 3e-5 raised train and validation loss from epoch 1 in every r4 branch.
+export FT_EPOCHS=150 FT_LR=1e-5 FT_BATCH="${FT_BATCH:-8}"
 export FT_SEED="${FT_SEED:-1}" FT_EARLY_STOPPING_PATIENCE=12
 job="${MATSIM_AGENTS_REPO:?}/deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh"
 out="${FT_OUT:?}"
