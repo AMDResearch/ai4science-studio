@@ -43,8 +43,8 @@ def validate(rows: list, count: int) -> list[dict]:
         if not math.isfinite(total) or not math.isclose(total, 1.0, abs_tol=0.02):
             raise ValueError(f"hypothesis {i} fractions must sum to 1 (got {total})")
         values = {e: v / total for e, v in values.items()}
-        if sum(value > 0 for value in values.values()) < 2:
-            raise ValueError(f"hypothesis {i} must contain at least two elements")
+        if sum(value > 0 for value in values.values()) < 2 and values["W"] != 1.0:
+            raise ValueError(f"hypothesis {i} must be an alloy or the pure-W control")
         key = tuple(round(values[e], 6) for e in SPECIES)
         if key in seen:
             raise ValueError(f"duplicate hypothesis {i}")
@@ -81,6 +81,11 @@ def scores(root: Path, cycle: int) -> dict[str, dict]:
 
 def propose(campaign_data: dict, campaign_dir: Path, count: int, history: list[dict]) -> list[dict]:
     """The hypothesis agent: Opus proposes the next cycle's compositions from every earlier cycle's scores."""
+    initial = campaign_data.get("active_learning", {}).get("initial_hypotheses")
+    if initial and not history:
+        import yaml
+        data = yaml.safe_load((campaign_dir / initial).read_text())
+        return validate(data["hypotheses"], count)
     from . import llm
     reply = llm.propose_json(
         campaign_data, "hypothesis",
@@ -88,10 +93,17 @@ def propose(campaign_data: dict, campaign_dir: Path, count: int, history: list[d
         "branch (spectrum, active learning, HPO, physics, kinetics, material scoring). Use the measured material "
         "scores of earlier cycles and the separate armour NRT dpa/FPY evidence: keep and refine compositions "
         "that scored well, drop ones that scored badly; NRT dpa is not a classifier risk score or surviving defects. "
-        "Test W-Ta-V-Cr-Ti fusion-oriented alloys and optional Hf/Mo extensions, including seven-element and "
-        "subset alloys. No individual element is mandatory; include at least two elements. "
+        "For 20 branches propose 12 candidates with W >= 85 atomic percent, four explicitly exploratory "
+        "high-solute candidates with W >= 60 atomic percent, and four controls including pure W. "
+        "Keep W-free structural alloys and low-W equiatomic HEAs outside this armour ranking. "
+        "Test dilute Ta/V/Cr/Ti additions first; Hf and Mo extensions need explicit activation and phase-stability caveats. "
+        "Pure W is the sole permitted single-element control. "
         "Omit absent elements or give zero fractions. Prioritize fusion-oriented hypotheses while "
         "also testing clearly motivated Hf/Mo extensions. "
+        "Use atomic fractions, never confuse weight percent with atomic percent. High entropy does not establish "
+        "sluggish diffusion or radiation tolerance; Ta does not guarantee ductility and Ti does not guarantee W-Cr stability. "
+        "Assess thermal transport, plasma erosion, hydrogen retention, helium damage, phase stability, activation "
+        "and manufacturability; uncomputed properties remain not assessable. Training coverage is checkpoint-specific. "
         "Diversify the selected element subsets, not only fractions. Test one clear idea per hypothesis. "
         "Return JSON {\"hypotheses\": [{\"composition\": {element: fraction}, "
         "\"rationale\": str}], \"pillars\": [ids]}. A score marked not assessable is missing evidence, not a result.",
@@ -99,6 +111,17 @@ def propose(campaign_data: dict, campaign_dir: Path, count: int, history: list[d
                     "history": history}, default=str, sort_keys=True),
         campaign_dir=campaign_dir)
     rows = validate(reply.get("hypotheses"), count)
+    if initial:
+        import yaml
+        reviewed = validate(yaml.safe_load((campaign_dir / initial).read_text())["hypotheses"], count)
+        if count != 20:
+            raise ValueError("the armour portfolio requires 20 hypotheses")
+        rows[16:] = reviewed[16:]
+        rows = validate(rows, count)
+        if any(row["composition"].get("W", 0) < 0.85 for row in rows[:12]):
+            raise ValueError("the first 12 armour candidates require at least 85 at% W")
+        if any(row["composition"].get("W", 0) < 0.60 for row in rows[12:16]):
+            raise ValueError("the four high-solute research candidates require at least 60 at% W")
     for row in rows:
         row.update(pillars=reply.get("pillars"), pillars_sha256=reply.get("_pillars_sha256"))
     return rows

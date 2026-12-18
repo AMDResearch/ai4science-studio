@@ -1,0 +1,51 @@
+units: atomic_fraction
+purpose: Tungsten plasma-facing armour screening, not validated deployment recommendations
+allocation: {w_rich: 12, high_solute_research: 4, controls: 4}
+limitations:
+  - Thermal conductivity, plasma erosion, hydrogen retention, helium damage, activation and processing require independent evidence.
+  - A stable homogeneous BCC solid solution is a hypothesis, not an assumption to report as established.
+  - High entropy does not establish sluggish diffusion or radiation tolerance.
+  - Training coverage must be verified against the exact checkpoint and dataset.
+  - W-free structural alloys and low-W equiatomic HEAs belong in a separate research track.
+  - Conventional V-4Cr-4Ti specifies weight percent and is not an atomic-percent armour reference.
+hypotheses:
+  - composition: {W: 0.98, Ta: 0.02}
+    rationale: W-rich candidate; dilute Ta effect, without assuming improved ductility or low activation.
+  - composition: {W: 0.95, Ta: 0.05}
+    rationale: W-rich candidate; Ta concentration trend relative to 2 at% Ta and pure W.
+  - composition: {W: 0.90, Ta: 0.10}
+    rationale: W-rich candidate; retains the previous W90Ta10 reference, with activation and thermal-transport caveats.
+  - composition: {W: 0.98, V: 0.02}
+    rationale: W-rich candidate; dilute V effect on phase stability and defect behavior.
+  - composition: {W: 0.95, V: 0.05}
+    rationale: W-rich candidate; controlled V concentration comparison rather than assuming grain-boundary benefit.
+  - composition: {W: 0.95, Cr: 0.05}
+    rationale: W-rich candidate; dilute Cr phase-separation and oxidation hypothesis, requiring explicit magnetic-state evidence.
+  - composition: {W: 0.90, Cr: 0.10}
+    rationale: W-rich candidate; Cr concentration trend, without assuming self-passivation or homogeneous stability.
+  - composition: {W: 0.94, Cr: 0.05, Ti: 0.01}
+    rationale: W-rich candidate; matched Ti addition to W95Cr5, without assuming suppression of W-Cr decomposition.
+  - composition: {W: 0.90, Ta: 0.05, V: 0.05}
+    rationale: W-rich candidate; combined dilute Ta/V compared with the corresponding binaries.
+  - composition: {W: 0.99, Ti: 0.01}
+    rationale: W-rich candidate; isolate dilute Ti effects and verify checkpoint-specific training coverage.
+  - composition: {W: 0.945, Ta: 0.05, Hf: 0.005}
+    rationale: W-rich candidate; 0.5 at% Hf extension of W95Ta5, with segregation, competing-phase and activation checks.
+  - composition: {W: 0.95, Mo: 0.05}
+    rationale: W-rich candidate; dilute Mo extension, requiring activation and thermal-performance assessment.
+  - composition: {W: 0.88, Cr: 0.12}
+    rationale: High-solute research; retain W88Cr12 as an oxidation and phase-separation study, not validated self-passivating armour.
+  - composition: {W: 0.80, Ta: 0.10, V: 0.10}
+    rationale: High-solute research; retains the previous ternary for comparison against dilute Ta/V candidates.
+  - composition: {W: 0.70, Cr: 0.25, Ti: 0.05}
+    rationale: High-solute research; oxidation and phase stability of W-Cr-Ti, without assuming Ti stabilization.
+  - composition: {W: 0.70, Mo: 0.30}
+    rationale: High-solute research; retain the W-Mo contrast with explicit activation and thermal-transport penalties unassessed until computed.
+  - composition: {W: 1.0}
+    rationale: Pure-W control; compare every candidate under identical thermomechanical, irradiation and numerical conditions.
+  - composition: {W: 0.625, Ta: 0.125, Cr: 0.0625, V: 0.09375, Hf: 0.03125, Mo: 0.0625}
+    rationale: Original campaign baseline control, not an established fusion winner.
+  - composition: {W: 0.6666666666666666, Ta: 0.13333333333333333, V: 0.10, Hf: 0.03333333333333333, Mo: 0.06666666666666667}
+    rationale: Exact Cr-removal renormalization of the baseline control; record finite-cell realized composition separately.
+  - composition: {W: 0.625, Ta: 0.125, Cr: 0.0625, V: 0.09375, Ti: 0.03125, Mo: 0.0625}
+    rationale: Matched baseline control replacing Hf with Ti at equal atomic fraction; checkpoint-specific coverage must be checked.

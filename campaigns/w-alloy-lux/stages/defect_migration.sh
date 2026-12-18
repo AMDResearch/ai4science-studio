@@ -17,6 +17,7 @@ mkdir -p "${OUTPUT_DIR}/logs"
 # The branch composition on the 16-site cell; each element present keeps at least one site.
 PARENT_COUNTS="$("${MATSIM_PY}" - <<'PY'
 import json, os
+from pathlib import Path
 sites = 16
 comp = json.loads(os.environ.get("ALLOY_COMPOSITION_JSON") or '{"W": 0.5, "Ta": 0.125, "Cr": 0.125, "V": 0.125, "Hf": 0.0625, "Mo": 0.0625}')
 comp = {e: float(x) for e, x in comp.items() if float(x) > 0}
@@ -27,6 +28,14 @@ while sum(counts.values()) != sites:
         counts[max(rest, key=rest.get)] += 1
     else:
         counts[min((e for e in counts if counts[e] > 1), key=rest.get)] -= 1
+realized = {element: count / sites for element, count in counts.items()}
+audit = {"requested_atomic_fractions": comp, "parent_site_counts": counts,
+     "realized_parent_atomic_fractions": realized, "parent_sites": sites,
+     "max_absolute_fraction_error": max(abs(realized[element] - comp[element]) for element in comp),
+     "limitation": "16-site proxy retains at least one site per element; dilute compositions are not exact; vacancy removal changes composition again"}
+output = os.environ.get("OUTPUT_DIR")
+if output:
+  Path(output, "neb-composition-audit.json").write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n")
 print("{" + ", ".join(f"{e}: {n}" for e, n in sorted(counts.items())) + "}")
 PY
 )"

@@ -835,9 +835,37 @@ class HypothesisLevelTest(unittest.TestCase):
         self.assertEqual(graph.load(CAMP / "campaign.yaml").data["active_learning"]["hypotheses_per_cycle"], 20)
         with self.assertRaisesRegex(ValueError, "duplicate"):
             hypotheses.validate([rows[0], {"composition": dict(rows[0]["composition"], Mo=0)}], 2)
-        for composition in ({"W": 1}, {"W": 0.5, "Ni": 0.5}, {"W": float("nan"), "Ti": 0.5}):
+        self.assertEqual(hypotheses.validate([{"composition": {"W": 1}}], 1)[0]["composition"], {"W": 1.0})
+        for composition in ({"Ta": 1}, {"W": 0.5, "Ni": 0.5}, {"W": float("nan"), "Ti": 0.5}):
             with self.assertRaises(ValueError):
                 hypotheses.validate([{"composition": composition}], 1)
+
+    def test_reviewed_armour_initial_portfolio(self):
+        from campaign_agents import hypotheses
+        campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+        with patch("campaign_agents.llm.propose_json") as request:
+            rows = hypotheses.propose(campaign, CAMP, 20, [])
+        request.assert_not_called()
+        self.assertEqual(len(rows), 20)
+        self.assertTrue(all(row["composition"]["W"] >= 0.85 for row in rows[:12]))
+        self.assertTrue(all(row["composition"]["W"] >= 0.60 for row in rows[12:16]))
+        self.assertEqual(rows[16]["composition"], {"W": 1.0})
+        self.assertAlmostEqual(rows[18]["composition"]["W"], 2 / 3)
+        self.assertNotIn("Cr", rows[18]["composition"])
+        self.assertEqual(rows[19]["composition"]["Ti"], rows[17]["composition"]["Hf"])
+
+    def test_armour_followup_preserves_controls_and_rejects_low_w(self):
+        from campaign_agents import hypotheses
+        campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+        rows = hypotheses.propose(campaign, CAMP, 20, [])
+        with patch("campaign_agents.llm.propose_json", return_value={"hypotheses": rows}):
+            followup = hypotheses.propose(campaign, CAMP, 20, [{"cycle": 1}])
+        self.assertEqual([row["composition"] for row in followup[16:]],
+                         [row["composition"] for row in rows[16:]])
+        rows[0] = {"composition": {"W": 0.1, "Ta": 0.9}}
+        with patch("campaign_agents.llm.propose_json", return_value={"hypotheses": rows}):
+            with self.assertRaisesRegex(ValueError, "85 at% W"):
+                hypotheses.propose(campaign, CAMP, 20, [{"cycle": 1}])
 
     H = [{"composition": {"W": 0.625, "Ta": 0.125, "Cr": 0.0625, "V": 0.09375, "Hf": 0.03125, "Mo": 0.0625}},
          {"composition": {"W": 0.594, "Ta": 0.125, "Cr": 0.094, "V": 0.094, "Hf": 0.031, "Mo": 0.062}}]
