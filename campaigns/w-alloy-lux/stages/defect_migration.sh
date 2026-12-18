@@ -42,6 +42,10 @@ PY
 SPECIES=($(printf '%s\n' "${PARENT_COUNTS}" | grep -oE '[A-Z][a-z]?' ))
 # Only Cr carries a moment in this survey: a Cr-free cell has no FM or AFM path.
 [[ " ${SPECIES[*]} " == *" Cr "* ]] || MAGNETIC_STATES=(nonmagnetic)
+# A single Cr site sits on one sublattice: no two-sublattice AFM path exists.
+CR_SITES="$(printf '%s\n' "${PARENT_COUNTS}" | grep -oE 'Cr: [0-9]+' | grep -oE '[0-9]+' || echo 0)"
+(( CR_SITES >= 2 )) || MAGNETIC_STATES=("${MAGNETIC_STATES[@]/antiferromagnetic}")
+read -ra MAGNETIC_STATES <<< "${MAGNETIC_STATES[*]}"
 CFG="${OUTPUT_DIR}/neb-config.yaml"
 suffix() { case "$1" in V) echo pbe-spnl-kjpaw_psl.1.0.0.UPF ;; *) echo pbe-spn-kjpaw_psl.1.0.0.UPF ;; esac; }
 {
