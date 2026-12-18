@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -86,6 +87,19 @@ def main() -> None:
     parser.add_argument("--tier", type=int, required=True)
     args = parser.parse_args()
     cfg = ALConfig.from_yaml(args.config)
+    fanout = os.environ.get("AL_FANOUT_DIR")
+    if fanout:
+        from dft_escalation import authorize, capture
+        if os.environ.get("AL_PILOT_ROLE") == "explore":
+            def pool_candidates(candidates, scores, limit):
+                return capture(cfg, candidates, scores, fanout, args.tier, cfg.loop.out_dir)
+            logging.basicConfig(level=logging.INFO)
+            run_active_learning(cfg, candidate_selector=pool_candidates)
+            return
+        authorize(cfg, fanout, cfg.loop.out_dir)
+        logging.basicConfig(level=logging.INFO)
+        run_active_learning(cfg)
+        return
     report = Path(cfg.loop.out_dir) / "qe-local-curvature.json"
     cap = cfg.loop.max_dft_calculations
     enabled = args.tier == 54 and cap is not None and cap >= 8

@@ -255,6 +255,8 @@ def pilot_pools(campaign: dict, reserved_node_hours: float) -> list[tuple[int, i
     pools = []
     for t in tiers:
         explore = per[t].get("explore")
+        if active.get("dft_escalation") and not explore:
+            explore = {"pilots": per[t]["pilots"], "minutes": per[t]["minutes"]}
         # Explorers first: the submitter makes the tier's dft pilots wait for them to start.
         if explore:
             pools.append((t, int(explore["pilots"]), 1, int(explore["minutes"]), "explore"))
@@ -345,7 +347,15 @@ def main() -> None:
     parser.add_argument("--prepare", nargs=3, metavar=("SHARD", "TIER", "CYCLE"),
                         help="runtime: build one tier's structures for one cycle from the saved plan")
     parser.add_argument("--explore", action="store_true", help="with --prepare: config for a 1-node explore pass")
+    parser.add_argument("--gate", action="store_true", help="close the branch candidate pool before DFT dispatch")
     args = parser.parse_args()
+    if args.gate:
+        from dft_escalation import freeze
+        campaign = yaml.safe_load(args.campaign.read_text())
+        result = freeze(args.output, json.loads((args.output / "fanout-plan.json").read_text()),
+                        campaign["active_learning"]["dft_escalation"])
+        print("explore" if result is None else "dft" if result["escalated"] else "complete")
+        return
     if args.pilot_pools is not None:
         campaign_data = yaml.safe_load(args.campaign.read_text())
         try:

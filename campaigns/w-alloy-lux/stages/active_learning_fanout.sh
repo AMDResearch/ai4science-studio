@@ -76,6 +76,10 @@ case "${MODE}" in
     mkdir -p "${OUTPUT_DIR}/logs" "${FANOUT}/claims"
     # Pool sizes from campaign.yaml active_learning.pilots; their total must equal the reservation.
     pools="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --pilot-pools "${BUDGET_NODE_HOURS:-0}")" || exit 5
+    gate_phase="$("${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --gate)" || exit 5
+    if [[ "${gate_phase}" == complete ]]; then
+      exec "${MATSIM_PY}" "${PLANNER}" "${CAMPAIGN}" "${ALLOY}" "${FANOUT}" --collect "${OUTPUT_DIR}/al-labels"
+    fi
     # Keep the record across coordinator retries. Truncating it made every retry resubmit tiers whose
     # earlier array jobs were still queued. Each array task counts against the association's
     # MaxSubmitJobs limit, which is where AssocMaxSubmitJobLimit came from.
@@ -116,6 +120,9 @@ case "${MODE}" in
     gpu_wrap=(); [[ "${AI4S_GPU_WRAPPER:-0}" != 1 ]] || gpu_wrap=("${STAGE_DIR}/gpu_telemetry_job.sh")
     ai4s_job_wrap active_learning; gpu_wrap=(${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} ${gpu_wrap[@]+"${gpu_wrap[@]}"})
     while read -r tier pilots nodes minutes role; do
+      [[ "${gate_phase}" != complete ]] || continue
+      [[ "${gate_phase}" != explore || "${role}" == explore ]] || continue
+      [[ "${gate_phase}" != dft || "${role}" == dft ]] || continue
       key="${tier}"; [[ "${role}" != explore ]] || key="${tier}-explore"
       done_p="$(submitted_pilots "${key}" "${pilots}")"
       todo=$(( pilots - done_p ))
@@ -167,6 +174,7 @@ case "${MODE}" in
     while (( ! stop )); do
     claimed=0
     for ((index = 0; index < shards; index++)); do
+      [[ "${role}" != explore || ! -f "${AL_FANOUT_DIR}/escalation/ledger.json" ]] || break
       [[ -e "${CAMPAIGN_ROOT:-/nonexistent}/STOP" ]] && { echo "STOP file: pilot exits after its current shard" >&2; stop=1; break; }
       if ! pilot_has_time "${deadline}" "${claim_min}" "$(date +%s)"; then
         echo "pilot defers remaining shards: insufficient allocation time" >&2
@@ -175,6 +183,7 @@ case "${MODE}" in
       claim="${AL_FANOUT_DIR}/claims/t${AL_TIER}-${index}"
       needs_dft="${claim}.needs-dft"
       [[ -f "${claim}/done" ]] && continue
+      [[ "${role}" != explore || ! -f "${claim}/explored" ]] || continue
       [[ "${role}" != explore || ! -f "${needs_dft}" ]] || continue
       [[ "${role}" != dft || -f "${needs_dft}" ]] || continue
       if ! mkdir "${claim}" 2>/dev/null; then
@@ -221,7 +230,9 @@ PY
           stop=1; break
         fi
         printf '%s %s %s %s\n' "${started}" "$(date +%s)" "0" "${log}" > "${log%.log}.timing"
-        rm -f "${needs_dft}"; touch "${claim}/done"; ok=$((ok + 1))
+        rm -f "${needs_dft}"
+        if [[ "${role}" == explore ]]; then touch "${claim}/explored"; else touch "${claim}/done"; fi
+        ok=$((ok + 1))
         echo "shard ${temp_key}-${agent_key} tier ${AL_TIER}: ${log}"
       else
         printf '%s %s %s %s\n' "${started}" "$(date +%s)" "1" "${log}" > "${log%.log}.timing"

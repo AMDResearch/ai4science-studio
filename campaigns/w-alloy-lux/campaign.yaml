@@ -179,6 +179,10 @@ active_learning:
   # Temporary owner cap: no exploration above 128 atoms.
   structures_per_tier: {"54": 6, "128": 4}
   dft_labels_per_tier: {"54": 12, "128": 8}
+  dft_escalation:
+    max_labels: 50
+    per_tier: {"54": 30, "128": 20}
+    exploration_seconds: 7200
   max_concurrent_temperatures: 20
   hpo_agents: 10
   max_concurrent_llm_agents: 96
@@ -403,8 +407,8 @@ stages:
     compute: true
     needs_approval: false
     outside_envelope: false
-    node_hours: 33.75  # 3 x 4 x 120/60 + 3 x 1 x 120/60 (explore) + 3 x 1 x 75/60; 9 tasks x 20 branches = 180 <= 195
-    slurm_jobs: 3     # 54-atom dft and explore arrays, 128-atom array
+    node_hours: 37.5
+    slurm_jobs: 4
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     mode: wrapper
   - id: hpo
