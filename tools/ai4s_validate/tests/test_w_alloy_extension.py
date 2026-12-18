@@ -1812,6 +1812,55 @@ def test_escalation_branch_ledgers_are_independent(tmp_path):
     assert [result["escalated"] for result in results] == [50, 50]
 
 
+def test_demo_geometry_cache_concurrent_reuse_and_hash_verification(tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    counter = tmp_path / "build-count.txt"
+    (scripts / "demo_sector_geometry.py").write_text("DIMENSION = 1\n")
+    (scripts / "build_demo_sector.py").write_text(
+        "import argparse, json\nfrom pathlib import Path\n"
+        "p=argparse.ArgumentParser(); p.add_argument('--out',type=Path); "
+        "p.add_argument('--max-mesh-cm'); p.add_argument('--min-mesh-cm'); a=p.parse_args()\n"
+        f"with Path({str(counter)!r}).open('a') as f: f.write('build\\n')\n"
+        "(a.out/'dagmc.h5m').write_bytes(b'geometry'); (a.out/'geometry.json').write_text('{}')\n")
+    command = [sys.executable, str(CAMP / "stages/shared_demo_geometry.py"),
+               "--scripts", str(scripts), "--python", sys.executable, "--cache", str(tmp_path / "cache")]
+    processes = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                 for _ in range(4)]
+    paths = []
+    for process in processes:
+        stdout, stderr = process.communicate(timeout=30)
+        assert process.returncode == 0, stderr
+        paths.append(stdout.strip())
+    assert len(set(paths)) == 1
+    assert counter.read_text().splitlines() == ["build"]
+    manifest = json.loads((Path(paths[0]) / "geometry-cache.json").read_text())
+    assert set(manifest["sha256"]) == {"dagmc.h5m", "geometry.json"}
+    (Path(paths[0]) / "dagmc.h5m").write_bytes(b'corrupt')
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode != 0 and "hash mismatch" in result.stderr
+
+
+def test_demo_geometry_cache_invalidates_generator_or_mesh_changes(tmp_path):
+    module = _phase_study_module("shared_demo_geometry")
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "demo_sector_geometry.py").write_text("DIMENSION = 1\n")
+    (scripts / "build_demo_sector.py").write_text(
+        "import argparse\nfrom pathlib import Path\n"
+        "p=argparse.ArgumentParser(); p.add_argument('--out',type=Path); "
+        "p.add_argument('--max-mesh-cm'); p.add_argument('--min-mesh-cm'); a=p.parse_args()\n"
+        "(a.out/'dagmc.h5m').write_bytes(b'geometry'); (a.out/'geometry.json').write_text('{}')\n")
+    first = module.shared_geometry(scripts, Path(sys.executable), tmp_path / "cache")
+    second = module.shared_geometry(scripts, Path(sys.executable), tmp_path / "cache", maximum=10.0)
+    (scripts / "demo_sector_geometry.py").write_text("DIMENSION = 2\n")
+    third = module.shared_geometry(scripts, Path(sys.executable), tmp_path / "cache")
+    assert len({first, second, third}) == 3
+    stage = (CAMP / "stages/demo_sector_transport.sh").read_text()
+    assert '--geometry "${GEOMETRY}" --out "${SEEDS_DIR}/seed-${seed}"' in stage
+    assert '"${ARMOUR[@]}"' in stage
+
+
 def load_tests(loader, tests, pattern):
     """unittest discovery: wrap each module-level test_* function (pytest style) as a test case; `tmp_path` is a fresh temp dir."""
     suite = unittest.TestSuite()

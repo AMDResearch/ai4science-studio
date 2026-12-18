@@ -37,11 +37,12 @@ if [ -z "${SEEDS_DIR}" ]; then
   if [ ! -f "${OMC_ENV}/activate.sh" ]; then
     echo "FAIL: DAGMC OpenMC environment missing: ${OMC_ENV} (OPENMC_USE_DAGMC=1 bash campaigns/w-alloy-lux/deployments-lux/setup/build-openmc-lux.sh)"; exit 5
   fi
-  if [ ! -f "${DEMO}/geometry/dagmc.h5m" ]; then
-    rm -rf "${DEMO}/geometry"
-    "${CAD_ENV}/bin/python" -I "${SCRIPTS}/build_demo_sector.py" --out "${DEMO}/geometry" > "${LOGS}/demo-sector-geometry.log" 2>&1 \
-      || { echo "FAIL: geometry build failed (see ${LOGS}/demo-sector-geometry.log):"; tail -5 "${LOGS}/demo-sector-geometry.log"; exit 1; }
-  fi
+  GEOMETRY="$("${MATSIM_PY}" "${STAGE_DIR}/shared_demo_geometry.py" --scripts "${SCRIPTS}" \
+    --python "${CAD_ENV}/bin/python" --cache "${CAMPAIGN_ROOT:-${OUTPUT_DIR}}/shared/demo-sector-geometry" \
+    --max-mesh-cm "${DEMO_MAX_MESH_CM:-15.0}" --min-mesh-cm "${DEMO_MIN_MESH_CM:-0.2}" \
+    2> "${LOGS}/demo-sector-geometry.log")" \
+    || { echo "FAIL: shared geometry build/verification failed:"; tail -5 "${LOGS}/demo-sector-geometry.log"; exit 1; }
+  printf '%s\n' "${GEOMETRY}" > "${LOGS}/demo-sector-geometry-path.txt"
   SEEDS_DIR="${DEMO}/seeds"
   rm -rf "${SEEDS_DIR}"; mkdir -p "${SEEDS_DIR}"
   for seed in $(seq 1 "${DEMO_SEEDS:-1}"); do
@@ -49,7 +50,7 @@ if [ -z "${SEEDS_DIR}" ]; then
     rc=0
     ( source "${OMC_ENV}/activate.sh"
       export OPENMC_CROSS_SECTIONS OPENMC_CHAIN_FILE
-      python -I "${SCRIPTS}/run_demo_sector.py" --geometry "${DEMO}/geometry" --out "${SEEDS_DIR}/seed-${seed}" --seed "${seed}" \
+      python -I "${SCRIPTS}/run_demo_sector.py" --geometry "${GEOMETRY}" --out "${SEEDS_DIR}/seed-${seed}" --seed "${seed}" \
         --particles "${DEMO_PARTICLES:-20000}" --batches "${DEMO_BATCHES:-20}" "${ARMOUR[@]}" ) > "${LOGS}/demo-sector-transport-seed-${seed}.log" 2>&1 \
       || rc=$?
     printf '%s %s %s %s\n' "${started}" "$(date +%s)" "${rc}" "${LOGS}/demo-sector-transport-seed-${seed}.log" > "${SEEDS_DIR}/seed-${seed}.timing"
