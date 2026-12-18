@@ -9,11 +9,15 @@ from pathlib import Path
 def recipe_arguments(arguments):
     arguments = list(arguments)
     options = {
-        '--epochs': '300', '--lr': '3e-5', '--batch-size': '8',
-        '--seed': '1', '--early-stopping-patience': '0',
+        '--lr': '3e-5', '--batch-size': '8', '--seed': '1',
     }
     for option, value in options.items():
         if option not in arguments:
+            arguments.extend((option, value))
+    for option, value in (('--epochs', '150'), ('--early-stopping-patience', '12')):
+        if option in arguments:
+            arguments[arguments.index(option) + 1] = value
+        else:
             arguments.extend((option, value))
     for option, value in (('--energy-weight', '1'), ('--force-weight', '1'),
                           ('--shear-stress-weight', '3')):

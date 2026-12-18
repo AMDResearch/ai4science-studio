@@ -98,16 +98,17 @@ if [[ -f "${DATA}/summary.json" ]]; then
   "${MATSIM_PY}" -I -c 'import json,sys;s=json.load(open(sys.argv[1]));print("training set:", json.dumps({k:s[k] for k in s if k in ("counts","train","validation","moment_head")})[:400])' "${DATA}/summary.json" || true
 fi
 ai4s_job_wrap finetune
-CMD=(sbatch --parsable -A "${ACCOUNT:-}" -p "${PARTITION:-batch}" -N 1 --gpus-per-node="${GPUS_PER_NODE:-8}" -t "${FT_WALLTIME:-00:30:00}"
+CMD=(sbatch --parsable -A "${ACCOUNT:-}" -p "${PARTITION:-batch}" -N 1 --gpus-per-node="${GPUS_PER_NODE:-8}" -t "${FT_WALLTIME:-02:00:00}"
   -J "${SLURM_JOB_PREFIX:-walloy}-finetune" -o "${DEST}/%x-%j.out" -e "${DEST}/%x-%j.err"
-  --export="ALL,PROJECT_ROOT=${MATSIM_AGENTS_REPO},FT_DATA=${DATA},FT_INIT=${INIT},FT_OUT=${MODELS},FT_VARIANTS=${VARIANTS},FT_MAGNETIC_ELEMENTS=${MAG_EL},FT_READOUT=node_sum,FT_EVAL_INIT=1,MATSIM_MAX_NODE_HOURS=${BUDGET_NODE_HOURS:-0.5}"
+  --export="ALL,PROJECT_ROOT=${MATSIM_AGENTS_REPO},FT_DATA=${DATA},FT_INIT=${INIT},FT_OUT=${MODELS},FT_VARIANTS=${VARIANTS},FT_MAGNETIC_ELEMENTS=${MAG_EL},FT_READOUT=node_sum,FT_EVAL_INIT=1,MATSIM_MAX_NODE_HOURS=${BUDGET_NODE_HOURS:-2}"
   ${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} "${STAGE_DIR}/monitor_finetune.sh")
 if [[ "${SUBMIT_TRAINING:-0}" == 1 ]]; then
+  [[ -s "${DATA}/validation.extxyz" ]] || { echo "FAIL: ${DATA}/validation.extxyz missing or empty; early stopping requires validation data" >&2; exit 3; }
   : "${ACCOUNT:?set ACCOUNT via campaign launcher}"
   if [[ "${BUDGET_RESERVED:-0}" != 1 ]]; then
     PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents reserve \
       "${STAGE_DIR}/../campaign.yaml" --output-dir "${OUTPUT_DIR}" --scope finetune \
-      --job "finetune-$(date -u +%Y%m%dT%H%M%S)" --node-hours "${BUDGET_NODE_HOURS:-0.5}"
+      --job "finetune-$(date -u +%Y%m%dT%H%M%S)" --node-hours "${BUDGET_NODE_HOURS:-2}"
   fi
   job_id="$("${CMD[@]}")"
   echo "submitted job ${job_id}"

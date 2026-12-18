@@ -386,7 +386,7 @@ stages:
     mode: login
     needs_approval: true
     outside_envelope: true
-    node_hours: 84   # per branch: 3 states x (NEB 4 nodes x 6 h + endpoint relax 1 node x 2 h x 2 endpoints) (owner 2026-12-17)
+    node_hours: 84   # per branch: 3 states x (NEB 4 nodes x 6 h + 2 endpoint relax jobs x 1 node x 2 h)
     walltime: "06:00:00"
   - id: active_learning
     kind: task
@@ -426,7 +426,7 @@ stages:
     mlip_backend: hydragnn
     compute: true
     needs_approval: true
-    node_hours: 0.5
+    node_hours: 2
     script: campaigns/w-alloy-lux/stages/finetune.sh
     mode: login
   - id: finetune_ensemble

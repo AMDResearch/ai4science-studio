@@ -43,34 +43,36 @@ def _launcher(nodes: int, ranks_per_node: int) -> list[str]:
             f"--gpus-per-node={ranks_per_node}", "--gpu-bind=closest"]
 
 
-def relax(config: Path, state: str, out: Path) -> None:
+def relax(config: Path, state: str, out: Path, role: str) -> None:
+    from matsim_agents.backends.dft.qe_checkpoint import QECheckpointConfig
     from matsim_agents.backends.dft.qe_relax import QESettings, run_pw, write_pw_input
 
     data, pair, qe, selected = _pair_and_qe(config, state)
     nodes = int(os.environ["RELAX_NODES"])
-    summary = {"state": state, "force_tol_eV_A": FORCE_TOL_EV_A, "endpoints": {}}
-    for role, atoms in (("initial", pair.initial), ("final", pair.final)):
+    summary = {"state": state, "role": role, "force_tol_eV_A": FORCE_TOL_EV_A}
+    for atoms in ({"initial": pair.initial, "final": pair.final}[role],):
         work = out / "relax" / role
         work.mkdir(parents=True, exist_ok=True)
         settings = QESettings(
             pseudo_dir=qe.pseudo_dir, calculation="relax", ecutwfc_ry=qe.ecutwfc_ry, ecutrho_ry=qe.ecutrho_ry,
             occupations=qe.occupations, smearing="mv", degauss_ry=qe.degauss_ry, kpts=tuple(qe.kpts),
             conv_thr_ry=qe.conv_thr_ry, pseudopotentials=dict(qe.pseudopotentials),
-            forc_conv_thr_ry_au=FORCE_TOL_EV_A / 25.71104309541616)
+            # QE tests each Cartesian component; |F| < 0.05 eV/A needs components < 0.05/sqrt(3).
+            forc_conv_thr_ry_au=FORCE_TOL_EV_A / (np.sqrt(3.0) * 25.71104309541616))
         path = write_pw_input(atoms, settings, str(work / "pw.in"),
                               magnetic_config=selected if selected.spin_polarized else None)
-        launcher = [*_launcher(nodes, 8), os.environ["PW_BIN"], "-in", "{input}"]
-        result = run_pw(path, str(work), launcher)
+        launcher = [*_launcher(nodes, 8), os.environ["PW_BIN"], "-nk", os.environ.get("RELAX_NPOOL", "4"),
+                    "-in", "{input}"]
+        result = run_pw(path, str(work), launcher, checkpoint=QECheckpointConfig(enabled=True))
         relaxed = read(work / "pw.out", index=-1, format="espresso-out")
         relaxed.set_array("atom_id", atoms.get_array("atom_id"))
         ok = bool(result.converged and result.job_done and result.final_max_force_eV_per_A is not None
                   and result.final_max_force_eV_per_A < FORCE_TOL_EV_A
                   and np.allclose(relaxed.cell.array, atoms.cell.array, atol=1e-6))
         write(work / "relaxed.extxyz", relaxed, format="extxyz")
-        summary["endpoints"][role] = {**result.to_dict(), "accepted": ok}
-    summary["accepted"] = all(e["accepted"] for e in summary["endpoints"].values())
-    (out / "relax" / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
-    raise SystemExit(0 if summary["accepted"] else 4)
+        summary.update(result.to_dict(), accepted=ok)
+    (work / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    raise SystemExit(0 if ok else 4)
 
 
 def neb(config: Path, state: str, out: Path) -> None:
@@ -78,8 +80,9 @@ def neb(config: Path, state: str, out: Path) -> None:
     from matsim_agents.science.defects.point_defects import geometry_fingerprint
     from matsim_agents.workflows.neb.workflow import run_neb_workflow
 
-    summary = json.loads((out / "relax" / "summary.json").read_text())
-    if not summary["accepted"]:
+    roles = ("initial", "final")
+    summaries = {r: out / "relax" / r / "summary.json" for r in roles}
+    if not all(p.is_file() and json.loads(p.read_text())["accepted"] for p in summaries.values()):
         raise SystemExit(f"BLOCKED: {state} endpoints did not relax below {FORCE_TOL_EV_A} eV/A")
     data, pair, qe, _ = _pair_and_qe(config, state)
     relaxed = {role: read(out / "relax" / role / "relaxed.extxyz") for role in ("initial", "final")}
@@ -88,7 +91,7 @@ def neb(config: Path, state: str, out: Path) -> None:
         record = old.model_dump(mode="python")
         record.update(geometry_fingerprint=geometry_fingerprint(atoms), status="relaxed",
                       relaxation_converged=True, method=f"qe-relax-{qe.config_hash()[:12]}",
-                      provenance={"relaxation": str(out / "relax" / "summary.json")})
+                      provenance={"relaxation": ";".join(str(p) for p in summaries.values())})
         return NebEndpoint.model_validate(record)
 
     initial = endpoint(pair.transition.initial, relaxed["initial"])
@@ -110,4 +113,4 @@ def neb(config: Path, state: str, out: Path) -> None:
 
 if __name__ == "__main__":
     mode, config, state, out = sys.argv[1], Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4])
-    {"relax": relax, "neb": neb}[mode](config, state, out)
+    {"relax": relax, "neb": neb}[mode](config, state, out, *sys.argv[5:])

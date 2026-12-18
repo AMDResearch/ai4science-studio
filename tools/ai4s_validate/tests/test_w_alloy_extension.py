@@ -45,15 +45,19 @@ def test_clean_seed1_recipe_arguments(tmp_path):
     dataset.with_name("validation.extxyz").touch()
     arguments = module.recipe_arguments(["--dataset", str(dataset), "--magnetic-moment-head"])
     assert "--train-at-predicted-moments" in arguments
-    for option, value in (("--seed", "1"), ("--epochs", "300"),
+    for option, value in (("--seed", "1"), ("--epochs", "150"),
                           ("--lr", "3e-5"), ("--batch-size", "8"),
                           ("--shear-stress-weight", "3"),
-                          ("--early-stopping-patience", "0")):
+                          ("--early-stopping-patience", "12")):
         assert arguments[arguments.index(option) + 1] == value
     assert arguments[arguments.index("--validation-dataset") + 1] == str(dataset.with_name("validation.extxyz"))
     control = module.recipe_arguments(["--dataset", str(dataset), "--seed", "7"])
     assert "--train-at-predicted-moments" not in control
     assert control[control.index("--seed") + 1] == "7"
+    capped = module.recipe_arguments(["--dataset", str(dataset), "--epochs", "300",
+                                      "--early-stopping-patience", "0"])
+    assert capped[capped.index("--epochs") + 1] == "150"
+    assert capped[capped.index("--early-stopping-patience") + 1] == "12"
 
 
 def test_clean_seed1_campaign_default():
