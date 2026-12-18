@@ -173,7 +173,17 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 if rc_c != 0:
                     why = f"{why}; label collection exited {rc_c} (see {log_c})"
             spec = stage_agents.load_groups(campaign_yaml.parent)[1]["specs"].get(sid, {})
-            missing = [item for item in spec.get("outputs", []) if not (Path(output_dir) / item).exists()]
+            outputs = spec.get("outputs", [])
+            if sid == "defect_migration":
+                # Only states whose NEB was submitted (both endpoints accepted) can produce a result.
+                submitted = {p.parent.name for p in (Path(output_dir) / "neb").glob("*/neb-submitted")}
+                if not submitted:
+                    why = "no magnetic state reached an NEB: endpoint relaxations not accepted"
+                    state.record(sid, state="failed", note=why)
+                    report.append((sid, "failed", why))
+                    continue
+                outputs = [item for item in outputs if Path(item).parts[1] in submitted]
+            missing = [item for item in outputs if not (Path(output_dir) / item).exists()]
             if missing:
                 reason = f"Slurm jobs completed; waiting for stage artifacts: {missing}"
                 state.record(sid, state="running", note=reason)

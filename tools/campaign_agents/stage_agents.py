@@ -46,7 +46,11 @@ def review_stage(output_dir: Path, sid: str, spec: dict, suspicious: list[str], 
     if exit_code not in (0,):
         problems.append(f"exit code {exit_code}")
     if mode == "execute":
-        missing = [p for p in spec.get("outputs", []) if not (Path(output_dir) / p).exists()]
+        outputs = spec.get("outputs", [])
+        if sid == "defect_migration":
+            submitted = {p.parent.name for p in (Path(output_dir) / "neb").glob("*/neb-submitted")}
+            outputs = [p for p in outputs if Path(p).parts[1] in submitted]
+        missing = [p for p in outputs if not (Path(output_dir) / p).exists()]
         evidence["outputs_missing"] = missing
         problems += [f"output missing: {p}" for p in missing]
     for pat in spec.get("log_must_match", []):

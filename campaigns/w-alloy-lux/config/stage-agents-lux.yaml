@@ -17,7 +17,7 @@ groups:
       transmutation_timeline: {outputs: [radiation/transmutation-timeline.json]}
   dft:
     stages:
-      defect_migration: {outputs: [neb/nonmagnetic/neb-result.json, neb/ferromagnetic/neb-result.json, neb/antiferromagnetic/neb-result.json]}
+      defect_migration: {outputs: [neb/nonmagnetic/neb/neb-result.json, neb/ferromagnetic/neb/neb-result.json, neb/antiferromagnetic/neb/neb-result.json]}
       dft_validation: {outputs: [dft-validation]}
   model:
     stages:
