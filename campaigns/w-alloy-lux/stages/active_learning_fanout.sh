@@ -94,7 +94,11 @@ case "${MODE}" in
       local lim used
       lim="${AL_MAX_SUBMIT_JOBS:-$(sacctmgr -nP show assoc where user="${USER}" account="${ACCOUNT}" format=MaxSubmit </dev/null 2>/dev/null | awk -F'|' '$1~/^[0-9]+$/{print $1; exit}')}"
       [[ -n "${lim}" ]] || { echo -1; return 0; }
-      used="$(squeue -h -r -u "${USER}" -A "${ACCOUNT}" -o %i </dev/null 2>/dev/null | wc -l)"
+      # Count every pending or running task of this user, on all accounts. On Lux the submit limit can be
+      # a user or QOS limit shared by ven136, csc709 and lrn130. Counting only -A lrn130 then overstates
+      # the headroom, and sbatch refuses arrays the check had allowed. A user-wide count can only lower the
+      # headroom, so it never submits more than before.
+      used="$(squeue -h -r -u "${USER}" -o %i </dev/null 2>/dev/null | wc -l)"
       echo $(( lim - used ))
     }
     deferred=0 no_room=0
