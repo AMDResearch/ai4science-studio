@@ -113,12 +113,13 @@ for state in "${MAGNETIC_STATES[@]}"; do
         --exclusive -t "${RELAX_WALLTIME}" -J "${SLURM_JOB_PREFIX:-walloy}-neb-relax-${state}-${role}" -o "${run_dir}/relax-${role}-%j.out" \
         ${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} "${run_dir}/submit-relax-${role}.sh")")
     done
-    relax_job="${relax_jobs[0]}:${relax_jobs[1]}"
-    neb_job="$(sbatch --parsable --dependency="afterok:${relax_job}" -A "${ACCOUNT}" -p "${PARTITION:-batch}" -N "${NEB_NODES}" \
-      --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive -t "${NEB_WALLTIME}" -J "${SLURM_JOB_PREFIX:-walloy}-neb-${state}" \
-      -o "${run_dir}/neb-%j.out" ${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} "${run_dir}/submit-neb.sh")"
+    # The coordinator submits NEB once both endpoint summaries are accepted; queued afterok jobs held submit slots.
+    printf '%q ' sbatch --parsable ${SBATCH_RESERVATION:+--reservation="${SBATCH_RESERVATION}"} -A "${ACCOUNT}" \
+      -p "${PARTITION:-batch}" -N "${NEB_NODES}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive -t "${NEB_WALLTIME}" \
+      -J "${SLURM_JOB_PREFIX:-walloy}-neb-${state}" -o "${run_dir}/neb-%j.out" \
+      ${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} "${run_dir}/submit-neb.sh" > "${run_dir}/submit-neb.cmd"
+    env | grep -E '^AI4S_(REPO_ROOT|STAGE_ID|TELEMETRY_ROOT|TELEMETRY)=' > "${run_dir}/submit-neb.env" || true
     for job in "${relax_jobs[@]}"; do echo "submitted job ${job} for ${state}"; done
-    echo "submitted job ${neb_job} for ${state}"
   else
     matsim_agents neb prepare "${CFG}" --out "${NEB_ROOT}/${state}" --magnetic-state "${state}" 2>&1 \
       | tee "${OUTPUT_DIR}/logs/neb-prepare-${state}.log"

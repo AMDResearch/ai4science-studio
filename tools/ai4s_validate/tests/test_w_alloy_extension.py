@@ -1043,7 +1043,7 @@ def test_defect_migration_dispatch_requires_signed_resources_and_fits_the_cap(tm
     r = subprocess.run(["bash", script], capture_output=True, text=True, env=tight, cwd=tmp_path)
     assert r.returncode == 5 and "exceeding signed cap 83" in r.stderr
     text = (CAMP / "stages" / "defect_migration.sh").read_text()
-    assert '--dependency="afterok:${relax_job}"' in text
+    assert "--dependency" not in text and 'submit-neb.cmd' in text
 
 
 def test_defect_migration_uses_the_branch_composition_and_drops_spin_states_without_cr(tmp_path):
@@ -1898,3 +1898,19 @@ def load_tests(loader, tests, pattern):
             run = fn
         suite.addTest(unittest.FunctionTestCase(run, description=name))
     return suite
+
+
+def test_neb_is_submitted_only_after_both_endpoints_are_accepted(tmp_path, monkeypatch):
+    from campaign_agents import coordinator
+    run = tmp_path / "neb" / "nonmagnetic"
+    for role in ("initial", "final"):
+        (run / "relax" / role).mkdir(parents=True)
+    (run / "submit-neb.cmd").write_text("echo 4242\n")
+    monkeypatch.setattr(coordinator.events, "emit", lambda *a, **k: None)
+    (run / "relax" / "initial" / "summary.json").write_text('{"accepted": true}')
+    assert coordinator._advance_neb(tmp_path) == []
+    (run / "relax" / "final" / "summary.json").write_text('{"accepted": false}')
+    assert coordinator._advance_neb(tmp_path) == []
+    (run / "relax" / "final" / "summary.json").write_text('{"accepted": true}')
+    assert coordinator._advance_neb(tmp_path) == ["4242"]
+    assert coordinator._advance_neb(tmp_path) == []

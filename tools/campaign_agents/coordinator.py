@@ -84,6 +84,15 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
             report.append((sid, current, state.stage(sid).get("note", "")))
             continue
         if current in ("submitted", "running"):
+            if sid == "defect_migration":
+                neb_jobs = _advance_neb(output_dir)
+                if neb_jobs:
+                    jobs_path = output_dir / "agents" / "jobs.json"
+                    rows = json.loads(jobs_path.read_text())
+                    rows[sid]["job_ids"] = [*rows[sid].get("job_ids", []), *neb_jobs]
+                    rows[sid]["status"] = "submitted"
+                    _write_rows(jobs_path, rows)
+                    events.emit(output_dir, "submitted", stage=sid, job_ids=neb_jobs)
             status, why = _poll_jobs(output_dir, sid)
             if status in ("submitted", "running"):
                 state.record(sid, state=status, note=why)
@@ -391,6 +400,30 @@ def _record_job(output_dir: Path, sid: str, job_ids: list[str], note: str = "",
                  "nodes": int(nodes), "node_hours": node_hours}
     path.parent.mkdir(parents=True, exist_ok=True)
     _write_rows(path, rows)
+
+
+def _advance_neb(output_dir: Path) -> list[str]:
+    """Submit each magnetic state's NEB once both of its endpoint relaxations are accepted."""
+    submitted = []
+    for cmd in sorted((Path(output_dir) / "neb").glob("*/submit-neb.cmd")):
+        run_dir = cmd.parent
+        marker = run_dir / "neb-submitted"
+        summaries = [run_dir / "relax" / role / "summary.json" for role in ("initial", "final")]
+        if marker.exists() or not all(p.is_file() and json.loads(p.read_text()).get("accepted") for p in summaries):
+            continue
+        env = dict(os.environ)
+        env_file = run_dir / "submit-neb.env"
+        if env_file.is_file():
+            env.update(line.split("=", 1) for line in env_file.read_text().splitlines() if "=" in line)
+        result = subprocess.run(["bash", "-c", cmd.read_text()], capture_output=True, text=True, env=env, check=False)
+        job = result.stdout.strip().split(";")[0]
+        if result.returncode or not job.isdigit():
+            events.emit(output_dir, "neb_submit_failed", stage="defect_migration", state=run_dir.name,
+                        why=(result.stderr or result.stdout)[:300])
+            continue
+        marker.write_text(job + "\n")
+        submitted.append(job)
+    return submitted
 
 
 def _mark_jobs_ended(output_dir: Path, sid: str, status: str) -> None:
