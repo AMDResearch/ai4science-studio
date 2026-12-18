@@ -21,6 +21,8 @@ exec 9>"${root}/agents/driver.lock"
 flock -n 9 || exit 0
 export MATSIM_AGENTS_REPO="${engine}" MATSIM_PY="${py}" ACCOUNT=lrn130
 export XALT_EXECUTABLE_TRACKING=no PYTHONNOUSERSITE=1 PYTHONUNBUFFERED=1
+# r4: auto-repair reset active learning in all 20 branches three times over a submit-limit wait.
+export SUPERVISOR_REPAIR="${SUPERVISOR_REPAIR:-0}"
 export LD_LIBRARY_PATH="/sw/lux/gcc/14.4.0/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 export PYTHONPATH="${repo}/tools:${engine}/src"
 source "${engine}/deployments/common/hydragnn-env.sh"

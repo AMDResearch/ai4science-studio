@@ -275,7 +275,15 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
         log_text = log.read_text(errors="replace") if log.is_file() else ""
         new = policy.state_for(rc, mode="execute" if execute else "plan", optional=st.optional)
         reservation = env_extra.get("BUDGET_RESERVATION_ID", "")
-        if execute and reservation and (rc != 0 or "Batch job submission failed" in log_text):
+        submit_limited = execute and not _submitted_job_ids(log_text) and (
+            rc == 75 or "AssocMaxSubmitJobLimit" in log_text or "QOSMaxSubmitJobPerUserLimit" in log_text
+            or "MaxSubmitJobs headroom" in log_text)
+        if submit_limited:
+            # A full user queue is a wait, not an error: no signature, or the supervisor would reset the stage.
+            if reservation:
+                approvals.Ledger(output_dir).release(reservation, f"{sid}: deferred by the submit limit")
+            events.emit(output_dir, "submission_deferred", stage=sid, exit_code=rc, log=str(log))
+        elif execute and reservation and (rc != 0 or "Batch job submission failed" in log_text):
             # Nothing reached Slurm: free the node-hours, and fail the stage instead of retrying it every tick.
             if not _submitted_job_ids(log_text):
                 approvals.Ledger(output_dir).release(reservation, f"{sid}: submission failed (exit {rc})")
@@ -284,8 +292,7 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
                 if rc == 0 or new in policy.RETRY_STATES:
                     new = "failed"
                 note = f"{note}; submission failed, reservation {reservation} released (see {log})"
-        if execute and not _submitted_job_ids(log_text) and (
-                "AssocMaxSubmitJobLimit" in log_text or "QOSMaxSubmitJobPerUserLimit" in log_text):
+        if submit_limited:
             new = "waiting_capacity"
         if execute and (_submitted_job_ids(log_text) or (rc == 0 and new != "failed")):
             job_ids = _submitted_job_ids(log_text)
