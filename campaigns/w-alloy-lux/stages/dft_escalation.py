@@ -195,8 +195,13 @@ def authorize(cfg, fanout, run):
     cfg.loop.n_iterations = 1
     cfg.loop.resume = True
     state_path = iteration / "state.json"
-    if state_path.exists() and json.loads(state_path.read_text()).get("status") == "complete":
+    state = json.loads(state_path.read_text()) if state_path.exists() else {}
+    if state.get("status") == "complete" and set(state.get("selected_candidate_ids") or []) == set(allowed):
         return
+    if state.get("status") == "complete":
+        # The explore pass completed this iteration with an empty in-shard selection; label the authorized pool.
+        os.replace(state_path, iteration / "state.explore.json")
+        (iteration / "pending-selection.json").unlink(missing_ok=True)
     if not (iteration / "pending-selection.json").exists():
         _save_pending_selection(iteration / "pending-selection.json", selected)
         atomic(iteration / "state.json", json.dumps({"iteration": 0, "status": "deferred"}))
