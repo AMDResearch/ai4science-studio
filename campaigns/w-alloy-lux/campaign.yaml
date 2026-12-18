@@ -383,6 +383,7 @@ stages:
     script: campaigns/w-alloy-lux/stages/defect_migration.sh
     uses: [dft]   # relaxed endpoints and NEB are QE (neb.x/pw.x); no MLIP in the guide path
     compute: true
+    mode: login
     needs_approval: true
     outside_envelope: true
     node_hours: 84   # per branch: 3 states x (NEB 4 nodes x 6 h + endpoint relax 1 node x 2 h x 2 endpoints) (owner 2026-12-17)
