@@ -184,6 +184,13 @@ def _tick(campaign_yaml: Path, output_dir: Path, *, plan_only: bool, use_llm: bo
         if not ok:
             report.append((sid, "waiting", why))
             continue
+        if sid in ("branch_update", "hpo"):
+            label_manifest = Path(output_dir) / "al-labels/manifest.json"
+            if label_manifest.is_file() and json.loads(label_manifest.read_text()).get("status") == "no_new_labels":
+                note = "No new DFT labels: retain the existing fine-tuned model; no accuracy claim"
+                state.record(sid, state="skipped", note=note)
+                report.append((sid, "skipped", note))
+                continue
         if sid == "pooled_base_model":
             from . import hypotheses, pool
             root = events.campaign_root(Path(output_dir))
@@ -638,13 +645,13 @@ def _link_shared_stage(campaign_yaml: Path, source: Path, output_dir: Path, sid:
         return "waiting_shared", f"cycle-shared: waits for {source.parent.name} ({sid} {src_state})"
     spec = stage_agents.load_groups(campaign_yaml.parent)[1]["specs"].get(sid, {})
     linked = []
+    # Link the declared path only: a shared parent (logs/) would let branches overwrite each other's files.
     for item in spec.get("outputs", []):
-        top = Path(item).parts[0]
-        dst, srcp = Path(output_dir) / top, source / top
+        dst, srcp = Path(output_dir) / item, source / item
         if srcp.exists() and not dst.exists() and not dst.is_symlink():
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.symlink_to(srcp)
-            linked.append(top)
+            linked.append(item)
     for env_file in ("finetune/handoff.env", "finetune-ensemble/ensemble.env", "finetune-hpo/best.env"):
         if (source / env_file).is_file() and not (Path(output_dir) / env_file).exists():
             (Path(output_dir) / env_file).parent.mkdir(parents=True, exist_ok=True)

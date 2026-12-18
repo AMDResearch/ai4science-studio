@@ -1903,6 +1903,20 @@ class OpsTest(unittest.TestCase):
         shared = set(graph.load(CAMP / "campaign.yaml").data["execution_policy"]["cycle_shared_stages"])
         self.assertTrue({"finetune", "finetune_ensemble", "hpo", "mlip_qualification"}.isdisjoint(shared))
 
+    def test_cycle_shared_stage_keeps_each_branch_logs_directory_private(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = self._branch(root, "H00", {"offline_checks": "done"})
+            (src / "logs").mkdir()
+            (src / "logs" / "pytest.log").write_text("37 passed\n")
+            dst = self._branch(root, "H05")
+            new, note = coordinator._link_shared_stage(CAMP / "campaign.yaml", src, dst, "offline_checks")
+            self.assertEqual(new, "done", note)
+            self.assertFalse((dst / "logs").is_symlink())
+            self.assertTrue((dst / "logs" / "pytest.log").is_symlink())
+            (dst / "logs" / "spectra-pka-run.json").write_text("{}")
+            self.assertFalse((src / "logs" / "spectra-pka-run.json").exists())
+
     def test_history_gives_earlier_cycles_of_all_branches_and_only_own_rows_this_cycle(self):
         from campaign_agents import lessons
         with tempfile.TemporaryDirectory() as d:

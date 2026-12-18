@@ -306,19 +306,22 @@ def collect_labels(plan: dict, fanout: Path, out: Path, prefix: str = "") -> dic
     for shard in plan["shards"]:
         for tier in shard["tiers"]:
             dataset = fanout / tier["run_dir"] / "dataset.extxyz"
-            if not dataset.is_file():
+            if not dataset.is_file() or not dataset.stat().st_size:
                 continue
             for i, atoms in enumerate(read(dataset, index=":", format="extxyz")):
                 atoms.info["frame_id"] = f"{prefix}{shard['shard_id']}-t{tier['tier_sites']}-{i:05d}"
                 atoms.info["family"] = "active_learning"
                 frames.append(atoms)
             sources.append(str(dataset))
-    if not frames:
-        raise SystemExit(3)
     out.mkdir(parents=True, exist_ok=True)
-    write(out / "labelled.extxyz", frames, format="extxyz")
+    if frames:
+        write(out / "labelled.extxyz", frames, format="extxyz")
+    else:
+        (out / "labelled.extxyz").write_text("")
     digest = hashlib.sha256((out / "labelled.extxyz").read_bytes()).hexdigest()
     manifest = {"source": "active_learning_fanout collect",
+                "status": "collected" if frames else "no_new_labels",
+                "validation_claim": "none: zero selections do not establish model accuracy",
                 "frames": {f.info["frame_id"]: {"training": True, "family": "active_learning"} for f in frames},
                 "datasets": sources, "labelled_sha256": digest}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")

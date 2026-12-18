@@ -9,6 +9,19 @@ APP="${PROJECT_ROOT}/examples/fusion_bcc_1024/application.yaml"
 mkdir -p "${OUTPUT_DIR}/logs"
 matsim_agents validate "${APP}" 2>&1 | tee "${OUTPUT_DIR}/logs/validate.log"
 matsim_agents plan "${APP}" 2>&1 | tee "${OUTPUT_DIR}/logs/plan.log"
-"${MATSIM_PY}" -m pytest tests/test_applications.py tests/test_full_supercell_campaign.py \
-  tests/test_radiation_e2e_synthetic.py -q -p no:cacheprovider 2>&1 | tee "${OUTPUT_DIR}/logs/pytest.log"
+"${MATSIM_PY}" - <<'PY' 2>&1 | tee "${OUTPUT_DIR}/logs/pytest.log"
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+package = types.ModuleType("tests")
+package.__path__ = [str(Path.cwd() / "tests")]
+sys.modules["tests"] = package
+raise SystemExit(pytest.main([
+    "tests/test_applications.py", "tests/test_full_supercell_campaign.py",
+    "tests/test_radiation_e2e_synthetic.py", "-q", "-p", "no:cacheprovider",
+]))
+PY
 echo "offline_checks done: logs in ${OUTPUT_DIR}/logs"

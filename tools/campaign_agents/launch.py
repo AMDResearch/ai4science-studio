@@ -112,6 +112,10 @@ def run_stage(campaign_yaml: Path, sid: str, *, output_dir: Path, execute: bool,
             env["FT_DATA"] = str(Path(output_dir) / "branch-update/finetune/data")
             env["FT_INIT"] = init or campaign_start_model(campaign_yaml.parent)
         if sid == "mlip_qualification":
+            label_manifest = Path(output_dir) / "al-labels/manifest.json"
+            if label_manifest.is_file() and json.loads(label_manifest.read_text()).get("status") == "no_new_labels":
+                env.update(_load_handoff(Path(output_dir) / "finetune/handoff.env", env))
+                env["FT_DATA"] = str(Path(output_dir) / "finetune/data")
             best = _load_handoff(Path(output_dir) / "finetune-hpo/best.env", env)
             env.update(best)
             if best.get("MATSIM_HYDRAGNN_LOGDIR"):

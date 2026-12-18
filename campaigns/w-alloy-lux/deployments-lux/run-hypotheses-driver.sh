@@ -31,6 +31,10 @@ py="${engine}/.venv/bin/python"
 export MATSIM_AGENTS_REPO="${engine}" MATSIM_PY="${py}"
 export AI4S_PYTHON="${repo}/../ci-venv/bin/python" ACCOUNT="${ACCOUNT:-lrn130}" XALT_EXECUTABLE_TRACKING=no
 export PYTHONPATH="${repo}/tools:${engine}/src${PYTHONPATH:+:${PYTHONPATH}}"
+export LD_LIBRARY_PATH="/sw/lux/gcc/14.4.0/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+source "${engine}/deployments/common/hydragnn-env.sh"
+hydragnn_export_pythonpath
+"${py}" -c 'import torch, torch_scatter, hydragnn; from torch_scatter import scatter; assert scatter(torch.tensor([1., 2.]), torch.tensor([0, 0])).item() == 3.; print("Driver Torch/PyG runtime verified")'
 export CAMPAIGN_ROOT="${root}" CAMPAIGN_ID="${campaign_id}" SLURM_JOB_PREFIX="walloy-${campaign_id}"
 cd "${repo}"
 mkdir -p "${root}/agents" "${root}/logs"

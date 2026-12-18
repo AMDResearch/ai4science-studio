@@ -97,10 +97,11 @@ def training_rounds(root: Path, through_cycle: int, *, starting_labelled: Path, 
     if frozen_cycle > 0:
         frozen = verify(root / "hypotheses" / f"cycle-{frozen_cycle:03d}" / "pooled-labels/pool.json")
         sources.extend((Path(row["labelled"]["path"]), Path(row["manifest"]["path"]))
-                       for row in frozen["rounds"] if row["status"] == "collected")
+                       for row in frozen["rounds"] if row["status"] == "collected" and row["frames"] > 0)
     if current_branch:
         current = root / "hypotheses" / f"cycle-{through_cycle:03d}" / current_branch / "run/al-labels"
-        if (current / "labelled.extxyz").is_file() and (current / "manifest.json").is_file():
+        if ((current / "labelled.extxyz").is_file() and (current / "labelled.extxyz").stat().st_size
+            and (current / "manifest.json").is_file()):
             sources.append((current / "labelled.extxyz", current / "manifest.json"))
     # One view per consumer: branches tick concurrently and must never write the same files.
     out = root / "training-rounds" / f"through-cycle-{through_cycle:03d}" / (view or current_branch or "pooled")
