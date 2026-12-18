@@ -980,19 +980,42 @@ def test_active_learning_requires_pre_reserved_cycle_budget_and_reports_missing_
     assert gate.index("BUDGET_RESERVED") < gate.index("active-learning run")
 
 
-def test_defect_migration_dispatch_requires_relaxed_endpoints_and_signed_resources(tmp_path):
+def test_defect_migration_dispatch_requires_signed_resources_and_fits_the_cap(tmp_path):
     repo = tmp_path / "eng"
     (repo / "src" / "matsim_agents").mkdir(parents=True)
     (repo / "src" / "matsim_agents" / "__init__.py").write_text("")
     _git(repo, "init", "-q"); _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "stub")
+    (repo / "examples" / "fusion_bcc_1024").mkdir(parents=True)
+    (repo / "examples" / "fusion_bcc_1024" / "campaign.yaml").write_text(yaml.safe_dump({
+        "campaign_id": "w-cr", "parent_supercell": {
+            "lattice": "bcc", "conventional_repeats": [8, 8, 8], "expected_parent_atoms": 1024, "lattice_parameter": 3.16,
+            "ordering": "random", "seed": 1, "composition": {"W": 896, "Cr": 128}}}))
     env = {**os.environ, "MATSIM_AGENTS_REPO": str(repo), "MATSIM_PY": sys.executable,
            "ENGINE_COMMIT": _git(repo, "rev-parse", "HEAD"), "OUTPUT_DIR": str(tmp_path / "out"),
            "MATSIM_PSEUDO_DIR": str(tmp_path / "pseudo"), "DISPATCH": "1", "ACCOUNT": "lrn130",
-           "BUDGET_NODE_HOURS": "32", "NEB_NODES": "1", "NEB_WALLTIME": "01:00:00",
-           "BUDGET_RESERVED": "1"}
-    r = subprocess.run(["bash", str(CAMP / "stages" / "defect_migration.sh")], capture_output=True, text=True, env=env, cwd=tmp_path)
-    assert r.returncode == 5
-    assert "NEB_ENDPOINTS_RELAXED=1" in r.stderr
+           "BUDGET_NODE_HOURS": "84", "NEB_NODES": "4", "NEB_WALLTIME": "06:00:00",
+           "BUDGET_RESERVED": "1", "ALLOY_COMPOSITION_JSON": '{"W": 0.875, "Cr": 0.125}'}
+    env.pop("AI4S_ENGINE_WORKFLOW_CONFIG", None)
+    script = str(CAMP / "stages" / "defect_migration.sh")
+    r = subprocess.run(["bash", script], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert r.returncode != 0 and "relax_nodes in the signed migration approval" in r.stderr
+    tight = {**env, "RELAX_NODES": "1", "RELAX_WALLTIME": "04:00:00", "BUDGET_NODE_HOURS": "83"}
+    r = subprocess.run(["bash", script], capture_output=True, text=True, env=tight, cwd=tmp_path)
+    assert r.returncode == 5 and "exceeding signed cap 83" in r.stderr
+    text = (CAMP / "stages" / "defect_migration.sh").read_text()
+    assert '--dependency="afterok:${relax_job}"' in text
+
+
+def test_defect_migration_uses_the_branch_composition_and_drops_spin_states_without_cr(tmp_path):
+    text = (CAMP / "stages" / "defect_migration.sh").read_text()
+    counts_py = text.split("PARENT_COUNTS=\"$(\"${MATSIM_PY}\" - <<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+    for comp, expected in (({"W": 0.9, "Ta": 0.1}, {"Ta": 2, "W": 14}),
+                           ({"Cr": 0.04, "Ti": 0.04, "V": 0.92}, {"Cr": 1, "Ti": 1, "V": 14})):
+        r = subprocess.run([sys.executable, "-c", counts_py], capture_output=True, text=True,
+                           env={**os.environ, "ALLOY_COMPOSITION_JSON": json.dumps(comp)})
+        got = dict(item.split(": ") for item in r.stdout.strip().strip("{}").split(", "))
+        assert {k: int(v) for k, v in got.items()} == expected
+    assert 'MAGNETIC_STATES=(nonmagnetic)' in text and '" Cr "' in text
 
 
 def test_al_seed_generator_makes_selected_tier_and_composition(tmp_path):

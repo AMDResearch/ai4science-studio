@@ -61,6 +61,7 @@ class Approval:
     path: Path
     caps: dict = field(default_factory=dict)
     reservation: str | None = None  # Slurm reservation name from the approval file
+    resources: dict = field(default_factory=dict)  # signed job shape, exported to the stage as NAME=value
     max_failed_fraction: float | None = None
     ledger_job: str | None = None  # ledger key of the reservation just made (BUDGET_RESERVATION_ID)
 
@@ -90,6 +91,7 @@ def load(output_dir: Path, scope: str, *, today: dt.date | None = None) -> Appro
         caps=dict(data.get("caps") or {}),
         reservation=data.get("reservation"),
         max_failed_fraction=data.get("max_failed_fraction"),
+        resources={str(k).upper(): str(v) for k, v in (data.get("resources") or {}).items()},
     )
     if approval.max_node_hours <= 0:
         raise ApprovalError(f"{path}: max_node_hours must be positive")

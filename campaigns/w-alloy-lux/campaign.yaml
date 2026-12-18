@@ -389,8 +389,8 @@ stages:
     compute: true
     needs_approval: true
     outside_envelope: true
-    node_hours: 8
-    walltime: "01:00:00"   # 8 nodes x 1 h = node_hours; short enough for the ces-lrn130 window; Lux refuses sbatch without -t
+    node_hours: 84   # per branch: 3 states x (NEB 4 nodes x 6 h + endpoint relax 1 node x 2 h x 2 endpoints) (owner 2026-12-17)
+    walltime: "06:00:00"
   - id: active_learning
     kind: task
     ref: "matsim-agents:w-alloy-lux-active-learning"

@@ -705,6 +705,7 @@ def _execute_decision(st: graph.Stage, output_dir: Path, plan_only: bool, curren
                  "BUDGET_RESERVED": "1", "BUDGET_NODE_HOURS": f"{left:g}"}
         if own.reservation:
             extra["RESERVATION"] = str(own.reservation)
+        extra.update(own.resources)
         return True, extra, \
             f"approved by {own.approved_by} ({left:g} node-hours reserved, counted in the envelope)"
     if st.outside_envelope:

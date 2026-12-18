@@ -14,10 +14,29 @@ require_engine_pin
 NEB_ROOT="${OUTPUT_DIR}/neb"
 MAGNETIC_STATES=(nonmagnetic ferromagnetic antiferromagnetic)
 mkdir -p "${OUTPUT_DIR}/logs"
+# The branch composition on the 16-site cell; each element present keeps at least one site.
+PARENT_COUNTS="$("${MATSIM_PY}" - <<'PY'
+import json, os
+sites = 16
+comp = json.loads(os.environ.get("ALLOY_COMPOSITION_JSON") or '{"W": 0.5, "Ta": 0.125, "Cr": 0.125, "V": 0.125, "Hf": 0.0625, "Mo": 0.0625}')
+comp = {e: float(x) for e, x in comp.items() if float(x) > 0}
+counts = {e: max(1, int(x * sites)) for e, x in comp.items()}
+while sum(counts.values()) != sites:
+    rest = {e: comp[e] * sites - counts[e] for e in comp}
+    if sum(counts.values()) < sites:
+        counts[max(rest, key=rest.get)] += 1
+    else:
+        counts[min((e for e in counts if counts[e] > 1), key=rest.get)] -= 1
+print("{" + ", ".join(f"{e}: {n}" for e, n in sorted(counts.items())) + "}")
+PY
+)"
+SPECIES=($(printf '%s\n' "${PARENT_COUNTS}" | grep -oE '[A-Z][a-z]?' ))
+# Only Cr carries a moment in this survey: a Cr-free cell has no FM or AFM path.
+[[ " ${SPECIES[*]} " == *" Cr "* ]] || MAGNETIC_STATES=(nonmagnetic)
 CFG="${OUTPUT_DIR}/neb-config.yaml"
 suffix() { case "$1" in V) echo pbe-spnl-kjpaw_psl.1.0.0.UPF ;; *) echo pbe-spn-kjpaw_psl.1.0.0.UPF ;; esac; }
 {
-  echo "parent: {counts: {W: 8, Ta: 2, Cr: 2, V: 2, Hf: 1, Mo: 1}, repeats: [2, 2, 2], seed: 2}"
+  echo "parent: {counts: ${PARENT_COUNTS}, repeats: [2, 2, 2], seed: 2}"
   echo "defect: {mechanism: vacancy_hop, site: 0}"
   echo "images: {min_distance: 1.0, max_step: 1.0}"
   echo "magnetism:"
@@ -25,10 +44,10 @@ suffix() { case "$1" in V) echo pbe-spnl-kjpaw_psl.1.0.0.UPF ;; *) echo pbe-spn-
   echo "    Cr: {moment_muB: 1.0, qe_starting_magnetization: 0.1}"
   echo "qe:"
   echo "  n_images: 5"
-  echo "  species: [W, Ta, Cr, V, Hf, Mo]"
+  echo "  species: [$(IFS=,; echo "${SPECIES[*]}" | sed 's/,/, /g')]"
   echo "  pseudo_dir: ${MATSIM_PSEUDO_DIR}"
   printf '  pseudopotentials: {'
-  sep=""; for e in W Ta Cr V Hf Mo; do printf '%s%s: %s.%s' "${sep}" "${e}" "${e}" "$(suffix "${e}")"; sep=", "; done; echo "}"
+  sep=""; for e in "${SPECIES[@]}"; do printf '%s%s: %s.%s' "${sep}" "${e}" "${e}" "$(suffix "${e}")"; sep=", "; done; echo "}"
   echo "  ecutwfc_ry: 180.0"
   echo "  ecutrho_ry: 2160.0"
   echo "  occupations: smearing"
@@ -42,36 +61,44 @@ suffix() { case "$1" in V) echo pbe-spnl-kjpaw_psl.1.0.0.UPF ;; *) echo pbe-spn-
 for state in "${MAGNETIC_STATES[@]}"; do
   if [[ "${DISPATCH:-0}" == 1 ]]; then
       : "${ACCOUNT:?set ACCOUNT via campaign launcher}" "${BUDGET_NODE_HOURS:?missing approved node-hour cap}"
-      : "${NEB_NODES:?set NEB_NODES explicitly in the signed migration approval}" \
-        "${NEB_WALLTIME:?set NEB_WALLTIME explicitly in the signed migration approval}"
-      [[ "${NEB_ENDPOINTS_RELAXED:-0}" == 1 ]] || {
-        echo "BLOCKED: set NEB_ENDPOINTS_RELAXED=1 only after all three endpoint sets are actually relaxed and validated" >&2
-        exit 5
-      }
-      wall_seconds="$((10#${NEB_WALLTIME:0:2} * 3600 + 10#${NEB_WALLTIME:3:2} * 60 + 10#${NEB_WALLTIME:6:2}))"
-      requested_hours="$((NEB_NODES * wall_seconds * ${#MAGNETIC_STATES[@]} / 3600))"
+      : "${NEB_NODES:?set neb_nodes in the signed migration approval}" \
+        "${NEB_WALLTIME:?set neb_walltime in the signed migration approval}" \
+        "${RELAX_NODES:?set relax_nodes in the signed migration approval}" \
+        "${RELAX_WALLTIME:?set relax_walltime in the signed migration approval}"
+      hours() { echo $((10#${1:0:2} * 3600 + 10#${1:3:2} * 60 + 10#${1:6:2})); }
+      # Per state: one NEB plus one relaxation job holding both endpoints.
+      requested_hours=$(( (NEB_NODES * $(hours "${NEB_WALLTIME}") + RELAX_NODES * $(hours "${RELAX_WALLTIME}")) \
+                          * ${#MAGNETIC_STATES[@]} / 3600 ))
       (( requested_hours <= BUDGET_NODE_HOURS )) || {
-        echo "BLOCKED: three NEB states reserve ${requested_hours} node-hours, exceeding signed cap ${BUDGET_NODE_HOURS}" >&2
+        echo "BLOCKED: ${#MAGNETIC_STATES[@]} states reserve ${requested_hours} node-hours, exceeding signed cap ${BUDGET_NODE_HOURS}" >&2
         exit 5
       }
     if [[ "${BUDGET_RESERVED:-0}" != 1 && "${state}" == "${MAGNETIC_STATES[0]}" ]]; then
       PYTHONPATH="${STAGE_DIR}/../../../tools${PYTHONPATH:+:${PYTHONPATH}}" "${MATSIM_PY}" -m campaign_agents reserve \
         "${STAGE_DIR}/../campaign.yaml" --output-dir "${OUTPUT_DIR}" --scope defect_migration \
         --outside-envelope --job "defect-migration-$(date -u +%Y%m%dT%H%M%S)" \
-        --node-hours "${BUDGET_NODE_HOURS}"
+        --node-hours "${requested_hours}"
       BUDGET_RESERVED=1
     fi
-    mkdir -p "${NEB_ROOT}/${state}"
-    printf '%s\n' "#!/usr/bin/env bash" \
-      "set -euo pipefail" \
-      "source ${STAGE_DIR}/_common.sh" \
-      "matsim_agents neb prepare ${CFG} --out ${NEB_ROOT}/${state} --magnetic-state ${state} --dispatch" \
-      > "${NEB_ROOT}/${state}/submit-neb.sh"
-    chmod +x "${NEB_ROOT}/${state}/submit-neb.sh"
+    run_dir="${NEB_ROOT}/${state}"
+    mkdir -p "${run_dir}"
+    for step in relax neb; do
+      printf '%s\n' "#!/usr/bin/env bash" "set -euo pipefail" "source ${STAGE_DIR}/_common.sh" \
+        "source ${MATSIM_AGENTS_REPO}/deployments/lux/launchers/_lux-qe-env.sh" \
+        "export PW_BIN=${QE_BIN_DIR:?set QE_BIN_DIR}/pw.x NEB_BIN=${QE_BIN_DIR}/neb.x RELAX_NODES=${RELAX_NODES} NEB_NODES=${NEB_NODES}" \
+        "exec \"${MATSIM_PY}\" ${STAGE_DIR}/defect_migration_qe.py ${step} ${CFG} ${state} ${run_dir}" \
+        > "${run_dir}/submit-${step}.sh"
+      chmod +x "${run_dir}/submit-${step}.sh"
+    done
     ai4s_job_wrap defect_migration
-    job_id="$(sbatch --parsable -A "${ACCOUNT}" -p "${PARTITION:-batch}" -N "${NEB_NODES}" --gpus-per-node="${GPUS_PER_NODE:-8}" -t "${NEB_WALLTIME}" \
-      --export="ALL,MATSIM_MAX_NODE_HOURS=$((BUDGET_NODE_HOURS / ${#MAGNETIC_STATES[@]}))" ${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} "${NEB_ROOT}/${state}/submit-neb.sh")"
-    echo "submitted job ${job_id} for ${state}"
+    relax_job="$(sbatch --parsable -A "${ACCOUNT}" -p "${PARTITION:-batch}" -N "${RELAX_NODES}" --gpus-per-node="${GPUS_PER_NODE:-8}" \
+      --exclusive -t "${RELAX_WALLTIME}" -J "${SLURM_JOB_PREFIX:-walloy}-neb-relax-${state}" -o "${run_dir}/relax-%j.out" \
+      ${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} "${run_dir}/submit-relax.sh")"
+    neb_job="$(sbatch --parsable --dependency="afterok:${relax_job}" -A "${ACCOUNT}" -p "${PARTITION:-batch}" -N "${NEB_NODES}" \
+      --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive -t "${NEB_WALLTIME}" -J "${SLURM_JOB_PREFIX:-walloy}-neb-${state}" \
+      -o "${run_dir}/neb-%j.out" ${AI4S_JOB_WRAP[@]+"${AI4S_JOB_WRAP[@]}"} "${run_dir}/submit-neb.sh")"
+    echo "submitted job ${relax_job} for ${state}"
+    echo "submitted job ${neb_job} for ${state}"
   else
     matsim_agents neb prepare "${CFG}" --out "${NEB_ROOT}/${state}" --magnetic-state "${state}" 2>&1 \
       | tee "${OUTPUT_DIR}/logs/neb-prepare-${state}.log"
