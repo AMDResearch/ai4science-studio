@@ -50,6 +50,16 @@ if [[ -n "${ALLOY_COMPOSITION_JSON:-}" ]]; then
   "${MATSIM_PY:-python3}" -I - "${ALLOY_CONFIG}" "${_branch_alloy}" "${_engine_wf}" <<'PY' || exit 2
 import json, os, sys, yaml
 base, out, engine_wf = sys.argv[1:]
+
+
+def publish(path, dump):
+  # Concurrent jobs of a branch rewrite these files; rename keeps every reader on a complete copy.
+  tmp = f"{path}.{os.getpid()}.tmp"
+  with open(tmp, "w") as handle:
+    dump(handle)
+  os.replace(tmp, path)
+
+
 c = yaml.safe_load(open(base))
 comp = json.loads(os.environ["ALLOY_COMPOSITION_JSON"])
 original_species = list(c["species"])
@@ -78,7 +88,7 @@ for composition in c["training_compositions"]:
 c["training_compositions"] = [list(c["mc_composition"])] + [
   values for values in projected if values != c["mc_composition"]
 ]
-yaml.safe_dump(c, open(out, "w"), sort_keys=False)
+publish(out, lambda h: yaml.safe_dump(c, h, sort_keys=False))
 frac = dict(zip(c["species"], c["mc_composition"]))
 config = os.path.dirname(base)
 t = yaml.safe_load(open(os.path.join(config, "radiation-transport-lux.yaml")))
@@ -86,8 +96,8 @@ for layer in t["model"]["layers"]:
     if layer["name"] == t["model"]["tally_layer"]:
         layer["components"][0]["composition"] = frac
         density = layer["components"][0]["density_g_cm3"]
-yaml.safe_dump(t, open(os.path.join(os.path.dirname(out), "radiation-transport.yaml"), "w"), sort_keys=False)
-json.dump({"composition": frac, "density_g_cm3": density}, open(os.path.join(os.path.dirname(out), "armour.json"), "w"))
+publish(os.path.join(os.path.dirname(out), "radiation-transport.yaml"), lambda h: yaml.safe_dump(t, h, sort_keys=False))
+publish(os.path.join(os.path.dirname(out), "armour.json"), lambda h: json.dump({"composition": frac, "density_g_cm3": density}, h))
 q = yaml.safe_load(open(engine_wf))
 parent = 2 * q["parent_supercell"]["conventional_repeats"][0] ** 3
 raw = [frac[s] * parent for s in c["species"]]
@@ -102,7 +112,7 @@ if q.get("magnetism"):
     q["magnetism"]["elements"] = magnetic_elements
   else:
     q["magnetism"] = None
-yaml.safe_dump(q, open(os.path.join(os.path.dirname(out), "campaign-lux.yaml"), "w"), sort_keys=False)
+publish(os.path.join(os.path.dirname(out), "campaign-lux.yaml"), lambda h: yaml.safe_dump(q, h, sort_keys=False))
 PY
   ALLOY_CONFIG="${_branch_alloy}"
   # Both the slab and the 3D DEMO sector (demo_sector_transport) use the branch alloy as armour.
