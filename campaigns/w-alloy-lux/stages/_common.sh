@@ -48,13 +48,13 @@ if [[ -n "${ALLOY_COMPOSITION_JSON:-}" ]]; then
   _engine_wf="$(sed -n 's/^  workflow_config: *\([^ #]\+\).*/\1/p' "${STAGE_DIR}/../campaign.yaml" | head -1)"
   _engine_wf="${AI4S_ENGINE_WORKFLOW_CONFIG:-${MATSIM_AGENTS_REPO}/${_engine_wf:-examples/fusion_bcc_1024/campaign.yaml}}"
   "${MATSIM_PY:-python3}" -I - "${ALLOY_CONFIG}" "${_branch_alloy}" "${_engine_wf}" <<'PY' || exit 2
-import json, os, sys, yaml
+import json, os, sys, uuid, yaml
 base, out, engine_wf = sys.argv[1:]
 
 
 def publish(path, dump):
   # Concurrent jobs of a branch rewrite these files; rename keeps every reader on a complete copy.
-  tmp = f"{path}.{os.getpid()}.tmp"
+  tmp = f"{path}.{uuid.uuid4().hex}.tmp"  # PIDs repeat across nodes
   with open(tmp, "w") as handle:
     dump(handle)
   os.replace(tmp, path)
