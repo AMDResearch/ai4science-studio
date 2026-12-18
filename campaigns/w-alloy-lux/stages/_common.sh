@@ -106,6 +106,10 @@ fi
 export ALLOY_CONFIG
 LUX_DIR="$(CDPATH= cd -P -- "${STAGE_DIR}/../deployments-lux" && pwd -P)"
 export LUX_DIR OUTPUT_DIR
+if [[ -z "${MATSIM_HYDRAGNN_LOGDIR:-}" && -n "${FT_INIT:-}" ]]; then
+  export MATSIM_HYDRAGNN_LOGDIR="${FT_INIT}"
+  export MATSIM_HYDRAGNN_CHECKPOINT=ft_model.pk
+fi
 if [[ -z "${ALLOW_UNQUALIFIED_MLIP:-}" && "$("${MATSIM_PY}" -I -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])) or {}; print(int(bool((d.get("execution_policy") or {}).get("allow_unqualified_mlip",False))))' "${STAGE_DIR}/../campaign.yaml")" == 1 ]]; then
   export ALLOW_UNQUALIFIED_MLIP=1
 fi
@@ -136,6 +140,7 @@ matsim_agents() { "${MATSIM_PY}" -c 'from matsim_agents.cli import app; app()' "
 # require_start_model DIR: a fine-tune initializer named in STARTING_MODEL_SHA256 must match its recorded checksum,
 # so an archived starting model cannot be swapped or edited unnoticed. Other initializers (branch-7) pass with a note.
 STARTING_MODEL_SHA256=(
+  "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/full-train-20261218-clean-e300/f-sd3-pm-s1/model:f71f6af998e5012663e98fe93e8d19661c78dc108541bc7b0baaaca60df6ea79"
   "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-mh:efb111a2fb668d3ebdc12ad3b5ef4e1390ca480702c27f996ded0d5d2ba23c8e"
   "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-ctrl:28d70bd82c932e70c56700ff551fdaa8e31b33af043d63982c14830aa2d9e017"
   "/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft1-models-20261208/lr3e-5-terms__mh/model:e9a197e5f6f76f01b44d3d382e4f5089d4fd1cb3060543b0d2cc4eaaa1c45cc9"

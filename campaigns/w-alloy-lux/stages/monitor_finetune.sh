@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
 set -uo pipefail
+for variant in ${FT_VARIANTS:-}; do
+  [[ "${variant##*:}" == 2 ]] || { echo "FAIL: only magnetic moment-head training is supported" >&2; exit 5; }
+done
+unset FT_CONTROL_INIT
+export WALLOY_REAL_PY="${MATSIM_PY:-${MATSIM_AGENTS_REPO:?}/.venv/bin/python}"
+export WALLOY_RECIPE_INIT="${FT_INIT:-}"
+export MATSIM_PY="$(dirname "${BASH_SOURCE[0]}")/recipe_python.sh"
+export FT_EPOCHS="${FT_EPOCHS:-300}" FT_LR="${FT_LR:-3e-5}" FT_BATCH="${FT_BATCH:-8}"
+export FT_SEED="${FT_SEED:-1}" FT_EARLY_STOPPING_PATIENCE="${FT_EARLY_STOPPING_PATIENCE:-0}"
 job="${MATSIM_AGENTS_REPO:?}/deployments/lux/jobs/job-hydragnn-formation-ft-lux.sh"
 out="${FT_OUT:?}"
 mkdir -p "${out}/performance"

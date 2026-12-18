@@ -248,22 +248,13 @@ inputs:
   FT_INIT:
     type: path
     required: false
-    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-mh
-    description: "Starting model since 2026-12-16 (owner): fine-tune 2 mh, ft_model.pk sha256 efb111a2fb668d3e. Earlier, owner decision 2026-12-08:
-      fine-tune 1 mh (magnetic 2, lr 3e-5, force and stress weight 1, partial round 0, job 470167), ft_model.pk sha256
-      e9a197e5f6f76f01, from the read-only archive of all 18 fine-tune-1 models. Not qualified: an initializer, not the
-      campaign MLIP (stage 12 decides that). Motivation in docs/STARTING_MODEL_2026-12-08.md."
-  FT_CONTROL_INIT:
-    type: path
-    required: false
-    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-ctrl
-    description: "Since 2026-12-16: the fine-tune 2 control (sha256 28d70bd82c932e70). Earlier: the control trained beside FT_INIT (job 470168,
-      ft_model.pk sha256 6cfdf55dc982ffe4). A control never starts from a magnetic model."
+    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/full-train-20261218-clean-e300/f-sd3-pm-s1/model
+    description: "Owner-selected clean seed 1, best epoch 126. Branch-7 node-sum, predicted moments, deviatoric stress weight 3. Initializer and inference default for future runs; qualification remains required."
   MATSIM_FT_DATA:
     type: path
     required: false
-    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-data-20261216
-    description: "Training/reference dataset and eval-crystals.txt belonging to the required fine-tune-1 mh starting model. Used for magnetic moments during qualification; not a request to re-fine-tune round 0."
+    default: /lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/full-train-20261218-clean/data
+    description: "Clean seed-1 training/reference dataset, including Ti. Used for reference moments and prebuilt fine-tuning; excludes the rejected stress label and isolated-atom numerical failures."
   MATSIM_QE_CONFIG:
     type: path
     required: true
@@ -427,7 +418,7 @@ stages:
   - id: finetune
     kind: task
     ref: "matsim-agents:w-alloy-lux-finetune"
-    description: "Engine protocol section 4: HydraGNN fine-tune on the collected QE label rounds (180/2160 Ry) (FT_ROUNDS; exit 3 while a round has no labelled.extxyz/manifest.json). Default = plan; BUILD=1 runs finetune_training_set.py build --moment-head (CPU). The 1-node, 30-minute training job (job-hydragnn-formation-ft-lux.sh, FT_READOUT=node_sum, moment-size-head variant magnetic=2 and its control 0; owner rule 2026-12-06) is printed, never submitted: it needs approval. Needs FT_STRESS_WEIGHT (no documented value). Writes handoff.env for mlip_qualification; the job's own eval is a screen, not the gate."
+    description: "Fine-tune the magnetic moment-head model from clean seed 1 on collected QE labels (180/2160 Ry). Uses predicted moments during energy/force training, stress weight 1 and deviatoric-stress weight 3. BUILD=1 builds the moment-head dataset; submission requires approval. Writes handoff.env for mlip_qualification; the job's own evaluation is a screen, not the gate."
     required_for_next: [finetune_ensemble]
     uses: [train]
     mlip_backend: hydragnn
