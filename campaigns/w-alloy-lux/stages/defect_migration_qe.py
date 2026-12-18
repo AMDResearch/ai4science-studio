@@ -101,10 +101,12 @@ def neb(config: Path, state: str, out: Path) -> None:
         "correspondence": build_correspondence(initial, final)})
     pair = replace(pair, initial=relaxed["initial"], final=relaxed["final"], transition=transition)
     nodes = int(os.environ["NEB_NODES"])
-    # One image group per node, capped at the interior images neb.x can split.
+    # Image groups: at most one per node and per interior image; neb.x needs a divisor of the rank count.
+    cap = max(1, min(nodes, int(qe.n_images) - 2))
+    nimage = max(n for n in range(1, cap + 1) if (nodes * 8) % n == 0)
     qe = qe.model_copy(update={"neb_executable": os.environ["NEB_BIN"],
                                "launcher": tuple(_launcher(nodes, 8)),
-                               "nimage": max(1, min(nodes, int(qe.n_images) - 2))})
+                               "nimage": nimage})
     outcome = run_neb_workflow(pair, qe, out / "neb", dispatch=True, method_id=data.get("method_id"))
     if outcome.result is None:
         raise SystemExit("; ".join(outcome.plan.reasons) or "NEB produced no result")
