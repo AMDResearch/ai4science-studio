@@ -189,7 +189,7 @@ active_learning:
   hypotheses_per_cycle: 20
   initial_hypotheses: config/armour-hypotheses.yaml
   max_hypothesis_cycles: 3
-  max_concurrent_hypotheses: 10
+  max_concurrent_hypotheses: 20
   large_tier_label_floor: 1
   execution: automatic
   # Pilot pools (one array job per cell size; each pilot claims shards until the queue is empty or its wall time
@@ -205,16 +205,16 @@ active_learning:
     claim_stale_s: 1800      # a claim without a heartbeat for 30 min is re-claimed (pilot died)
     shard_retries: 1
     per_tier:                          # minutes: pilot walltime (sbatch -t) and reservation basis
-      "54": {pilots: 3, nodes: 4, ranks_per_node: 8, npool: 32, minutes: 120, explore: {pilots: 3, minutes: 120}}
-      "128": {pilots: 3, nodes: 1, ranks_per_node: 8, npool: 8, minutes: 75}
+      "54": {pilots: 2, nodes: 4, ranks_per_node: 8, npool: 32, minutes: 120, explore: {pilots: 5, minutes: 120}}
+      "128": {pilots: 2, nodes: 1, ranks_per_node: 8, npool: 8, minutes: 120, explore: {pilots: 5, minutes: 120}}
 
 # Run-time policy of the campaign driver (tools/campaign_agents: coordinator, supervisor) next to the MLIP qualification policy.
 execution_policy:
   allow_unqualified_mlip: true
   # Campaign-wide admission over every branch: stages wait (waiting_capacity) rather than flood the queue.
   admission:
-    max_jobs: 150            # lrn130 allows 200 submitted jobs; leaves room for manual work
-    max_nodes: 54
+    max_jobs: 200
+    max_nodes: 200
     max_user_jobs: 195       # every job of this user counts against MaxSubmitJobs=200; wait instead of failing
     max_llm_calls: 24        # concurrent calls to any model without its own cap (opus roles)
     # Ramp probe 2026-12-09 (runs/walloy-20261210/ramp): each model is clean at 24; haiku and ml4 hit 429 at 48.
@@ -399,7 +399,7 @@ stages:
     compute: true
     needs_approval: false
     outside_envelope: false
-    node_hours: 37.5
+    node_hours: 40
     slurm_jobs: 4
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     mode: wrapper
