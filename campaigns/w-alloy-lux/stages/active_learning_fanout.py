@@ -187,7 +187,8 @@ def prepare_tier(plan: dict, output: Path, composition_config: dict, shard_id: s
     size = int(tier["tier_sites"])
     hypothesis = shard.get("composition_hypothesis")
     composition = hypothesis["composition"] if hypothesis else composition_config["mc_composition"]
-    fractions = ([float(composition[e]) for e in species] if isinstance(composition, dict)
+    # A hypothesis may omit species it sets to zero.
+    fractions = ([float(composition.get(e, 0.0)) for e in species] if isinstance(composition, dict)
                  else [float(x) for x in composition])
     tier_dir = output / tier["seed_dir"] / f"cycle-{cycle:03d}"
     tier_dir.mkdir(parents=True, exist_ok=True)
