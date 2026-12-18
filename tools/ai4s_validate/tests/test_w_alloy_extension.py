@@ -38,6 +38,42 @@ def _stages():
     return {s["id"]: s for s in yaml.safe_load((CAMP / "campaign.yaml").read_text())["stages"]}
 
 
+def test_clean_seed1_recipe_arguments(tmp_path):
+    module = _phase_study_module("finetune_recipe")
+    dataset = tmp_path / "train.extxyz"
+    dataset.touch()
+    dataset.with_name("validation.extxyz").touch()
+    arguments = module.recipe_arguments(["--dataset", str(dataset), "--magnetic-moment-head"])
+    assert "--train-at-predicted-moments" in arguments
+    for option, value in (("--seed", "1"), ("--epochs", "300"),
+                          ("--lr", "3e-5"), ("--batch-size", "8"),
+                          ("--shear-stress-weight", "3"),
+                          ("--early-stopping-patience", "0")):
+        assert arguments[arguments.index(option) + 1] == value
+    assert arguments[arguments.index("--validation-dataset") + 1] == str(dataset.with_name("validation.extxyz"))
+    control = module.recipe_arguments(["--dataset", str(dataset), "--seed", "7"])
+    assert "--train-at-predicted-moments" not in control
+    assert control[control.index("--seed") + 1] == "7"
+
+
+def test_clean_seed1_campaign_default():
+    campaign = yaml.safe_load((CAMP / "campaign.yaml").read_text())
+    assert campaign["inputs"]["FT_INIT"]["default"].endswith("full-train-20261218-clean-e300/f-sd3-pm-s1/model")
+    assert campaign["inputs"]["MATSIM_FT_DATA"]["default"].endswith("full-train-20261218-clean/data")
+    assert "FT_CONTROL_INIT" not in campaign["inputs"]
+
+
+def test_finetune_rejects_control_before_launch():
+    result = subprocess.run(["bash", str(CAMP / "stages/monitor_finetune.sh")],
+                            env={**os.environ, "FT_VARIANTS": "ctl:1:0"},
+                            capture_output=True, text=True)
+    assert result.returncode == 5
+    assert "only magnetic moment-head" in result.stderr
+    stage = (CAMP / "stages/finetune.sh").read_text()
+    assert 'VARIANTS="${FT_VARIANTS:-mag:${FT_STRESS_WEIGHT}:2}"' in stage
+    assert "CONTROL_INIT" not in stage
+
+
 def _phase_study_module(name):
     import importlib.util
     sys.path.insert(0, str(CAMP / "stages"))
@@ -1306,11 +1342,10 @@ def test_recorded_starting_model_is_checksum_verified(tmp_path):
 def test_campaign_starting_model_inputs_match_the_recorded_checksums():
     camp = yaml.safe_load((CAMP / "campaign.yaml").read_text())
     common = (CAMP / "stages" / "_common.sh").read_text()
-    for name in ("FT_INIT", "FT_CONTROL_INIT"):
+    for name in ("FT_INIT",):
         default = camp["inputs"][name]["default"]
         assert f'"{default}:' in common, name
-    assert "STARTING_MODEL_2026-12-08.md" in camp["inputs"]["FT_INIT"]["description"]
-    assert (CAMP / "docs" / "STARTING_MODEL_2026-12-08.md").is_file()
+    assert "clean seed 1" in camp["inputs"]["FT_INIT"]["description"]
 
 
 def test_active_learning_budget_gate_accepts_an_approval_larger_than_one_cycle(tmp_path):
