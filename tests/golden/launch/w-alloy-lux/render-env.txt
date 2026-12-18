@@ -1,7 +1,6 @@
 if [ -z "${AI4S_SCF_PROFILE:-}" ]; then export AI4S_SCF_PROFILE=hard-metal-conservative; fi
-if [ -z "${FT_CONTROL_INIT:-}" ]; then export FT_CONTROL_INIT=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-ctrl; fi
-if [ -z "${FT_INIT:-}" ]; then export FT_INIT=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-20261216/model-mh; fi
-if [ -z "${MATSIM_FT_DATA:-}" ]; then export MATSIM_FT_DATA=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/ft2-data-20261216; fi
+if [ -z "${FT_INIT:-}" ]; then export FT_INIT=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/full-train-20261218-clean-e300/f-sd3-pm-s1/model; fi
+if [ -z "${MATSIM_FT_DATA:-}" ]; then export MATSIM_FT_DATA=/lustre/orion/lrn130/proj-shared/mlupopa/DarioDemo/runs/hydragnn-finetune-WTaCrVHfMo-k666-e180/training/full-train-20261218-clean/data; fi
 if [ -z "${MATSIM_LLM_MODEL:-}" ]; then export MATSIM_LLM_MODEL=claude-opus-5-5@amazon; fi
 if [ -z "${MATSIM_LLM_PROVIDER:-}" ]; then export MATSIM_LLM_PROVIDER=mag; fi
 if [ -z "${MATSIM_MAG_BASE_URL:-}" ]; then export MATSIM_MAG_BASE_URL=https://mag.genesis.americansciencecloud.org/v1; fi
