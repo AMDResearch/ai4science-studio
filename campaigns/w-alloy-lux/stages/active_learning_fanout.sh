@@ -97,7 +97,7 @@ case "${MODE}" in
       used="$(squeue -h -r -u "${USER}" -A "${ACCOUNT}" -o %i </dev/null 2>/dev/null | wc -l)"
       echo $(( lim - used ))
     }
-    deferred=0
+    deferred=0 no_room=0
     # Bounded wait-and-retry only for the submit-limit rejection. Any other sbatch error fails at once.
     # Default one attempt: the coordinator retries a submit-limit refusal next tick; sleeping here stalls the driver.
     submit_with_backoff() {
@@ -114,7 +114,7 @@ case "${MODE}" in
       done
       rm -f "${errf}"
       echo "sbatch: error: AssocMaxSubmitJobLimit (still reached after ${tries} attempt(s)); the coordinator retries" >&2
-      return 1
+      return 75
     }
     # Max's 1 s rocm-smi wrapper is opt-in (AI4S_GPU_WRAPPER=1); Studio's Omnistat policy (tools/hpc/telemetry.sh) is the default.
     gpu_wrap=(); [[ "${AI4S_GPU_WRAPPER:-0}" != 1 ]] || gpu_wrap=("${STAGE_DIR}/gpu_telemetry_job.sh")
@@ -135,12 +135,25 @@ case "${MODE}" in
         "${MATSIM_PY}" -m campaign_agents reserve "${CAMPAIGN}" --output-dir "${OUTPUT_DIR}" --scope active_learning \
         --job "al-t${key}-$(date -u +%Y%m%dT%H%M%S)" --node-hours "$(awk -v p=$pilots -v n=$nodes -v m=$minutes 'BEGIN{printf "%.4f", p*n*m/60}')" || exit 5
       dep=(); [[ "${role}" != dft || -z "${explore_job:-}" ]] || dep=("--dependency=after:${explore_job}")
+      # The association limit may be inherited (sacctmgr shows it empty, headroom -1): on a submit-limit
+      # refusal shrink the array instead of resubmitting the same refused size on every coordinator retry.
+      want=${todo} job="" rc=75
+      if (( no_room )); then deferred=$(( deferred + want )); echo "tier ${key}: submit limit reached earlier this tick; ${want} pilot(s) deferred" >&2; continue; fi
+      while (( todo > 0 )); do
+      rc=0
       job="$(submit_with_backoff --parsable ${dep[@]+"${dep[@]}"} --array="${done_p}-$(( done_p + todo - 1 ))" -A "${ACCOUNT}" \
         -p "${PARTITION:-batch}" -N "${nodes}" --gpus-per-node="${GPUS_PER_NODE:-8}" --exclusive \
         -t "${minutes}:00" --time-min="${minutes}:00" -J "${SLURM_JOB_PREFIX:-walloy}-al-t${key}" -o "${OUTPUT_DIR}/logs/al-t${key}-%A_%a.out" \
         -e "${OUTPUT_DIR}/logs/al-t${key}-%A_%a.err" \
         --export="ALL,AL_STAGE_DIR=${STAGE_DIR},AL_FANOUT_DIR=${FANOUT},AL_TIER=${tier},AL_PILOT_ROLE=${role},AL_FANOUT_MODE=pilot,CAMPAIGN_ROOT=${CAMPAIGN_ROOT:-},AL_CLAIM_STALE_S=${AL_CLAIM_STALE_S:-1800},AL_SHARD_RETRIES=${AL_SHARD_RETRIES:-1},PERF_DIR=${OUTPUT_DIR}/agents/performance/gpu/active_learning-t${tier}" \
-        ${gpu_wrap[@]+"${gpu_wrap[@]}"} "${pilot_script}")"
+        ${gpu_wrap[@]+"${gpu_wrap[@]}"} "${pilot_script}")" || rc=$?
+      (( rc == 0 )) && break
+      (( rc == 75 )) || exit "${rc}"
+      if (( todo == 1 )); then no_room=1; todo=0; else todo=$(( todo / 2 )); echo "tier ${key}: submit limit refused the array; retrying with ${todo} pilot(s)" >&2; fi
+      done
+      (( rc == 0 )) || todo=0
+      deferred=$(( deferred + want - todo ))
+      if (( todo <= 0 )); then echo "tier ${key}: no MaxSubmitJobs room even for one pilot; ${done_p}/${pilots} pilots submitted, rest deferred" >&2; continue; fi
       [[ "${role}" != explore ]] || explore_job="${job}"
       printf '%s %s %s\n' "${key}" "${job}" "${todo}" >> "${FANOUT}/submitted-jobs.txt"
       echo "submitted tier ${key}: job ${job} (${todo} pilots, now $(( done_p + todo ))/${pilots}, x ${nodes} nodes, ${minutes} min)"
