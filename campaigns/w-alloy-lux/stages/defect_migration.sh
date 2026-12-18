@@ -92,7 +92,8 @@ for state in "${MAGNETIC_STATES[@]}"; do
     run_dir="${NEB_ROOT}/${state}"
     mkdir -p "${run_dir}"
     for step in relax neb; do
-      printf '%s\n' "#!/usr/bin/env bash" "set -euo pipefail" "source ${STAGE_DIR}/_common.sh" \
+      printf '%s\n' "#!/usr/bin/env bash" "set -euo pipefail" \
+        "export MATSIM_AGENTS_REPO=${MATSIM_AGENTS_REPO} MATSIM_PY=${MATSIM_PY}" "source ${STAGE_DIR}/_common.sh" \
         "source ${MATSIM_AGENTS_REPO}/deployments/lux/launchers/_lux-qe-env.sh" \
         "export PYTHONPATH=${MATSIM_AGENTS_REPO}/src  # _lux-qe-env.sh unsets it; the venv copy of matsim_agents is stale" \
         "export PW_BIN=${QE_BIN_DIR:?set QE_BIN_DIR}/pw.x NEB_BIN=${QE_BIN_DIR}/neb.x RELAX_NODES=${RELAX_NODES} NEB_NODES=${NEB_NODES}" \
