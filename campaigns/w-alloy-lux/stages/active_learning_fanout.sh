@@ -163,8 +163,13 @@ case "${MODE}" in
       echo "submitted tier ${key}: job ${job} (${todo} pilots, now $(( done_p + todo ))/${pilots}, x ${nodes} nodes, ${minutes} min)"
     done <<< "${pools}"
     if (( deferred > 0 )); then
-      echo "sbatch: error: AssocMaxSubmitJobLimit (still reached after headroom check; ${deferred} pilot(s) deferred, submitted pilots recorded in ${FANOUT}/submitted-jobs.txt); the coordinator retries" >&2
-      exit 1
+      # A queue-limit deferral is a scheduling wait, not a stage failure. Every pilot already submitted is kept in
+      # submitted-jobs.txt, and the deferred count is printed. Exit 75 (EX_TEMPFAIL, the same code submit_with_backoff
+      # uses) so the coordinator can tell 'retry later' apart from a real error. The deferral is still reported in full,
+      # never dropped (P6). Real sbatch errors keep their own non-zero code above.
+      used_now="$(squeue -h -r -u "${USER}" -o %i </dev/null 2>/dev/null | wc -l)"
+      echo "DEFERRED: MaxSubmitJobs headroom exhausted (user ${USER} has ${used_now} pending/running array tasks on all accounts; limit ${AL_MAX_SUBMIT_JOBS:-from sacctmgr}); ${deferred} pilot(s) deferred, submitted pilots recorded in ${FANOUT}/submitted-jobs.txt; the coordinator retries" >&2
+      exit 75
     fi
     ;;
   collect)
