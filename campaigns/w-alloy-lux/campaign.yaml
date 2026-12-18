@@ -401,7 +401,7 @@ stages:
     compute: true
     needs_approval: false
     outside_envelope: false
-    node_hours: 40
+    node_hours: 36   # 2 tiers x 4 explore pilots x 1 node x 2 h + 2 tiers x 2 dft pilots (4+1 nodes) x 2 h
     slurm_jobs: 4
     script: campaigns/w-alloy-lux/stages/active_learning_fanout.sh
     mode: wrapper
