@@ -22,6 +22,13 @@ MONITORS = ["stage states (agents/state.json)", "stage prerequisites (campaign.y
             "signed approvals and the node-hour ledger (agents/approvals, ledger.jsonl)"]
 
 
+
+def _write_rows(path: Path, rows: dict) -> None:
+    # Branch threads read every branch's jobs.json; rename so none sees a truncated file.
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid4().hex}.tmp")
+    tmp.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+
 def ready(campaign: graph.Campaign, state: State, sid: str) -> tuple[bool, str]:
     st = campaign.stages[sid]
     if st.blocked:
@@ -383,7 +390,7 @@ def _record_job(output_dir: Path, sid: str, job_ids: list[str], note: str = "",
                  "status": "submitted", "note": note, "resubmits": int(prev.get("resubmits", 0)),
                  "nodes": int(nodes), "node_hours": node_hours}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+    _write_rows(path, rows)
 
 
 def _mark_jobs_ended(output_dir: Path, sid: str, status: str) -> None:
@@ -392,7 +399,7 @@ def _mark_jobs_ended(output_dir: Path, sid: str, status: str) -> None:
     rows = json.loads(path.read_text()) if path.is_file() else {}
     if rows.get(sid, {}).get("status") == "submitted":
         rows[sid]["status"] = status
-        path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+        _write_rows(path, rows)
 
 
 def _pilots_timed_out_with_work_left(output_dir: Path, sid: str, why: str) -> bool:
@@ -624,7 +631,7 @@ def _resubmittable(campaign: graph.Campaign, output_dir: Path, sid: str, why: st
     row["resubmits"] = int(row.get("resubmits", 0)) + 1
     row["status"] = "resubmitting"
     rows[sid] = row
-    path.write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+    _write_rows(path, rows)
     return True
 
 
