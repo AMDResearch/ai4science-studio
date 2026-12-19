@@ -1,0 +1,2 @@
+walloy-kconv=defect_migration
+walloy-qe1024=active_learning

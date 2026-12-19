@@ -1,0 +1,58 @@
+[fixture: excerpt of a real pw.out, 604 lines; source failed-459468/pw.out under walloy-run-2026-12-04]
+
+     Program PWSCF v.8.0dev starts on  4Dec2026 at  3:19:25 
+
+     This program is part of the open-source Quantum ESPRESSO suite
+     for quantum simulation of materials; please cite
+         "P. Giannozzi et al., J. Phys.:Condens. Matter 21 395502 (2009);
+         "P. Giannozzi et al., J. Phys.:Condens. Matter 29 465901 (2017);
+         "P. Giannozzi et al., J. Chem. Phys. 152 154105 (2020);
+          URL http://www.quantum-espresso.org", 
+     in publications or presentations arising from this work. More details at
+     http://www.quantum-espresso.org/quote
+
+     Parallel version (MPI & OpenMP), running on       8 processor cores
+     Number of MPI processes:                 8
+     Threads/MPI process:                     1
+
+     MPI processes distributed on     1 nodes
+     2186818 MiB available memory on the printing compute node when the environment starts
+
+     Reading input from pw.in
+
+     Current dimensions of program PWSCF are:
+     Max number of different atomic species (ntypx) = 10
+     Max number of k-points (npk) =  40000
+     Max angular momentum in pseudopotentials (lmaxx) =  4
+[... elided ...]
+[... elided ...]
+     Dynamical RAM for      wfcinit/wfcrot:     950.74 MB
+
+     Dynamical RAM for           addusdens:    4854.31 MB
+
+     Dynamical RAM for          addusforce:    7747.13 MB
+
+     Dynamical RAM for         addusstress:    3668.11 MB
+
+     Estimated static dynamical RAM per process >      18.26 GB
+
+     Estimated max dynamical RAM per process >      26.25 GB
+
+     Estimated total dynamical RAM >     210.01 GB
+
+     Initial potential from superposition of free atoms
+
+     starting charge    1755.9101, renormalised to    1756.0000
+     Starting wfcs are 1520 randomized atomic wfcs
+     Checking if some PAW data can be deallocated... 
+       PAW data deallocated on    2 nodes for type:  1
+       PAW data deallocated on    5 nodes for type:  2
+       PAW data deallocated on    2 nodes for type:  3
+       PAW data deallocated on    1 nodes for type:  4
+       PAW data deallocated on    1 nodes for type:  5
+
+     total cpu time spent up to now is     1459.2 secs
+
+     Self-consistent Calculation
+
+     iteration #  1     ecut=   100.00 Ry     beta= 0.10

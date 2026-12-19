@@ -1,0 +1,24 @@
+{
+ "area_A2": 10.0,
+ "bulk_energy_fit_eV_atom": -12.9,
+ "bulk_energy_reference_eV_atom": -12.9,
+ "converged": true,
+ "gamma_fit_J_m2": 3.2,
+ "gamma_thickest_reference_J_m2": 3.2,
+ "limitations": [],
+ "miller": [
+  1,
+  1,
+  0
+ ],
+ "points": [
+  {
+   "converged": true,
+   "energy_eV": -150.0,
+   "gamma_reference_J_m2": 3.2,
+   "layers": 6,
+   "n_atoms": 12
+  }
+ ],
+ "problems": []
+}

@@ -79,3 +79,6 @@ runs/
 
 # Stray SLURM stdout from perf runs (real logs live under perf-runs/<jobid>/)
 orbit2-train-*.out
+
+# keep the pw.out verdict fixtures (head+tail excerpts); the *-*.out rule above would hide them
+!tests/fixtures/pwout/**/*.pw.out

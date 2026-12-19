@@ -1,0 +1,53 @@
+preview:
+  nodes: 8
+resources:
+  launcher: srun
+  geometry:
+    vendor: rocm
+    devices_per_node: 8
+    cores_per_node: 128
+    device_memory_gb: 288
+    device_unit: gpu
+  pools:
+    llm:
+      servers:
+      - name: claude-opus-amazon
+        kind: external
+        base_url: https://mag.genesis.americansciencecloud.org/v1
+        served_name: claude-opus-5-5@amazon
+        api_key_env: AMSC_TOKEN
+      - name: muse-spark
+        kind: external
+        base_url: https://muse-spark.apps.ignite.olcf.ornl.gov/v1
+        served_name: muse-spark
+        api_key_env: IGNITE_TOKEN
+      - name: ml4
+        kind: external
+        base_url: https://ml4.apps.ignite.olcf.ornl.gov/v1
+        served_name: le-chonk
+        api_key_env: IGNITE_TOKEN
+      - name: claude-haiku-amazon
+        kind: external
+        base_url: https://mag.genesis.americansciencecloud.org/v1
+        served_name: claude-haiku-5-5@amazon
+        api_key_env: AMSC_TOKEN
+    mlip:
+      nodes: 1
+      devices: 7
+      share_with:
+      - dft
+      - training
+    dft:
+      nodes: all
+      devices: all
+      nodes_per_job: 1
+      max_concurrent: 8
+      share_with:
+      - mlip
+      - training
+    training:
+      nodes: 1
+      devices: 1
+      share_with:
+      - dft
+      - mlip
