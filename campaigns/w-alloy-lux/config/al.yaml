@@ -112,6 +112,7 @@ dft:
       V: V.pbe-spnl-kjpaw_psl.1.0.0.UPF
       Hf: Hf.pbe-spn-kjpaw_psl.1.0.0.UPF
       Mo: Mo.pbe-spn-kjpaw_psl.1.0.0.UPF
+      Ti: Ti.pbe-spn-kjpaw_psl.1.0.0.UPF
     functional: PBE
     # mixing_beta 0.1 and mixing_ndim 12: owner decision 2026-12-08, the hard-metal-conservative values (template: beta 0.3)
     extra_electrons: {conv_thr: 1.0e-09, mixing_beta: 0.1, mixing_ndim: 12, electron_maxstep: 300}

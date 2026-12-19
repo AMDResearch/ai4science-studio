@@ -17,7 +17,7 @@ TRIES="${PSEUDO_TRIES:-8}"
 FILES=(
   W.pbe-spn-kjpaw_psl.1.0.0.UPF Ta.pbe-spn-kjpaw_psl.1.0.0.UPF Cr.pbe-spn-kjpaw_psl.1.0.0.UPF
   V.pbe-spnl-kjpaw_psl.1.0.0.UPF Hf.pbe-spn-kjpaw_psl.1.0.0.UPF Mo.pbe-spn-kjpaw_psl.1.0.0.UPF
-  Re.pbe-spn-kjpaw_psl.1.0.0.UPF Os.pbe-spn-kjpaw_psl.1.0.0.UPF
+  Re.pbe-spn-kjpaw_psl.1.0.0.UPF Os.pbe-spn-kjpaw_psl.1.0.0.UPF Ti.pbe-spn-kjpaw_psl.1.0.0.UPF
   H.pbe-kjpaw_psl.1.0.0.UPF He.pbe-kjpaw_psl.1.0.0.UPF
 )
 mkdir -p "${DEST}"
