@@ -240,7 +240,11 @@ def driver_status(root: Path, max_cycles: int) -> str:
         from .scientific_output import freeze_cycle
         freeze_cycle(root, cycle, scores(root, cycle))
         return "complete"
-    halted = [b for b in branches if b not in scored and any(s in HALT_STATES for s in states.get(b, {}).values())]
+    # A branch with a failed stage still progresses while other stages are queued or running.
+    progressing = {"planned", "awaiting_approval", "submitted", "running", "waiting_budget", "waiting_operations"}
+    halted = [b for b in branches if b not in scored
+              and any(s in HALT_STATES for s in states.get(b, {}).values())
+              and not any(s in progressing for s in states.get(b, {}).values())]
     if branches and len(halted) == len(branches):
         return "halted " + ",".join(halted)
     summary = {b: sorted(f"{k}={v}" for k, v in states.get(b, {}).items()) for b in branches}
